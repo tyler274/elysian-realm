@@ -159,11 +159,86 @@ impl SandboxedSftpHandler {
 }
 
 fn map_io_error(err: std::io::Error) -> StatusCode {
+    if is_eloop(&err) {
+        return StatusCode::PermissionDenied;
+    }
     match err.kind() {
         std::io::ErrorKind::NotFound => StatusCode::NoSuchFile,
         std::io::ErrorKind::PermissionDenied => StatusCode::PermissionDenied,
         _ => StatusCode::Failure,
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+
+#[cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd",
+    target_os = "dragonfly"
+))]
+fn open_nofollow(opts: &mut OpenOptions, path: &Path) -> std::io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    opts.custom_flags(UNIX_O_NOFOLLOW).open(path)
+}
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd",
+    target_os = "dragonfly"
+)))]
+fn open_nofollow(opts: &mut OpenOptions, path: &Path) -> std::io::Result<fs::File> {
+    opts.open(path)
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn is_eloop(err: &std::io::Error) -> bool {
+    err.raw_os_error() == Some(40)
+}
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd",
+    target_os = "dragonfly"
+))]
+fn is_eloop(err: &std::io::Error) -> bool {
+    err.raw_os_error() == Some(62)
+}
+
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd",
+    target_os = "dragonfly"
+)))]
+fn is_eloop(_err: &std::io::Error) -> bool {
+    false
 }
 
 fn status_ok(id: u32) -> Status {
@@ -308,18 +383,18 @@ impl russh_sftp::server::Handler for SandboxedSftpHandler {
 
         let must_exist = !pflags.contains(OpenFlags::CREATE);
         let resolved = self.resolve_path(&filename, must_exist)?;
-        if resolved.exists() {
-            let meta = fs::metadata(&resolved).map_err(map_io_error)?;
-            if !meta.is_file() {
-                return Err(StatusCode::PermissionDenied);
-            }
-        }
 
         let mut opts: OpenOptions = pflags.into();
         if !wants_write {
             opts.read(true);
         }
-        let file = opts.open(&resolved).map_err(map_io_error)?;
+        // Pass O_NOFOLLOW to close the check-then-open symlink swap window, and
+        // inspect metadata on the opened descriptor rather than by path.
+        let file = open_nofollow(&mut opts, &resolved).map_err(map_io_error)?;
+        let meta = file.metadata().map_err(map_io_error)?;
+        if !meta.is_file() {
+            return Err(StatusCode::PermissionDenied);
+        }
         let handle = self.alloc_handle(OpenHandle::File {
             file,
             writable: wants_write,
@@ -513,6 +588,11 @@ mod tests {
                 handler.stat(5, "/escape".into()).await.unwrap_err(),
                 StatusCode::PermissionDenied
             );
+            // Direct open_nofollow check verifies the kernel refuses a symlink with ELOOP.
+            let mut opts = OpenOptions::new();
+            opts.read(true);
+            let err = open_nofollow(&mut opts, &root.join("escape")).unwrap_err();
+            assert_eq!(map_io_error(err), StatusCode::PermissionDenied);
         }
 
         assert_eq!(

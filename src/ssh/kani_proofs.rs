@@ -2,7 +2,8 @@
 
 use crate::ssh::policy::{
     AllowedKeyKind, AuthDecision, AuthDenyReason, AuthMethod, AuthRateLimiter, CYRENE_SSH_PORT,
-    Fido2Flags, KexAlgorithm, SshPolicy, classify_key_type, is_safe_sftp_virtual_path_bytes,
+    Fido2Flags, KexAlgorithm, RemoteInstallSshProfile, SshPolicy, classify_key_type,
+    is_safe_sftp_virtual_path_bytes, is_safe_ssh_host_bytes, is_safe_ssh_user_bytes,
     validate_authorized_key_line_bytes,
 };
 
@@ -212,5 +213,49 @@ fn proof_sftp_virtual_path_rejects_traversal() {
         }
         let tail = &b[start..];
         assert!(!(tail.len() == 2 && tail[0] == b'.' && tail[1] == b'.'));
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(14)]
+fn proof_remote_install_profile_fail_closed() {
+    let def = RemoteInstallSshProfile::default();
+    assert_eq!(def.port, CYRENE_SSH_PORT);
+    assert!(def.require_pq_kex);
+    assert!(def.strict_host_key_checking);
+    assert!(def.batch_mode);
+    assert!(!def.allow_password_fallback);
+    assert!(!def.enable_agent_forwarding);
+    assert!(def.validate().is_ok());
+
+    let p = RemoteInstallSshProfile {
+        port: kani::any::<u16>(),
+        require_pq_kex: kani::any::<bool>(),
+        strict_host_key_checking: kani::any::<bool>(),
+        batch_mode: kani::any::<bool>(),
+        allow_password_fallback: kani::any::<bool>(),
+        enable_agent_forwarding: kani::any::<bool>(),
+    };
+    if p.validate().is_ok() {
+        assert!(p.port > 0);
+        assert!(!p.allow_password_fallback);
+        assert!(p.strict_host_key_checking);
+        assert!(!p.enable_agent_forwarding);
+    }
+
+    let raw_user: [u8; 12] = kani::any();
+    let ulen = (kani::any::<u8>() as usize) % (raw_user.len() + 1);
+    let user = &raw_user[..ulen];
+    if is_safe_ssh_user_bytes(user) {
+        assert!(!user.is_empty());
+        assert!(user[0] != b'-');
+    }
+
+    let raw_host: [u8; 12] = kani::any();
+    let hlen = (kani::any::<u8>() as usize) % (raw_host.len() + 1);
+    let host = &raw_host[..hlen];
+    if is_safe_ssh_host_bytes(host) {
+        assert!(!host.is_empty());
+        assert!(host[0] != b'-');
     }
 }
