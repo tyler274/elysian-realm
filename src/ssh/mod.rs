@@ -13,6 +13,8 @@
 #[cfg(kani)]
 pub mod kani_proofs;
 pub mod policy;
+pub mod server;
+pub mod sftp;
 
 use crate::ssh::policy::{
     AllowedKeyKind, AuthorizedKeyLineError, CYRENE_SSH_PORT, PolicyError, SshPolicy,
@@ -220,5 +222,191 @@ mod tests {
 
         let with_cmd = format!("command=\"/bin/sh\" {line}");
         assert!(parse_and_validate_authorized_keys(&with_cmd, &policy).is_err());
+    }
+
+    struct AcceptPinnedHostKey {
+        expected: ssh_key::public::KeyData,
+    }
+
+    impl russh::client::Handler for AcceptPinnedHostKey {
+        type Error = russh::Error;
+
+        async fn check_server_key(
+            &mut self,
+            server_public_key: &russh::keys::PublicKeyOrCertificate,
+        ) -> Result<bool, Self::Error> {
+            Ok(server_public_key.public_key().key_data() == &self.expected)
+        }
+    }
+
+    fn make_synthetic_ed25519_key(seed_byte: u8, comment: &str) -> ssh_key::PrivateKey {
+        let kp = ssh_key::private::Ed25519Keypair::from_seed(&[seed_byte; 32]);
+        ssh_key::PrivateKey::new(ssh_key::private::KeypairData::Ed25519(kp), comment)
+            .expect("synthetic Ed25519 keypair must construct")
+    }
+
+    #[tokio::test]
+    async fn loopback_pq_kex_key_only_auth_and_sandboxed_sftp() {
+        use russh::client::AuthResult;
+        use russh::keys::PrivateKeyWithHashAlg;
+        use russh_sftp::client::SftpSession;
+        use std::sync::Arc;
+        use tokio::net::{TcpListener, TcpStream};
+
+        let temp_root = std::env::temp_dir().join(format!(
+            "elysian-sshd-e2e-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&temp_root).expect("create temp sftp root");
+        let payload = b"cyrene-pq-sftp-ok\n";
+        std::fs::write(temp_root.join("hello.txt"), payload).expect("seed test file");
+
+        let host_key = make_synthetic_ed25519_key(0x11, "host@test");
+        let allowed_client = make_synthetic_ed25519_key(0x22, "allowed@test");
+        let denied_client = make_synthetic_ed25519_key(0x33, "denied@test");
+        let host_pub_data = host_key.public_key().key_data().clone();
+
+        let policy = SshPolicy {
+            max_auth_failures: 10,
+            ..SshPolicy::default()
+        };
+        let server_cfg = crate::ssh::server::SshServerConfig {
+            policy,
+            host_key,
+            authorized_keys: vec![allowed_client.public_key().clone()],
+            sftp_root: temp_root.clone(),
+            allow_sftp_write: false,
+            bind_addr: "127.0.0.1:0".parse().unwrap(),
+            max_tracked_peers: 16,
+        };
+        let russh_server_cfg = server_cfg.to_russh_config().expect("valid server config");
+        let mut server = crate::ssh::server::ElysianSshServer::new(&server_cfg)
+            .expect("construct ElysianSshServer");
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind loopback");
+        let addr = listener.local_addr().expect("local addr");
+
+        let (shutdown_ready_tx, shutdown_ready_rx) = tokio::sync::oneshot::channel();
+        let server_task = tokio::spawn(async move {
+            let running = crate::ssh::server::spawn_sshd_on_listener(
+                &mut server,
+                russh_server_cfg,
+                &listener,
+            );
+            let handle = running.handle();
+            let _ = shutdown_ready_tx.send(handle);
+            let _ = running.await;
+        });
+        let shutdown_handle = shutdown_ready_rx.await.expect("server handle");
+
+        let client_cfg = Arc::new(russh::client::Config {
+            preferred: Preferred {
+                kex: Cow::Owned(vec![kex::MLKEM768X25519_SHA256]),
+                key: Cow::Owned(vec![RusshAlgorithm::Ed25519]),
+                host_key_certificates: Cow::Borrowed(&[]),
+                cipher: Cow::Owned(vec![cipher::CHACHA20_POLY1305, cipher::AES_256_GCM]),
+                mac: Cow::Owned(vec![mac::HMAC_SHA256_ETM, mac::HMAC_SHA512_ETM]),
+                compression: Cow::Owned(vec![compression::NONE]),
+            },
+            ..russh::client::Config::default()
+        });
+
+        let stream = TcpStream::connect(addr).await.expect("connect loopback");
+        let mut session = russh::client::connect_stream(
+            client_cfg,
+            stream,
+            AcceptPinnedHostKey {
+                expected: host_pub_data,
+            },
+        )
+        .await
+        .expect("PQ KEX handshake must succeed");
+
+        // 1. Password authentication must be rejected.
+        let pw_res = session
+            .authenticate_password("cyrene", "never-accepted")
+            .await
+            .expect("password auth round-trip");
+        assert!(
+            !matches!(pw_res, AuthResult::Success),
+            "password auth must be rejected"
+        );
+
+        // 2. Unauthorized Ed25519 key must be rejected.
+        let denied_res = session
+            .authenticate_publickey(
+                "cyrene",
+                PrivateKeyWithHashAlg::new(Arc::new(denied_client), None),
+            )
+            .await
+            .expect("denied key round-trip");
+        assert!(
+            !matches!(denied_res, AuthResult::Success),
+            "unauthorized Ed25519 key must be rejected"
+        );
+
+        // 3. Authorized Ed25519 key must succeed.
+        let ok_res = session
+            .authenticate_publickey(
+                "cyrene",
+                PrivateKeyWithHashAlg::new(Arc::new(allowed_client), None),
+            )
+            .await
+            .expect("allowed key round-trip");
+        assert!(
+            matches!(ok_res, AuthResult::Success),
+            "authorized Ed25519 key must be accepted"
+        );
+
+        // 4. Open sandboxed SFTP subsystem, list dir, read file, deny traversal and writes.
+        let channel = session
+            .channel_open_session()
+            .await
+            .expect("open session channel");
+        channel
+            .request_subsystem(true, "sftp")
+            .await
+            .expect("request sftp subsystem");
+        let sftp = SftpSession::new(channel.into_stream())
+            .await
+            .expect("initialize sftp session");
+
+        let real = sftp.canonicalize("/").await.expect("realpath /");
+        assert_eq!(real, "/");
+
+        let entries: Vec<String> = sftp
+            .read_dir("/")
+            .await
+            .expect("read_dir /")
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(entries, vec!["hello.txt".to_string()]);
+
+        let read_back = sftp.read("/hello.txt").await.expect("read /hello.txt");
+        assert_eq!(read_back, payload);
+
+        assert!(
+            sftp.read("../etc/passwd").await.is_err(),
+            "SFTP path traversal must be rejected"
+        );
+        assert!(
+            sftp.write("/blocked.txt", b"no").await.is_err(),
+            "SFTP writes must be rejected when allow_sftp_write == false"
+        );
+
+        let _ = sftp.close().await;
+        let _ = session
+            .disconnect(russh::Disconnect::ByApplication, "done", "en")
+            .await;
+
+        shutdown_handle.shutdown("test complete".to_string());
+        let _ = tokio::time::timeout(Duration::from_secs(3), server_task).await;
+        let _ = std::fs::remove_dir_all(&temp_root);
     }
 }

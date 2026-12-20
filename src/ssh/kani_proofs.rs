@@ -2,7 +2,8 @@
 
 use crate::ssh::policy::{
     AllowedKeyKind, AuthDecision, AuthDenyReason, AuthMethod, AuthRateLimiter, CYRENE_SSH_PORT,
-    Fido2Flags, KexAlgorithm, SshPolicy, validate_authorized_key_line,
+    Fido2Flags, KexAlgorithm, SshPolicy, classify_key_type, is_safe_sftp_virtual_path_bytes,
+    validate_authorized_key_line_bytes,
 };
 
 fn any_key_kind() -> AllowedKeyKind {
@@ -157,18 +158,59 @@ fn proof_rate_limiter_monotonic_and_overflow_free() {
 }
 
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(12)]
 fn proof_authorized_keys_validator_panic_free() {
     let p = any_policy();
-    let sample = match kani::any::<u8>() % 5 {
-        0 => "ssh-ed25519 A",
-        1 => "ssh-rsa A",
-        2 => "command=x A",
-        3 => "verify-req ",
-        _ => "",
-    };
-    let res = validate_authorized_key_line(sample, &p);
-    if let Ok(kind) = res {
+    // Arbitrary symbolic bytes (0x00..=0xff) cover all control chars, whitespace,
+    // comments, delimiters, non-ASCII, and multi-token inputs without kani::assume.
+    let raw: [u8; 10] = kani::any();
+    let len = (kani::any::<u8>() as usize) % (raw.len() + 1);
+    if let Ok(kind) = validate_authorized_key_line_bytes(&raw[..len], &p) {
         assert!(kind != AllowedKeyKind::Rejected);
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(34)]
+fn proof_classify_key_type_symbolic() {
+    let raw: [u8; 32] = kani::any();
+    let len = (kani::any::<u8>() as usize) % (raw.len() + 1);
+    let kind = classify_key_type(&raw[..len]);
+    match kind {
+        AllowedKeyKind::Ed25519 => {
+            assert!(len == 11);
+        }
+        AllowedKeyKind::SkEd25519 => {
+            assert!(len == 26);
+        }
+        AllowedKeyKind::Rejected => {}
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(14)]
+fn proof_sftp_virtual_path_rejects_traversal() {
+    let raw: [u8; 12] = kani::any();
+    let len = (kani::any::<u8>() as usize) % (raw.len() + 1);
+    let b = &raw[..len];
+    if is_safe_sftp_virtual_path_bytes(b) {
+        let mut j = 0usize;
+        while j < b.len() {
+            assert!(b[j] >= 0x20 && b[j] != 0x7f && b[j] != b'\\');
+            j += 1;
+        }
+        // No standalone ".." segment may survive validation.
+        let mut k = 0usize;
+        let mut start = 0usize;
+        while k < b.len() {
+            if b[k] == b'/' {
+                let seg = &b[start..k];
+                assert!(!(seg.len() == 2 && seg[0] == b'.' && seg[1] == b'.'));
+                start = k + 1;
+            }
+            k += 1;
+        }
+        let tail = &b[start..];
+        assert!(!(tail.len() == 2 && tail[0] == b'.' && tail[1] == b'.'));
     }
 }

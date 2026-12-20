@@ -98,6 +98,7 @@
         live-usb = ./nix/modules/live-usb.nix;
         polkit = ./nix/modules/polkit.nix;
         sprout = ./nix/modules/sprout.nix;
+        sshd = ./nix/modules/sshd.nix;
       };
 
       nixosConfigurations = {
