@@ -1,0 +1,1075 @@
+{
+  "schema_version": 1,
+  "openzfs_version": "2.4.5",
+  "inventory": {
+    "total_ksh_tests": 1504,
+    "suite_count": 181
+  },
+  "summary": {
+    "passed": 288,
+    "failed": 0,
+    "skipped": 0,
+    "expected_gaps": 92,
+    "total": 380
+  },
+  "suites": {
+    "cli_root/zdb": {
+      "passed": 56,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 20,
+      "total": 76
+    },
+    "cli_root/zfs_get": {
+      "passed": 31,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 19,
+      "total": 50
+    },
+    "cli_root/zpool_get": {
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 53,
+      "total": 77
+    },
+    "cli_root/zpool_status": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 10
+    },
+    "cli_root/zpool_scrub": {
+      "passed": 57,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 57
+    },
+    "cli_root/zpool_export": {
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 4
+    },
+    "cli_root/zpool_set": {
+      "passed": 46,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 46
+    },
+    "cli_root/zpool_import": {
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 8
+    },
+    "cli_user/zpool_list": {
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 5
+    },
+    "cli_root/zfs_snapshot": {
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 18
+    },
+    "cli_root/zfs_clone": {
+      "passed": 26,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 26
+    },
+    "cli_root/zfs_list": {
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 2
+    },
+    "cli_root/zpool_list": {
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0,
+      "expected_gaps": 0,
+      "total": 1
+    }
+  },
+  "known_failures": [],
+  "cases": {
+    "cli_root/zdb/smoke::bbcc": "pass",
+    "cli_root/zdb/smoke::label_json": "pass",
+    "cli_root/zdb/smoke::uberblocks": "pass",
+    "cli_root/zdb/zdb_args_neg::--_3f": "pass",
+    "cli_root/zdb/zdb_args_neg::-E": "pass",
+    "cli_root/zdb/zdb_args_neg::-H": "pass",
+    "cli_root/zdb/zdb_args_neg::-I": "pass",
+    "cli_root/zdb/zdb_args_neg::-J": "pass",
+    "cli_root/zdb/zdb_args_neg::-Q": "pass",
+    "cli_root/zdb/zdb_args_neg::-R": "pass",
+    "cli_root/zdb/zdb_args_neg::-W": "pass",
+    "cli_root/zdb/zdb_args_neg::-_25": "pass",
+    "cli_root/zdb/zdb_args_neg::-_2a": "pass",
+    "cli_root/zdb/zdb_args_neg::-_3d": "pass",
+    "cli_root/zdb/zdb_args_neg::-a": "pass",
+    "cli_root/zdb/zdb_args_neg::-f": "pass",
+    "cli_root/zdb/zdb_args_neg::-g": "pass",
+    "cli_root/zdb/zdb_args_neg::-j": "pass",
+    "cli_root/zdb/zdb_args_neg::-n": "pass",
+    "cli_root/zdb/zdb_args_neg::-o": "pass",
+    "cli_root/zdb/zdb_args_neg::-p": "pass",
+    "cli_root/zdb/zdb_args_neg::-p_20_2ftmp": "pass",
+    "cli_root/zdb/zdb_args_neg::-t": "pass",
+    "cli_root/zdb/zdb_args_neg::-w": "pass",
+    "cli_root/zdb/zdb_args_neg::-z": "pass",
+    "cli_root/zdb/zdb_args_neg::add": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20fakepool_20mirror": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20fakepool_20raidz": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20fakepool_20raidz1": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20fakepool_20raidz2": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20mirror_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20raidz1_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20raidz2_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::add_20raidz_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::blah_20blah": "pass",
+    "cli_root/zdb/zdb_args_neg::create": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20fakepool_20mirror": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20fakepool_20raidz": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20fakepool_20raidz1": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20fakepool_20raidz2": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20mirror": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20mirror_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20raidz": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20raidz1_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20raidz2_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::create_20raidz_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::destroy": "pass",
+    "cli_root/zdb/zdb_args_neg::export_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::import_20fakepool": "pass",
+    "cli_root/zdb/zdb_args_neg::setvprop": "pass",
+    "cli_root/zdb/zdb_args_pos::imported:-A": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-C": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-D": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-G": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-L": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-M": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-P": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-Y": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-b": "pass",
+    "cli_root/zdb/zdb_args_pos::imported:-c": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-d": "pass",
+    "cli_root/zdb/zdb_args_pos::imported:-h": "pass",
+    "cli_root/zdb/zdb_args_pos::imported:-i": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-s": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-v": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::imported:-y": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::metaslab:-A": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::metaslab:-L": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::metaslab:-P": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::metaslab:-Y": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::vdev:-A": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::vdev:-Aqu": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::vdev:-q": "expected_gap",
+    "cli_root/zdb/zdb_args_pos::vdev:-u": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::-o_20recordsize_3d128B_20_24SNAPFS1_20_24target1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::-o_20recordsize_3d2M_20_24SNAPFS1_20_24target1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_24NONEXISTPOOLNAME_2f_24TESTFS": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_24TESTPOOL": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_24TESTPOOL_2f_24TESTCTR": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_24TESTPOOL_2f_24TESTFS": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_24TESTPOOL_2f_2f_24TESTFS1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_24target1_20_24target2": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_24target1_2a": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_24target2": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS1_20_2f_24target1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_24NONEXISTPOOLNAME_2f_24TESTFS": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_24TESTPOOL": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_24TESTPOOL_2f_24TESTCTR": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_24TESTPOOL_2f_24TESTFS": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_24TESTPOOL_2f_2f_24TESTFS1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_24target1_20_24target2": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_24target1_2a": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_24target2": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24SNAPFS_20_2f_24target1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24TESTPOOL_2f_24TESTFS_40blah_20_24target1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24TESTPOOL_2f_24TESTFS_40blah_2a_20_24target1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24TESTPOOL_2f_24TESTVOL_40blah_20_24target1": "pass",
+    "cli_root/zfs_clone/zfs_clone_001_neg::_24TESTPOOL_2f_24TESTVOL_40blah_2a_20_24target1": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_opt:P": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_opt:R": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_opt:_2a": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_opt:_3f": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_opt:h": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:--on": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:-on": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:0": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:MOUNTED": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:RATIO": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:Type": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:USED": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:_2a": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:_3f": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:readonl": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::inval_prop:time": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_opt:H": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_opt:p": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_opt:r": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:aclinherit": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:atime": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:available": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:canmount": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:checksum": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:compression": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:compressratio": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:creation": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:devices": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:exec": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:mounted": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:mountpoint": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:origin": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:primarycache": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:quota": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:readonly": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:recordsize": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:referenced": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:reservation": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:secondarycache": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:setuid": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:sharenfs": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:snapdir": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:type": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:used": "pass",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:usedbychildren": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:usedbydataset": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:usedbyrefreservation": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:usedbysnapshots": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:version": "expected_gap",
+    "cli_root/zfs_get/zfs_get_005_neg::val_prop:volsize": "expected_gap",
+    "cli_root/zfs_list/smoke::default": "pass",
+    "cli_root/zfs_list/smoke::scripted_parseable": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24SNAPFS": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24SNAPFS1": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTFS_2f_24TESTSNAP": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTFS_40": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTFS_40_24TESTSNAP_40_24TESTSNAP1": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTFS_40blah_2a": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTFS_40blah_3f": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTVOL_2f_24TESTSNAP": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTVOL_40": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTVOL_40_24TESTSNAP_40_24TESTSNAP1": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTVOL_40blah_2a": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_24TESTVOL_40blah_3f": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_2f_24TESTFS_40_24TESTSNAP": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_24TESTPOOL_2f_2f_24TESTVOL_40_24TESTSNAP": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_2f_24TESTPOOL_2f_24TESTFS_40_24TESTSNAP": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_2f_24TESTPOOL_2f_24TESTVOL_40_24TESTSNAP": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::_40_24TESTSNAP": "pass",
+    "cli_root/zfs_snapshot/zfs_snapshot_001_neg::blah_2fblah_40_24TESTSNAP": "pass",
+    "cli_root/zpool_export/zpool_export_003_neg::-QWERTYUIO_20_24TESTPOOL": "pass",
+    "cli_root/zpool_export/zpool_export_003_neg::-_3f_20_24TESTPOOL": "pass",
+    "cli_root/zpool_export/zpool_export_003_neg::-f": "pass",
+    "cli_root/zpool_export/zpool_export_003_neg::_empty": "pass",
+    "cli_root/zpool_get/zpool_get.cfg::prop:allocated": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:altroot": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:autoexpand": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:autoreplace": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:autotrim": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:bcloneratio": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:bclonesaved": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:bcloneused": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:bootfs": "pass",
+    "cli_root/zpool_get/zpool_get.cfg::prop:cachefile": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:capacity": "pass",
+    "cli_root/zpool_get/zpool_get.cfg::prop:checkpoint": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:comment": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:compatibility": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:dedup_5ftable_5fquota": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:dedup_5ftable_5fsize": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:dedupratio": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:delegation": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:expandsize": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:failmode": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40async_5fdestroy": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40bookmark_5fwritten": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40bookmarks": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40device_5frebuild": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40device_5fremoval": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40draid": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40dynamic_5fgang_5fheader": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40edonr": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40embedded_5fdata": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40empty_5fbpobj": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40enabled_5ftxg": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40extensible_5fdataset": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40filesystem_5flimits": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40hole_5fbirth": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40large_5fblocks": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40log_5fspacemap": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40lz4_5fcompress": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40multi_5fvdev_5fcrash_5fdump": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40obsolete_5fcounts": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40physical_5frewrite": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40redacted_5fdatasets": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40redaction_5fbookmarks": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40redaction_5flist_5fspill": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40sha512": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40skein": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40spacemap_5fhistogram": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40spacemap_5fv2": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:feature_40zpool_5fcheckpoint": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:fragmentation": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:free": "pass",
+    "cli_root/zpool_get/zpool_get.cfg::prop:freeing": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:guid": "pass",
+    "cli_root/zpool_get/zpool_get.cfg::prop:health": "pass",
+    "cli_root/zpool_get/zpool_get.cfg::prop:last_5fscrubbed_5ftxg": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:leaked": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:listsnapshots": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:load_5fguid": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:multihost": "expected_gap",
+    "cli_root/zpool_get/zpool_get.cfg::prop:readonly": "pass",
+    "cli_root/zpool_get/zpool_get.cfg::prop:size": "pass",
+    "cli_root/zpool_get/zpool_get.cfg::prop:version": "pass",
+    "cli_root/zpool_get/zpool_get_001_pos::no_args_exit2_usage": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::--_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::-o_20name_3dgetsubopt_20allocated_20_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::-v_20_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::_24TESTPOOL_20_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::_24TESTPOOL_20rubbish": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::all_20all": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::bootfs_20_24TESTPOOL_40": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::bootfs_2cbootfs_20_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::bootfs_2cdelegation_20_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::delegation_20_24TESTPOOL_40": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::name_20_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::nosuchproperty_20_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::t_25d_25s": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::type_20_24TESTPOOL": "pass",
+    "cli_root/zpool_get/zpool_get_004_neg::usage_3a_20_24TESTPOOL": "pass",
+    "cli_root/zpool_import/zpool_import_009_neg::-R": "pass",
+    "cli_root/zpool_import/zpool_import_009_neg::-a_20_24TESTPOOL": "pass",
+    "cli_root/zpool_import/zpool_import_009_neg::-d": "pass",
+    "cli_root/zpool_import/zpool_import_009_neg::_24TESTPOOL_20_24TESTPOOL1": "pass",
+    "cli_root/zpool_import/zpool_import_009_neg::_24TESTPOOL_20_24_7bTESTPOOL1_7d_2a": "pass",
+    "cli_root/zpool_import/zpool_import_009_neg::_24TESTPOOL_20_24_7bTESTPOOL1_7d_3f": "pass",
+    "cli_root/zpool_import/zpool_import_009_neg::_24TESTPOOL_20_24_7bTESTPOOL_7d-new_20_24_7bTESTPOOL_7d-new": "pass",
+    "cli_root/zpool_import/zpool_import_009_neg::blah": "pass",
+    "cli_root/zpool_list/smoke::default": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::--_3f": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-A": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-B": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-C": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-D": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-E": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-F": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-G": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-H": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-I": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-J": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-K": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-L": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-M": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-N": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-O": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-P": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-Q": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-R": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-S": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-T": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-U": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-V": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-W": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-X": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-Z": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-_25": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-_2a": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-_3d": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-_3f": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-b": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-c": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-d": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-e": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-f": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-g": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-h": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-i": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-j": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-k": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-l": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-m": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-n": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-o": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-p": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-q": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-r": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-s": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-t": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-u": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-v": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-w": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-x": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-y": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::-z": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::_empty": "pass",
+    "cli_root/zpool_scrub/zpool_scrub_001_neg::blah_20blah": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:-_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:12345_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:Bootfs_3dbootfs_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:_2f_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:_3d_3d_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:_40_40_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:_40_40_40_3d_20_2bpool_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:_e2_82_ac_e3_81_ab_e3_81_bb_e3_82_93_e3_81_94_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:bigname_eq_value": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:bootfs_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:bootfs_20_2b": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:bootfs_3da_25d_25s_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:bootfs_3dbootfs_20_2f": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:bootfs_3dbootfs_2f123_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:bootfs_3dbootfs_40val_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:bootfs_eq_bigname": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:foo_40bar_3d_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:rubbish_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:set_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::no_pool:zpool_20bootfs_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:-_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:12345_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:Bootfs_3dbootfs_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:_2f_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:_3d_3d_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:_40_40_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:_40_40_40_3d_20_2bpool_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:_e2_82_ac_e3_81_ab_e3_81_bb_e3_82_93_e3_81_94_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:bigname_eq_value": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:bootfs_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:bootfs_20_2b": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:bootfs_3da_25d_25s_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:bootfs_3dbootfs_20_2f": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:bootfs_3dbootfs_2f123_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:bootfs_3dbootfs_40val_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:bootfs_eq_bigname": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:foo_40bar_3d_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:rubbish_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:set_20": "pass",
+    "cli_root/zpool_set/zpool_set_002_neg::with_pool:zpool_20bootfs_20": "pass",
+    "cli_root/zpool_set/zpool_set_003_neg::readonly:available": "pass",
+    "cli_root/zpool_set/zpool_set_003_neg::readonly:capacity": "pass",
+    "cli_root/zpool_set/zpool_set_003_neg::readonly:guid": "pass",
+    "cli_root/zpool_set/zpool_set_003_neg::readonly:health": "pass",
+    "cli_root/zpool_set/zpool_set_003_neg::readonly:size": "pass",
+    "cli_root/zpool_set/zpool_set_003_neg::readonly:used": "pass",
+    "cli_root/zpool_status/smoke::default": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-_3f": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-v_20_24TESTPOOL_2f_24TESTFS": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-v_20fakepool": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-vx_20_24TESTPOOL_2f_24TESTFS": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-vx_20fakepool": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-x_20_24TESTPOOL_2f_24TESTFS": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-x_20fakepool": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-xv_20_24TESTPOOL_2f_24TESTFS": "pass",
+    "cli_root/zpool_status/zpool_status_001_pos::-xv_20fakepool": "pass",
+    "cli_user/zpool_list/zpool_list_002_neg::-_3f": "pass",
+    "cli_user/zpool_list/zpool_list_002_neg::-f": "pass",
+    "cli_user/zpool_list/zpool_list_002_neg::-o": "pass",
+    "cli_user/zpool_list/zpool_list_002_neg::-o_20fakeproperty": "pass",
+    "cli_user/zpool_list/zpool_list_002_neg::-o_20name_2csize_2cfakeproperty": "pass"
+  },
+  "prioritized_gaps": [
+    {
+      "name": "ZFS_IOC_POOL_DESTROY",
+      "priority": "P0",
+      "category": "ioctl",
+      "reason": "Required by nearly all ZTS cleanup.ksh scripts (`zpool destroy`)."
+    },
+    {
+      "name": "ZFS_IOC_POOL_CONFIGS",
+      "priority": "P0",
+      "category": "ioctl",
+      "reason": "Required by `libzfs` pool enumeration and `zpool list`/`status`."
+    },
+    {
+      "name": "ZFS_IOC_POOL_TRYIMPORT",
+      "priority": "P0",
+      "category": "ioctl",
+      "reason": "Required by `zpool import` discovery without mutating pool state."
+    },
+    {
+      "name": "ZFS_IOC_SET_PROP",
+      "priority": "P0",
+      "category": "ioctl",
+      "reason": "Required by `zfs set` and `zpool set` across ZTS setup scripts."
+    },
+    {
+      "name": "ZFS_IOC_INHERIT_PROP",
+      "priority": "P1",
+      "category": "ioctl",
+      "reason": "Required by `cli_root/zfs_inherit` and property reset tests."
+    },
+    {
+      "name": "ZFS_IOC_VDEV_ADD",
+      "priority": "P1",
+      "category": "ioctl",
+      "reason": "Required by `cli_root/zpool_add` and expansion tests."
+    },
+    {
+      "name": "ZFS_IOC_VDEV_SET_STATE",
+      "priority": "P1",
+      "category": "ioctl",
+      "reason": "Required by `cli_root/zpool_online`/`offline` and fault recovery."
+    },
+    {
+      "name": "ZFS_IOC_BOOKMARK",
+      "priority": "P1",
+      "category": "ioctl",
+      "reason": "Required by `zfs_bookmark`, `zfs_get_005_neg.ksh`, and incremental send."
+    },
+    {
+      "name": "ZFS_IOC_INJECT_FAULT",
+      "priority": "P1",
+      "category": "ioctl",
+      "reason": "Required by `zinject`, checksum/EIO, and scrub-repair ZTS suites."
+    },
+    {
+      "name": "ZFS_IOC_CHANNEL_PROGRAM",
+      "priority": "P2",
+      "category": "ioctl",
+      "reason": "Required by `cli_root/zfs_program` and `channel_program` suites."
+    },
+    {
+      "name": "zdb -A",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -Aqu",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -C",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -D",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -G",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -L",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -M",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -P",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -Y",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -c",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -i",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -q",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -s",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -v",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zdb -y",
+      "priority": "P2",
+      "category": "cli_flag",
+      "reason": "Referenced by zdb_args_pos.ksh"
+    },
+    {
+      "name": "zfs get aclinherit",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get canmount",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get checksum",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get devices",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get exec",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get origin",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get primarycache",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get quota",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get reservation",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get secondarycache",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get setuid",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get sharenfs",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get snapdir",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get usedbychildren",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get usedbydataset",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get usedbyrefreservation",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get usedbysnapshots",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get version",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zfs get volsize",
+      "priority": "P1",
+      "category": "zfs_property",
+      "reason": "Referenced by zfs_get_005_neg.ksh"
+    },
+    {
+      "name": "zpool get allocated",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get altroot",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get autoexpand",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get autoreplace",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get autotrim",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get bcloneratio",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get bclonesaved",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get bcloneused",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get cachefile",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get checkpoint",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get comment",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get compatibility",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get dedup_table_quota",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get dedup_table_size",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get dedupratio",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get delegation",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get expandsize",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get failmode",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@async_destroy",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@bookmark_written",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@bookmarks",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@device_rebuild",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@device_removal",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@draid",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@dynamic_gang_header",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@edonr",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@embedded_data",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@empty_bpobj",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@enabled_txg",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@extensible_dataset",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@filesystem_limits",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@hole_birth",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@large_blocks",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@log_spacemap",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@lz4_compress",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@multi_vdev_crash_dump",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@obsolete_counts",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@physical_rewrite",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@redacted_datasets",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@redaction_bookmarks",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@redaction_list_spill",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@sha512",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@skein",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@spacemap_histogram",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@spacemap_v2",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get feature@zpool_checkpoint",
+      "priority": "P2",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get fragmentation",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get freeing",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get last_scrubbed_txg",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get leaked",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get listsnapshots",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get load_guid",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    },
+    {
+      "name": "zpool get multihost",
+      "priority": "P1",
+      "category": "zpool_property",
+      "reason": "Referenced by zpool_get.cfg"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+/target
+/result
+/result-*
+__pycache__/
+*.pyc
+*.iso
+*.pem
+*.key
+*.swp
+.direnv/

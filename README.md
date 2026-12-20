@@ -1,0 +1,82 @@
+# elysian-realm
+
+**Elysian-Realm** is the declarative OS stack CLI, LiveUSB builder, ZFS storage
+provisioner, installer, and NixOS/Elysia tooling extracted from the Curie
+project family.
+
+The `elysian-realm` crate is **zero-dependency** and enforces
+`#![forbid(unsafe_code)]`.
+
+## Stack Components
+
+- **Kernel**: [Elysia / Moss](https://github.com/tyler274/moss-kernel)
+- **Bootloader**: [Sprout](https://github.com/tyler274/sprout) (opt-in Boot-on-ZFS; `useSprout = false` by default)
+- **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc)
+- **Linker**: [ElyLD](https://github.com/tyler274/ElyLD)
+- **OS Stack & Tooling**: `elysian-realm` (this repository)
+
+## CLI Overview
+
+```sh
+# Print stack components and built-in hardware profiles
+elysian-realm info
+
+# Hybrid UEFI LiveUSB (dry-run by default)
+elysian-realm live-usb plan [--moss-efi PATH] [--json]
+elysian-realm live-usb build [--moss-efi PATH] [--apply]
+elysian-realm live-usb flash --iso PATH --target /dev/sdX [--apply --yes-erase-target]
+elysian-realm live-usb verify --iso PATH [--sha256 HEX]
+
+# Declarative ZFS & multi-pool storage provisioner (pure Rust, dry-run default)
+elysian-realm provision profiles
+elysian-realm provision plan --profile cyrene [--json]
+elysian-realm provision validate --spec spec.json
+elysian-realm provision apply --spec spec.json [--apply --yes-erase-disks]
+
+# Plan-first OS installation workflow (dry-run default)
+elysian-realm install plan --profile cyrene [--flake REF] [--enable-sprout] [--json]
+elysian-realm install apply --profile cyrene [--apply --yes-erase-disks]
+
+# OS stack oracles
+elysian-realm oracle list
+elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
+```
+
+## Safety Invariants
+
+- **Dry-run by default**: `live-usb build`, `live-usb flash`, `provision apply`,
+  and `install apply` print their plan and execute nothing unless `--apply` is
+  passed.
+- **Destructive erase guards**: flashing requires `--apply --yes-erase-target`
+  and refuses mounted/system targets or non-block targets unless
+  `--allow-image-file` is set explicitly.
+- **No inline secrets**: storage specs containing inline secret fields
+  (`passphrase`, `password`, `key`, `raw_key`, `key_material`, `key_bytes`,
+  `key_hex`, `key_b64`, `secret`, `luks_passphrase`) or key material in CLI
+  arguments are refused fail-closed.
+- **Deadlock-free swap**: ZVOL swap is refused by default; profiles default to
+  Tier-0 `zswap` (`zstd`/`zsmalloc`) + Tier-1 encrypted raw/RAID1 swap.
+- **Sprout opt-in gate**: `nix/modules/sprout.nix` defaults
+  `elysian.boot.useSprout` (and its `cyrene.boot.useSprout` alias) to `false`.
+
+## Migrated Nix Definitions
+
+- `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias)
+- `nix/modules/sprout.nix`: portable Sprout Boot-on-ZFS module (`elysian.boot` + `cyrene.boot` alias)
+- `nix/packages/live-usb-oracle/`: QEMU + OVMF Live-USB and installer oracle
+- `nix/packages/zfs-provision/`: reference Python ZFS provisioner & unit tests
+- `nix/packages/sandbox/`: Firecracker/QEMU/ZTS/hardware oracle tooling
+- `nix/tests/cyrene-sprout-eval.nix`: Sprout NixOS evaluation & OVMF tests
+
+## Development
+
+```sh
+cargo fmt -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo publish --dry-run
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).

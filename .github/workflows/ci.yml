@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust (fmt, clippy, test, dry-run publish)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo publish --dry-run
+
+  python-oracles:
+    name: Python oracle unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -W error -B -m unittest discover -s nix/packages/zfs-provision -p 'test_*.py' -v
+      - run: |
+          TMPBIN=$(mktemp -d)
+          trap 'rm -rf "$TMPBIN"' EXIT
+          printf '#!/usr/bin/env bash\nexec python3 -B "%s/nix/packages/zfs-provision/provisioner.py" "$@"\n' "$PWD" > "$TMPBIN/cyrene-zfs-provision"
+          chmod +x "$TMPBIN/cyrene-zfs-provision"
+          PATH="$TMPBIN:$PATH" python3 -W error -B -m unittest discover -s nix/packages/live-usb-oracle -p 'test_*.py' -v
+      - run: |
+          PYTHONPATH=nix/packages/sandbox \
+            python3 -W error -B -m unittest \
+              test_curie_zts_runner \
+              test_curie_cyrene_hw_oracle \
+              test_assurance_gate -v
