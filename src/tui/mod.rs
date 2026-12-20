@@ -14,8 +14,8 @@ pub mod ui;
 use crate::install::InstallPlan;
 use crate::oracle::ORACLES;
 use crate::privilege::{
-    Action, CommandRequest, ElevatedCommand, EnvProbe, PrivilegeError, TargetPath, backend_slug,
-    build_elevated_command, probe_env,
+    Action, CommandRequest, ElevatedCommand, ElevationBroker, EnvProbe, PrivilegeError, TargetPath,
+    backend_slug, build_elevated_command, probe_env,
 };
 use crate::profiles::{CyreneProfileOptions, build_cyrene_spec};
 use crate::provision::{PlanOptions, ZdbStatus, build_plan, verify_pool_with_zdb};
@@ -268,6 +268,55 @@ pub fn preview_elevation_for_state(
     build_elevated_command(&req, probe)
 }
 
+/// Builds a least-privilege [`ElevationBroker`] plan routing wizard execution through
+/// `Action::ZfsProvision` (`moe.dabney.elysian.zfs.provision`) with every planned disk target
+/// and `mount_root` explicitly listed in `CommandRequest::targets`.
+pub fn build_provision_elevation_plan(
+    state: &WizardState,
+    exe: &str,
+    broker: &ElevationBroker,
+    plan: &InstallPlan,
+) -> Result<ElevatedCommand, PrivilegeError> {
+    let mut args = vec![
+        "provision".to_string(),
+        "apply".to_string(),
+        "--profile".to_string(),
+        state.profile.clone(),
+        "--root".to_string(),
+        state.mount_root.clone(),
+        "--topology".to_string(),
+        state.topology.as_str().to_string(),
+    ];
+    if state.with_bpool {
+        args.push("--with-bpool".to_string());
+    }
+    if !state.include_agents {
+        args.push("--no-agents".to_string());
+    }
+    if state.allow_image_files {
+        args.push("--allow-image-files".to_string());
+    }
+    if state.allow_zvol_swap {
+        args.push("--allow-unsafe-zvol-swap".to_string());
+    }
+    let mut targets: Vec<TargetPath> = plan
+        .storage_plan
+        .disks
+        .iter()
+        .map(|d| TargetPath::block_device(d.clone(), state.allow_image_files))
+        .collect();
+    targets.push(TargetPath::regular_path(state.mount_root.clone()));
+
+    let req = CommandRequest {
+        action: Action::ZfsProvision,
+        executable: exe.to_string(),
+        args,
+        targets,
+        extra_env: std::collections::BTreeMap::new(),
+    };
+    broker.plan(&req)
+}
+
 /// Populate Step 6 with honest plan-first execution & `zdb` verification status.
 ///
 /// Even when the confirmation gate is satisfied, this function records each
@@ -279,40 +328,43 @@ fn run_plan_first_execution(state: &mut WizardState) {
         .and_then(|p| p.to_str().map(ToOwned::to_owned))
         .unwrap_or_else(|| "/run/current-system/sw/bin/elysian-realm".to_string());
     let probe = probe_env(state.env.is_tty_stdin && state.env.is_tty_stdout);
-    match preview_elevation_for_state(state, &exe, probe) {
-        Ok(cmd) => {
-            state.record_step_result(
-                "privilege",
-                "elevation-preview",
-                VerifyStatus::Skipped,
-                format!(
-                    "backend={} polkit={} env_clear={}",
-                    backend_slug(cmd.backend),
-                    cmd.polkit_action_id.unwrap_or("none"),
-                    cmd.env_clear
-                ),
-            );
-        }
-        Err(PrivilegeError::BackendRefused(reason)) => {
-            state.record_step_result(
-                "privilege",
-                "elevation-preview",
-                VerifyStatus::Skipped,
-                reason.to_string(),
-            );
-        }
-        Err(err) => {
-            state.record_step_result(
-                "privilege",
-                "elevation-preview",
-                VerifyStatus::Fail,
-                err.to_string(),
-            );
-        }
-    }
+    let broker = ElevationBroker::new(probe, state.dry_run);
     match build_install_plan_from_state(state) {
         Ok(plan) => {
             state.planned_step_count = plan.steps.len();
+            match build_provision_elevation_plan(state, &exe, &broker, &plan) {
+                Ok(cmd) => {
+                    state.record_step_result(
+                        "privilege",
+                        "zfs-provision-elevation",
+                        VerifyStatus::Skipped,
+                        format!(
+                            "mode={} backend={} polkit={} env_clear={} disks={}",
+                            broker.mode_label(),
+                            backend_slug(cmd.backend),
+                            cmd.polkit_action_id.unwrap_or("none"),
+                            cmd.env_clear,
+                            plan.storage_plan.disks.len()
+                        ),
+                    );
+                }
+                Err(PrivilegeError::BackendRefused(reason)) => {
+                    state.record_step_result(
+                        "privilege",
+                        "zfs-provision-elevation",
+                        VerifyStatus::Skipped,
+                        reason.to_string(),
+                    );
+                }
+                Err(err) => {
+                    state.record_step_result(
+                        "privilege",
+                        "zfs-provision-elevation",
+                        VerifyStatus::Fail,
+                        err.to_string(),
+                    );
+                }
+            }
             for step in &plan.steps {
                 state.record_step_result(
                     step.phase.clone(),
@@ -564,5 +616,140 @@ mod tests {
             trav_err,
             Err(PrivilegeError::InvalidTargetPath(_))
         ));
+    }
+
+    #[test]
+    fn tui_wizard_routes_through_elevation_broker_and_loopback_zdb() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+
+        let mut state = WizardState::new(EnvSummary::default());
+        state.allow_image_files = true;
+        state.with_bpool = true;
+        state.verify_zdb = true;
+        let plan = build_install_plan_from_state(&state).unwrap();
+
+        let exe = "/nix/store/000/bin/elysian-realm";
+        for (probe, expected_backend, expected_mode) in [
+            (
+                EnvProbe {
+                    is_root: false,
+                    graphical: true,
+                    interactive: true,
+                    has_pkexec: true,
+                    has_run0: true,
+                    has_sudo: true,
+                },
+                "polkit",
+                "polkit",
+            ),
+            (
+                EnvProbe {
+                    is_root: false,
+                    graphical: false,
+                    interactive: true,
+                    has_pkexec: false,
+                    has_run0: true,
+                    has_sudo: true,
+                },
+                "run0",
+                "run0",
+            ),
+            (
+                EnvProbe {
+                    is_root: false,
+                    graphical: false,
+                    interactive: true,
+                    has_pkexec: false,
+                    has_run0: false,
+                    has_sudo: true,
+                },
+                "sudo",
+                "sudo",
+            ),
+            (
+                EnvProbe {
+                    is_root: false,
+                    graphical: false,
+                    interactive: false,
+                    has_pkexec: false,
+                    has_run0: true,
+                    has_sudo: false,
+                },
+                "run0",
+                "dry-run",
+            ),
+        ] {
+            let broker = ElevationBroker::new(probe, expected_mode == "dry-run");
+            assert_eq!(broker.mode_label(), expected_mode);
+            let cmd = build_provision_elevation_plan(&state, exe, &broker, &plan).unwrap();
+            assert_eq!(backend_slug(cmd.backend), expected_backend);
+            assert_eq!(
+                cmd.polkit_action_id,
+                Some(crate::privilege::POLKIT_ZFS_PROVISION)
+            );
+            assert!(cmd.env_clear);
+            assert!(cmd.argv.iter().any(|a| a == "--with-bpool"));
+            assert!(cmd.argv.iter().any(|a| a == "--allow-image-files"));
+        }
+
+        // Verify non-/dev/ disk target is rejected when allow_image_files=false.
+        let mut strict_state = state.clone();
+        strict_state.allow_image_files = false;
+        let mut fake_plan = plan.clone();
+        fake_plan.storage_plan.disks = vec!["/tmp/loop.img".to_string()];
+        let run0_broker = ElevationBroker::new(
+            EnvProbe {
+                is_root: false,
+                graphical: false,
+                interactive: true,
+                has_pkexec: false,
+                has_run0: true,
+                has_sudo: false,
+            },
+            false,
+        );
+        assert!(matches!(
+            build_provision_elevation_plan(&strict_state, exe, &run0_broker, &fake_plan),
+            Err(PrivilegeError::NonDevTargetRefused(_))
+        ));
+
+        // Walk headless TestBackend through Review -> Execute -> Step 6 log.
+        state.step = WizardStep::Review;
+        state.focus_index = 0;
+        state.handle_key(WizardKey::Toggle);
+        assert!(!state.dry_run);
+        state.handle_key(WizardKey::Down);
+        state.handle_key(WizardKey::Enter);
+        for ch in CONFIRM_PHRASE.chars() {
+            state.handle_key(WizardKey::Char(ch));
+        }
+        state.handle_key(WizardKey::Enter);
+        let action = state.handle_key(WizardKey::ConfirmExecute);
+        assert_eq!(action, WizardAction::StartExecute);
+        run_plan_first_execution(&mut state);
+        assert!(
+            state
+                .execution_log
+                .iter()
+                .any(|e| e.phase == "privilege" && e.step == "zfs-provision-elevation")
+        );
+        let rendered = render_to_string(&state, 80, 24);
+        assert!(rendered.contains("zfs-provision-elevation"));
+
+        // Exercise sparse loopback image creation + zdb check honestly.
+        let tmp = std::env::temp_dir().join(format!(
+            "elysian-tui-loopback-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let img = tmp.join("rpool-disk0.img");
+        let created = crate::provision::create_sparse_images(&[img.as_path()], 64);
+        assert!(created.is_ok(), "{created:?}");
+        assert!(img.is_file());
+        let zdb_report = verify_pool_with_zdb(img.to_str().unwrap(), "nonexistent-zdb-bin", false);
+        assert_eq!(zdb_report.status, ZdbStatus::Skipped);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

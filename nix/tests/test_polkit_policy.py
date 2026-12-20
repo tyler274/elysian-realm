@@ -86,6 +86,12 @@ class PolkitPolicyTests(unittest.TestCase):
             self.assertNotIn(Path(exec_path).name, FORBIDDEN_SHELL_BASENAMES)
         self.assertEqual(found_ids, EXPECTED_ACTION_IDS)
 
+    def test_live_usb_imports_polkit_and_sshd_modules(self) -> None:
+        live_usb = Path(__file__).resolve().parents[1] / "modules" / "live-usb.nix"
+        text = live_usb.read_text(encoding="utf-8")
+        self.assertIn("./polkit.nix", text)
+        self.assertIn("./sshd.nix", text)
+
 
 if __name__ == "__main__":
     unittest.main()
