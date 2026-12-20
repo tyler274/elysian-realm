@@ -13,6 +13,10 @@ pub mod ui;
 
 use crate::install::InstallPlan;
 use crate::oracle::ORACLES;
+use crate::privilege::{
+    Action, CommandRequest, ElevatedCommand, EnvProbe, PrivilegeError, TargetPath, backend_slug,
+    build_elevated_command, probe_env,
+};
 use crate::profiles::{CyreneProfileOptions, build_cyrene_spec};
 use crate::provision::{PlanOptions, ZdbStatus, build_plan, verify_pool_with_zdb};
 use crate::tui::state::{EnvSummary, VerifyStatus, WizardAction, WizardKey, WizardState};
@@ -241,12 +245,71 @@ pub fn run_tui(mut state: WizardState, force_json: bool) -> Result<WizardState, 
     Ok(state)
 }
 
+/// Preview the least-privilege elevated command contract for `state` without executing it.
+pub fn preview_elevation_for_state(
+    state: &WizardState,
+    exe: &str,
+    probe: EnvProbe,
+) -> Result<ElevatedCommand, PrivilegeError> {
+    let req = CommandRequest {
+        action: Action::BootInstall,
+        executable: exe.to_string(),
+        args: vec![
+            "install".to_string(),
+            "apply".to_string(),
+            "--profile".to_string(),
+            state.profile.clone(),
+            "--root".to_string(),
+            state.mount_root.clone(),
+        ],
+        targets: vec![TargetPath::regular_path(state.mount_root.clone())],
+        extra_env: std::collections::BTreeMap::new(),
+    };
+    build_elevated_command(&req, probe)
+}
+
 /// Populate Step 6 with honest plan-first execution & `zdb` verification status.
 ///
 /// Even when the confirmation gate is satisfied, this function records each
 /// step honestly as `pass` / `fail` / `skipped` without fabricating success.
 fn run_plan_first_execution(state: &mut WizardState) {
     state.execution_log.clear();
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.to_str().map(ToOwned::to_owned))
+        .unwrap_or_else(|| "/run/current-system/sw/bin/elysian-realm".to_string());
+    let probe = probe_env(state.env.is_tty_stdin && state.env.is_tty_stdout);
+    match preview_elevation_for_state(state, &exe, probe) {
+        Ok(cmd) => {
+            state.record_step_result(
+                "privilege",
+                "elevation-preview",
+                VerifyStatus::Skipped,
+                format!(
+                    "backend={} polkit={} env_clear={}",
+                    backend_slug(cmd.backend),
+                    cmd.polkit_action_id.unwrap_or("none"),
+                    cmd.env_clear
+                ),
+            );
+        }
+        Err(PrivilegeError::BackendRefused(reason)) => {
+            state.record_step_result(
+                "privilege",
+                "elevation-preview",
+                VerifyStatus::Skipped,
+                reason.to_string(),
+            );
+        }
+        Err(err) => {
+            state.record_step_result(
+                "privilege",
+                "elevation-preview",
+                VerifyStatus::Fail,
+                err.to_string(),
+            );
+        }
+    }
     match build_install_plan_from_state(state) {
         Ok(plan) => {
             state.planned_step_count = plan.steps.len();
@@ -458,5 +521,48 @@ mod tests {
         let plan = build_install_plan_from_state(&state).unwrap();
         assert!(!plan.enable_sprout);
         assert!(plan.steps.iter().any(|s| s.step == "post-check-zdb"));
+    }
+
+    #[test]
+    fn preview_elevation_for_state_enforces_privilege_broker_rules() {
+        let state = WizardState::new(EnvSummary::default());
+        let interactive_probe = EnvProbe {
+            is_root: false,
+            graphical: false,
+            interactive: true,
+            has_pkexec: false,
+            has_run0: true,
+            has_sudo: false,
+        };
+        let cmd = preview_elevation_for_state(
+            &state,
+            "/nix/store/000/bin/elysian-realm",
+            interactive_probe,
+        )
+        .unwrap();
+        assert_eq!(
+            cmd.polkit_action_id,
+            Some(crate::privilege::POLKIT_BOOT_INSTALL)
+        );
+        assert!(cmd.env_clear);
+        assert_eq!(cmd.argv[0], "run0");
+
+        let shell_err = preview_elevation_for_state(&state, "/bin/sh", interactive_probe);
+        assert!(matches!(
+            shell_err,
+            Err(PrivilegeError::ForbiddenShellExecutable(_))
+        ));
+
+        let mut bad_state = state;
+        bad_state.mount_root = "/mnt/../etc".to_string();
+        let trav_err = preview_elevation_for_state(
+            &bad_state,
+            "/nix/store/000/bin/elysian-realm",
+            interactive_probe,
+        );
+        assert!(matches!(
+            trav_err,
+            Err(PrivilegeError::InvalidTargetPath(_))
+        ));
     }
 }

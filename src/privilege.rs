@@ -133,6 +133,74 @@ pub enum Backend {
     Refuse { reason: &'static str },
 }
 
+/// Returns `true` if `arg` carries a forbidden secret-bearing CLI flag
+/// (either bare `--flag` or `--flag=value`).
+pub fn is_forbidden_secret_flag(arg: &str) -> bool {
+    let key = split_flag_name(arg);
+    FORBIDDEN_SECRET_FLAGS.contains(&key)
+}
+
+/// Parse an action slug back into an [`Action`].
+pub fn parse_action_slug(slug: &str) -> Option<Action> {
+    match slug {
+        "plan" => Some(Action::Plan),
+        "info" => Some(Action::Info),
+        "oracle" => Some(Action::Oracle),
+        "verify-image" => Some(Action::VerifyImage),
+        "tui-navigate" => Some(Action::TuiNavigate),
+        "dry-run" => Some(Action::DryRun),
+        "liveusb-flash" => Some(Action::LiveUsbFlash),
+        "zfs-provision" => Some(Action::ZfsProvision),
+        "boot-install" => Some(Action::BootInstall),
+        "net-apply" => Some(Action::NetApply),
+        _ => None,
+    }
+}
+
+/// Static lowercase identifier for a [`Backend`].
+pub const fn backend_slug(backend: Backend) -> &'static str {
+    match backend {
+        Backend::AlreadyRoot => "already-root",
+        Backend::Polkit => "polkit",
+        Backend::Run0 => "run0",
+        Backend::Sudo => "sudo",
+        Backend::Refuse { .. } => "refuse",
+    }
+}
+
+fn path_has_executable(name: &str) -> bool {
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&path_var).any(|dir| dir.join(name).is_file())
+}
+
+fn is_effective_root() -> bool {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return false;
+    };
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("Uid:") {
+            // Format: real effective saved fs
+            return rest.split_whitespace().nth(1) == Some("0");
+        }
+    }
+    false
+}
+
+/// Probe the live process environment without invoking external commands or `unsafe`.
+pub fn probe_env(interactive: bool) -> EnvProbe {
+    EnvProbe {
+        is_root: is_effective_root(),
+        graphical: std::env::var_os("DISPLAY").is_some()
+            || std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        interactive,
+        has_pkexec: path_has_executable("pkexec"),
+        has_run0: path_has_executable("run0"),
+        has_sudo: path_has_executable("sudo"),
+    }
+}
+
 /// Deterministically select an elevation backend from `probe`.
 pub const fn select_backend(probe: EnvProbe) -> Backend {
     if probe.is_root {
@@ -192,6 +260,8 @@ pub struct CommandRequest {
     pub action: Action,
     pub executable: String,
     pub args: Vec<String>,
+    /// Validated target paths referenced by `args`. Callers must list every target path
+    /// here as well as in `args` so `/dev/` prefix and traversal checks run fail closed.
     pub targets: Vec<TargetPath>,
     pub extra_env: BTreeMap<String, String>,
 }
@@ -261,7 +331,31 @@ fn has_control_bytes(s: &str) -> bool {
 }
 
 fn has_parent_traversal(s: &str) -> bool {
-    s.split('/').any(|seg| seg == "..")
+    let b = s.as_bytes();
+    let mut start = 0;
+    let mut i = 0;
+    while i <= b.len() {
+        if i == b.len() || b[i] == b'/' {
+            if i - start == 2 && b[start] == b'.' && b[start + 1] == b'.' {
+                return true;
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn path_basename(path: &str) -> &str {
+    let b = path.as_bytes();
+    let mut i = b.len();
+    while i > 0 {
+        i -= 1;
+        if b[i] == b'/' {
+            return &path[i + 1..];
+        }
+    }
+    path
 }
 
 fn validate_executable(exe: &str) -> Result<(), PrivilegeError> {
@@ -272,7 +366,7 @@ fn validate_executable(exe: &str) -> Result<(), PrivilegeError> {
     {
         return Err(PrivilegeError::InvalidExecutable(exe.to_string()));
     }
-    let base = exe.rsplit('/').next().unwrap_or(exe);
+    let base = path_basename(exe);
     if base.is_empty() || FORBIDDEN_EXECUTABLES.contains(&base) {
         return Err(PrivilegeError::ForbiddenShellExecutable(exe.to_string()));
     }
@@ -283,7 +377,7 @@ fn validate_arg(arg: &str) -> Result<(), PrivilegeError> {
     if has_control_bytes(arg) {
         return Err(PrivilegeError::InvalidArg(arg.to_string()));
     }
-    let key = arg.split_once('=').map_or(arg, |(k, _)| k);
+    let key = split_flag_name(arg);
     if FORBIDDEN_SECRET_FLAGS.contains(&key) {
         return Err(PrivilegeError::ForbiddenSecretFlag(key.to_string()));
     }
@@ -301,14 +395,91 @@ fn validate_target(target: &TargetPath) -> Result<(), PrivilegeError> {
     Ok(())
 }
 
+fn split_flag_name(arg: &str) -> &str {
+    let bytes = arg.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'=' {
+            return &arg[..i];
+        }
+        i += 1;
+    }
+    arg
+}
+
+fn contains_ascii_icase(haystack: &str, needle_upper: &[u8]) -> bool {
+    let h = haystack.as_bytes();
+    if needle_upper.is_empty() || needle_upper.len() > h.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i + needle_upper.len() <= h.len() {
+        let mut j = 0;
+        let mut matched = true;
+        while j < needle_upper.len() {
+            if h[i + j].to_ascii_uppercase() != needle_upper[j] {
+                matched = false;
+                break;
+            }
+            j += 1;
+        }
+        if matched {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn ends_with_ascii_icase(haystack: &str, suffix_upper: &[u8]) -> bool {
+    let h = haystack.as_bytes();
+    if suffix_upper.len() > h.len() {
+        return false;
+    }
+    let start = h.len() - suffix_upper.len();
+    let mut j = 0;
+    while j < suffix_upper.len() {
+        if h[start + j].to_ascii_uppercase() != suffix_upper[j] {
+            return false;
+        }
+        j += 1;
+    }
+    true
+}
+
+fn is_forbidden_env_key(key: &str) -> bool {
+    FORBIDDEN_ENV_KEYS
+        .iter()
+        .any(|forbidden| key.eq_ignore_ascii_case(forbidden))
+}
+
 fn is_secret_env_name(key: &str) -> bool {
-    let upper = key.to_ascii_uppercase();
-    upper.contains("PASS")
-        || upper.contains("SECRET")
-        || upper.contains("TOKEN")
-        || upper.contains("PRIVATE_KEY")
-        || upper.ends_with("_KEY")
-        || upper == "KEY"
+    contains_ascii_icase(key, b"PASS")
+        || contains_ascii_icase(key, b"SECRET")
+        || contains_ascii_icase(key, b"TOKEN")
+        || contains_ascii_icase(key, b"PRIVATE_KEY")
+        || ends_with_ascii_icase(key, b"_KEY")
+        || key.eq_ignore_ascii_case("KEY")
+}
+
+fn check_env_entry(backend: Backend, k: &str, v: &str) -> Result<bool, PrivilegeError> {
+    if has_control_bytes(k) || has_control_bytes(v) || k.is_empty() {
+        return Err(PrivilegeError::ForbiddenEnvKey(k.to_string()));
+    }
+    if is_forbidden_env_key(k) {
+        return Err(PrivilegeError::ForbiddenEnvKey(k.to_string()));
+    }
+    if is_secret_env_name(k) {
+        return Err(PrivilegeError::SecretEnvKey(k.to_string()));
+    }
+    // Only display/session vars are permitted for Polkit graphical auth agents.
+    let allowed_for_polkit = matches!(backend, Backend::Polkit)
+        && matches!(k, "DISPLAY" | "WAYLAND_DISPLAY" | "XDG_RUNTIME_DIR");
+    if allowed_for_polkit {
+        Ok(true)
+    } else {
+        Err(PrivilegeError::ForbiddenEnvKey(k.to_string()))
+    }
 }
 
 fn build_scrubbed_env(
@@ -321,29 +492,19 @@ fn build_scrubbed_env(
     env.insert("LANG".to_string(), "C".to_string());
 
     for (k, v) in extra {
-        if has_control_bytes(k) || has_control_bytes(v) || k.is_empty() {
-            return Err(PrivilegeError::ForbiddenEnvKey(k.clone()));
-        }
-        let upper = k.to_ascii_uppercase();
-        if FORBIDDEN_ENV_KEYS.contains(&upper.as_str()) {
-            return Err(PrivilegeError::ForbiddenEnvKey(k.clone()));
-        }
-        if is_secret_env_name(&upper) {
-            return Err(PrivilegeError::SecretEnvKey(k.clone()));
-        }
-        // Only display/session vars are permitted for Polkit graphical auth agents.
-        let allowed_for_polkit = matches!(backend, Backend::Polkit)
-            && matches!(
-                k.as_str(),
-                "DISPLAY" | "WAYLAND_DISPLAY" | "XDG_RUNTIME_DIR"
-            );
-        if allowed_for_polkit {
+        if check_env_entry(backend, k, v)? {
             env.insert(k.clone(), v.clone());
-        } else {
-            return Err(PrivilegeError::ForbiddenEnvKey(k.clone()));
         }
     }
     Ok(env)
+}
+
+/// Rejects unprivileged actions before any backend selection or command construction.
+pub const fn ensure_privileged(action: Action) -> Result<(), PrivilegeError> {
+    if !action.is_privileged() {
+        return Err(PrivilegeError::UnprivilegedAction(action));
+    }
+    Ok(())
 }
 
 /// Build a validated, least-privilege, argv-only command for `req`.
@@ -353,9 +514,7 @@ pub fn build_elevated_command(
     req: &CommandRequest,
     probe: EnvProbe,
 ) -> Result<ElevatedCommand, PrivilegeError> {
-    if !req.action.is_privileged() {
-        return Err(PrivilegeError::UnprivilegedAction(req.action));
-    }
+    ensure_privileged(req.action)?;
     let backend = select_backend(probe);
     if let Backend::Refuse { reason } = backend {
         return Err(PrivilegeError::BackendRefused(reason));
@@ -626,6 +785,30 @@ mod tests {
     }
 
     #[test]
+    fn action_slug_backend_slug_and_secret_flag_helpers() {
+        for action in [
+            Action::Plan,
+            Action::Info,
+            Action::Oracle,
+            Action::VerifyImage,
+            Action::TuiNavigate,
+            Action::DryRun,
+            Action::LiveUsbFlash,
+            Action::ZfsProvision,
+            Action::BootInstall,
+            Action::NetApply,
+        ] {
+            assert_eq!(parse_action_slug(action.slug()), Some(action));
+        }
+        assert_eq!(parse_action_slug("unknown"), None);
+        assert!(is_forbidden_secret_flag("--token=leak"));
+        assert!(is_forbidden_secret_flag("--passphrase"));
+        assert!(!is_forbidden_secret_flag("--profile"));
+        assert_eq!(backend_slug(Backend::Polkit), "polkit");
+        assert_eq!(backend_slug(Backend::Refuse { reason: "x" }), "refuse");
+    }
+
+    #[test]
     fn rejects_shells_secrets_traversal_and_non_dev_targets() {
         let probe = EnvProbe {
             is_root: false,
@@ -717,5 +900,163 @@ mod tests {
             build_elevated_command(&secret_env, probe),
             Err(PrivilegeError::SecretEnvKey(_))
         ));
+    }
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    const ALL_ACTIONS: [Action; 10] = [
+        Action::Plan,
+        Action::Info,
+        Action::Oracle,
+        Action::VerifyImage,
+        Action::TuiNavigate,
+        Action::DryRun,
+        Action::LiveUsbFlash,
+        Action::ZfsProvision,
+        Action::BootInstall,
+        Action::NetApply,
+    ];
+
+    fn any_action() -> Action {
+        let idx: usize = kani::any();
+        ALL_ACTIONS[idx % ALL_ACTIONS.len()]
+    }
+
+    fn any_probe() -> EnvProbe {
+        EnvProbe {
+            is_root: kani::any(),
+            graphical: kani::any(),
+            interactive: kani::any(),
+            has_pkexec: kani::any(),
+            has_run0: kani::any(),
+            has_sudo: kani::any(),
+        }
+    }
+
+    #[kani::proof]
+    fn proof_unprivileged_actions_never_elevate() {
+        let action = any_action();
+        let probe = any_probe();
+        // Exercise the exact gate called first by `build_elevated_command` without
+        // dragging unreachable `BTreeMap` node-rebalancing paths into CBMC.
+        let gate = ensure_privileged(action);
+        if !action.is_privileged() {
+            assert!(action.polkit_action_id().is_none());
+            assert!(matches!(
+                gate,
+                Err(PrivilegeError::UnprivilegedAction(a)) if a as u8 == action as u8
+            ));
+        } else {
+            assert!(gate.is_ok());
+            assert!(action.polkit_action_id().is_some());
+            if !probe.is_root && !probe.interactive && !probe.graphical {
+                assert!(matches!(select_backend(probe), Backend::Refuse { .. }));
+            }
+        }
+    }
+
+    #[kani::proof]
+    fn proof_select_backend_total_and_deterministic() {
+        let probe = any_probe();
+        let first = select_backend(probe);
+        let second = select_backend(probe);
+        // Compare variant tags and static reason pointers/lengths directly so
+        // CBMC does not unwind builtin `memcmp` over `&'static str`.
+        let same = match (first, second) {
+            (Backend::AlreadyRoot, Backend::AlreadyRoot)
+            | (Backend::Polkit, Backend::Polkit)
+            | (Backend::Run0, Backend::Run0)
+            | (Backend::Sudo, Backend::Sudo) => true,
+            (Backend::Refuse { reason: a }, Backend::Refuse { reason: b }) => {
+                a.len() == b.len() && core::ptr::eq(a.as_ptr(), b.as_ptr())
+            }
+            _ => false,
+        };
+        assert!(same);
+
+        if probe.is_root {
+            assert!(matches!(first, Backend::AlreadyRoot));
+        } else if !probe.interactive && !probe.graphical {
+            assert!(matches!(first, Backend::Refuse { .. }));
+        } else if !probe.has_pkexec && !probe.has_run0 && !probe.has_sudo {
+            assert!(matches!(first, Backend::Refuse { .. }));
+        } else if probe.graphical && probe.has_pkexec {
+            assert!(matches!(first, Backend::Polkit));
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(16)]
+    fn proof_validate_executable_rejects_shells_and_traversal() {
+        assert!(validate_executable("").is_err());
+        assert!(validate_executable("rel").is_err());
+        assert!(validate_executable("/a/../b").is_err());
+        assert!(validate_executable("/a\0").is_err());
+        assert!(validate_executable("/a\n").is_err());
+
+        const SHELLS: [&str; 6] = [
+            "/bin/sh",
+            "/bin/bash",
+            "/bin/dash",
+            "/bin/zsh",
+            "/bin/env",
+            "/bin/exec",
+        ];
+        let idx: usize = kani::any();
+        assert!(matches!(
+            validate_executable(SHELLS[idx % SHELLS.len()]),
+            Err(PrivilegeError::ForbiddenShellExecutable(_))
+        ));
+    }
+
+    #[kani::proof]
+    #[kani::unwind(16)]
+    fn proof_validate_target_enforces_dev_prefix_fail_closed() {
+        let requires_dev: bool = kani::any();
+        let opt_in: bool = kani::any();
+        let target = TargetPath {
+            path: "/tmp/a".to_string(),
+            requires_dev_prefix: requires_dev,
+            allow_non_dev_opt_in: opt_in,
+        };
+        let res = validate_target(&target);
+        if requires_dev && !opt_in {
+            assert!(matches!(res, Err(PrivilegeError::NonDevTargetRefused(_))));
+        } else {
+            assert!(res.is_ok());
+        }
+
+        let traversal = TargetPath {
+            path: "/dev/../x".to_string(),
+            requires_dev_prefix: requires_dev,
+            allow_non_dev_opt_in: opt_in,
+        };
+        assert!(matches!(
+            validate_target(&traversal),
+            Err(PrivilegeError::InvalidTargetPath(_))
+        ));
+    }
+
+    #[kani::proof]
+    #[kani::unwind(16)]
+    fn proof_secret_flags_and_forbidden_env_rejected() {
+        assert!(is_forbidden_secret_flag("--passphrase"));
+        assert!(is_forbidden_secret_flag("--passphrase=x"));
+        assert!(is_forbidden_secret_flag("--raw-key"));
+        assert!(is_forbidden_secret_flag("--token=a"));
+        assert!(!is_forbidden_secret_flag("--profile"));
+
+        assert!(is_forbidden_env_key("LD_PRELOAD"));
+        assert!(is_forbidden_env_key("ld_preload"));
+        assert!(is_forbidden_env_key("PYTHONPATH"));
+        assert!(!is_forbidden_env_key("WAYLAND_DISPLAY"));
+
+        assert!(is_secret_env_name("ZFS_PASSPHRASE"));
+        assert!(is_secret_env_name("API_TOKEN"));
+        assert!(is_secret_env_name("MY_SECRET"));
+        assert!(!is_secret_env_name("DISPLAY"));
     }
 }

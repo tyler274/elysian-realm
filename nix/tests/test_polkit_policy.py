@@ -50,6 +50,10 @@ class PolkitPolicyTests(unittest.TestCase):
         text = POLICY_MODULE.read_text(encoding="utf-8")
         self.assertIn("lib.mkEnableOption", text)
         self.assertIn('lib.hasPrefix "/nix/store/"', text)
+        self.assertIn('lib.hasInfix "/../"', text)
+        self.assertIn('lib.hasSuffix "/.."', text)
+        for ws in ('" "', '"\\t"', '"\\n"', '"\\r"'):
+            self.assertIn(ws, text)
         for aid in EXPECTED_ACTION_IDS:
             self.assertIn(aid, text)
         for tag in ("allow_any", "allow_inactive", "allow_active"):

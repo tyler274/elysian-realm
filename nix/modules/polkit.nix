@@ -99,6 +99,14 @@ in
         bad = lib.filterAttrs (
           _: p:
           !(lib.hasPrefix "/nix/store/" p)
+          || lib.hasInfix "/../" p
+          || lib.hasSuffix "/.." p
+          || lib.any (ws: lib.hasInfix ws p) [
+            " "
+            "\t"
+            "\n"
+            "\r"
+          ]
           || lib.any (sh: lib.hasSuffix "/${sh}" p) [
             "sh"
             "bash"
