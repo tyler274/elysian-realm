@@ -13,9 +13,12 @@ exclude = ["nix/**", "tests/**", ".github/**", ".githooks/**", "scripts/**", "fl
 
 [dependencies]
 clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+crossterm = { version = "0.28.1", default-features = false, features = ["events"] }
+ratatui = { version = "0.29.0", default-features = false, features = ["crossterm"] }
 
 [lints.rust]
 unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 [lints.clippy]
 all = "warn"

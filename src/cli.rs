@@ -6,6 +6,8 @@ use crate::live_usb::{LiveUsbBuildPlan, flash_iso, run_build, verify_iso};
 use crate::oracle::{ORACLES, run_oracle};
 use crate::profiles::{CyreneProfileOptions, PROFILES, build_cyrene_spec, find_profile};
 use crate::provision::{PlanOptions, ZdbStatus, build_plan, execute_plan, verify_pool_with_zdb};
+use crate::tui::state::{Topology, WizardState};
+use crate::tui::{detect_env_summary, run_tui};
 use crate::{STACK_COMPONENTS, VERSION};
 use clap::error::ErrorKind;
 use clap::{Args, Parser, Subcommand};
@@ -230,6 +232,29 @@ enum InstallCommand {
         apply: bool,
         #[arg(long)]
         yes_erase_disks: bool,
+    },
+    /// Launch the interactive headless-friendly LiveUSB installer TextUI (requires TTY).
+    Tui {
+        #[arg(long, default_value = "cyrene")]
+        profile: String,
+        #[arg(long, default_value = ".#Cyrene")]
+        flake: String,
+        #[arg(long, default_value = "/mnt")]
+        root: String,
+        #[arg(long)]
+        topology: Option<String>,
+        #[arg(long)]
+        with_bpool: bool,
+        #[arg(long)]
+        no_agents: bool,
+        #[arg(long)]
+        allow_image_files: bool,
+        #[arg(long)]
+        verify_zdb: bool,
+        #[arg(long)]
+        enable_sprout: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -607,6 +632,51 @@ fn cmd_install(command: InstallCommand, out: &mut dyn Write) -> Result<(), Strin
             apply,
             yes_erase_disks,
         } => (args, true, apply, yes_erase_disks),
+        InstallCommand::Tui {
+            profile,
+            flake,
+            root,
+            topology,
+            with_bpool,
+            no_agents,
+            allow_image_files,
+            verify_zdb,
+            enable_sprout,
+            json,
+        } => {
+            if find_profile(&profile).is_none() {
+                return Err(format!("unknown profile `{profile}` (available: cyrene)"));
+            }
+            let mut state = WizardState::new(detect_env_summary());
+            state.profile = profile;
+            state.flake_ref = flake;
+            state.mount_root = root;
+            state.with_bpool = with_bpool;
+            state.include_agents = !no_agents;
+            state.allow_image_files = allow_image_files;
+            if verify_zdb {
+                state.verify_zdb = true;
+            }
+            state.enable_sprout = enable_sprout;
+            if let Some(topo_str) = topology {
+                let topo = match topo_str.as_str() {
+                    "single" => Topology::Single,
+                    "mirror" => Topology::Mirror,
+                    "raidz1" => Topology::Raidz1,
+                    "raidz2" => Topology::Raidz2,
+                    "raidz3" => Topology::Raidz3,
+                    other => {
+                        return Err(format!(
+                            "unknown topology `{other}` (expected single|mirror|raidz1|raidz2|raidz3)"
+                        ));
+                    }
+                };
+                state.topology = topo;
+                state.disk_count = topo.min_disks();
+            }
+            state.recompute_preflight();
+            return run_tui(state, json).map(|_| ());
+        }
     };
     let profile_opts = CyreneProfileOptions {
         rpool_topology: args.topology,
@@ -808,5 +878,8 @@ mod tests {
 
         let (res, _) = run(&["unknown-subcommand"]);
         assert!(res.is_err());
+
+        let (res, _) = run(&["install", "tui", "--json"]);
+        assert!(res.is_err(), "install tui --json must fail closed");
     }
 }

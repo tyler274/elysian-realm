@@ -4,8 +4,9 @@
 provisioner, installer, and NixOS/Elysia tooling extracted from the Curie
 project family.
 
-The `elysian-realm` crate is **zero-dependency** and enforces
-`#![forbid(unsafe_code)]`.
+The `elysian-realm` crate enforces `#![forbid(unsafe_code)]` and keeps its
+dependency footprint minimal (`clap` for CLI parsing, `ratatui` + `crossterm`
+for the interactive LiveUSB installer TUI).
 
 ## Stack Components
 
@@ -36,6 +37,7 @@ elysian-realm provision apply --spec spec.json [--apply --yes-erase-disks]
 # Plan-first OS installation workflow (dry-run default)
 elysian-realm install plan --profile cyrene [--flake REF] [--enable-sprout] [--json]
 elysian-realm install apply --profile cyrene [--apply --yes-erase-disks]
+elysian-realm install tui [--profile cyrene] [--topology TOPO] [--with-bpool] [--enable-sprout]
 
 # OS stack oracles
 elysian-realm oracle list

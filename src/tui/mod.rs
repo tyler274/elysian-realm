@@ -1,0 +1,462 @@
+//! Headless-friendly `ratatui` TextUI LiveUSB OS installer.
+//!
+//! Architecture:
+//! - [`state`]: pure-safe, zero-I/O 6-step deterministic wizard state machine.
+//! - [`ui`]: `ratatui` renderer supporting `80x24`, `120x40`, and compact `24x10`.
+//! - [`kani_proofs`]: zero-`kani::assume` formal verification harnesses.
+//! - [`TerminalGuard`]: RAII drop guard restoring raw mode, alternate screen, and cursor.
+
+#[cfg(kani)]
+pub mod kani_proofs;
+pub mod state;
+pub mod ui;
+
+use crate::install::InstallPlan;
+use crate::oracle::ORACLES;
+use crate::profiles::{CyreneProfileOptions, build_cyrene_spec};
+use crate::provision::{PlanOptions, ZdbStatus, build_plan, verify_pool_with_zdb};
+use crate::tui::state::{EnvSummary, VerifyStatus, WizardAction, WizardKey, WizardState};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::execute;
+use crossterm::terminal::{
+    EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
+};
+use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
+use std::io::{self, IsTerminal, Stdout};
+use std::time::Duration;
+
+/// Check whether an interactive TUI session is allowed for the current caller.
+///
+/// Fails closed when `--json` is requested or either stdin/stdout is not a TTY,
+/// ensuring scripted CLI commands are never hijacked.
+pub fn check_tui_tty(
+    stdin_is_tty: bool,
+    stdout_is_tty: bool,
+    force_json: bool,
+) -> Result<(), String> {
+    if force_json {
+        return Err(
+            "cannot launch interactive TUI with --json (use `elysian-realm install plan --json`)"
+                .into(),
+        );
+    }
+    if !stdin_is_tty || !stdout_is_tty {
+        return Err(
+            "interactive TUI requires both stdin and stdout to be TTYs (use `elysian-realm install plan` for non-interactive mode)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Check TTY eligibility using the live process streams.
+pub fn check_tui_tty_from_env(force_json: bool) -> Result<(), String> {
+    check_tui_tty(
+        io::stdin().is_terminal(),
+        io::stdout().is_terminal(),
+        force_json,
+    )
+}
+
+/// Collect a non-secret environment summary for Step 1 (`Welcome & Environment`).
+pub fn detect_env_summary() -> EnvSummary {
+    let stdin_tty = io::stdin().is_terminal();
+    let stdout_tty = io::stdout().is_terminal();
+    let has_display =
+        std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let hostname = std::env::var("HOSTNAME")
+        .or_else(|_| std::env::var("HOST"))
+        .unwrap_or_else(|_| "elysian-live".into());
+    let live_usb_mode =
+        std::path::Path::new("/etc/elysian-live-usb").exists() || hostname.contains("live");
+    EnvSummary {
+        is_tty_stdin: stdin_tty,
+        is_tty_stdout: stdout_tty,
+        is_headless: !has_display,
+        live_usb_mode,
+        oracle_count: ORACLES.len(),
+        hostname,
+        arch: std::env::consts::ARCH.into(),
+    }
+}
+
+/// RAII guard that always restores terminal state on exit, error, or unwind.
+pub struct TerminalGuard {
+    terminal: Terminal<CrosstermBackend<Stdout>>,
+    raw_mode_enabled: bool,
+    alt_screen_entered: bool,
+}
+
+impl TerminalGuard {
+    /// Enter raw mode and the alternate screen, returning an RAII restore guard.
+    pub fn enter() -> Result<Self, String> {
+        enable_raw_mode().map_err(|e| format!("enable raw mode: {e}"))?;
+        let mut stdout = io::stdout();
+        if let Err(e) = execute!(stdout, EnterAlternateScreen) {
+            let _ = disable_raw_mode();
+            return Err(format!("enter alternate screen: {e}"));
+        }
+        let backend = CrosstermBackend::new(stdout);
+        let mut terminal = match Terminal::new(backend) {
+            Ok(t) => t,
+            Err(e) => {
+                let mut fallback = io::stdout();
+                let _ = execute!(fallback, LeaveAlternateScreen);
+                let _ = disable_raw_mode();
+                return Err(format!("create ratatui terminal: {e}"));
+            }
+        };
+        let _ = terminal.hide_cursor();
+        let _ = terminal.clear();
+        Ok(Self {
+            terminal,
+            raw_mode_enabled: true,
+            alt_screen_entered: true,
+        })
+    }
+
+    /// Borrow the managed `ratatui::Terminal`.
+    pub fn terminal_mut(&mut self) -> &mut Terminal<CrosstermBackend<Stdout>> {
+        &mut self.terminal
+    }
+
+    /// Explicitly restore the terminal once (also invoked automatically on `Drop`).
+    pub fn restore(&mut self) {
+        let _ = self.terminal.show_cursor();
+        if self.alt_screen_entered {
+            let _ = execute!(self.terminal.backend_mut(), LeaveAlternateScreen);
+            self.alt_screen_entered = false;
+        }
+        if self.raw_mode_enabled {
+            let _ = disable_raw_mode();
+            self.raw_mode_enabled = false;
+        }
+    }
+}
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        self.restore();
+    }
+}
+
+/// Convert a `crossterm` key event into a pure [`WizardKey`].
+pub fn map_crossterm_key(key: KeyEvent) -> Option<WizardKey> {
+    if key.kind != KeyEventKind::Press && key.kind != KeyEventKind::Repeat {
+        return None;
+    }
+    if key.modifiers.contains(KeyModifiers::CONTROL) {
+        return match key.code {
+            KeyCode::Char('c') | KeyCode::Char('C') => Some(WizardKey::Quit),
+            KeyCode::Char('e') | KeyCode::Char('E') => Some(WizardKey::ConfirmExecute),
+            _ => None,
+        };
+    }
+    match key.code {
+        KeyCode::Up => Some(WizardKey::Up),
+        KeyCode::Down => Some(WizardKey::Down),
+        KeyCode::Left => Some(WizardKey::Left),
+        KeyCode::Right => Some(WizardKey::Right),
+        KeyCode::Tab => Some(WizardKey::Next),
+        KeyCode::BackTab => Some(WizardKey::Prev),
+        KeyCode::Enter => Some(WizardKey::Enter),
+        KeyCode::Backspace => Some(WizardKey::Backspace),
+        KeyCode::Esc => Some(WizardKey::Quit),
+        KeyCode::Char(' ') => Some(WizardKey::Toggle),
+        KeyCode::Char(c) => Some(WizardKey::Char(c)),
+        _ => None,
+    }
+}
+
+/// Build an in-memory [`InstallPlan`] directly from the current wizard selections.
+pub fn build_install_plan_from_state(state: &WizardState) -> Result<InstallPlan, String> {
+    let profile_opts = CyreneProfileOptions {
+        rpool_topology: Some(state.topology.as_str().to_string()),
+        include_bpool: state.with_bpool,
+        include_agents: Some(state.include_agents),
+        swap_backend: Some(state.swap_backend.as_str().to_string()),
+        root_key_location: Some(state.keylocation()),
+        ..CyreneProfileOptions::default()
+    };
+    let spec = build_cyrene_spec(&profile_opts);
+    let storage = build_plan(
+        &spec,
+        &PlanOptions {
+            allow_unsafe_zvol_swap: state.allow_zvol_swap,
+            allow_image_files: state.allow_image_files,
+            mount_root: state.mount_root.clone(),
+            mode: if state.dry_run {
+                "dry-run".into()
+            } else {
+                "apply".into()
+            },
+            ..PlanOptions::default()
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(InstallPlan::build_with_options(
+        state.profile.clone(),
+        state.flake_ref.clone(),
+        state.mount_root.clone(),
+        state.enable_sprout,
+        state.verify_zdb,
+        storage,
+    ))
+}
+
+/// Run the interactive TextUI wizard loop with fail-closed TTY checks and RAII restore.
+pub fn run_tui(mut state: WizardState, force_json: bool) -> Result<WizardState, String> {
+    check_tui_tty_from_env(force_json)?;
+    if let Ok(plan) = build_install_plan_from_state(&state) {
+        state.planned_step_count = plan.steps.len();
+    }
+
+    let mut guard = TerminalGuard::enter()?;
+    loop {
+        if let Ok(plan) = build_install_plan_from_state(&state) {
+            state.planned_step_count = plan.steps.len();
+        }
+        guard
+            .terminal_mut()
+            .draw(|f| ui::render(f, &state))
+            .map_err(|e| format!("render frame: {e}"))?;
+
+        if event::poll(Duration::from_millis(100)).map_err(|e| format!("poll event: {e}"))? {
+            let ev = event::read().map_err(|e| format!("read event: {e}"))?;
+            if let Event::Key(key) = ev
+                && let Some(wk) = map_crossterm_key(key)
+            {
+                match state.handle_key(wk) {
+                    WizardAction::Continue => {}
+                    WizardAction::Quit => break,
+                    WizardAction::StartExecute => {
+                        run_plan_first_execution(&mut state);
+                    }
+                }
+            }
+        }
+    }
+    guard.restore();
+    Ok(state)
+}
+
+/// Populate Step 6 with honest plan-first execution & `zdb` verification status.
+///
+/// Even when the confirmation gate is satisfied, this function records each
+/// step honestly as `pass` / `fail` / `skipped` without fabricating success.
+fn run_plan_first_execution(state: &mut WizardState) {
+    state.execution_log.clear();
+    match build_install_plan_from_state(state) {
+        Ok(plan) => {
+            state.planned_step_count = plan.steps.len();
+            for step in &plan.steps {
+                state.record_step_result(
+                    step.phase.clone(),
+                    step.step.clone(),
+                    VerifyStatus::Skipped,
+                    format!("planned (interactive dry preview): {}", step.argv.join(" ")),
+                );
+            }
+            if state.verify_zdb {
+                let report = verify_pool_with_zdb("rpool", "zdb", false);
+                let zstatus = match report.status {
+                    ZdbStatus::Pass => VerifyStatus::Pass,
+                    ZdbStatus::Fail => VerifyStatus::Fail,
+                    ZdbStatus::Skipped => VerifyStatus::Skipped,
+                };
+                state.set_zdb_status(zstatus);
+                state.record_step_result("verify", "zdb-check", zstatus, report.detail);
+            } else {
+                state.set_zdb_status(VerifyStatus::Skipped);
+                state.record_step_result(
+                    "verify",
+                    "zdb-check",
+                    VerifyStatus::Skipped,
+                    "disabled by user",
+                );
+            }
+        }
+        Err(err) => {
+            state.set_zdb_status(VerifyStatus::Fail);
+            state.record_step_result("plan", "build-plan", VerifyStatus::Fail, err);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tui::state::{CONFIRM_PHRASE, KeyMode, SwapBackend, WizardStep};
+    use ratatui::backend::TestBackend;
+
+    fn render_to_string(state: &WizardState, width: u16, height: u16) -> String {
+        let backend = TestBackend::new(width, height);
+        let mut terminal = Terminal::new(backend).unwrap();
+        terminal.draw(|f| ui::render(f, state)).unwrap();
+        let buf = terminal.backend().buffer();
+        let mut out = String::new();
+        for y in 0..height {
+            for x in 0..width {
+                out.push_str(buf[(x, y)].symbol());
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    #[test]
+    fn tty_eligibility_fails_closed_for_json_and_pipes() {
+        assert!(check_tui_tty(true, true, false).is_ok());
+        assert!(check_tui_tty(true, true, true).is_err());
+        assert!(check_tui_tty(false, true, false).is_err());
+        assert!(check_tui_tty(true, false, false).is_err());
+        assert!(check_tui_tty(false, false, false).is_err());
+    }
+
+    #[test]
+    fn renders_all_steps_at_80x24_120x40_and_24x10() {
+        let mut state = WizardState::new(EnvSummary::default());
+        state.record_step_result("zpool", "create-pool-rpool", VerifyStatus::Pass, "ok");
+        state.record_step_result("verify", "zdb-check", VerifyStatus::Skipped, "zdb missing");
+        state.set_zdb_status(VerifyStatus::Skipped);
+
+        for (w, h) in [(80, 24), (120, 40), (24, 10)] {
+            for step in WizardStep::ALL {
+                state.step = step;
+                state.focus_index = 0;
+                let frame = render_to_string(&state, w, h);
+                assert!(
+                    frame.contains(step.short_title()),
+                    "missing step title `{}` at {w}x{h}:\n{frame}",
+                    step.short_title()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn keyboard_walkthrough_rejects_then_accepts_confirmation_gate() {
+        let mut state = WizardState::new(EnvSummary::default());
+        // Step 1 -> Step 2 (Storage)
+        assert_eq!(state.handle_key(WizardKey::Enter), WizardAction::Continue);
+        assert_eq!(state.step, WizardStep::Storage);
+        // Toggle bpool on (focus 2)
+        state.handle_key(WizardKey::Down);
+        state.handle_key(WizardKey::Down);
+        state.handle_key(WizardKey::Toggle);
+        assert!(state.with_bpool);
+
+        // Step 2 -> Step 3 (Encryption)
+        state.handle_key(WizardKey::Next);
+        assert_eq!(state.step, WizardStep::Encryption);
+        assert!(!state.allow_zvol_swap);
+
+        // Step 3 -> Step 4 (Bootloader)
+        state.handle_key(WizardKey::Next);
+        assert_eq!(state.step, WizardStep::Bootloader);
+        assert!(!state.enable_sprout);
+
+        // Step 4 -> Step 5 (Review)
+        state.handle_key(WizardKey::Next);
+        assert_eq!(state.step, WizardStep::Review);
+        let locked_view = render_to_string(&state, 80, 24);
+        assert!(locked_view.contains("LOCKED"));
+        assert!(locked_view.contains("MISMATCH"));
+
+        // Attempt execute while dry_run=true -> rejected.
+        assert_eq!(
+            state.handle_key(WizardKey::ConfirmExecute),
+            WizardAction::Continue
+        );
+        assert_eq!(state.step, WizardStep::Review);
+
+        // Disarm dry-run (focus 0).
+        state.handle_key(WizardKey::Toggle);
+        assert!(!state.dry_run);
+
+        // Type wrong phrase first -> rejected.
+        state.handle_key(WizardKey::Down);
+        state.handle_key(WizardKey::Enter);
+        for ch in "NOPE".chars() {
+            state.handle_key(WizardKey::Char(ch));
+        }
+        state.handle_key(WizardKey::Enter);
+        assert!(!state.confirm_phrase_matches());
+        assert_eq!(
+            state.handle_key(WizardKey::ConfirmExecute),
+            WizardAction::Continue
+        );
+        assert_eq!(state.step, WizardStep::Review);
+
+        // Clear and type exact confirmation phrase -> accepted.
+        state.handle_key(WizardKey::Enter);
+        for _ in 0..4 {
+            state.handle_key(WizardKey::Backspace);
+        }
+        for ch in CONFIRM_PHRASE.chars() {
+            state.handle_key(WizardKey::Char(ch));
+        }
+        state.handle_key(WizardKey::Enter);
+        assert!(state.confirm_phrase_matches());
+
+        let unlocked_view = render_to_string(&state, 80, 24);
+        assert!(unlocked_view.contains("MATCHED"));
+        assert!(unlocked_view.contains("Execute Install"));
+
+        // Trigger Execute (focus 2).
+        state.handle_key(WizardKey::Down);
+        assert_eq!(
+            state.handle_key(WizardKey::Enter),
+            WizardAction::StartExecute
+        );
+        assert_eq!(state.step, WizardStep::Execute);
+        assert!(state.execute_triggered);
+
+        // Populate honest status entries and verify Step 6 rendering.
+        state.record_step_result("zpool", "create-pool-rpool", VerifyStatus::Pass, "ok");
+        state.record_step_result("verify", "zdb-check", VerifyStatus::Skipped, "skipped");
+        state.set_zdb_status(VerifyStatus::Skipped);
+        let exec_view = render_to_string(&state, 80, 24);
+        assert!(exec_view.contains("[PASS]"));
+        assert!(exec_view.contains("[SKIPPED]"));
+        assert!(exec_view.contains("zdb: SKIPPED"));
+    }
+
+    #[test]
+    fn zero_secret_display_across_all_steps() {
+        let mut state = WizardState::new(EnvSummary::default());
+        state.key_mode = KeyMode::RawKeyFile;
+        state.raw_key_path = "/etc/zfs/keys/rpool.key".into();
+        state.swap_backend = SwapBackend::Partition;
+        let forbidden_markers = [
+            "--passphrase",
+            "--password",
+            "--raw-key",
+            "--key-bytes",
+            "--secret",
+        ];
+        for step in WizardStep::ALL {
+            state.step = step;
+            let frame = render_to_string(&state, 120, 40);
+            for marker in forbidden_markers {
+                assert!(
+                    !frame.contains(marker),
+                    "forbidden secret marker `{marker}` appeared in step {step:?}"
+                );
+            }
+        }
+        state.step = WizardStep::Encryption;
+        let enc_frame = render_to_string(&state, 120, 40);
+        assert!(enc_frame.contains("aes-256-gcm"));
+        assert!(enc_frame.contains("never stored, logged, or echoed"));
+    }
+
+    #[test]
+    fn build_plan_from_default_state_succeeds() {
+        let state = WizardState::new(EnvSummary::default());
+        let plan = build_install_plan_from_state(&state).unwrap();
+        assert!(!plan.enable_sprout);
+        assert!(plan.steps.iter().any(|s| s.step == "post-check-zdb"));
+    }
+}
