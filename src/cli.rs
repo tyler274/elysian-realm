@@ -10,6 +10,9 @@ use crate::privilege::{
 };
 use crate::profiles::{CyreneProfileOptions, PROFILES, build_cyrene_spec, find_profile};
 use crate::provision::{PlanOptions, ZdbStatus, build_plan, execute_plan, verify_pool_with_zdb};
+use crate::ssh::policy::{CYRENE_SSH_PORT, SshPolicy};
+use crate::ssh::server::{DEFAULT_MAX_TRACKED_PEERS, SshServerConfig, run_sshd_blocking};
+use crate::ssh::{SERVER_ID, parse_and_validate_authorized_keys};
 use crate::tui::state::{Topology, WizardState};
 use crate::tui::{detect_env_summary, run_tui};
 use crate::{STACK_COMPONENTS, VERSION};
@@ -75,6 +78,27 @@ enum Commands {
     Privilege {
         #[command(subcommand)]
         command: PrivilegeCommand,
+    },
+    /// Hardened pure-Rust SSH + sandboxed SFTP daemon (`russh` + `russh-sftp`).
+    Sshd {
+        #[arg(long, default_value = "::")]
+        bind: String,
+        #[arg(long, default_value_t = CYRENE_SSH_PORT)]
+        port: u16,
+        #[arg(long)]
+        host_key: String,
+        #[arg(long)]
+        authorized_keys: String,
+        #[arg(long)]
+        sftp_root: String,
+        #[arg(long)]
+        allow_sftp_write: bool,
+        #[arg(long)]
+        allow_classical_kex: bool,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -332,6 +356,28 @@ pub fn dispatch(args: &[String], out: &mut dyn Write, _err: &mut dyn Write) -> R
         Commands::Install { command } => cmd_install(command, out),
         Commands::Oracle { command } => cmd_oracle(command, out),
         Commands::Privilege { command } => cmd_privilege(command, out),
+        Commands::Sshd {
+            bind,
+            port,
+            host_key,
+            authorized_keys,
+            sftp_root,
+            allow_sftp_write,
+            allow_classical_kex,
+            dry_run,
+            json,
+        } => cmd_sshd(
+            &bind,
+            port,
+            &host_key,
+            &authorized_keys,
+            &sftp_root,
+            allow_sftp_write,
+            allow_classical_kex,
+            dry_run,
+            json,
+            out,
+        ),
     }
 }
 
@@ -882,6 +928,79 @@ fn cmd_oracle(command: OracleCommand, out: &mut dyn Write) -> Result<(), String>
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn cmd_sshd(
+    bind: &str,
+    port: u16,
+    host_key_path: &str,
+    authorized_keys_path: &str,
+    sftp_root: &str,
+    allow_sftp_write: bool,
+    allow_classical_kex: bool,
+    dry_run: bool,
+    as_json: bool,
+    out: &mut dyn Write,
+) -> Result<(), String> {
+    let policy = SshPolicy {
+        port,
+        require_pq_kex: !allow_classical_kex,
+        ..SshPolicy::default()
+    };
+    policy.validate().map_err(|e| e.as_str().to_string())?;
+
+    let ip: std::net::IpAddr = bind
+        .parse()
+        .map_err(|e| format!("invalid --bind address `{bind}`: {e}"))?;
+    let bind_addr = std::net::SocketAddr::new(ip, port);
+
+    if dry_run {
+        if as_json {
+            let doc = json::Value::obj([
+                ("server_id", json::Value::str(SERVER_ID)),
+                ("bind_addr", json::Value::str(bind_addr.to_string())),
+                ("port", json::Value::Int(i64::from(port))),
+                ("require_pq_kex", json::Value::Bool(policy.require_pq_kex)),
+                ("allow_password_auth", json::Value::Bool(false)),
+                ("allow_sftp_write", json::Value::Bool(allow_sftp_write)),
+                ("host_key_path", json::Value::str(host_key_path)),
+                (
+                    "authorized_keys_path",
+                    json::Value::str(authorized_keys_path),
+                ),
+                ("sftp_root", json::Value::str(sftp_root)),
+                ("dry_run", json::Value::Bool(true)),
+            ]);
+            let _ = write!(out, "{}", doc.to_pretty_string());
+        } else {
+            let _ = writeln!(
+                out,
+                "sshd dry-run: {SERVER_ID} bind={bind_addr} pq_kex={} password_auth=false sftp_write={allow_sftp_write} sftp_root={sftp_root}",
+                policy.require_pq_kex
+            );
+        }
+        return Ok(());
+    }
+
+    let auth_contents = fs::read_to_string(authorized_keys_path)
+        .map_err(|e| format!("failed to read authorized_keys `{authorized_keys_path}`: {e}"))?;
+    let authorized_keys = parse_and_validate_authorized_keys(&auth_contents, &policy)?;
+
+    // Never log key material or passphrases.
+    let host_key = russh::keys::load_secret_key(host_key_path, None)
+        .map_err(|_| format!("failed to load Ed25519 host key from `{host_key_path}`"))?;
+
+    let cfg = SshServerConfig {
+        policy,
+        host_key,
+        authorized_keys,
+        sftp_root: Path::new(sftp_root).to_path_buf(),
+        allow_sftp_write,
+        bind_addr,
+        max_tracked_peers: DEFAULT_MAX_TRACKED_PEERS,
+    };
+    run_sshd_blocking(cfg)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1041,5 +1160,36 @@ mod tests {
             res.is_err(),
             "non-/dev/ target must be refused without opt-in"
         );
+
+        let (res, out) = run(&[
+            "sshd",
+            "--host-key",
+            "/etc/elysian/ssh_host_ed25519_key",
+            "--authorized-keys",
+            "/etc/elysian/authorized_keys",
+            "--sftp-root",
+            "/srv/sftp",
+            "--dry-run",
+            "--json",
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"port\": 42069"));
+        assert!(out.contains("\"require_pq_kex\": true"));
+        assert!(out.contains("\"allow_password_auth\": false"));
+        assert!(out.contains("\"allow_sftp_write\": false"));
+
+        let (res, _) = run(&[
+            "sshd",
+            "--port",
+            "0",
+            "--host-key",
+            "/etc/elysian/ssh_host_ed25519_key",
+            "--authorized-keys",
+            "/etc/elysian/authorized_keys",
+            "--sftp-root",
+            "/srv/sftp",
+            "--dry-run",
+        ]);
+        assert!(res.is_err(), "sshd port 0 must fail closed");
     }
 }

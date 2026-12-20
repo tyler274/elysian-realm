@@ -422,7 +422,15 @@ pub fn validate_authorized_key_line(
     line: &str,
     policy: &SshPolicy,
 ) -> Result<AllowedKeyKind, AuthorizedKeyLineError> {
-    let bytes = line.as_bytes();
+    validate_authorized_key_line_bytes(line.as_bytes(), policy)
+}
+
+/// Byte-slice core of [`validate_authorized_key_line`] (avoids UTF-8 validation
+/// overhead when proving panic-freedom and policy invariants under Kani).
+pub fn validate_authorized_key_line_bytes(
+    bytes: &[u8],
+    policy: &SshPolicy,
+) -> Result<AllowedKeyKind, AuthorizedKeyLineError> {
     if bytes.len() > MAX_AUTH_KEY_LINE_LEN {
         return Err(AuthorizedKeyLineError::TooLong);
     }
@@ -507,6 +515,48 @@ pub fn validate_authorized_key_line(
     }
 
     Ok(kind)
+}
+
+/// Maximum accepted length of a virtual SFTP path sent by a client.
+pub const MAX_SFTP_PATH_LEN: usize = 4096;
+
+/// Pure-safe validation for virtual SFTP paths (zero I/O, zero allocations).
+///
+/// Rejects:
+/// - paths longer than [`MAX_SFTP_PATH_LEN`]
+/// - NUL, control characters (`< 0x20` or `0x7f`), and backslashes (`\`)
+/// - any `..` path segment (traversal outside the sandbox root)
+///
+/// Leading `/` is permitted (virtual root relative to the configured sandbox).
+pub fn is_safe_sftp_virtual_path(path: &str) -> bool {
+    is_safe_sftp_virtual_path_bytes(path.as_bytes())
+}
+
+/// Byte-slice core of [`is_safe_sftp_virtual_path`].
+pub fn is_safe_sftp_virtual_path_bytes(bytes: &[u8]) -> bool {
+    if bytes.len() > MAX_SFTP_PATH_LEN {
+        return false;
+    }
+
+    let mut i = 0usize;
+    let mut seg_start = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b < 0x20 || b == 0x7f || b == b'\\' {
+            return false;
+        }
+        if b == b'/' {
+            let seg = &bytes[seg_start..i];
+            if seg.len() == 2 && seg[0] == b'.' && seg[1] == b'.' {
+                return false;
+            }
+            seg_start = i + 1;
+        }
+        i += 1;
+    }
+
+    let tail = &bytes[seg_start..];
+    !(tail.len() == 2 && tail[0] == b'.' && tail[1] == b'.')
 }
 
 #[cfg(test)]
@@ -685,5 +735,21 @@ mod tests {
             validate_authorized_key_line("ssh-ed25519\nAAAAC3NzaC1lZDI1NTE5AAAAItest", &p),
             Err(AuthorizedKeyLineError::ControlCharacter)
         );
+    }
+
+    #[test]
+    fn sftp_virtual_path_validation() {
+        assert!(is_safe_sftp_virtual_path(""));
+        assert!(is_safe_sftp_virtual_path("/"));
+        assert!(is_safe_sftp_virtual_path("/hello.txt"));
+        assert!(is_safe_sftp_virtual_path("dir/sub/file..name"));
+        assert!(is_safe_sftp_virtual_path("dir/..."));
+        assert!(!is_safe_sftp_virtual_path(".."));
+        assert!(!is_safe_sftp_virtual_path("../etc/passwd"));
+        assert!(!is_safe_sftp_virtual_path("/a/../b"));
+        assert!(!is_safe_sftp_virtual_path("a/b/.."));
+        assert!(!is_safe_sftp_virtual_path("a\\b"));
+        assert!(!is_safe_sftp_virtual_path("bad\0name"));
+        assert!(!is_safe_sftp_virtual_path("bad\nname"));
     }
 }
