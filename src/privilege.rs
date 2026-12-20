@@ -507,6 +507,54 @@ pub const fn ensure_privileged(action: Action) -> Result<(), PrivilegeError> {
     Ok(())
 }
 
+/// Least-privilege elevation broker parameterized by an [`EnvProbe`] and `dry_run` flag.
+///
+/// Always validates requests through [`build_elevated_command`] so unprivileged actions,
+/// shells, secret flags/env vars, traversal paths, and unapproved non-`/dev/` targets fail
+/// closed in both `dry-run` and live modes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ElevationBroker {
+    pub probe: EnvProbe,
+    pub dry_run: bool,
+}
+
+impl ElevationBroker {
+    /// Constructs a new [`ElevationBroker`].
+    pub const fn new(probe: EnvProbe, dry_run: bool) -> Self {
+        Self { probe, dry_run }
+    }
+
+    /// Returns `"dry-run"` when dry-run mode is active, otherwise the selected backend slug.
+    pub const fn mode_label(&self) -> &'static str {
+        if self.dry_run {
+            "dry-run"
+        } else {
+            backend_slug(select_backend(self.probe))
+        }
+    }
+
+    /// Validates `req` and produces a scrubbed, argv-only [`ElevatedCommand`].
+    ///
+    /// In `dry_run` mode, if live session detection would only refuse because stdin/stdout are
+    /// non-interactive while a backend binary is installed, policy validation still runs against
+    /// an interactive probe so callers get full path/flag/env validation before execution.
+    pub fn plan(&self, req: &CommandRequest) -> Result<ElevatedCommand, PrivilegeError> {
+        ensure_privileged(req.action)?;
+        let effective_probe = if self.dry_run
+            && matches!(select_backend(self.probe), Backend::Refuse { .. })
+            && (self.probe.has_pkexec || self.probe.has_run0 || self.probe.has_sudo)
+        {
+            EnvProbe {
+                interactive: true,
+                ..self.probe
+            }
+        } else {
+            self.probe
+        };
+        build_elevated_command(req, effective_probe)
+    }
+}
+
 /// Build a validated, least-privilege, argv-only command for `req`.
 ///
 /// Unprivileged actions always return [`PrivilegeError::UnprivilegedAction`].
@@ -806,6 +854,34 @@ mod tests {
         assert!(!is_forbidden_secret_flag("--profile"));
         assert_eq!(backend_slug(Backend::Polkit), "polkit");
         assert_eq!(backend_slug(Backend::Refuse { reason: "x" }), "refuse");
+
+        let headless_with_run0 = EnvProbe {
+            is_root: false,
+            graphical: false,
+            interactive: false,
+            has_pkexec: false,
+            has_run0: true,
+            has_sudo: false,
+        };
+        let dry_broker = ElevationBroker::new(headless_with_run0, true);
+        assert_eq!(dry_broker.mode_label(), "dry-run");
+        let zfs_req = req(
+            Action::ZfsProvision,
+            "/nix/store/x/bin/elysian-realm",
+            &["provision", "apply", "--profile", "cyrene"],
+            vec![TargetPath::block_device("/dev/nvme0n1", false)],
+        );
+        let planned = dry_broker.plan(&zfs_req).unwrap();
+        assert_eq!(planned.polkit_action_id, Some(POLKIT_ZFS_PROVISION));
+        assert!(planned.env_clear);
+        assert_eq!(planned.argv[0], "run0");
+
+        let live_broker = ElevationBroker::new(headless_with_run0, false);
+        assert_eq!(live_broker.mode_label(), "refuse");
+        assert!(matches!(
+            live_broker.plan(&zfs_req),
+            Err(PrivilegeError::BackendRefused(_))
+        ));
     }
 
     #[test]
