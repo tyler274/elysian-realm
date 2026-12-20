@@ -13,6 +13,7 @@
 #[cfg(kani)]
 pub mod kani_proofs;
 pub mod policy;
+pub mod remote;
 pub mod server;
 pub mod sftp;
 

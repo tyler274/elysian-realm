@@ -559,6 +559,141 @@ pub fn is_safe_sftp_virtual_path_bytes(bytes: &[u8]) -> bool {
     !(tail.len() == 2 && tail[0] == b'.' && tail[1] == b'.')
 }
 
+/// Maximum accepted length of an SSH username in a remote-installer profile.
+pub const MAX_SSH_USER_LEN: usize = 32;
+
+/// Maximum accepted length of a hostname or IP literal in a remote-installer profile.
+pub const MAX_SSH_HOST_LEN: usize = 253;
+
+/// Errors returned by [`RemoteInstallSshProfile::validate`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RemoteProfileError {
+    ZeroPort,
+    PasswordFallbackDisallowed,
+    StrictHostKeyRequired,
+    AgentForwardingDisallowed,
+    InvalidUser,
+    InvalidHost,
+}
+
+impl RemoteProfileError {
+    /// Human-readable error message.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ZeroPort => "remote SSH port must be non-zero",
+            Self::PasswordFallbackDisallowed => {
+                "remote-installer SSH profile forbids password fallback"
+            }
+            Self::StrictHostKeyRequired => {
+                "remote-installer SSH profile requires StrictHostKeyChecking=yes"
+            }
+            Self::AgentForwardingDisallowed => {
+                "remote-installer SSH profile forbids SSH agent forwarding"
+            }
+            Self::InvalidUser => "remote SSH username is invalid",
+            Self::InvalidHost => "remote SSH hostname or IP literal is invalid",
+        }
+    }
+}
+
+/// Pure-safe validation for SSH usernames (no leading `-`, safe ASCII subset).
+pub const fn is_safe_ssh_user_bytes(bytes: &[u8]) -> bool {
+    if bytes.is_empty() || bytes.len() > MAX_SSH_USER_LEN {
+        return false;
+    }
+    if bytes[0] == b'-' {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let ok = b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'.';
+        if !ok {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Pure-safe validation for SSH hostnames or IPv4/IPv6 literals (no leading `-`,
+/// no whitespace/control chars/shell delimiters, no `/` or `@`).
+pub const fn is_safe_ssh_host_bytes(bytes: &[u8]) -> bool {
+    if bytes.is_empty() || bytes.len() > MAX_SSH_HOST_LEN {
+        return false;
+    }
+    if bytes[0] == b'-' {
+        return false;
+    }
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let ok = b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b':' || b == b'%';
+        if !ok {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Pure-safe remote-installer SSH client profile (fail-closed defaults).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemoteInstallSshProfile {
+    pub port: u16,
+    pub require_pq_kex: bool,
+    pub strict_host_key_checking: bool,
+    pub batch_mode: bool,
+    pub allow_password_fallback: bool,
+    pub enable_agent_forwarding: bool,
+}
+
+impl Default for RemoteInstallSshProfile {
+    fn default() -> Self {
+        Self {
+            port: CYRENE_SSH_PORT,
+            require_pq_kex: true,
+            strict_host_key_checking: true,
+            batch_mode: true,
+            allow_password_fallback: false,
+            enable_agent_forwarding: false,
+        }
+    }
+}
+
+impl RemoteInstallSshProfile {
+    /// Validate policy invariants without inspecting user/host strings.
+    pub const fn validate(&self) -> Result<(), RemoteProfileError> {
+        if self.port == 0 {
+            return Err(RemoteProfileError::ZeroPort);
+        }
+        if self.allow_password_fallback {
+            return Err(RemoteProfileError::PasswordFallbackDisallowed);
+        }
+        if !self.strict_host_key_checking {
+            return Err(RemoteProfileError::StrictHostKeyRequired);
+        }
+        if self.enable_agent_forwarding {
+            return Err(RemoteProfileError::AgentForwardingDisallowed);
+        }
+        Ok(())
+    }
+
+    /// Validate both policy invariants and the target `user` and `host`.
+    pub const fn validate_target(&self, user: &str, host: &str) -> Result<(), RemoteProfileError> {
+        if let Err(e) = self.validate() {
+            return Err(e);
+        }
+        if !is_safe_ssh_user_bytes(user.as_bytes()) {
+            return Err(RemoteProfileError::InvalidUser);
+        }
+        if !is_safe_ssh_host_bytes(host.as_bytes()) {
+            return Err(RemoteProfileError::InvalidHost);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -751,5 +886,54 @@ mod tests {
         assert!(!is_safe_sftp_virtual_path("a\\b"));
         assert!(!is_safe_sftp_virtual_path("bad\0name"));
         assert!(!is_safe_sftp_virtual_path("bad\nname"));
+    }
+
+    #[test]
+    fn remote_install_ssh_profile_defaults_and_guards() {
+        let p = RemoteInstallSshProfile::default();
+        assert_eq!(p.port, CYRENE_SSH_PORT);
+        assert!(p.require_pq_kex);
+        assert!(p.strict_host_key_checking);
+        assert!(p.batch_mode);
+        assert!(!p.allow_password_fallback);
+        assert!(!p.enable_agent_forwarding);
+        assert_eq!(p.validate_target("cyrene", "192.0.2.10"), Ok(()));
+        assert_eq!(p.validate_target("root", "fe80::1"), Ok(()));
+        assert_eq!(
+            p.validate_target("-oProxyCommand=x", "192.0.2.10"),
+            Err(RemoteProfileError::InvalidUser)
+        );
+        assert_eq!(
+            p.validate_target("cyrene", "host;id"),
+            Err(RemoteProfileError::InvalidHost)
+        );
+        assert_eq!(
+            p.validate_target("cyrene", "user@host"),
+            Err(RemoteProfileError::InvalidHost)
+        );
+        assert_eq!(
+            RemoteInstallSshProfile {
+                allow_password_fallback: true,
+                ..p
+            }
+            .validate(),
+            Err(RemoteProfileError::PasswordFallbackDisallowed)
+        );
+        assert_eq!(
+            RemoteInstallSshProfile {
+                strict_host_key_checking: false,
+                ..p
+            }
+            .validate(),
+            Err(RemoteProfileError::StrictHostKeyRequired)
+        );
+        assert_eq!(
+            RemoteInstallSshProfile {
+                enable_agent_forwarding: true,
+                ..p
+            }
+            .validate(),
+            Err(RemoteProfileError::AgentForwardingDisallowed)
+        );
     }
 }
