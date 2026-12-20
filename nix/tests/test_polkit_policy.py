@@ -92,6 +92,18 @@ class PolkitPolicyTests(unittest.TestCase):
         self.assertIn("./polkit.nix", text)
         self.assertIn("./sshd.nix", text)
 
+    def test_sshd_module_defaults_safe_and_rejects_store_keys(self) -> None:
+        sshd = Path(__file__).resolve().parents[1] / "modules" / "sshd.nix"
+        text = sshd.read_text(encoding="utf-8")
+        self.assertIn("lib.mkEnableOption", text)
+        self.assertIn("default = 42069;", text)
+        self.assertIn("allowSftpWrite = lib.mkOption", text)
+        self.assertIn("requirePqKex = lib.mkOption", text)
+        self.assertIn('!(lib.hasPrefix "/nix/store/" cfg.hostKeyFile)', text)
+        self.assertIn("NoNewPrivileges = true;", text)
+        self.assertIn('ProtectSystem = "strict";', text)
+        self.assertTrue(Path(__file__).with_name("live_usb_presets_eval.nix").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
