@@ -57,10 +57,12 @@ jobs:
         with:
           components: miri
       - run: rustup target add x86_64-unknown-linux-gnu
-      - name: Run Miri Tree Borrows on pure-safe tui::state tests
+      - name: Run Miri Tree Borrows on pure-safe tui::state and ssh::policy tests
         env:
           MIRIFLAGS: "-Zmiri-tree-borrows -Zmiri-ignore-leaks"
-        run: cargo +nightly miri test --target x86_64-unknown-linux-gnu --lib tui::state
+        run: |
+          cargo +nightly miri test --target x86_64-unknown-linux-gnu --lib tui::state
+          cargo +nightly miri test --target x86_64-unknown-linux-gnu --lib ssh::policy
 
   kani:
     name: Kani formal verification
@@ -68,5 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: model-checking/kani-github-action@v1.1
-      - name: Run Kani proofs on tui::kani_proofs
-        run: cargo kani --lib --harness 'tui::kani_proofs::' --solver cadical
+      - name: Run Kani proofs on tui::kani_proofs and ssh::kani_proofs
+        run: |
+          cargo kani --lib --harness 'tui::kani_proofs::' --solver cadical
+          cargo kani --lib --harness 'ssh::kani_proofs::' --solver cadical
