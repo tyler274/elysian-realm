@@ -46,6 +46,12 @@ pub const STACK_COMPONENTS: &[StackComponent] = &[
         notes: "UEFI Secure Boot + Boot-on-ZFS bootloader (opt-in; useSprout = false default)",
     },
     StackComponent {
+        name: "philia093",
+        role: "bootloader-crate",
+        repository: "https://github.com/tyler274/sprout",
+        notes: "PhiLia093 UEFI bootloader contract crate (crates/philia093, evolution of Sprout; useSprout = false default)",
+    },
+    StackComponent {
         name: "elymalloc",
         role: "allocator",
         repository: "https://github.com/tyler274/ElyMalloc",

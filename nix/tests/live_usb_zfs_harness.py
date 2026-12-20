@@ -378,11 +378,22 @@ def run_image_check(elysian_bin: str) -> list[dict[str, Any]]:
             ],
             check=False,
         )
+        zdb_status = None
+        if zdb_proc.stdout.strip():
+            try:
+                parsed = json.loads(zdb_proc.stdout)
+                if isinstance(parsed, dict):
+                    zdb_status = parsed.get("status")
+            except json.JSONDecodeError:
+                zdb_status = None
+        zdb_ok = zdb_proc.returncode != 0 or zdb_status == "skipped"
         checks.append(
             {
                 "name": "zdb_probe_empty_image",
-                "status": "pass" if zdb_proc.returncode != 0 or "skipped" in zdb_proc.stdout else "fail",
-                "detail": "empty image honestly rejected by zdb or skipped when zdb unavailable",
+                "status": "pass" if zdb_ok else "fail",
+                "detail": (
+                    f"empty image zdb probe rc={zdb_proc.returncode}, status={zdb_status!r}"
+                ),
             }
         )
     return checks
@@ -406,6 +417,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--ovmf-vars",
         default=os.environ.get("OVMF_VARS_PATH", "/usr/share/OVMF/OVMF_VARS.fd"),
     )
+    parser.add_argument(
+        "--allow-skip",
+        action="store_true",
+        help="In --mode qemu, report status=skipped (exit 0) when ISO, QEMU, or OVMF are absent.",
+    )
     parser.add_argument("--report-out", type=Path, default=None)
     return parser.parse_args(argv)
 
@@ -427,43 +443,60 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.mode == "image":
             checks = run_image_check(args.elysian_bin)
         elif args.mode == "qemu":
+            missing_reason: str | None = None
             if args.iso is None or not args.iso.is_file():
-                raise HarnessError("--mode qemu requires an existing --iso PATH")
-            oracle_py = (
-                Path(__file__).resolve().parents[1]
-                / "packages"
-                / "live-usb-oracle"
-                / "curie_live_usb_oracle.py"
-            )
-            proc = _run_cmd(
-                [
-                    sys.executable,
-                    "-B",
-                    str(oracle_py),
-                    "--mode",
-                    "install",
-                    "--iso",
-                    str(args.iso),
-                    "--rpool-topology",
-                    args.topology,
-                    "--ovmf-code",
-                    args.ovmf_code,
-                    "--ovmf-vars",
-                    args.ovmf_vars,
-                    "--qemu-bin",
-                    args.qemu_bin,
-                ],
-                check=False,
-            )
-            if proc.returncode != 0:
-                raise HarnessError(f"live-usb-oracle qemu run failed (rc={proc.returncode})")
-            checks.append(
-                {
-                    "name": "live_usb_oracle_qemu_install",
-                    "status": "pass",
-                    "detail": f"completed headless QEMU OVMF install oracle ({args.topology})",
-                }
-            )
+                missing_reason = "--mode qemu requires an existing --iso PATH"
+            elif shutil.which(args.qemu_bin) is None:
+                missing_reason = f"QEMU binary not found on PATH: {args.qemu_bin}"
+            elif not Path(args.ovmf_code).is_file() or not Path(args.ovmf_vars).is_file():
+                missing_reason = f"OVMF firmware not found ({args.ovmf_code}, {args.ovmf_vars})"
+            if missing_reason is not None:
+                if args.allow_skip:
+                    checks.append(
+                        {
+                            "name": "live_usb_oracle_qemu_install",
+                            "status": "skipped",
+                            "detail": missing_reason,
+                        }
+                    )
+                else:
+                    raise HarnessError(missing_reason)
+            else:
+                oracle_py = (
+                    Path(__file__).resolve().parents[1]
+                    / "packages"
+                    / "live-usb-oracle"
+                    / "curie_live_usb_oracle.py"
+                )
+                proc = _run_cmd(
+                    [
+                        sys.executable,
+                        "-B",
+                        str(oracle_py),
+                        "--mode",
+                        "install",
+                        "--iso",
+                        str(args.iso),
+                        "--rpool-topology",
+                        args.topology,
+                        "--ovmf-code",
+                        args.ovmf_code,
+                        "--ovmf-vars",
+                        args.ovmf_vars,
+                        "--qemu-bin",
+                        args.qemu_bin,
+                    ],
+                    check=False,
+                )
+                if proc.returncode != 0:
+                    raise HarnessError(f"live-usb-oracle qemu run failed (rc={proc.returncode})")
+                checks.append(
+                    {
+                        "name": "live_usb_oracle_qemu_install",
+                        "status": "pass",
+                        "detail": f"completed headless QEMU OVMF install oracle ({args.topology})",
+                    }
+                )
     except (HarnessError, OSError) as exc:
         errors.append(str(exc))
 

@@ -1709,6 +1709,32 @@ def build_loopback_argv(image_paths: list[str]) -> list[list[str]]:
     return [["losetup", "--find", "--show", "--partscan", path] for path in image_paths]
 
 
+def zdb_output_reports_corruption(output: str) -> bool:
+    """Return True when OpenZFS `zdb` output reports real corruption or checksum errors."""
+    for line in output.splitlines():
+        lower = line.lower()
+        if "bad checksum" in lower or "checksum error" in lower:
+            return True
+        negated = (
+            "no corrupt" in lower
+            or "0 corrupt" in lower
+            or "zero corrupt" in lower
+            or "without corrupt" in lower
+        )
+        if not negated and any(
+            marker in lower
+            for marker in (
+                "data corruption",
+                "corrupted",
+                "is corrupt",
+                "corrupt block",
+                "corrupt label",
+            )
+        ):
+            return True
+    return False
+
+
 def verify_image_with_zdb(
     target: str, *, zdb_bin: str = "zdb", full_check: bool = False
 ) -> dict[str, Any]:
@@ -1727,7 +1753,7 @@ def verify_image_with_zdb(
             "detail": f"{zdb_bin} not found on PATH",
         }
     combined = (proc.stdout or "") + (proc.stderr or "")
-    corrupt = "corrupt" in combined.lower() or "bad checksum" in combined.lower()
+    corrupt = zdb_output_reports_corruption(combined)
     ok = proc.returncode == 0 and not corrupt
     return {
         "status": "pass" if ok else "fail",

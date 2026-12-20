@@ -397,6 +397,14 @@ class TestRaidzBpoolAndLoopbackZdb(unittest.TestCase):
         )
         self.assertEqual(missing["status"], "skipped")
 
+        self.assertFalse(provisioner.zdb_output_reports_corruption("no corrupt blocks found\n"))
+        self.assertFalse(provisioner.zdb_output_reports_corruption("0 corrupt entries\n"))
+        self.assertTrue(provisioner.zdb_output_reports_corruption("data corruption detected\n"))
+        self.assertTrue(provisioner.zdb_output_reports_corruption("label 0 is corrupt\n"))
+        self.assertTrue(
+            provisioner.zdb_output_reports_corruption("no corrupt blocks; bad checksum\n")
+        )
+
         with mock.patch(
             "subprocess.run",
             return_value=mock.Mock(returncode=0, stdout="bad checksum on vdev\n", stderr=""),
@@ -406,7 +414,9 @@ class TestRaidzBpoolAndLoopbackZdb(unittest.TestCase):
 
         with mock.patch(
             "subprocess.run",
-            return_value=mock.Mock(returncode=0, stdout="rpool:\n    version: 5000\n", stderr=""),
+            return_value=mock.Mock(
+                returncode=0, stdout="rpool:\n    version: 5000\n    no corrupt blocks\n", stderr=""
+            ),
         ):
             ok = provisioner.verify_image_with_zdb("/tmp/a.img", full_check=True)
             self.assertEqual(ok["status"], "pass")

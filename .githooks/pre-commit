@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+resolve_cargo() {
+  if cargo --version >/dev/null 2>&1; then
+    echo "cargo"
+  elif cargo +1.100.1 --version >/dev/null 2>&1; then
+    echo "cargo +1.100.1"
+  else
+    echo "error: neither 'cargo' nor 'cargo +1.100.1' is functional" >&2
+    exit 1
+  fi
+}
+
+CARGO_CMD="$(resolve_cargo)"
+
+# shellcheck disable=SC2086
+$CARGO_CMD fmt -- --check
+# shellcheck disable=SC2086
+$CARGO_CMD clippy --target x86_64-unknown-linux-gnu --all-targets -- -D warnings

@@ -1522,6 +1522,29 @@ pub fn build_loopback_teardown_commands(
     cmds
 }
 
+/// Return `true` when OpenZFS `zdb` output reports real corruption or checksum errors.
+///
+/// Explicitly ignores negated summaries such as `"no corrupt blocks"` or
+/// `"0 corrupt"` so clean pools do not false-positive.
+pub fn zdb_output_reports_corruption(output: &str) -> bool {
+    output.lines().any(|line| {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("bad checksum") || lower.contains("checksum error") {
+            return true;
+        }
+        let negated = lower.contains("no corrupt")
+            || lower.contains("0 corrupt")
+            || lower.contains("zero corrupt")
+            || lower.contains("without corrupt");
+        !negated
+            && (lower.contains("data corruption")
+                || lower.contains("corrupted")
+                || lower.contains("is corrupt")
+                || lower.contains("corrupt block")
+                || lower.contains("corrupt label"))
+    })
+}
+
 /// Inspect a ZFS pool name or file-backed disk image with OpenZFS `zdb`.
 ///
 /// Honestly reports [`ZdbStatus::Skipped`] when `zdb_bin` is not present on the
@@ -1567,8 +1590,7 @@ pub fn verify_pool_with_zdb(target: &str, zdb_bin: &str, full_check: bool) -> Zd
     let stderr = String::from_utf8_lossy(&output.stderr);
     let combined = format!("{stdout}{stderr}");
     let code = output.status.code();
-    let has_corruption = combined.to_ascii_lowercase().contains("corrupt")
-        || combined.to_ascii_lowercase().contains("bad checksum");
+    let has_corruption = zdb_output_reports_corruption(&combined);
     if output.status.success() && !has_corruption {
         ZdbReport {
             status: ZdbStatus::Pass,
@@ -1754,6 +1776,16 @@ mod tests {
         );
         assert_eq!(report.status, ZdbStatus::Skipped);
         assert!(verify_pool_with_zdb("bad\0name", "zdb", false).status == ZdbStatus::Fail);
+        assert!(!zdb_output_reports_corruption("no corrupt blocks found\n"));
+        assert!(!zdb_output_reports_corruption(
+            "0 corrupt metadata entries\n"
+        ));
+        assert!(zdb_output_reports_corruption("bad checksum on vdev\n"));
+        assert!(zdb_output_reports_corruption("data corruption detected\n"));
+        assert!(zdb_output_reports_corruption("label 0 is corrupt\n"));
+        assert!(zdb_output_reports_corruption(
+            "no corrupt blocks; bad checksum\n"
+        ));
 
         let _ = fs::remove_dir_all(&dir);
     }

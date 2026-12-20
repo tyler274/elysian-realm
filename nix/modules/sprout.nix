@@ -4,7 +4,7 @@
   ...
 }:
 
-# Portable opt-in Sprout Boot-on-ZFS switchover module.
+# Portable opt-in Sprout / PhiLia093 (`crates/philia093`) Boot-on-ZFS switchover module.
 #
 # Safety gate:
 #   `elysian.boot.useSprout` (and its `cyrene.boot.useSprout` alias) defaults to
