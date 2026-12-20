@@ -11,6 +11,9 @@ keywords = ["nixos", "zfs", "live-usb", "installer", "elysian-realm"]
 categories = ["command-line-utilities", "os"]
 exclude = ["nix/**", "tests/**", ".github/**", ".githooks/**", "scripts/**", "flake.nix", "flake.lock"]
 
+[dependencies]
+clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+
 [lints.rust]
 unsafe_code = "forbid"
 
