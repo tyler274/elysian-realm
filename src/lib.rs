@@ -16,6 +16,7 @@ pub mod install;
 pub mod json;
 pub mod live_usb;
 pub mod oracle;
+pub mod privilege;
 pub mod profiles;
 pub mod provision;
 
