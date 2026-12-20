@@ -22,6 +22,7 @@ jobs:
       - run: cargo test
       - run: cargo build --bin elysian-realm
       - run: python3 -W error -B nix/tests/live_usb_zfs_harness.py --mode plan --elysian-bin target/debug/elysian-realm
+      - run: python3 -W error -B nix/tests/live_usb_zfs_harness.py --mode qemu --allow-skip --elysian-bin target/debug/elysian-realm
       - run: cargo publish --dry-run
 
   python-oracles:

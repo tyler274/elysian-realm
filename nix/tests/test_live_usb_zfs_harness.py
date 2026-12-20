@@ -40,6 +40,49 @@ class LiveUsbZfsHarnessTests(unittest.TestCase):
         rc = harness.main(["--mode", "qemu"])
         self.assertEqual(rc, 1)
 
+    def test_qemu_mode_allow_skip_reports_skipped_cleanly(self) -> None:
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "report.json"
+            rc = harness.main(["--mode", "qemu", "--allow-skip", "--report-out", str(out)])
+            self.assertEqual(rc, 0)
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(data["status"], "pass")
+            self.assertEqual(data["checks"][0]["status"], "skipped")
+
+    def test_image_mode_parses_json_skipped_status(self) -> None:
+        from unittest import mock
+
+        fake_bin = "fake-elysian-realm"
+        fake_proc = mock.Mock(
+            returncode=0,
+            stdout='{"status": "skipped", "target": "/tmp/x", "detail": "missing"}\n',
+            stderr="",
+        )
+        with (
+            mock.patch.object(harness.shutil, "which", return_value=None),
+            mock.patch.object(harness, "_run_cmd", return_value=fake_proc),
+        ):
+            checks = harness.run_image_check(fake_bin)
+        by_name = {c["name"]: c["status"] for c in checks}
+        self.assertEqual(by_name["gpt_image_partition_check"], "skipped")
+        self.assertEqual(by_name["zdb_probe_empty_image"], "pass")
+
+        bad_proc = mock.Mock(
+            returncode=0,
+            stdout='{"status": "pass", "detail": "not skipped despite word"}\n',
+            stderr="",
+        )
+        with (
+            mock.patch.object(harness.shutil, "which", return_value=None),
+            mock.patch.object(harness, "_run_cmd", return_value=bad_proc),
+        ):
+            checks = harness.run_image_check(fake_bin)
+        by_name = {c["name"]: c["status"] for c in checks}
+        self.assertEqual(by_name["zdb_probe_empty_image"], "fail")
+
 
 if __name__ == "__main__":
     unittest.main()
