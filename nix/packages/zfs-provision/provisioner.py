@@ -172,12 +172,32 @@ def build_cyrene_profile(
     swap_encryption: str | None = None,
     key_file: str | None = None,
     root_key_location: str | None = None,
+    rpool_topology: str | None = None,
+    include_bpool: bool = False,
 ) -> dict[str, Any]:
     """Return Cyrene's reference declarative storage specification."""
-    rpool_disks = boot_disks or [
-        "/dev/disk/by-id/nvme-CT4000P310SSD8-LEG1",
-        "/dev/disk/by-id/nvme-CT4000P310SSD8-LEG2",
-    ]
+    chosen_topology = rpool_topology or "mirror"
+    if chosen_topology not in VALID_TOPOLOGIES:
+        raise ProvisionerError(
+            f"rpool_topology must be one of {VALID_TOPOLOGIES}, got {chosen_topology!r}"
+        )
+    default_count = MIN_DISKS[chosen_topology]
+    if boot_disks is not None:
+        rpool_disks = boot_disks
+    elif default_count == 2:
+        rpool_disks = [
+            "/dev/disk/by-id/nvme-CT4000P310SSD8-LEG1",
+            "/dev/disk/by-id/nvme-CT4000P310SSD8-LEG2",
+        ]
+    else:
+        rpool_disks = [
+            f"/dev/disk/by-id/nvme-CT4000P310SSD8-LEG{i + 1}" for i in range(default_count)
+        ]
+    effective_topology = (
+        chosen_topology
+        if rpool_topology is not None
+        else ("mirror" if len(rpool_disks) >= 2 else "single")
+    )
     agents_dev = agents_disk or "/dev/disk/by-id/nvme-Samsung_SSD_980_PRO_2TB_S6B0NL0TA08502B"
     swap_dev = swap_disk or "/dev/disk/by-id/nvme-Samsung_SSD_990_PRO_2TB_S73WNJ0TA08364H"
     coda_key = key_file or "/etc/zfs/keys/agents-coda.key"
@@ -246,38 +266,56 @@ def build_cyrene_profile(
             ],
         }
 
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "profile": "cyrene",
-        "host_id": "69e5e3ea",
-        "esp": {
-            "size_mib": 1024,
-            "mountpoint": "/boot",
-            "labels": [f"EFI{'' if i == 0 else i + 1}" for i in range(len(rpool_disks))],
-            "sprout_stage1": True,
-        },
-        "pools": [
+    pools_list: list[dict[str, Any]] = []
+    if include_bpool:
+        pools_list.append(
             {
-                "name": "rpool",
+                "name": "bpool",
+                "role": "bpool",
                 "topology": "mirror" if len(rpool_disks) >= 2 else "single",
                 "disks": rpool_disks,
-                "boot": True,
+                "boot": False,
                 "post_boot_import": False,
                 "ashift": 12,
                 "autotrim": "on",
                 "cachefile": None,
                 "properties": {
-                    "compression": "zstd",
+                    "compression": "lz4",
                     "atime": "off",
-                    "xattr": "sa",
-                    "acltype": "posix",
+                    "normalization": "formD",
                 },
-                "encryption": {
-                    "algorithm": "aes-256-gcm",
-                    "keyformat": root_keyformat,
-                    "keylocation": root_key_loc,
-                },
+                "encryption": None,
                 "datasets": [
+                    {
+                        "name": "bpool/BOOT",
+                        "mountpoint": "none",
+                        "canmount": "off",
+                    }
+                ],
+            }
+        )
+    pools_list.append(
+        {
+            "name": "rpool",
+            "topology": effective_topology,
+            "disks": rpool_disks,
+            "boot": True,
+            "post_boot_import": False,
+            "ashift": 12,
+            "autotrim": "on",
+            "cachefile": None,
+            "properties": {
+                "compression": "zstd",
+                "atime": "off",
+                "xattr": "sa",
+                "acltype": "posix",
+            },
+            "encryption": {
+                "algorithm": "aes-256-gcm",
+                "keyformat": root_keyformat,
+                "keylocation": root_key_loc,
+            },
+            "datasets": [
                     {
                         "name": "rpool/nixos",
                         "mountpoint": "none",
@@ -373,7 +411,9 @@ def build_cyrene_profile(
                         "mount_options": ["X-mount.mkdir", "noatime"],
                     },
                 ],
-            },
+            }
+    )
+    pools_list.append(
             {
                 "name": "agents",
                 "topology": "single",
@@ -427,8 +467,19 @@ def build_cyrene_profile(
                         "canmount": "on",
                     },
                 ],
-            },
-        ],
+            }
+    )
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "profile": "cyrene",
+        "host_id": "69e5e3ea",
+        "esp": {
+            "size_mib": 1024,
+            "mountpoint": "/boot",
+            "labels": [f"EFI{'' if i == 0 else i + 1}" for i in range(len(rpool_disks))],
+            "sprout_stage1": True,
+        },
+        "pools": pools_list,
         "swap": swap_spec,
         "scratch": scratch_spec,
     }
@@ -482,12 +533,14 @@ def _validate_and_normalize_spec(
                 raise ProvisionerError(f"{ctx} ({name}): disk path must start with /dev/: {d!r}")
         if len(set(disks)) != len(disks):
             raise ProvisionerError(f"{ctx} ({name}): duplicate disk in pool")
+        is_bpool = pool.get("role") == "bpool"
         overlap = pool_disks_seen.intersection(disks)
-        if overlap:
+        if overlap and not is_bpool:
             raise ProvisionerError(
                 f"{ctx} ({name}): disk(s) already assigned to another pool: {sorted(overlap)}"
             )
-        pool_disks_seen.update(disks)
+        if not is_bpool:
+            pool_disks_seen.update(disks)
 
         min_req = MIN_DISKS[topology]
         if topology == "single" and len(disks) != 1:
@@ -914,9 +967,10 @@ def build_plan(
     planned_pools: list[dict[str, Any]] = []
     for pool in spec["pools"]:
         pool_parts: list[str] = []
+        part_size = "+2048M" if pool.get("role") == "bpool" else "0"
         for p_idx, disk in enumerate(pool["disks"]):
             lbl = f"{pool['name']}-{p_idx + 1}"[:16]
-            part = add_part(disk, "BF00", lbl, "0", f"zfs:{pool['name']}")
+            part = add_part(disk, "BF00", lbl, part_size, f"zfs:{pool['name']}")
             pool_parts.append(part)
         planned_pools.append(
             {
@@ -1615,6 +1669,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Write generated NixOS hardware-storage.nix snippet to this path.",
     )
     parser.add_argument(
+        "--rpool-topology",
+        choices=VALID_TOPOLOGIES,
+        default=None,
+        help="Override Cyrene profile rpool topology (mirror, raidz1, raidz2, raidz3, single).",
+    )
+    parser.add_argument(
+        "--with-bpool",
+        action="store_true",
+        help="Include an optional unencrypted Boot-on-ZFS bpool on the boot disks.",
+    )
+    parser.add_argument(
         "--plan-out",
         type=Path,
         help="Write deterministic JSON execution plan to this path (default: stdout).",
@@ -1639,6 +1704,40 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def build_loopback_argv(image_paths: list[str]) -> list[list[str]]:
+    """Return deterministic `losetup --find --show --partscan` argv vectors."""
+    return [["losetup", "--find", "--show", "--partscan", path] for path in image_paths]
+
+
+def verify_image_with_zdb(
+    target: str, *, zdb_bin: str = "zdb", full_check: bool = False
+) -> dict[str, Any]:
+    """Run OpenZFS `zdb` against a pool or disk image; skip honestly if unavailable."""
+    if not target or any(ch in target for ch in ("\n", "\r", "\x00")):
+        raise ProvisionerError(f"invalid zdb target: {target!r}")
+    argv = [zdb_bin, "-e", "-bbcc", target] if full_check else [zdb_bin, "-e", "-C", "-l", target]
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        return {
+            "status": "skipped",
+            "target": target,
+            "full_check": full_check,
+            "exit_code": None,
+            "detail": f"{zdb_bin} not found on PATH",
+        }
+    combined = (proc.stdout or "") + (proc.stderr or "")
+    corrupt = "corrupt" in combined.lower() or "bad checksum" in combined.lower()
+    ok = proc.returncode == 0 and not corrupt
+    return {
+        "status": "pass" if ok else "fail",
+        "target": target,
+        "full_check": full_check,
+        "exit_code": proc.returncode,
+        "detail": " | ".join(combined.splitlines()[:5]),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
@@ -1661,6 +1760,8 @@ def main(argv: list[str] | None = None) -> int:
                 swap_encryption=args.swap_encryption,
                 key_file=args.key_file,
                 root_key_location=args.root_key_location,
+                rpool_topology=args.rpool_topology,
+                include_bpool=args.with_bpool,
             )
 
         plan = build_plan(

@@ -371,5 +371,46 @@ class TestSecretNonLeakageAndApplyGuard(unittest.TestCase):
         self.assertEqual(provisioner.partition_path("/dev/sda", 3), "/dev/sda3")
 
 
+class TestRaidzBpoolAndLoopbackZdb(unittest.TestCase):
+    def test_raidz1_with_bpool_plan(self) -> None:
+        spec = provisioner.build_cyrene_profile(
+            rpool_topology="raidz1",
+            include_bpool=True,
+        )
+        plan = provisioner.build_plan(spec)
+        pool_names = [p["name"] for p in plan["pools"]]
+        self.assertEqual(pool_names, ["bpool", "rpool", "agents"])
+        rpool = next(p for p in plan["pools"] if p["name"] == "rpool")
+        self.assertEqual(rpool["topology"], "raidz1")
+        self.assertEqual(len(rpool["disks"]), 3)
+        bpool_cmds = [c for c in plan["commands"] if c["step"] == "partition-zfs:bpool"]
+        self.assertEqual(len(bpool_cmds), 3)
+        self.assertIn("-n2:0:+2048M", bpool_cmds[0]["argv"])
+
+    def test_loopback_argv_and_zdb_missing_or_corrupt(self) -> None:
+        argv = provisioner.build_loopback_argv(["/tmp/a.img", "/tmp/b.img"])
+        self.assertEqual(len(argv), 2)
+        self.assertEqual(argv[0][:4], ["losetup", "--find", "--show", "--partscan"])
+
+        missing = provisioner.verify_image_with_zdb(
+            "/tmp/a.img", zdb_bin="nonexistent-zdb-binary"
+        )
+        self.assertEqual(missing["status"], "skipped")
+
+        with mock.patch(
+            "subprocess.run",
+            return_value=mock.Mock(returncode=0, stdout="bad checksum on vdev\n", stderr=""),
+        ):
+            corrupt = provisioner.verify_image_with_zdb("/tmp/a.img")
+            self.assertEqual(corrupt["status"], "fail")
+
+        with mock.patch(
+            "subprocess.run",
+            return_value=mock.Mock(returncode=0, stdout="rpool:\n    version: 5000\n", stderr=""),
+        ):
+            ok = provisioner.verify_image_with_zdb("/tmp/a.img", full_check=True)
+            self.assertEqual(ok["status"], "pass")
+
+
 if __name__ == "__main__":
     unittest.main()

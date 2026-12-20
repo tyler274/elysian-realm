@@ -13,6 +13,8 @@
 use crate::json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::fs::{self, File};
+use std::path::Path;
 use std::process::Command;
 
 pub const SCHEMA_VERSION: i64 = 1;
@@ -63,15 +65,36 @@ fn min_disks_for(topology: &str) -> Option<usize> {
 
 /// Return the kernel/udev partition path for `disk` and 1-based `part_num`.
 pub fn partition_path(disk: &str, part_num: usize) -> Result<String, ProvisionError> {
-    if !disk.starts_with("/dev/") {
-        return Err(ProvisionError(format!(
-            "disk path must start with /dev/: {disk:?}"
-        )));
-    }
+    partition_path_for(disk, part_num, false)
+}
+
+/// Return the partition path for either a `/dev/...` block device or (when
+/// `allow_image_files` is true) a file-backed disk image.
+pub fn partition_path_for(
+    disk: &str,
+    part_num: usize,
+    allow_image_files: bool,
+) -> Result<String, ProvisionError> {
     if part_num < 1 {
         return Err(ProvisionError(format!(
             "partition number must be >= 1, got {part_num}"
         )));
+    }
+    if disk.is_empty() || disk.bytes().any(|b| matches!(b, b'\n' | b'\r' | 0)) {
+        return Err(ProvisionError(format!("invalid disk path: {disk:?}")));
+    }
+    if disk.split('/').any(|seg| seg == "..") {
+        return Err(ProvisionError(format!(
+            "disk path must not contain '..': {disk:?}"
+        )));
+    }
+    if !disk.starts_with("/dev/") {
+        if !allow_image_files {
+            return Err(ProvisionError(format!(
+                "disk path must start with /dev/: {disk:?}"
+            )));
+        }
+        return Ok(format!("{disk}#part{part_num}"));
     }
     if disk.starts_with("/dev/disk/") {
         return Ok(format!("{disk}-part{part_num}"));
@@ -306,6 +329,8 @@ impl ProvisionPlan {
 #[derive(Debug, Clone)]
 pub struct PlanOptions {
     pub allow_unsafe_zvol_swap: bool,
+    pub allow_image_files: bool,
+    pub bpool_size_mib: i64,
     pub mount_root: String,
     pub mode: String,
 }
@@ -314,6 +339,8 @@ impl Default for PlanOptions {
     fn default() -> Self {
         Self {
             allow_unsafe_zvol_swap: false,
+            allow_image_files: false,
+            bpool_size_mib: 2048,
             mount_root: "/mnt".into(),
             mode: "dry-run".into(),
         }
@@ -339,6 +366,7 @@ struct DatasetPlan {
 
 struct PoolPlan {
     name: String,
+    role: Option<String>,
     topology: String,
     disks: Vec<String>,
     boot: bool,
@@ -408,6 +436,11 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
             ))
         })?;
 
+        let role = pobj
+            .get("role")
+            .and_then(Value::as_str)
+            .map(ToOwned::to_owned);
+        let is_bpool = role.as_deref() == Some("bpool");
         let disks_arr = pobj
             .get("disks")
             .and_then(Value::as_array)
@@ -423,7 +456,17 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
             let d = dv.as_str().ok_or_else(|| {
                 ProvisionError(format!("{ctx} ({name}): disk path must be a string"))
             })?;
-            if !d.starts_with("/dev/") {
+            if d.is_empty() || d.bytes().any(|b| matches!(b, b'\n' | b'\r' | 0)) {
+                return Err(ProvisionError(format!(
+                    "{ctx} ({name}): invalid disk path {d:?}"
+                )));
+            }
+            if d.split('/').any(|seg| seg == "..") {
+                return Err(ProvisionError(format!(
+                    "{ctx} ({name}): disk path must not contain '..': {d:?}"
+                )));
+            }
+            if !d.starts_with("/dev/") && !opts.allow_image_files {
                 return Err(ProvisionError(format!(
                     "{ctx} ({name}): disk path must start with /dev/: {d:?}"
                 )));
@@ -433,7 +476,7 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
                     "{ctx} ({name}): duplicate disk in pool"
                 )));
             }
-            if !pool_disks_seen.insert(d.to_string()) {
+            if !is_bpool && !pool_disks_seen.insert(d.to_string()) {
                 return Err(ProvisionError(format!(
                     "{ctx} ({name}): disk {d:?} already assigned to another pool"
                 )));
@@ -591,6 +634,7 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
 
         pools.push(PoolPlan {
             name: name.to_string(),
+            role,
             topology: topology.to_string(),
             disks,
             boot,
@@ -672,7 +716,7 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
         }
         let parts = disk_parts.get_mut(disk).unwrap();
         let num = parts.len() + 1;
-        let path = partition_path(disk, num)?;
+        let path = partition_path_for(disk, num, opts.allow_image_files)?;
         parts.push(PartEntry {
             number: num,
             type_code,
@@ -790,7 +834,7 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
                 let discard = sobj.get("discard").and_then(Value::as_bool).unwrap_or(true);
                 let backing = match backend {
                     "partition" => {
-                        if !target_dev.starts_with("/dev/") {
+                        if !target_dev.starts_with("/dev/") && !opts.allow_image_files {
                             return Err(ProvisionError(format!(
                                 "{s_ctx}: partition swap requires a /dev/... device"
                             )));
@@ -817,7 +861,7 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
                                         let d = v.as_str().ok_or_else(|| {
                                             ProvisionError(format!("{s_ctx}: invalid mdadm disk"))
                                         })?;
-                                        if !d.starts_with("/dev/") {
+                                        if !d.starts_with("/dev/") && !opts.allow_image_files {
                                             return Err(ProvisionError(format!(
                                                 "{s_ctx}: invalid disk path {d:?}"
                                             )));
@@ -989,7 +1033,7 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
         let s_dev = sc
             .get("device")
             .and_then(Value::as_str)
-            .filter(|s| s.starts_with("/dev/"))
+            .filter(|s| s.starts_with("/dev/") || opts.allow_image_files)
             .ok_or_else(|| ProvisionError("scratch.device must be a /dev/... path".into()))?;
         if pool_disks_seen.contains(s_dev) {
             return Err(ProvisionError(format!(
@@ -1059,10 +1103,16 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
         });
     }
 
-    // 4. ZFS pool partitions.
+    // 4. ZFS pool partitions (optional Boot-on-ZFS `bpool` receives a fixed-size
+    // partition ahead of the main pool so `rpool` fills remaining space).
     let mut pool_parts = Vec::with_capacity(pools.len());
     for pool in &pools {
         let mut parts = Vec::with_capacity(pool.disks.len());
+        let part_size = if pool.role.as_deref() == Some("bpool") {
+            format!("+{}M", opts.bpool_size_mib.max(256))
+        } else {
+            String::from("0")
+        };
         for (p_idx, disk) in pool.disks.iter().enumerate() {
             let lbl: String = format!("{}-{}", pool.name, p_idx + 1)
                 .chars()
@@ -1072,7 +1122,7 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
                 disk,
                 "BF00",
                 lbl,
-                "0".into(),
+                part_size.clone(),
                 &format!("zfs:{}", pool.name),
             )?);
         }
@@ -1358,6 +1408,191 @@ pub fn execute_plan(
     Ok(())
 }
 
+/// Status returned by [`verify_pool_with_zdb`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZdbStatus {
+    Pass,
+    Skipped,
+    Fail,
+}
+
+impl ZdbStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pass => "pass",
+            Self::Skipped => "skipped",
+            Self::Fail => "fail",
+        }
+    }
+}
+
+/// Structured result of an OpenZFS `zdb` inspection on a pool or disk image.
+#[derive(Debug, Clone)]
+pub struct ZdbReport {
+    pub status: ZdbStatus,
+    pub target: String,
+    pub full_check: bool,
+    pub exit_code: Option<i32>,
+    pub detail: String,
+}
+
+impl ZdbReport {
+    pub fn to_json(&self) -> Value {
+        Value::obj([
+            ("status", Value::str(self.status.as_str())),
+            ("target", Value::str(&self.target)),
+            ("full_check", Value::Bool(self.full_check)),
+            (
+                "exit_code",
+                self.exit_code
+                    .map_or(Value::Null, |c| Value::Int(i64::from(c))),
+            ),
+            ("detail", Value::str(&self.detail)),
+        ])
+    }
+}
+
+/// Create sparse file-backed disk images for loopback provisioning tests.
+pub fn create_sparse_images(paths: &[&Path], size_mib: u64) -> Result<(), ProvisionError> {
+    if size_mib < 64 {
+        return Err(ProvisionError(format!(
+            "sparse image size must be >= 64 MiB, got {size_mib}"
+        )));
+    }
+    let bytes = size_mib
+        .checked_mul(1024 * 1024)
+        .ok_or_else(|| ProvisionError("sparse image size overflow".into()))?;
+    for path in paths {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)
+                .map_err(|e| ProvisionError(format!("mkdir {}: {e}", parent.display())))?;
+        }
+        let file = File::create(path)
+            .map_err(|e| ProvisionError(format!("create image {}: {e}", path.display())))?;
+        file.set_len(bytes)
+            .map_err(|e| ProvisionError(format!("resize image {}: {e}", path.display())))?;
+    }
+    Ok(())
+}
+
+/// Emit deterministic `losetup --find --show --partscan` commands for disk images.
+pub fn build_loopback_setup_commands(images: &[String]) -> Vec<PlannedCommand> {
+    images
+        .iter()
+        .enumerate()
+        .map(|(idx, img)| PlannedCommand {
+            step: format!("attach-loop-{idx}"),
+            phase: "loopback".into(),
+            argv: vec![
+                "losetup".into(),
+                "--find".into(),
+                "--show".into(),
+                "--partscan".into(),
+                img.clone(),
+            ],
+            note: Some("Requires CAP_SYS_ADMIN/root to expose partition nodes".into()),
+        })
+        .collect()
+}
+
+/// Emit deterministic `zpool export` + `losetup -d` teardown commands.
+pub fn build_loopback_teardown_commands(
+    pools: &[String],
+    loop_devices: &[String],
+) -> Vec<PlannedCommand> {
+    let mut cmds = Vec::with_capacity(pools.len() + loop_devices.len());
+    for pool in pools {
+        cmds.push(PlannedCommand {
+            step: format!("export-pool-{pool}"),
+            phase: "teardown".into(),
+            argv: vec!["zpool".into(), "export".into(), pool.clone()],
+            note: None,
+        });
+    }
+    for (idx, dev) in loop_devices.iter().enumerate() {
+        cmds.push(PlannedCommand {
+            step: format!("detach-loop-{idx}"),
+            phase: "teardown".into(),
+            argv: vec!["losetup".into(), "-d".into(), dev.clone()],
+            note: None,
+        });
+    }
+    cmds
+}
+
+/// Inspect a ZFS pool name or file-backed disk image with OpenZFS `zdb`.
+///
+/// Honestly reports [`ZdbStatus::Skipped`] when `zdb_bin` is not present on the
+/// host, and fails closed on non-zero exit status or reported corruption.
+pub fn verify_pool_with_zdb(target: &str, zdb_bin: &str, full_check: bool) -> ZdbReport {
+    if target.is_empty() || target.bytes().any(|b| matches!(b, b'\n' | b'\r' | 0)) {
+        return ZdbReport {
+            status: ZdbStatus::Fail,
+            target: target.to_string(),
+            full_check,
+            exit_code: None,
+            detail: "invalid zdb target".into(),
+        };
+    }
+    let mut cmd = Command::new(zdb_bin);
+    if full_check {
+        cmd.args(["-e", "-bbcc", target]);
+    } else {
+        cmd.args(["-e", "-C", "-l", target]);
+    }
+    let output = match cmd.output() {
+        Ok(out) => out,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return ZdbReport {
+                status: ZdbStatus::Skipped,
+                target: target.to_string(),
+                full_check,
+                exit_code: None,
+                detail: format!("`{zdb_bin}` not found on PATH"),
+            };
+        }
+        Err(e) => {
+            return ZdbReport {
+                status: ZdbStatus::Fail,
+                target: target.to_string(),
+                full_check,
+                exit_code: None,
+                detail: format!("failed to run `{zdb_bin}`: {e}"),
+            };
+        }
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let combined = format!("{stdout}{stderr}");
+    let code = output.status.code();
+    let has_corruption = combined.to_ascii_lowercase().contains("corrupt")
+        || combined.to_ascii_lowercase().contains("bad checksum");
+    if output.status.success() && !has_corruption {
+        ZdbReport {
+            status: ZdbStatus::Pass,
+            target: target.to_string(),
+            full_check,
+            exit_code: code,
+            detail: combined.lines().take(5).collect::<Vec<_>>().join(" | "),
+        }
+    } else {
+        let summary = if combined.trim().is_empty() {
+            format!("zdb exited with status {}", output.status)
+        } else {
+            combined.lines().take(6).collect::<Vec<_>>().join(" | ")
+        };
+        ZdbReport {
+            status: ZdbStatus::Fail,
+            target: target.to_string(),
+            full_check,
+            exit_code: code,
+            detail: summary,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1441,5 +1676,85 @@ mod tests {
         assert_eq!(partition_path("/dev/nvme0n1", 2).unwrap(), "/dev/nvme0n1p2");
         assert_eq!(partition_path("/dev/sda", 3).unwrap(), "/dev/sda3");
         assert!(partition_path("sda", 1).is_err());
+        assert_eq!(
+            partition_path_for("/var/tmp/rpool0.img", 1, true).unwrap(),
+            "/var/tmp/rpool0.img#part1"
+        );
+        assert!(partition_path_for("/var/tmp/rpool0.img", 1, false).is_err());
+        assert!(partition_path_for("/var/tmp/../escape.img", 1, true).is_err());
+    }
+
+    #[test]
+    fn raidz1_with_bpool_and_image_mode_plan_cleanly() {
+        let spec = build_cyrene_spec(&CyreneProfileOptions {
+            rpool_topology: Some("raidz1".into()),
+            include_bpool: true,
+            include_agents: Some(false),
+            boot_disks: Some(vec![
+                "/var/tmp/d0.img".into(),
+                "/var/tmp/d1.img".into(),
+                "/var/tmp/d2.img".into(),
+            ]),
+            swap_disk: Some("/var/tmp/swap.img".into()),
+            ..CyreneProfileOptions::default()
+        });
+        assert!(build_plan(&spec, &PlanOptions::default()).is_err());
+        let plan = build_plan(
+            &spec,
+            &PlanOptions {
+                allow_image_files: true,
+                bpool_size_mib: 1024,
+                ..PlanOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(plan.commands.iter().any(|c| c.step == "create-pool-bpool"));
+        assert!(
+            plan.commands
+                .iter()
+                .any(|c| { c.step == "create-pool-rpool" && c.argv.iter().any(|a| a == "raidz1") })
+        );
+        assert!(!plan.commands.iter().any(|c| c.step == "create-pool-agents"));
+        let bpool_part = plan
+            .commands
+            .iter()
+            .find(|c| c.step == "partition-zfs:bpool")
+            .unwrap();
+        assert!(bpool_part.argv.iter().any(|a| a == "-n2:0:+1024M"));
+    }
+
+    #[test]
+    fn sparse_images_loopback_cmds_and_zdb_missing_binary() {
+        let dir = std::env::temp_dir().join(format!("elysian-prov-test-{}", std::process::id()));
+        let img0 = dir.join("disk0.img");
+        let img1 = dir.join("disk1.img");
+        create_sparse_images(&[&img0, &img1], 64).unwrap();
+        assert_eq!(fs::metadata(&img0).unwrap().len(), 64 * 1024 * 1024);
+        assert!(create_sparse_images(&[&img0], 16).is_err());
+
+        let setup = build_loopback_setup_commands(&[
+            img0.to_string_lossy().into_owned(),
+            img1.to_string_lossy().into_owned(),
+        ]);
+        assert_eq!(setup.len(), 2);
+        assert_eq!(setup[0].argv[0], "losetup");
+        assert!(setup[0].argv.iter().any(|a| a == "--partscan"));
+
+        let teardown = build_loopback_teardown_commands(
+            &["rpool".into()],
+            &["/dev/loop0".into(), "/dev/loop1".into()],
+        );
+        assert_eq!(teardown.len(), 3);
+        assert_eq!(teardown[0].argv, vec!["zpool", "export", "rpool"]);
+
+        let report = verify_pool_with_zdb(
+            &img0.to_string_lossy(),
+            "definitely-nonexistent-zdb-binary",
+            false,
+        );
+        assert_eq!(report.status, ZdbStatus::Skipped);
+        assert!(verify_pool_with_zdb("bad\0name", "zdb", false).status == ZdbStatus::Fail);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
