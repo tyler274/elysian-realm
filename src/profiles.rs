@@ -31,6 +31,9 @@ pub fn find_profile(name: &str) -> Option<&'static HardwareProfile> {
 #[derive(Debug, Default, Clone)]
 pub struct CyreneProfileOptions {
     pub boot_disks: Option<Vec<String>>,
+    pub rpool_topology: Option<String>,
+    pub include_bpool: bool,
+    pub include_agents: Option<bool>,
     pub agents_disk: Option<String>,
     pub swap_disk: Option<String>,
     pub swap_backend: Option<String>,
@@ -69,12 +72,34 @@ fn dataset(
 
 /// Build the reference `cyrene` declarative storage specification.
 pub fn build_cyrene_spec(opts: &CyreneProfileOptions) -> Value {
+    let topology = opts.rpool_topology.as_deref().unwrap_or("mirror");
+    let default_disk_count = match topology {
+        "single" => 1,
+        "raidz1" => 3,
+        "raidz2" => 4,
+        "raidz3" => 5,
+        _ => 2,
+    };
     let rpool_disks = opts.boot_disks.clone().unwrap_or_else(|| {
-        vec![
-            "/dev/disk/by-id/nvme-CT4000P310SSD8-LEG1".into(),
-            "/dev/disk/by-id/nvme-CT4000P310SSD8-LEG2".into(),
-        ]
+        if default_disk_count == 2 {
+            vec![
+                "/dev/disk/by-id/nvme-CT4000P310SSD8-LEG1".into(),
+                "/dev/disk/by-id/nvme-CT4000P310SSD8-LEG2".into(),
+            ]
+        } else {
+            (1..=default_disk_count)
+                .map(|i| format!("/dev/disk/by-id/nvme-CT4000P310SSD8-LEG{i}"))
+                .collect()
+        }
     });
+    let resolved_topology = if opts.rpool_topology.is_some() {
+        topology
+    } else if rpool_disks.len() >= 2 {
+        "mirror"
+    } else {
+        "single"
+    };
+    let include_agents = opts.include_agents.unwrap_or(true);
     let agents_dev = opts
         .agents_disk
         .clone()
@@ -187,14 +212,7 @@ pub fn build_cyrene_spec(opts: &CyreneProfileOptions) -> Value {
 
     let rpool = Value::obj([
         ("name", Value::str("rpool")),
-        (
-            "topology",
-            Value::str(if rpool_disks.len() >= 2 {
-                "mirror"
-            } else {
-                "single"
-            }),
-        ),
+        ("topology", Value::str(resolved_topology)),
         (
             "disks",
             Value::Array(rpool_disks.iter().map(Value::str).collect()),
@@ -299,6 +317,48 @@ pub fn build_cyrene_spec(opts: &CyreneProfileOptions) -> Value {
         ),
     ]);
 
+    let mut pools = Vec::new();
+    if opts.include_bpool {
+        // Optional unencrypted Boot-on-ZFS pool sharing the boot disks (role = "bpool").
+        let bpool_topology = if rpool_disks.len() >= 2 {
+            "mirror"
+        } else {
+            "single"
+        };
+        let bpool = Value::obj([
+            ("name", Value::str("bpool")),
+            ("role", Value::str("bpool")),
+            ("topology", Value::str(bpool_topology)),
+            (
+                "disks",
+                Value::Array(rpool_disks.iter().map(Value::str).collect()),
+            ),
+            ("boot", Value::Bool(false)),
+            ("post_boot_import", Value::Bool(false)),
+            ("ashift", Value::Int(12)),
+            ("autotrim", Value::str("on")),
+            ("cachefile", Value::Null),
+            (
+                "properties",
+                Value::obj([
+                    ("compression", Value::str("lz4")),
+                    ("atime", Value::str("off")),
+                    ("normalization", Value::str("formD")),
+                ]),
+            ),
+            ("encryption", Value::Null),
+            (
+                "datasets",
+                Value::Array(vec![dataset("bpool/BOOT", "none", "off", &[], None, None)]),
+            ),
+        ]);
+        pools.push(bpool);
+    }
+    pools.push(rpool);
+    if include_agents {
+        pools.push(agents);
+    }
+
     Value::obj([
         ("schema_version", Value::Int(1)),
         ("profile", Value::str("cyrene")),
@@ -312,7 +372,7 @@ pub fn build_cyrene_spec(opts: &CyreneProfileOptions) -> Value {
                 ("sprout_stage1", Value::Bool(true)),
             ]),
         ),
-        ("pools", Value::Array(vec![rpool, agents])),
+        ("pools", Value::Array(pools)),
         (
             "swap",
             Value::obj([

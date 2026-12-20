@@ -15,6 +15,12 @@ pub struct OracleSpec {
 /// Supported OS stack oracles.
 pub const ORACLES: &[OracleSpec] = &[
     OracleSpec {
+        name: "live-usb-zfs",
+        flake_app: "elysian-live-usb-zfs-harness",
+        env_override: "ELYSIAN_ORACLE_LIVE_USB_ZFS_BIN",
+        description: "Integrated Live-USB + automated ZFS install verification harness",
+    },
+    OracleSpec {
         name: "live-usb",
         flake_app: "curie-live-usb-oracle",
         env_override: "ELYSIAN_ORACLE_LIVE_USB_BIN",
@@ -110,7 +116,14 @@ mod tests {
 
     #[test]
     fn oracle_registry_covers_all_required_oracles() {
-        for name in ["live-usb", "cyrene-hw", "zts", "abi", "assurance-gate"] {
+        for name in [
+            "live-usb",
+            "live-usb-zfs",
+            "cyrene-hw",
+            "zts",
+            "abi",
+            "assurance-gate",
+        ] {
             assert!(find_oracle(name).is_some(), "missing oracle {name}");
         }
         assert!(find_oracle("nonexistent").is_none());

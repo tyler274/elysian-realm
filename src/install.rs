@@ -23,6 +23,24 @@ impl InstallPlan {
         enable_sprout: bool,
         storage_plan: ProvisionPlan,
     ) -> Self {
+        Self::build_with_options(
+            profile,
+            flake_ref,
+            mount_root,
+            enable_sprout,
+            false,
+            storage_plan,
+        )
+    }
+
+    pub fn build_with_options(
+        profile: impl Into<String>,
+        flake_ref: impl Into<String>,
+        mount_root: impl Into<String>,
+        enable_sprout: bool,
+        verify_zdb: bool,
+        storage_plan: ProvisionPlan,
+    ) -> Self {
         let profile = profile.into();
         let flake_ref = flake_ref.into();
         let mount_root = mount_root.into();
@@ -78,6 +96,14 @@ impl InstallPlan {
             argv: vec!["efibootmgr".into(), "-v".into()],
             note: None,
         });
+        if verify_zdb {
+            steps.push(PlannedCommand {
+                step: "post-check-zdb".into(),
+                phase: "verify".into(),
+                argv: vec!["zdb".into(), "-e".into(), "-C".into(), "rpool".into()],
+                note: Some("Verify OpenZFS pool configuration and labels after install".into()),
+            });
+        }
 
         Self {
             profile,

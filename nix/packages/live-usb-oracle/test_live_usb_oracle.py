@@ -312,6 +312,28 @@ class ProvisionerIntegrationAndParserTests(unittest.TestCase):
         self.assertEqual(report["status"], "fail")
         self.assertTrue(any("--iso" in e for e in report["errors"]))
 
+    def test_raidz1_and_bpool_topology_and_argv(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            topo = oracle.build_disk_topology(
+                Path(td),
+                disk_bus="nvme",
+                swap_backend="mdadm-raid1",
+                rpool_topology="raidz1",
+                include_bpool=True,
+            )
+            self.assertEqual(len(topo["boot_disks"]), 3)
+            self.assertEqual(len(topo["disks"]), 4)
+            argv = oracle.build_provisioner_argv(
+                topology=topo,
+                root_key_path="/run/curie-oracle/keys/rpool.key",
+                agents_key_path="/run/curie-oracle/keys/agents-coda.key",
+                plan_out="/run/curie-oracle/plan.json",
+                nix_out="/run/curie-oracle/hardware-storage.nix",
+            )
+            self.assertIn("--rpool-topology", argv)
+            self.assertIn("raidz1", argv)
+            self.assertIn("--with-bpool", argv)
+
 
 if __name__ == "__main__":
     unittest.main()

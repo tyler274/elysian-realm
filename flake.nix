@@ -59,6 +59,24 @@
         };
       };
 
+      live-usb-zfs-harness = pkgs.writeShellScriptBin "elysian-live-usb-zfs-harness" ''
+        export PATH="${
+          pkgs.lib.makeBinPath [
+            elysian-realm
+            pkgs.python3
+            pkgs.gptfdisk
+            pkgs.zfs
+            pkgs.qemu_kvm
+            pkgs.coreutils
+          ]
+        }:$PATH"
+        export OVMF_CODE_PATH="''${OVMF_CODE_PATH:-${pkgs.OVMFFull.fd}/FV/OVMF_CODE.fd}"
+        export OVMF_VARS_PATH="''${OVMF_VARS_PATH:-${pkgs.OVMFFull.fd}/FV/OVMF_VARS.fd}"
+        exec ${pkgs.python3}/bin/python3 -B ${./nix/tests/live_usb_zfs_harness.py} \
+          --elysian-bin ${pkgs.lib.getExe elysian-realm} \
+          "$@"
+      '';
+
       elysian-live-usb = nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
@@ -88,12 +106,14 @@
       packages.${system} = {
         default = elysian-realm;
         inherit elysian-realm live-usb-oracle zfs-provision;
+        elysian-live-usb-zfs-harness = live-usb-zfs-harness;
         elysian-live-iso = elysian-live-usb.config.system.build.isoImage;
       };
 
       apps.${system} = {
         default = mkApp elysian-realm;
         elysian-realm = mkApp elysian-realm;
+        elysian-live-usb-zfs-harness = mkApp live-usb-zfs-harness;
         curie-live-usb-oracle = mkApp live-usb-oracle;
         curie-cyrene-hw-oracle = mkApp cyrene-hw-oracle.curie-cyrene-hw-oracle;
         curie-zts-runner = mkApp zts-runner.curie-zts-runner;

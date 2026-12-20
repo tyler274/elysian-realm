@@ -20,6 +20,8 @@ jobs:
       - run: cargo fmt -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      - run: cargo build --bin elysian-realm
+      - run: python3 -W error -B nix/tests/live_usb_zfs_harness.py --mode plan --elysian-bin target/debug/elysian-realm
       - run: cargo publish --dry-run
 
   python-oracles:
@@ -37,6 +39,7 @@ jobs:
           printf '#!/usr/bin/env bash\nexec python3 -B "%s/nix/packages/zfs-provision/provisioner.py" "$@"\n' "$PWD" > "$TMPBIN/cyrene-zfs-provision"
           chmod +x "$TMPBIN/cyrene-zfs-provision"
           PATH="$TMPBIN:$PATH" python3 -W error -B -m unittest discover -s nix/packages/live-usb-oracle -p 'test_*.py' -v
+      - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_live_usb_zfs_harness.py' -v
       - run: |
           PYTHONPATH=nix/packages/sandbox \
             python3 -W error -B -m unittest \

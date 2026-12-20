@@ -44,6 +44,13 @@ from typing import Any, Sequence
 SCHEMA_VERSION = 1
 VALID_MODES = ("plan", "install", "full")
 VALID_DISK_BUSES = ("nvme", "virtio")
+VALID_RPOOL_TOPOLOGIES = ("mirror", "raidz1", "raidz2", "raidz3")
+RPOOL_DISK_COUNTS = {
+    "mirror": 2,
+    "raidz1": 3,
+    "raidz2": 4,
+    "raidz3": 5,
+}
 VALID_SWAP_BACKENDS = ("mdadm-raid1", "partition")
 VALID_SWAP_ENCRYPTIONS = ("dm-crypt", "luks2")
 
@@ -246,16 +253,22 @@ def build_disk_topology(
     *,
     disk_bus: str = "nvme",
     swap_backend: str = "mdadm-raid1",
+    rpool_topology: str = "mirror",
+    include_bpool: bool = False,
     rpool_size_gib: int = 16,
     agents_size_gib: int = 8,
     swap_disk_size_gib: int = 4,
 ) -> dict[str, Any]:
-    """Build virtual disk topology: 2x rpool mirror + 1x agents (+ optional swap disk)."""
+    """Build virtual disk topology: Nx rpool (mirror/raidz) + 1x agents (+ optional swap disk)."""
     if disk_bus not in VALID_DISK_BUSES:
         raise OracleError(f"unsupported disk_bus {disk_bus!r}; expected one of {VALID_DISK_BUSES}")
     if swap_backend not in VALID_SWAP_BACKENDS:
         raise OracleError(
             f"unsupported swap_backend {swap_backend!r}; expected one of {VALID_SWAP_BACKENDS}"
+        )
+    if rpool_topology not in VALID_RPOOL_TOPOLOGIES:
+        raise OracleError(
+            f"unsupported rpool_topology {rpool_topology!r}; expected one of {VALID_RPOOL_TOPOLOGIES}"
         )
     if rpool_size_gib < 4 or agents_size_gib < 2 or swap_disk_size_gib < 1:
         raise OracleError("virtual disk sizes must be >= 4 GiB (rpool), 2 GiB (agents), 1 GiB (swap)")
@@ -266,39 +279,36 @@ def build_disk_topology(
         letter = chr(ord("a") + idx)
         return f"/dev/vd{letter}"
 
-    disks = [
-        {
-            "id": "rpool0",
-            "role": "rpool",
-            "serial": "curie-rpool-0",
-            "path": str(work_dir / "rpool-0.qcow2"),
-            "guest_device": guest_dev(0),
-            "size_gib": rpool_size_gib,
-            "bootindex": 1,
-        },
-        {
-            "id": "rpool1",
-            "role": "rpool",
-            "serial": "curie-rpool-1",
-            "path": str(work_dir / "rpool-1.qcow2"),
-            "guest_device": guest_dev(1),
-            "size_gib": rpool_size_gib,
-            "bootindex": 2,
-        },
+    rpool_count = RPOOL_DISK_COUNTS[rpool_topology]
+    disks: list[dict[str, Any]] = []
+    for i in range(rpool_count):
+        disks.append(
+            {
+                "id": f"rpool{i}",
+                "role": "rpool",
+                "serial": f"curie-rpool-{i}",
+                "path": str(work_dir / f"rpool-{i}.qcow2"),
+                "guest_device": guest_dev(i),
+                "size_gib": rpool_size_gib,
+                "bootindex": i + 1 if i < 2 else None,
+            }
+        )
+    agents_idx = rpool_count
+    disks.append(
         {
             "id": "agents0",
             "role": "agents",
             "serial": "curie-agents-0",
             "path": str(work_dir / "agents-0.qcow2"),
-            "guest_device": guest_dev(2),
+            "guest_device": guest_dev(agents_idx),
             "size_gib": agents_size_gib,
             "bootindex": None,
-        },
-    ]
+        }
+    )
 
     swap_disk: str | None = None
     if swap_backend == "partition":
-        swap_disk = guest_dev(3)
+        swap_disk = guest_dev(agents_idx + 1)
         disks.append(
             {
                 "id": "swap0",
@@ -313,9 +323,11 @@ def build_disk_topology(
 
     return {
         "disk_bus": disk_bus,
+        "rpool_topology": rpool_topology,
+        "include_bpool": include_bpool,
         "swap_backend": swap_backend,
-        "boot_disks": [disks[0]["guest_device"], disks[1]["guest_device"]],
-        "agents_disk": disks[2]["guest_device"],
+        "boot_disks": [d["guest_device"] for d in disks if d["role"] == "rpool"],
+        "agents_disk": disks[agents_idx]["guest_device"],
         "swap_disk": swap_disk,
         "disks": disks,
     }
@@ -453,6 +465,10 @@ def build_provisioner_argv(
     ]
     for bd in topology["boot_disks"]:
         argv.extend(["--boot-disk", bd])
+    if topology.get("rpool_topology") and topology["rpool_topology"] != "mirror":
+        argv.extend(["--rpool-topology", topology["rpool_topology"]])
+    if topology.get("include_bpool"):
+        argv.append("--with-bpool")
     argv.extend(["--agents-disk", topology["agents_disk"]])
     if topology["swap_backend"] == "partition":
         if not topology.get("swap_disk"):
@@ -1350,6 +1366,17 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Swap backend (default: mdadm-raid1 on the 2x rpool mirror disks).",
     )
     parser.add_argument(
+        "--rpool-topology",
+        choices=VALID_RPOOL_TOPOLOGIES,
+        default="mirror",
+        help="rpool topology (default: mirror; supports raidz1/raidz2/raidz3).",
+    )
+    parser.add_argument(
+        "--with-bpool",
+        action="store_true",
+        help="Include an optional unencrypted Boot-on-ZFS bpool on the boot disks.",
+    )
+    parser.add_argument(
         "--swap-encryption",
         choices=VALID_SWAP_ENCRYPTIONS,
         default="dm-crypt",
@@ -1416,6 +1443,8 @@ def run_oracle(argv: Sequence[str] | None = None) -> tuple[int, dict[str, Any]]:
             work_dir,
             disk_bus=args.disk_bus,
             swap_backend=args.swap_backend,
+            rpool_topology=args.rpool_topology,
+            include_bpool=args.with_bpool,
             rpool_size_gib=args.rpool_size_gib,
             agents_size_gib=args.agents_size_gib,
             swap_disk_size_gib=args.swap_disk_size_gib,

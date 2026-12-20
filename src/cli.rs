@@ -5,7 +5,7 @@ use crate::json;
 use crate::live_usb::{LiveUsbBuildPlan, flash_iso, run_build, verify_iso};
 use crate::oracle::{ORACLES, run_oracle};
 use crate::profiles::{CyreneProfileOptions, PROFILES, build_cyrene_spec, find_profile};
-use crate::provision::{PlanOptions, build_plan, execute_plan};
+use crate::provision::{PlanOptions, ZdbStatus, build_plan, execute_plan, verify_pool_with_zdb};
 use crate::{STACK_COMPONENTS, VERSION};
 use std::fs;
 use std::io::{self, Write};
@@ -45,11 +45,12 @@ USAGE:
   elysian-realm live-usb flash --iso PATH --target PATH [--allow-image-file] [--apply --yes-erase-target]
   elysian-realm live-usb verify --iso PATH [--sha256 HEX] [--json]
   elysian-realm provision profiles [--json]
-  elysian-realm provision validate --spec FILE [--allow-unsafe-zvol-swap]
-  elysian-realm provision plan (--profile NAME | --spec FILE) [--root DIR] [--allow-unsafe-zvol-swap] [--json]
-  elysian-realm provision apply (--profile NAME | --spec FILE) [--root DIR] [--allow-unsafe-zvol-swap] [--apply --yes-erase-disks]
-  elysian-realm install plan (--profile NAME | --spec FILE) [--flake REF] [--root DIR] [--enable-sprout] [--json]
-  elysian-realm install apply (--profile NAME | --spec FILE) [--flake REF] [--root DIR] [--enable-sprout] [--apply --yes-erase-disks]
+  elysian-realm provision validate (--profile NAME | --spec FILE) [--topology TOPO] [--with-bpool] [--no-agents] [--allow-image-files] [--allow-unsafe-zvol-swap]
+  elysian-realm provision verify-image --image PATH [--zdb-bin BIN] [--zdb-full] [--json]
+  elysian-realm provision plan (--profile NAME | --spec FILE) [--topology TOPO] [--with-bpool] [--no-agents] [--allow-image-files] [--root DIR] [--allow-unsafe-zvol-swap] [--json]
+  elysian-realm provision apply (--profile NAME | --spec FILE) [--topology TOPO] [--with-bpool] [--no-agents] [--allow-image-files] [--root DIR] [--allow-unsafe-zvol-swap] [--apply --yes-erase-disks]
+  elysian-realm install plan (--profile NAME | --spec FILE) [--topology TOPO] [--with-bpool] [--no-agents] [--allow-image-files] [--verify-zdb] [--flake REF] [--root DIR] [--enable-sprout] [--json]
+  elysian-realm install apply (--profile NAME | --spec FILE) [--topology TOPO] [--with-bpool] [--no-agents] [--allow-image-files] [--verify-zdb] [--flake REF] [--root DIR] [--enable-sprout] [--apply --yes-erase-disks]
   elysian-realm oracle list [--json]
   elysian-realm oracle run <name> [--flake REF] [--dry-run] [-- <args>...]
   elysian-realm --version | --help
@@ -161,6 +162,7 @@ fn next_val<'a>(args: &'a [String], idx: &mut usize, flag: &str) -> Result<&'a s
 fn load_spec(
     profile: Option<&str>,
     spec_file: Option<&str>,
+    profile_opts: &CyreneProfileOptions,
 ) -> Result<(String, json::Value), String> {
     match (profile, spec_file) {
         (Some(_), Some(_)) => Err("specify either --profile or --spec, not both".into()),
@@ -169,10 +171,7 @@ fn load_spec(
             if find_profile(name).is_none() {
                 return Err(format!("unknown profile `{name}` (available: cyrene)"));
             }
-            Ok((
-                name.to_string(),
-                build_cyrene_spec(&CyreneProfileOptions::default()),
-            ))
+            Ok((name.to_string(), build_cyrene_spec(profile_opts)))
         }
         (None, Some(path)) => {
             let raw = fs::read_to_string(path).map_err(|e| format!("read spec `{path}`: {e}"))?;
@@ -319,10 +318,44 @@ fn cmd_provision(args: &[String], out: &mut dyn Write) -> Result<(), String> {
         return Ok(());
     }
     match sub.as_str() {
+        "verify-image" => {
+            let mut image = None;
+            let mut zdb_bin = "zdb";
+            let mut zdb_full = false;
+            let mut as_json = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--image" => image = Some(next_val(rest, &mut i, "--image")?),
+                    "--zdb-bin" => zdb_bin = next_val(rest, &mut i, "--zdb-bin")?,
+                    "--zdb-full" => zdb_full = true,
+                    "--json" => as_json = true,
+                    other => return Err(format!("unknown provision verify-image flag `{other}`")),
+                }
+                i += 1;
+            }
+            let target = image.ok_or("provision verify-image requires --image PATH")?;
+            let report = verify_pool_with_zdb(target, zdb_bin, zdb_full);
+            if as_json {
+                let _ = write!(out, "{}", report.to_json().to_pretty_string());
+            } else {
+                let _ = writeln!(out, "status: {}", report.status.as_str());
+                let _ = writeln!(out, "target: {}", report.target);
+                let _ = writeln!(out, "detail: {}", report.detail);
+            }
+            if report.status == ZdbStatus::Fail {
+                return Err(format!("zdb verification failed for `{target}`"));
+            }
+            Ok(())
+        }
         "validate" | "plan" | "apply" => {
             let mut profile = None;
             let mut spec_file = None;
             let mut root = "/mnt";
+            let mut topology = None;
+            let mut with_bpool = false;
+            let mut no_agents = false;
+            let mut allow_images = false;
             let mut allow_zvol = false;
             let mut as_json = false;
             let mut apply = false;
@@ -333,6 +366,10 @@ fn cmd_provision(args: &[String], out: &mut dyn Write) -> Result<(), String> {
                     "--profile" => profile = Some(next_val(rest, &mut i, "--profile")?),
                     "--spec" => spec_file = Some(next_val(rest, &mut i, "--spec")?),
                     "--root" => root = next_val(rest, &mut i, "--root")?,
+                    "--topology" => topology = Some(next_val(rest, &mut i, "--topology")?),
+                    "--with-bpool" => with_bpool = true,
+                    "--no-agents" => no_agents = true,
+                    "--allow-image-files" => allow_images = true,
                     "--allow-unsafe-zvol-swap" => allow_zvol = true,
                     "--json" => as_json = true,
                     "--apply" => apply = true,
@@ -341,15 +378,23 @@ fn cmd_provision(args: &[String], out: &mut dyn Write) -> Result<(), String> {
                 }
                 i += 1;
             }
-            let (_, spec) = load_spec(profile, spec_file)?;
+            let profile_opts = CyreneProfileOptions {
+                rpool_topology: topology.map(ToOwned::to_owned),
+                include_bpool: with_bpool,
+                include_agents: if no_agents { Some(false) } else { None },
+                ..CyreneProfileOptions::default()
+            };
+            let (_, spec) = load_spec(profile, spec_file, &profile_opts)?;
             let opts = PlanOptions {
                 allow_unsafe_zvol_swap: allow_zvol,
+                allow_image_files: allow_images,
                 mount_root: root.to_string(),
                 mode: if sub == "apply" && apply {
                     "apply".into()
                 } else {
                     "dry-run".into()
                 },
+                ..PlanOptions::default()
             };
             let plan = build_plan(&spec, &opts).map_err(|e| e.to_string())?;
             if sub == "validate" {
@@ -389,6 +434,11 @@ fn cmd_install(args: &[String], out: &mut dyn Write) -> Result<(), String> {
     let mut spec_file = None;
     let mut flake = ".#Cyrene";
     let mut root = "/mnt";
+    let mut topology = None;
+    let mut with_bpool = false;
+    let mut no_agents = false;
+    let mut allow_images = false;
+    let mut verify_zdb = false;
     let mut enable_sprout = false;
     let mut as_json = false;
     let mut apply = false;
@@ -400,6 +450,11 @@ fn cmd_install(args: &[String], out: &mut dyn Write) -> Result<(), String> {
             "--spec" => spec_file = Some(next_val(rest, &mut i, "--spec")?),
             "--flake" => flake = next_val(rest, &mut i, "--flake")?,
             "--root" => root = next_val(rest, &mut i, "--root")?,
+            "--topology" => topology = Some(next_val(rest, &mut i, "--topology")?),
+            "--with-bpool" => with_bpool = true,
+            "--no-agents" => no_agents = true,
+            "--allow-image-files" => allow_images = true,
+            "--verify-zdb" => verify_zdb = true,
             "--enable-sprout" => enable_sprout = true,
             "--json" => as_json = true,
             "--apply" => apply = true,
@@ -408,21 +463,30 @@ fn cmd_install(args: &[String], out: &mut dyn Write) -> Result<(), String> {
         }
         i += 1;
     }
-    let (label, spec) = load_spec(profile, spec_file)?;
+    let profile_opts = CyreneProfileOptions {
+        rpool_topology: topology.map(ToOwned::to_owned),
+        include_bpool: with_bpool,
+        include_agents: if no_agents { Some(false) } else { None },
+        ..CyreneProfileOptions::default()
+    };
+    let (label, spec) = load_spec(profile, spec_file, &profile_opts)?;
     let storage = build_plan(
         &spec,
         &PlanOptions {
             allow_unsafe_zvol_swap: false,
+            allow_image_files: allow_images,
             mount_root: root.to_string(),
             mode: if sub == "apply" && apply {
                 "apply".into()
             } else {
                 "dry-run".into()
             },
+            ..PlanOptions::default()
         },
     )
     .map_err(|e| e.to_string())?;
-    let plan = InstallPlan::build(label, flake, root, enable_sprout, storage);
+    let plan =
+        InstallPlan::build_with_options(label, flake, root, enable_sprout, verify_zdb, storage);
     if as_json {
         let _ = write!(out, "{}", plan.to_json().to_pretty_string());
     } else {
@@ -534,5 +598,47 @@ mod tests {
         let (res, out) = run(&["oracle", "run", "zts", "--dry-run"]);
         assert!(res.is_ok(), "{res:?}");
         assert!(out.contains("curie-zts-runner"));
+
+        let (res, out) = run(&["oracle", "run", "live-usb-zfs", "--dry-run"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("elysian-live-usb-zfs-harness"));
+
+        let (res, out) = run(&[
+            "provision",
+            "plan",
+            "--profile",
+            "cyrene",
+            "--topology",
+            "raidz1",
+            "--with-bpool",
+            "--json",
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("create-pool-bpool"));
+        assert!(out.contains("raidz1"));
+
+        let (res, out) = run(&[
+            "install",
+            "plan",
+            "--profile",
+            "cyrene",
+            "--verify-zdb",
+            "--json",
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("post-check-zdb"));
+        assert!(out.contains("\"enable_sprout\": false"));
+
+        let (res, out) = run(&[
+            "provision",
+            "verify-image",
+            "--image",
+            "/tmp/nonexistent-elysian.img",
+            "--zdb-bin",
+            "missing-zdb-binary-for-test",
+            "--json",
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"status\": \"skipped\""));
     }
 }
