@@ -19,6 +19,7 @@ pub mod oracle;
 pub mod privilege;
 pub mod profiles;
 pub mod provision;
+pub mod ssh;
 pub mod tui;
 
 /// Semantic version of the `elysian-realm` crate.
