@@ -41,6 +41,7 @@ jobs:
           chmod +x "$TMPBIN/cyrene-zfs-provision"
           PATH="$TMPBIN:$PATH" python3 -W error -B -m unittest discover -s nix/packages/live-usb-oracle -p 'test_*.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_live_usb_zfs_harness.py' -v
+      - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_polkit_policy.py' -v
       - run: |
           PYTHONPATH=nix/packages/sandbox \
             python3 -W error -B -m unittest \
@@ -57,12 +58,13 @@ jobs:
         with:
           components: miri
       - run: rustup target add x86_64-unknown-linux-gnu
-      - name: Run Miri Tree Borrows on pure-safe tui::state and ssh::policy tests
+      - name: Run Miri Tree Borrows on pure-safe tui::state, ssh::policy, and privilege tests
         env:
           MIRIFLAGS: "-Zmiri-tree-borrows -Zmiri-ignore-leaks"
         run: |
           cargo +nightly miri test --target x86_64-unknown-linux-gnu --lib tui::state
           cargo +nightly miri test --target x86_64-unknown-linux-gnu --lib ssh::policy
+          cargo +nightly miri test --target x86_64-unknown-linux-gnu --lib privilege
 
   kani:
     name: Kani formal verification
@@ -70,7 +72,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: model-checking/kani-github-action@v1.1
-      - name: Run Kani proofs on tui::kani_proofs and ssh::kani_proofs
+      - name: Run Kani proofs on tui::kani_proofs, ssh::kani_proofs, and privilege::kani_proofs
         run: |
           cargo kani --lib --harness 'tui::kani_proofs::' --solver cadical
           cargo kani --lib --harness 'ssh::kani_proofs::' --solver cadical
+          cargo kani --lib --harness 'privilege::kani_proofs::' --solver cadical

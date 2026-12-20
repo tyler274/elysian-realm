@@ -4,6 +4,10 @@ use crate::install::{InstallPlan, execute_install};
 use crate::json;
 use crate::live_usb::{LiveUsbBuildPlan, flash_iso, run_build, verify_iso};
 use crate::oracle::{ORACLES, run_oracle};
+use crate::privilege::{
+    TargetPath, backend_slug, build_elevated_command, is_forbidden_secret_flag, parse_action_slug,
+    probe_env, select_backend,
+};
 use crate::profiles::{CyreneProfileOptions, PROFILES, build_cyrene_spec, find_profile};
 use crate::provision::{PlanOptions, ZdbStatus, build_plan, execute_plan, verify_pool_with_zdb};
 use crate::tui::state::{Topology, WizardState};
@@ -16,21 +20,10 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-/// CLI flags rejected anywhere to prevent key/secret leakage via argv.
-const FORBIDDEN_SECRET_FLAGS: &[&str] = &[
-    "--passphrase",
-    "--password",
-    "--raw-key",
-    "--key-bytes",
-    "--key-hex",
-    "--key-b64",
-    "--secret",
-];
-
 fn reject_secret_flags(args: &[String]) -> Result<(), String> {
     for arg in args {
-        let key = arg.split_once('=').map_or(arg.as_str(), |(k, _)| k);
-        if FORBIDDEN_SECRET_FLAGS.contains(&key) {
+        if is_forbidden_secret_flag(arg) {
+            let key = arg.split_once('=').map_or(arg.as_str(), |(k, _)| k);
             return Err(format!(
                 "refusing secret-bearing CLI flag `{key}`: supply key material only via keylocation (prompt or file:///path)"
             ));
@@ -77,6 +70,35 @@ enum Commands {
     Oracle {
         #[command(subcommand)]
         command: OracleCommand,
+    },
+    /// Least-privilege elevation broker probe and command planner.
+    Privilege {
+        #[command(subcommand)]
+        command: PrivilegeCommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum PrivilegeCommand {
+    /// Inspect detected elevation backends (read-only).
+    Probe {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Validate and print a scrubbed, argv-only elevated helper command plan (never executes).
+    Plan {
+        #[arg(long)]
+        action: String,
+        #[arg(long)]
+        exe: String,
+        #[arg(long = "target")]
+        targets: Vec<String>,
+        #[arg(long)]
+        allow_non_dev: bool,
+        #[arg(long)]
+        json: bool,
+        #[arg(last = true)]
+        args: Vec<String>,
     },
 }
 
@@ -309,6 +331,7 @@ pub fn dispatch(args: &[String], out: &mut dyn Write, _err: &mut dyn Write) -> R
         Commands::Provision { command } => cmd_provision(command, out),
         Commands::Install { command } => cmd_install(command, out),
         Commands::Oracle { command } => cmd_oracle(command, out),
+        Commands::Privilege { command } => cmd_privilege(command, out),
     }
 }
 
@@ -721,6 +744,104 @@ fn cmd_install(command: InstallCommand, out: &mut dyn Write) -> Result<(), Strin
     Ok(())
 }
 
+fn cmd_privilege(command: PrivilegeCommand, out: &mut dyn Write) -> Result<(), String> {
+    use std::io::IsTerminal;
+
+    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+    let probe = probe_env(interactive);
+    match command {
+        PrivilegeCommand::Probe { json: as_json } => {
+            let backend = select_backend(probe);
+            if as_json {
+                let doc = json::Value::obj([
+                    ("backend", json::Value::str(backend_slug(backend))),
+                    ("is_root", json::Value::Bool(probe.is_root)),
+                    ("graphical", json::Value::Bool(probe.graphical)),
+                    ("interactive", json::Value::Bool(probe.interactive)),
+                    ("has_pkexec", json::Value::Bool(probe.has_pkexec)),
+                    ("has_run0", json::Value::Bool(probe.has_run0)),
+                    ("has_sudo", json::Value::Bool(probe.has_sudo)),
+                ]);
+                let _ = write!(out, "{}", doc.to_pretty_string());
+            } else {
+                let _ = writeln!(out, "backend: {}", backend_slug(backend));
+                let _ = writeln!(out, "is_root: {}", probe.is_root);
+                let _ = writeln!(out, "graphical: {}", probe.graphical);
+                let _ = writeln!(out, "interactive: {}", probe.interactive);
+                let _ = writeln!(
+                    out,
+                    "available: pkexec={} run0={} sudo={}",
+                    probe.has_pkexec, probe.has_run0, probe.has_sudo
+                );
+            }
+            Ok(())
+        }
+        PrivilegeCommand::Plan {
+            action: action_slug,
+            exe,
+            targets,
+            allow_non_dev,
+            json: as_json,
+            args,
+        } => {
+            let action = parse_action_slug(&action_slug)
+                .ok_or_else(|| format!("unknown privilege action `{action_slug}`"))?;
+            let target_paths = targets
+                .into_iter()
+                .map(|p| TargetPath::block_device(p, allow_non_dev))
+                .collect();
+            let req = crate::privilege::CommandRequest {
+                action,
+                executable: exe,
+                args,
+                targets: target_paths,
+                extra_env: std::collections::BTreeMap::new(),
+            };
+            // Allow planning previews even when running non-interactively by checking
+            // policy rules against an interactive probe if the live session is headless.
+            let plan_probe = if matches!(
+                select_backend(probe),
+                crate::privilege::Backend::Refuse { .. }
+            ) && (probe.has_pkexec || probe.has_run0 || probe.has_sudo)
+            {
+                crate::privilege::EnvProbe {
+                    interactive: true,
+                    ..probe
+                }
+            } else {
+                probe
+            };
+            let cmd = build_elevated_command(&req, plan_probe).map_err(|e| e.to_string())?;
+            if as_json {
+                let doc = json::Value::obj([
+                    ("action", json::Value::str(cmd.action.slug())),
+                    ("backend", json::Value::str(backend_slug(cmd.backend))),
+                    (
+                        "polkit_action_id",
+                        cmd.polkit_action_id
+                            .map_or(json::Value::Null, json::Value::str),
+                    ),
+                    ("env_clear", json::Value::Bool(cmd.env_clear)),
+                    (
+                        "argv",
+                        json::Value::Array(cmd.argv.iter().map(json::Value::str).collect()),
+                    ),
+                ]);
+                let _ = write!(out, "{}", doc.to_pretty_string());
+            } else {
+                let _ = writeln!(out, "action: {}", cmd.action.slug());
+                let _ = writeln!(out, "backend: {}", backend_slug(cmd.backend));
+                if let Some(id) = cmd.polkit_action_id {
+                    let _ = writeln!(out, "polkit_action_id: {id}");
+                }
+                let _ = writeln!(out, "env_clear: {}", cmd.env_clear);
+                let _ = writeln!(out, "argv: {}", cmd.argv.join(" "));
+            }
+            Ok(())
+        }
+    }
+}
+
 fn cmd_oracle(command: OracleCommand, out: &mut dyn Write) -> Result<(), String> {
     match command {
         OracleCommand::List { json: as_json } => {
@@ -881,5 +1002,44 @@ mod tests {
 
         let (res, _) = run(&["install", "tui", "--json"]);
         assert!(res.is_err(), "install tui --json must fail closed");
+
+        let (res, out) = run(&["privilege", "probe", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"backend\""));
+
+        let (res, _) = run(&[
+            "privilege",
+            "plan",
+            "--action",
+            "info",
+            "--exe",
+            "/nix/store/x/bin/elysian-realm",
+        ]);
+        assert!(res.is_err(), "unprivileged action must never elevate");
+
+        let (res, _) = run(&[
+            "privilege",
+            "plan",
+            "--action",
+            "liveusb-flash",
+            "--exe",
+            "/bin/sh",
+        ]);
+        assert!(res.is_err(), "shell executable must be refused");
+
+        let (res, _) = run(&[
+            "privilege",
+            "plan",
+            "--action",
+            "liveusb-flash",
+            "--exe",
+            "/nix/store/x/bin/elysian-realm",
+            "--target",
+            "/tmp/disk.img",
+        ]);
+        assert!(
+            res.is_err(),
+            "non-/dev/ target must be refused without opt-in"
+        );
     }
 }
