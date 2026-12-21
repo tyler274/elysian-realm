@@ -120,7 +120,12 @@ and \texttt{zpool} binaries. Key threats and pending evaluations are:
     \texttt{--bootnext}/rollback harness (\texttt{cyrene-bootnext-preflight},
     \texttt{\#62}, \texttt{DAB-638}). In \elysia{} commit \texttt{06461b07}
     (\texttt{Elysia\#28}), ZFS crates reside under \texttt{crates/zfs/} with the
-    \texttt{moss-zfs} package name preserved.
+    \texttt{moss-zfs} package name preserved. In Wave~32,
+    \texttt{elysian-realm\#68} (\texttt{f0b111ac}, \texttt{DAB-457}/%
+    \texttt{DAB-632}) executed a 3-cycle clean-slate live KVM encrypted ZFS
+    mirror soak (3/3 pass: 70.3\,s, 69.3\,s, 66.8\,s; 9/9 probes/cycle; 10
+    VT-d IOMMU groups; decoy \texttt{agents} SHA-256 unchanged across every
+    cycle, \texttt{anti\_clobber\_ok: true}).
 \end{enumerate}
 
 \section{Conclusion}

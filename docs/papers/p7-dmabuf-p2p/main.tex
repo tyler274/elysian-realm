@@ -90,7 +90,11 @@ differential-oracle crate and Qwen3-TTS WAV harness are merged in
 \texttt{elysian-realm\#60} (\texttt{DAB-548},
 \texttt{crates/elysian-cuda-p2p-oracle/}; bare-metal P2P bandwidth remains
 unmeasured). In \elysia{} commit \texttt{06461b07}, driver crates reside under
-\texttt{crates/drivers/}.
+\texttt{crates/drivers/}. The open Wave~31 pull request \texttt{Elysia\#32}
+(\texttt{DAB-546}/\texttt{DAB-548}) aligns \texttt{io\_uring} DMA-BUF flag
+positions with Linux~v7.4 (\texttt{IO\_REGBUF\_F\_DMABUF = 1 << 1},
+\texttt{IO\_REGBUF\_IMPORT\_ALLOW\_DMABUF = 1 << 1}) and adds pure-safe
+\texttt{dmabuf-nvme::dispatch} (Kani 5/5, Miri 9/9, Loom 2/2).
 
 \section{Conclusion}
 Modeling DMA-BUF pinning, wound-wait locking, timeline fences, and IOMMU

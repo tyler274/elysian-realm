@@ -92,7 +92,11 @@ The \texttt{elysian-oci} FSM, \texttt{elysian-ctr} TUI layout, and
 Tree Borrows \cite{villani2025treeborrows}, and zero-\texttt{kani::assume} Kani
 proofs \cite{kroening2014cbmc}. Live \texttt{pod.sock} IPC wiring,
 \texttt{SIGKILL}-induced lease-reclamation stress benchmarks, and end-to-end
-kernel \texttt{DatasetLease} ioctl measurements remain tracked follow-ups.
+kernel \texttt{DatasetLease} ioctl measurements remain tracked follow-ups. The
+open Wave~31 pull request \texttt{Elysia\#30} (\texttt{DAB-600}) wires the
+pure-safe security crates into \texttt{crates/security/security-wire} behind
+\texttt{PR\_ELYSIA\_*} \texttt{prctl(2)} calls with exit-time
+\texttt{reap\_owner\_leases} (Firecracker~1.18.0 smoke green).
 
 \section{Conclusion}
 Binding container privileges to Capsicum descriptors and container storage

@@ -63,3 +63,11 @@ model checking {{cite:kroening2014cbmc}} (e.g., proving `PkruWord` preserves
 key `0` and `XOM`, and `DirectMapTeardownTracker` forbids
 restore-without-scrub), Miri strict provenance {{cite:villani2025treeborrows}},
 and automated red-team regression suites inside isolated local sandboxes.
+
+Pending Wave 31 kernel PRs (verified and awaiting merge on `tyler274/Elysia`):
+`Elysia#30` (`DAB-600`) wires the Wave 21/22 pure-safe security crates into
+`crates/security/security-wire` behind `PR_ELYSIA_*` `prctl(2)` calls with
+exit-time lease reaping (Firecracker `1.18.0` smoke green), and `Elysia#32`
+(`DAB-546`/`DAB-548`) aligns `io_uring` DMA-BUF UAPI flag positions with Linux
+`v7.4` alongside pure-safe `dmabuf-nvme::dispatch` (Kani `5/5`, Miri `9/9`,
+Loom `2/2`).

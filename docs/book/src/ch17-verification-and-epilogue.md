@@ -68,6 +68,18 @@ missing hardware behind synthetic green exit codes. Bare-metal benchmark and
 throughput numbers across the three-device hardware matrix remain unmeasured
 until physical runs complete.
 
+### Wave 31–32 Reproducibility & Live Evidence Ledger
+
+| Track / PR | Merge / State | Verified Live / CI Evidence |
+| --- | --- | --- |
+| `32A-vm-bringup` (`elysian-realm#68`, `DAB-457`/`DAB-632`) | Merged `f0b111ac` | `N=3` clean-slate KVM encrypted ZFS mirror soak: **3/3 PASS** (`70.3s`, `69.3s`, `66.8s`), `9/9` probes/cycle, `10` VT-d IOMMU groups, decoy `agents` anti-clobber SHA-256 `86143bb484476f1b483c1ccc2d9b455db9886254468b50b750ac92e06833d48a` identical pre/post (`anti_clobber_ok: true`), 6 non-blank `1280x800` QMP PNGs |
+| `32D-philia-bootmenu` (`PhiLia093#8`, `DAB-647`) | Merged `8d84b9c4` | Live OVMF enforcing Secure Boot + `swtpm` (`4/4` Stage 0 checks), `PHILIA_TABLE_OK`, live TPM2 PCR `5`/`11`/`12` + `TCG2_EVENT` digests, `menu-core` Kani `5/5`, `pure-safe=24618 LOC (93.6%)`, live QMP `h` high-contrast toggle (`LIVE_H_TOGGLE_OK`) |
+| `32B-ld` (`ElyLD#8`, `DAB-673`) | Merged `d2460faa` | E2E `N=3` reproducible linking: 3-crate `x86_64-unknown-linux-gnu` (`413.48ms` median, `3/3` `elyld` invocations) plus 2-crate `#![no_std]` UEFI PE32+ for `x86_64-unknown-uefi` (`176.4ms`, `8704` B) and `aarch64-unknown-uefi` (`186.92ms`, `9728` B); `tcb-unsafe-audit.sh` `38014/147046` pure-safe LOC |
+| `32B-alloc` (`ElyMalloc#7`, `DAB-672`) | Merged `5c2f8df2` | Live `elymalloc-core` integration (`elymalloc-core-integration/v1`, `all_ok: true`, `realloc_ok: true`, `calloc_zero_ok: true`), baseline drift gate (`frag_bps: 1427/0/0`, `ccd_cut_rank: 2`), Kani `5/5` (`elymalloc-atg-bounds`), Miri `10/10` (`5/5` `elymalloc-atg-bounds` + `5/5` `elymalloc-bench`) |
+| `32C-flake-wire` (`elysian-realm#67`, `DAB-655`–`658`/`548`) | Merged `84f6a033` | Flake migration to `PhiLia093`, 6 workspace crates + 9 Nix packages wired, Linux `v7.4` DMA-BUF UAPI alignment |
+| `Elysia#30` (`DAB-600`) | Open (Wave 31, verified) | Pure-safe `#![forbid(unsafe_code)]` `crates/security/security-wire`, `PR_ELYSIA_*` `prctl(2)` dispatch, exit-time `reap_owner_leases`, Firecracker `1.18.0` boot smoke (`[ring3-smoke] ALL TESTS PASSED`) |
+| `Elysia#32` (`DAB-546`/`DAB-548`) | Open (Wave 31, verified) | Linux `v7.4` `io_uring` DMA-BUF UAPI parity (`IO_REGBUF_F_DMABUF = 1 << 1`, `IO_REGBUF_IMPORT_ALLOW_DMABUF = 1 << 1`), pure-safe `dmabuf-nvme::dispatch`, Kani `5/5`, Miri `9/9`, Loom `2/2` |
+
 ## 17.4. Epilogue — As I've Written
 
 This book opened with a reflection on *remembrance* inside iterative systems
