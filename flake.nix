@@ -104,6 +104,14 @@
           elysian-stage1-oracle = stage1-oracle.elysian-stage1-oracle;
           elysian-stage2-oracle = stage2-oracle.elysian-stage2-oracle;
           elysian-oci-oracle = oci-oracle.elysian-oci-oracle;
+          inherit
+            elysian-eac-oracle
+            elysian-libc-oracle
+            elysian-nested-virt-oracle
+            elysian-isolation-audit
+            elysian-hw-p16-gen2-oracle
+            elysian-hw-surface-arm64-oracle
+            ;
         };
       };
 

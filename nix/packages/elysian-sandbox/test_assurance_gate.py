@@ -611,5 +611,51 @@ exit 0
             self.assertEqual(rep["overall"]["verdict"], "fail")
 
 
+    def test_wave23_24_migrated_oracles_wired_and_fail_closed(self):
+        by_name = {o.name: o for o in gate.ORACLES}
+        flake = (Path(__file__).parents[3] / "flake.nix").read_text(encoding="utf-8")
+        plan_specs = (
+            ("elysian-stage2-oracle", "elysian-stage2-oracle/v1", "skipped:no-stage2-guest"),
+            ("elysian-oci-oracle", "elysian-oci-oracle/v1", "skipped:no-oci-runtime"),
+            ("elysian-nested-virt-oracle", "elysian-nested-virt-oracle/v1", "skipped:no-nested-virt-guest"),
+            ("elysian-eac-oracle", "elysian-eac-oracle/v1", "skipped:no-eac-guest"),
+            ("elysian-libc-oracle", "elysian-libc-oracle/v1", "skipped:no-libc-guest"),
+            ("elysian-hw-p16-gen2-oracle", "elysian-hw-p16-gen2-oracle/v1", "skipped:no-p16-gen2-hw"),
+            ("elysian-hw-surface-arm64-oracle", "elysian-hw-surface-arm64-oracle/v1", "skipped:no-surface-arm64-hw"),
+        )
+        for name, schema, expected_skip in plan_specs:
+            oracle = by_name[name]
+            self.assertFalse(oracle.kvm, name)
+            self.assertIn(name, flake, name)
+            verdict, _ = gate._classify_with_artifact(
+                oracle,
+                2,
+                "",
+                {"schema": schema, "accounting_ok": True, "overall": {"verdict": "incomplete"}},
+            )
+            self.assertEqual(verdict, expected_skip, name)
+            # Fail closed when accounting_ok is missing or False.
+            bad_verdict, _ = gate._classify_with_artifact(
+                oracle,
+                2,
+                "",
+                {"schema": schema, "overall": {"verdict": "incomplete"}},
+            )
+            self.assertEqual(bad_verdict, "fail", name)
+
+        iso = by_name["elysian-isolation-audit"]
+        self.assertFalse(iso.kvm)
+        self.assertIn("elysian-isolation-audit", flake)
+        iso_ok = json.dumps(
+            {"schema": "elysian-isolation-audit/v1", "accounting_ok": True, "verdict": "pass", "failed": 0}
+        )
+        self.assertEqual(gate._classify_with_artifact(iso, 0, iso_ok, None), ("pass", None))
+        iso_bad = json.dumps(
+            {"schema": "elysian-isolation-audit/v1", "accounting_ok": False, "verdict": "pass", "failed": 0}
+        )
+        self.assertEqual(gate._classify_with_artifact(iso, 0, iso_bad, None)[0], "fail")
+        self.assertEqual(gate._classify_with_artifact(iso, 0, "not-json", None)[0], "fail")
+
+
 if __name__ == "__main__":
     unittest.main()

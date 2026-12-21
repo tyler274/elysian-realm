@@ -170,6 +170,61 @@ ORACLES: tuple[Oracle, ...] = (
         json_artifact="elysian-stage1-oracle.json",
     ),
     Oracle(
+        "elysian-stage2-oracle",
+        "elysian-stage2-oracle",
+        ("plan", "--out", "{tmp}/elysian-stage2-oracle.json", "--quiet"),
+        kvm=False,
+        json_artifact="elysian-stage2-oracle.json",
+    ),
+    Oracle(
+        "elysian-oci-oracle",
+        "elysian-oci-oracle",
+        ("plan", "--out", "{tmp}/elysian-oci-oracle.json", "--quiet"),
+        kvm=False,
+        json_artifact="elysian-oci-oracle.json",
+    ),
+    Oracle(
+        "elysian-nested-virt-oracle",
+        "elysian-nested-virt-oracle",
+        ("run", "--out", "{tmp}/elysian-nested-virt-oracle.json"),
+        kvm=False,
+        json_artifact="elysian-nested-virt-oracle.json",
+    ),
+    Oracle(
+        "elysian-eac-oracle",
+        "elysian-eac-oracle",
+        ("plan", "--out", "{tmp}/elysian-eac-oracle.json", "--quiet"),
+        kvm=False,
+        json_artifact="elysian-eac-oracle.json",
+    ),
+    Oracle(
+        "elysian-libc-oracle",
+        "elysian-libc-oracle",
+        ("plan", "--out", "{tmp}/elysian-libc-oracle.json", "--quiet"),
+        kvm=False,
+        json_artifact="elysian-libc-oracle.json",
+    ),
+    Oracle(
+        "elysian-isolation-audit",
+        "elysian-isolation-audit",
+        ("run", "--iterations", "64"),
+        kvm=False,
+    ),
+    Oracle(
+        "elysian-hw-p16-gen2-oracle",
+        "elysian-hw-p16-gen2-oracle",
+        ("plan", "--out", "{tmp}/elysian-hw-p16-gen2-oracle.json", "--quiet"),
+        kvm=False,
+        json_artifact="elysian-hw-p16-gen2-oracle.json",
+    ),
+    Oracle(
+        "elysian-hw-surface-arm64-oracle",
+        "elysian-hw-surface-arm64-oracle",
+        ("plan", "--out", "{tmp}/elysian-hw-surface-arm64-oracle.json", "--quiet"),
+        kvm=False,
+        json_artifact="elysian-hw-surface-arm64-oracle.json",
+    ),
+    Oracle(
         "elysian-browser-oracle",
         "elysian-browser-oracle",
         ("--host-probe", "--stage", "2", "--out", "{tmp}/browser-oracle.json", "--quiet"),
@@ -294,6 +349,42 @@ def _classify_with_artifact(
             "skipped:no-stage1-guest",
             f"Stage 1 oracle chain validated ({inv.get('stage_count')} stages); live guest runs not executed",
         )
+    if oracle.name == "elysian-isolation-audit" and rc == 0:
+        try:
+            payload = json.loads(stdout)
+        except json.JSONDecodeError:
+            payload = None
+        if (
+            isinstance(payload, dict)
+            and payload.get("schema") == "elysian-isolation-audit/v1"
+            and payload.get("accounting_ok") is True
+            and payload.get("verdict") == "pass"
+            and payload.get("failed") == 0
+        ):
+            return "pass", None
+        return "fail", "elysian-isolation-audit exited 0 without valid passing JSON report"
+    _plan_incomplete_specs = {
+        "elysian-stage2-oracle": ("elysian-stage2-oracle/v1", "skipped:no-stage2-guest", "Stage 2 oracle chain validated; live QEMU+OVMF+swtpm guest not executed"),
+        "elysian-oci-oracle": ("elysian-oci-oracle/v1", "skipped:no-oci-runtime", "OCI 1.2.0 oracle matrix validated; live rootless elysian-oci run not executed"),
+        "elysian-nested-virt-oracle": ("elysian-nested-virt-oracle/v1", "skipped:no-nested-virt-guest", "Nested virtualization oracle checked host; L1/L2 guest images not supplied"),
+        "elysian-eac-oracle": ("elysian-eac-oracle/v1", "skipped:no-eac-guest", "EAC v2 enrollment oracle matrix validated; live UKI guest boot not executed"),
+        "elysian-libc-oracle": ("elysian-libc-oracle/v1", "skipped:no-libc-guest", "Libc oracle matrix validated; live glibc/musl/eyra/elysian-relibc guest not executed"),
+        "elysian-hw-p16-gen2-oracle": ("elysian-hw-p16-gen2-oracle/v1", "skipped:no-p16-gen2-hw", "ThinkPad P16 Gen 2 (21FA002TUS) oracle matrix validated; bare-metal run pending"),
+        "elysian-hw-surface-arm64-oracle": ("elysian-hw-surface-arm64-oracle/v1", "skipped:no-surface-arm64-hw", "Surface Pro 11 X1E80100 oracle matrix validated; bare-metal run pending"),
+    }
+    if oracle.name in _plan_incomplete_specs:
+        exp_schema, skip_verdict, skip_msg = _plan_incomplete_specs[oracle.name]
+        if (
+            rc == SCAFFOLD_EXIT
+            and isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == exp_schema
+            and artifact_payload.get("accounting_ok") is True
+            and isinstance(artifact_payload.get("overall"), dict)
+            and artifact_payload["overall"].get("verdict") == "incomplete"
+        ):
+            return skip_verdict, skip_msg
+        if rc != 0:
+            return "fail", f"{oracle.name} exited {rc} without valid incomplete report"
     if (
         oracle.name == "cyrene-stage1-preflight"
         and rc == SCAFFOLD_EXIT
@@ -471,7 +562,16 @@ def run_oracle(
                     "summary": artifact_payload.get("summary"),
                     "prioritized_gaps": artifact_payload.get("prioritized_gaps", []),
                 }
-            elif oracle.name == "elysian-stage1-oracle":
+            elif oracle.name in (
+                "elysian-stage1-oracle",
+                "elysian-stage2-oracle",
+                "elysian-oci-oracle",
+                "elysian-nested-virt-oracle",
+                "elysian-eac-oracle",
+                "elysian-libc-oracle",
+                "elysian-hw-p16-gen2-oracle",
+                "elysian-hw-surface-arm64-oracle",
+            ):
                 summary = {
                     "name": oracle.json_artifact,
                     "schema": artifact_payload.get("schema"),
