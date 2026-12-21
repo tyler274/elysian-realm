@@ -43,11 +43,14 @@ jobs:
       - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_live_usb_zfs_harness.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_polkit_policy.py' -v
       - run: |
-          PYTHONPATH=nix/packages/sandbox \
+          PYTHONPATH=nix/packages/elysian-sandbox \
             python3 -W error -B -m unittest \
-              test_curie_zts_runner \
-              test_curie_cyrene_hw_oracle \
-              test_assurance_gate -v
+              test_elysian_zts_runner \
+              test_elysian_cyrene_hw_oracle \
+              test_assurance_gate \
+              test_stage1_oracle \
+              test_stage2_oracle \
+              test_oci_oracle -v
 
   miri:
     name: Miri (Tree Borrows)

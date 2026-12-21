@@ -1625,7 +1625,7 @@ mod tests {
 
         let (res, out) = run(&["oracle", "run", "zts", "--dry-run"]);
         assert!(res.is_ok(), "{res:?}");
-        assert!(out.contains("curie-zts-runner"));
+        assert!(out.contains("elysian-zts-runner"));
 
         let (res, out) = run(&[
             "oracle",
