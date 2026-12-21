@@ -104,8 +104,10 @@ ThinkPad~P16~Gen~2 (\texttt{21FA002TUS}, \texttt{i7-13700HX} 8P+8E
 HWP/ITMT/HFI; \texttt{elysian-realm\#55}) and Surface~Pro~11
 (\texttt{X1E80100} \texttt{aarch64} DTB validator/handoff pack;
 \texttt{PhiLia093\#5}, \texttt{DAB-668}), while Stage~4 differential benchmark
-tooling remains in open PR \texttt{elysian-realm\#63} (\texttt{DAB-666},
-unmerged and unmeasured).
+tooling is merged in \texttt{elysian-realm\#63} (\texttt{DAB-666},
+\texttt{crates/elysian-stage4-bench/}; bare-metal latency numbers remain
+unmeasured). In \elysia{} commit \texttt{06461b07}, scheduling crates reside
+under \texttt{crates/sched/}.
 
 \section{Conclusion}
 Coupling deterministic integer arbitration directly to immutable real-time

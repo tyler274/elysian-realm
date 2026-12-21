@@ -114,7 +114,13 @@ and \texttt{zpool} binaries. Key threats and pending evaluations are:
     \texttt{\#51}, \texttt{DAB-678}), a multi-lock scratch NVMe/USB probe kit
     (\texttt{scratch-hw-torture}, \texttt{\#53}, \texttt{DAB-684}), and a
     read-only \texttt{BootNext}-only dual-boot readiness gate
-    (\texttt{rpool-dualboot-gate}, \texttt{\#56}, \texttt{DAB-684}).
+    (\texttt{rpool-dualboot-gate}, \texttt{\#56}, \texttt{DAB-684}), the
+    Secure Boot dual-NVMe VM E2E soak harness (\texttt{cyrene-vm-e2e-soak},
+    \texttt{\#61}, \texttt{DAB-681}), and the read-only Stage~4a
+    \texttt{--bootnext}/rollback harness (\texttt{cyrene-bootnext-preflight},
+    \texttt{\#62}, \texttt{DAB-638}). In \elysia{} commit \texttt{06461b07}
+    (\texttt{Elysia\#28}), ZFS crates reside under \texttt{crates/zfs/} with the
+    \texttt{moss-zfs} package name preserved.
 \end{enumerate}
 
 \section{Conclusion}

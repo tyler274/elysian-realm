@@ -24,6 +24,8 @@ Every control-plane module lives inside a pure-Rust workspace checked with
 | `zero_c.rs`, `crates/elysian-relibc`, `oracle.rs` | Zero-C static ELF64 linkage auditor (`eyra`/`c-ward`/`rustix`), `elysian-relibc` ABI v1 bridge with `ElyMalloc` allocation hooks (`#50`), and oracle registry |
 | `crates/elysian-install-gui` | Pure-safe 6-step Wayland installer GUI core (`DAB-683`, `#58`): pearlescent/sakura/champagne-gold & WCAG AAA palettes, checked HiDPI layouts, **RED LOCKED** `agents` (18) / `rpool` (19) protection, SVG/PPM/TUI/JSON renderers, zero-`kani::assume` proofs |
 | `crates/elysian-zpool-compat` | `#![no_std]` OpenZFS 2.3+ feature gate & vdev label anti-clobber detector (`DAB-682`, `#52`) |
+| `crates/elysian-cuda-p2p-oracle` | Standalone CUDA/`dma-buf` P2P differential oracle and Qwen3-TTS WAV harness (`DAB-548`, `#60`) |
+| `crates/elysian-stage4-bench` | Pure-safe Stage 4 / Tier 3 differential benchmark suite (`DAB-666`, `#63`) |
 | `crates/elysian-book-citations` | Zero-dependency DOI & pinned source-range hover-tooltip validator for this book and Papers P1–P8 (`#57`), paired with `docs/eac-v2-distro-dossier.md` |
 
 ## 16.2. Rootless OCI & Zero-SUID Sandboxes
@@ -72,7 +74,11 @@ during bare-metal installation:
 `elysian-realm` ships end-to-end integration tests verifying live OpenSSH
 hybrid post-quantum interoperation (`tests/openssh_interop.rs`) and `zdb`
 elevation flows (`tests/zdb_elevation_e2e.rs`), alongside the headless
-installer UX audit harness (`nix/packages/installer-ux-vm/`, `#58`), standalone
+installer UX audit harness (`nix/packages/installer-ux-vm/`, `#58`), `ctr-gui`
+mock-compositor EPIPE flake fix (`#64`), Secure Boot VM E2E soak harness
+(`#61`, `DAB-681`), Stage 4a `--bootnext` preflight (`#62`, `DAB-638`),
+standalone `crates/elysian-cuda-p2p-oracle` (`#60`, `DAB-548`), standalone
+`crates/elysian-stage4-bench` (`#63`, `DAB-666`), standalone
 `crates/elysian-book-citations` checks (`#57`), NixOS module eval checks
 (`polkit.nix`, `philia093.nix`, `live-usb.nix`, `cyrene-live-iso-ai.nix`),
 standalone `tyler274/Elysia` URL alignment (`#54`), and Release-tied

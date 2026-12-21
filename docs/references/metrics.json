@@ -1,12 +1,12 @@
 {
-  "source_commit": "3f879828aa84377562c2f2ff35d461444bc1404b",
-  "verus_proof_fns": 382,
-  "kani_harnesses": 596,
-  "loom_tests": 45,
-  "miri_tests": 1381,
+  "source_commit": "06461b072b17b9a4124fd237e704f27448214868",
+  "verus_proof_fns": 417,
+  "kani_harnesses": 726,
+  "loom_tests": 57,
+  "miri_tests": 1513,
   "miri_doctests": 24,
-  "forbid_crate_pct": "92.7%",
-  "forbid_crate_count": 90,
-  "forbid_loc_pct": "70.2%",
+  "forbid_crate_pct": "94.0%",
+  "forbid_crate_count": 110,
+  "forbid_loc_pct": "72.1%",
   "tcb_target_pct": "88%"
 }

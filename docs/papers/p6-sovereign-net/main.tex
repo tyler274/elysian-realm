@@ -90,7 +90,9 @@ Protocol invariants are verified under Miri Tree Borrows
 fail-closed accounting. Merged control-plane hardening adds pure-safe Unix
 socket transport for object-capability delegation (\texttt{elysian-realm\#47})
 and Ed25519 PKCS\#7 signature checks with ZSTD type-2/XXH64 decompression in
-\texttt{rkmod} (\texttt{elysian-realm\#50}). High-rate physical NIC
+\texttt{rkmod} (\texttt{elysian-realm\#50}). In \elysia{} commit
+\texttt{06461b07}, networking crates reside under \texttt{crates/net/}.
+High-rate physical NIC
 throughput, PPS scaling under SYN-flood load, and multi-host encrypted WAN soak
 tests remain pending bare-metal hardware deployment.
 

@@ -58,5 +58,6 @@ honest `skipped:<reason>` verdicts when hardware is absent.
 
 Real-display scanout timing, VRR, and hardware video decode/encode soak tests
 on bare-metal Cyrene Radeon 610M silicon remain pending hardware bring-up;
-standalone CUDA/`dma-buf` P2P oracle work remains in open PR
-`tyler274/elysian-realm#60` (`DAB-548`, unmerged and unmeasured).
+the standalone CUDA/`dma-buf` P2P differential-oracle crate is merged in
+`tyler274/elysian-realm#60` (`DAB-548`, `crates/elysian-cuda-p2p-oracle/`,
+bare-metal throughput still unmeasured).

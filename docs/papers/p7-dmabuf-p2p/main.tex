@@ -85,9 +85,12 @@ remain pending hardware bring-up; note also that Kani harnesses for
 \texttt{nvme-core} and \texttt{iommu} remain open follow-ups. On the mobile
 reference host, \texttt{thinkpad-p16-oracle} (\texttt{elysian-realm\#55}) adds
 a read-only hybrid Intel UHD + RTX~2000~Ada readiness probe (PRIME offload/sync,
-GSP-RM, CUDA notes), while a standalone CUDA/\texttt{dma-buf} P2P
-differential-oracle crate and Qwen3-TTS WAV harness remain proposed in open PR
-\texttt{elysian-realm\#60} (\texttt{DAB-548}, unmerged and unmeasured).
+GSP-RM, CUDA notes), and a standalone CUDA/\texttt{dma-buf} P2P
+differential-oracle crate and Qwen3-TTS WAV harness are merged in
+\texttt{elysian-realm\#60} (\texttt{DAB-548},
+\texttt{crates/elysian-cuda-p2p-oracle/}; bare-metal P2P bandwidth remains
+unmeasured). In \elysia{} commit \texttt{06461b07}, driver crates reside under
+\texttt{crates/drivers/}.
 
 \section{Conclusion}
 Modeling DMA-BUF pinning, wound-wait locking, timeline fences, and IOMMU

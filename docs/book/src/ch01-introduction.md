@@ -122,17 +122,17 @@ Quantitative figures across this book are synchronized directly from the
 kernel's monotonic ratchet manifests rather than hand-edited. At the recorded
 baseline, Elysia enforces:
 
-- <!-- METRIC:forbid_crate_count -->90<!-- /METRIC:forbid_crate_count -->
+- <!-- METRIC:forbid_crate_count -->110<!-- /METRIC:forbid_crate_count -->
   crates compiled with `#![forbid(unsafe_code)]`
-  (<!-- METRIC:forbid_crate_pct -->92.7%<!-- /METRIC:forbid_crate_pct --> crate
-  share) and <!-- METRIC:forbid_loc_pct -->70.2%<!-- /METRIC:forbid_loc_pct -->
+  (<!-- METRIC:forbid_crate_pct -->94.0%<!-- /METRIC:forbid_crate_pct --> crate
+  share) and <!-- METRIC:forbid_loc_pct -->72.1%<!-- /METRIC:forbid_loc_pct -->
   line share, progressing toward the
   <!-- METRIC:tcb_target_pct -->88%<!-- /METRIC:tcb_target_pct --> LOC target.
-- <!-- METRIC:verus_proof_fns -->382<!-- /METRIC:verus_proof_fns --> Verus proof
-  functions, <!-- METRIC:kani_harnesses -->596<!-- /METRIC:kani_harnesses -->
+- <!-- METRIC:verus_proof_fns -->417<!-- /METRIC:verus_proof_fns --> Verus proof
+  functions, <!-- METRIC:kani_harnesses -->726<!-- /METRIC:kani_harnesses -->
   Kani bounded model-checking harnesses,
-  <!-- METRIC:loom_tests -->45<!-- /METRIC:loom_tests --> Loom concurrency
-  tests, <!-- METRIC:miri_tests -->1381<!-- /METRIC:miri_tests --> Miri Tree
+  <!-- METRIC:loom_tests -->57<!-- /METRIC:loom_tests --> Loom concurrency
+  tests, <!-- METRIC:miri_tests -->1513<!-- /METRIC:miri_tests --> Miri Tree
   Borrows tests, and
   <!-- METRIC:miri_doctests -->24<!-- /METRIC:miri_doctests --> Miri doctests.
 

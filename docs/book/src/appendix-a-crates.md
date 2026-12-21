@@ -29,8 +29,8 @@ publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
 
 | Repository | Role | Domain Layout / Scope |
 | --- | --- | --- |
-| `tyler274/elysian-realm` | Control plane & tooling | `src/{oci,oci_edera,ctr,ctr_gui,ssh,privilege,ocap,rkmod,isolation_audit,live_ai,elysian_ai,tui,zero_c,oracle}`, `crates/{elysian-book-citations,elysian-install-gui,elysian-relibc,elysian-zpool-compat}`, `nix/`, `docs/{book,papers,runbooks}` |
-| `tyler274/Elysia` | Multi-arch Rust kernel | Virtual root `Cargo.toml`, `kernel/`, `crates/{core,sched,fs,zfs,net,drivers,security,virt}/`, `tools/`, `formal/`, `scripts/` |
+| `tyler274/elysian-realm` | Control plane & tooling | `src/{oci,oci_edera,ctr,ctr_gui,ssh,privilege,ocap,rkmod,isolation_audit,live_ai,elysian_ai,tui,zero_c,oracle}`, `crates/{elysian-book-citations,elysian-cuda-p2p-oracle,elysian-install-gui,elysian-relibc,elysian-stage4-bench,elysian-zpool-compat}`, `nix/`, `docs/{book,papers,runbooks}` |
+| `tyler274/Elysia` | Multi-arch Rust kernel | Virtual root `Cargo.toml`, `kernel/`, 117 modular crates across `crates/{core,sched,fs,zfs,net,drivers,security,virt}/` + `crates/elysia` + `crates/zfs/moss-zfs` (`06461b07`, `24C` complete), `tools/`, `formal/`, `scripts/` |
 | `tyler274/PhiLia093` | UEFI bootloader | `boot`, `bls`, `config`, `eficore`, `parsing`, `menu-core`, `build`, `nixos-tool` |
 | `tyler274/ElyLD` | Fast Rust ELF linker | Standalone linker workspace |
 | `tyler274/ElyMalloc` | Hardened `no_std` allocator | `elymalloc-core`, `elymalloc`, `elymalloc-c`, `vma-core` |
@@ -57,7 +57,7 @@ publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
 | Devices & GPU | `#![forbid(unsafe_code)]` | `nvme-core`, `nvme`, `dm-crypt`, `pci`, `iommu`, `usb`, `input`, `tty`, `wireless`, `rtl8126`, `rdma`, `media`, `drm`, `drm-amd`, `drm-intel`, `drm-msm` |
 | Networking & Security | `#![forbid(unsafe_code)]` | `net-fw`, `net-msg`, `net-sockopt`, `net-unix`, `net-wg`, `security`, `caps`, `macho`, `recover` |
 | Virtualization | `#![forbid(unsafe_code)]` | `vmm`, `nested-svm`, `vbs`, `elysia-bhyve` |
-| Control Plane | Pure Rust | `elysian-realm` (`oci`, `oci_edera`, `ctr`, `ctr_gui`, `ssh`, `privilege`, `ocap`, `rkmod`, `isolation_audit`, `provision`, `install`, `tui`, `live_ai`, `elysian_ai`, `cpu`, `guest_agent`, `zero_c`, `oracle`, `elysian-book-citations`, `elysian-install-gui`, `elysian-relibc`, `elysian-zpool-compat`) |
+| Control Plane | Pure Rust | `elysian-realm` (`oci`, `oci_edera`, `ctr`, `ctr_gui`, `ssh`, `privilege`, `ocap`, `rkmod`, `isolation_audit`, `provision`, `install`, `tui`, `live_ai`, `elysian_ai`, `cpu`, `guest_agent`, `zero_c`, `oracle`, `elysian-book-citations`, `elysian-cuda-p2p-oracle`, `elysian-install-gui`, `elysian-relibc`, `elysian-stage4-bench`, `elysian-zpool-compat`) |
 
 ## A.4. Reproducible Verification Commands
 
