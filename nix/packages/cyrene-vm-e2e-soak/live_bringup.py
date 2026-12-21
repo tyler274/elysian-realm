@@ -39,6 +39,7 @@ from elysian_cyrene_vm_e2e_soak import (  # noqa: E402
     validate_ephemeral_path,
 )
 from guest_hw_probe import validate_probe_report  # noqa: E402
+from kde_desktop_probe import validate_kde_probe_report  # noqa: E402
 from qmp_helper import QmpClient, QmpError, ppm_to_png, validate_ppm_file  # noqa: E402
 
 SCHEMA_VERSION = "elysian-cyrene-live-bringup/v1"
@@ -50,7 +51,7 @@ SEED_SERIAL = "ELYSIAN-SEED"
 ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\r")
 LIVE_PROMPT_RE = r"(?:nixos|root)@elysian-live[^\n]*[\$#]"
 ROOT_LIVE_PROMPT_RE = r"root@elysian-live[^\n]*#"
-INSTALLED_PROMPT_RE = r"root@elysian-cyrene-vm[^\n]*#"
+INSTALLED_PROMPT_RE = r"root@elysian-(?:cyrene|kde)-vm[^\n]*#"
 RPOOL_PASSPHRASE_RE = r"(?:[Pp]assphrase|[Pp]assword|[Kk]ey)\s+for\s+['\"]?rpool|Enter\s+(?:key|passphrase|password)"
 
 
@@ -288,6 +289,8 @@ def build_cyrene_qemu_argv(
         "emulator,id=tpm0,chardev=chrtpm",
         "-device",
         "tpm-tis,tpmdev=tpm0",
+        "-vga",
+        "none",
         "-drive",
         f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
         "-drive",
@@ -528,6 +531,10 @@ cp -a /run/elysian-seed/store/. /mnt/nix/store/
 ln -sfn "$TOPLEVEL" /mnt/nix/var/nix/profiles/system
 cp -a /run/elysian-seed/guest_hw_probe.py /mnt/root/guest_hw_probe.py
 chmod 0755 /mnt/root/guest_hw_probe.py
+if [ -f /run/elysian-seed/kde_desktop_probe.py ]; then
+  cp -a /run/elysian-seed/kde_desktop_probe.py /mnt/root/kde_desktop_probe.py
+  chmod 0755 /mnt/root/kde_desktop_probe.py
+fi
 touch /mnt/etc/NIXOS
 
 # Install systemd-boot + real NixOS kernel/initrd onto BOTH ESPs.
@@ -580,7 +587,14 @@ def run_single_cycle(
     out_dir: Path,
     work_root: Path,
     enable_iommu: bool,
+    profile: str = "minimal",
+    desktop_user: str = "elysian",
+    launch_app: str = "konsole",
 ) -> dict[str, Any]:
+    is_kde = profile == "kde"
+    mem_mib = 6144 if is_kde else 4096
+    disk_size = "16G" if is_kde else "8G"
+    install_timeout = 600.0 if is_kde else 300.0
     t0 = time.monotonic()
     cycle_dir = work_root / f"cycle-{cycle}"
     cycle_dir.mkdir(parents=True, exist_ok=True)
@@ -588,8 +602,8 @@ def run_single_cycle(
     shutil.copyfile(ovmf_vars_template, ovmf_vars)
     tgt0 = cycle_dir / "target-nvme0.raw"
     tgt1 = cycle_dir / "target-nvme1.raw"
-    _create_sparse_raw(qemu_img_bin, tgt0, "8G")
-    _create_sparse_raw(qemu_img_bin, tgt1, "8G")
+    _create_sparse_raw(qemu_img_bin, tgt0, disk_size)
+    _create_sparse_raw(qemu_img_bin, tgt1, disk_size)
 
     passphrase = secrets.token_urlsafe(18)
     secrets_list = [passphrase]
@@ -635,7 +649,7 @@ def run_single_cycle(
                 timeout_s=30.0,
                 label=f"c{cycle}-pw-stage",
             )
-            live_con.run_cmd(_install_script_for_cycle(), timeout_s=300.0, label=f"c{cycle}-install")
+            live_con.run_cmd(_install_script_for_cycle(), timeout_s=install_timeout, label=f"c{cycle}-install")
             phases["phase2_encrypted_zfs_install"] = {
                 "status": "pass",
                 "duration_ms": round((time.monotonic() - p2_t0) * 1000.0, 1),
@@ -662,6 +676,7 @@ def run_single_cycle(
             decoy_agents=decoy_img,
             iso_path=None,
             seed_squashfs=None,
+            mem_mib=mem_mib,
             enable_iommu=enable_iommu,
         )
         assert "-cdrom" not in boot_argv
@@ -674,7 +689,17 @@ def run_single_cycle(
                 label=f"c{cycle}-rpool-passphrase-prompt",
             )
             boot_con.send_line(passphrase)
-            boot_con.wait_for(INSTALLED_PROMPT_RE, timeout_s=240.0, label=f"c{cycle}-installed-boot")
+            login_mark = boot_con.mark()
+            matched_boot = boot_con.wait_for(
+                rf"(?:elysian-(?:cyrene|kde)-vm login:|{INSTALLED_PROMPT_RE})",
+                offset=login_mark,
+                timeout_s=240.0,
+                label=f"c{cycle}-installed-boot",
+            )
+            if not re.search(INSTALLED_PROMPT_RE, matched_boot, re.MULTILINE):
+                root_mark = boot_con.mark()
+                boot_con.send_line("root")
+                boot_con.wait_for(INSTALLED_PROMPT_RE, offset=root_mark, timeout_s=30.0, label=f"c{cycle}-root-login")
             phases["phase3_iso_eject_cold_reboot"] = {
                 "status": "pass",
                 "duration_ms": round((time.monotonic() - p3_t0) * 1000.0, 1),
@@ -712,6 +737,96 @@ def run_single_cycle(
                 "duration_ms": round((time.monotonic() - p4_t0) * 1000.0, 1),
                 "probe_report": probe_report,
             }
+
+            if is_kde:
+                p4b_t0 = time.monotonic()
+                # Wait for SDDM + KWin Wayland + Plasma 6 desktop + PipeWire to settle.
+                try:
+                    boot_con.run_cmd(
+                        f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+READY=0
+WSOCK=""
+for i in $(seq 1 90); do
+  DM_OK=0
+  if systemctl is-active --quiet display-manager.service || systemctl is-active --quiet sddm.service; then
+    DM_OK=1
+  fi
+  WSOCK=$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' 2>/dev/null | sort | head -n 1 || true)
+  if [ "$DM_OK" -eq 1 ] \
+     && systemctl is-active --quiet graphical.target \
+     && pgrep -u "{desktop_user}" -f kwin_wayland >/dev/null \
+     && pgrep -u "{desktop_user}" -f plasmashell >/dev/null \
+     && [ -n "$WSOCK" ]; then
+    READY=1
+    break
+  fi
+  sleep 1
+done
+if [ "$READY" -ne 1 ]; then
+  echo "=== KDE_DIAG_HOME_DRI ==="
+  ls -la /home /home/{desktop_user} /dev/dri 2>&1 || true
+  echo "=== KDE_DIAG_UID1000_JOURNAL ==="
+  journalctl -b _UID=$(id -u {desktop_user}) --no-pager -n 60 2>&1 || true
+  echo "=== KDE_DIAG_SDDM_HELPER_JOURNAL ==="
+  journalctl -b | grep -iE "sddm|startplasma|kwin_wayland|wayland-session|plasma-dbus|drm|virtio_gpu|egl|gbm|vulkan" | grep -v "Ignoring duplicate" | tail -n 80 || true
+  echo "=== KDE_DIAG_MANUAL_TRY ==="
+  ls -la /home/{desktop_user}/.local/share/sddm/ /run/user/$(id -u {desktop_user}) 2>&1 || true
+  cat /home/{desktop_user}/.local/share/sddm/wayland-session.log 2>&1 || true
+  echo "=== KDE_DIAG_COREDUMPS ==="
+  coredumpctl list --no-pager 2>&1 || true
+  echo "=== KDE_DIAG_FAILED ==="
+  systemctl --failed --no-pager 2>&1 || true
+  echo "=== KDE_DIAG_DIAG_DONE ==="
+  exit 1
+fi
+sleep 12
+echo "KDE_DESKTOP_READY WSOCK=$(basename "$WSOCK")"
+""",
+                        timeout_s=180.0,
+                        label=f"c{cycle}-kde-ready",
+                    )
+                except BringupError:
+                    capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-diag")
+                    raise
+                screenshots["kde_desktop"] = capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-desktop")
+
+                dtok = secrets.token_hex(4)
+                dbegin = f"__KDE_JSON_BEGIN_{dtok}__"
+                dend = f"__KDE_JSON_END_{dtok}__"
+                kde_out = boot_con.run_cmd(
+                    f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
+test -n "$WSOCK"
+APP_BIN=$(command -v {launch_app})
+test -x "$APP_BIN"
+systemd-run --user -M {desktop_user}@ \
+  --setenv=WAYLAND_DISPLAY="$WSOCK" \
+  --setenv=QT_QPA_PLATFORM=wayland \
+  --setenv=XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  --unit=elysian-app-smoke -- "$APP_BIN" >/dev/null 2>&1 || true
+sleep 6
+python3 -B /root/kde_desktop_probe.py --user {desktop_user} --wayland-socket "$WSOCK" --launch-app {launch_app} > /tmp/kde_probe.json || true
+printf '\\n%s%s\\n' '__KDE_JSON_' 'BEGIN_{dtok}__'
+cat /tmp/kde_probe.json
+printf '\\n%s%s\\n' '__KDE_JSON_' 'END_{dtok}__'
+""",
+                    timeout_s=120.0,
+                    label=f"c{cycle}-kde-probe",
+                )
+                kde_report = _extract_marked_json(kde_out, dbegin, dend)
+                kde_errs = validate_kde_probe_report(kde_report)
+                if kde_errs:
+                    raise BringupError(f"c{cycle}: invalid KDE probe report: {kde_errs}")
+                screenshots["kde_desktop_app"] = capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-desktop-app")
+                kde_ok = kde_report.get("overall", {}).get("verdict") == "pass"
+                phases["phase4b_kde_desktop_probe"] = {
+                    "status": "pass" if kde_ok else "fail",
+                    "duration_ms": round((time.monotonic() - p4b_t0) * 1000.0, 1),
+                    "kde_report": kde_report,
+                }
             boot_con.poweroff_and_wait()
         finally:
             boot_con.poweroff_and_wait(timeout_s=10.0)
@@ -779,6 +894,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--cycles", type=int, default=3)
     p.add_argument("--out-dir", required=True)
     p.add_argument("--no-iommu", action="store_true")
+    p.add_argument("--profile", choices=("minimal", "kde"), default="minimal")
+    p.add_argument("--desktop-user", default="elysian")
+    p.add_argument("--launch-app", default="konsole")
     return p.parse_args(argv)
 
 
@@ -827,6 +945,9 @@ def main(argv: list[str] | None = None) -> int:
                 out_dir=out_dir,
                 work_root=work_root,
                 enable_iommu=enable_iommu,
+                profile=args.profile,
+                desktop_user=args.desktop_user,
+                launch_app=args.launch_app,
             )
             cycles_out.append(res)
             print(
@@ -840,6 +961,7 @@ def main(argv: list[str] | None = None) -> int:
     ok = passed == args.cycles
     summary: dict[str, Any] = {
         "schema": SCHEMA_VERSION,
+        "profile": args.profile,
         "total_cycles": args.cycles,
         "passed_cycles": passed,
         "iommu_enabled": enable_iommu,

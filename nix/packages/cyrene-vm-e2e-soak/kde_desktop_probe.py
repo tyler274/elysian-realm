@@ -432,6 +432,11 @@ def _probe_coredumps(run_cmd: CmdRunner) -> dict[str, Any]:
     return _make_probe("coredumps", "pass", "0 coredumps", data)
 
 
+_BENIGN_DBUS_DUP_RE = re.compile(
+    r"dbus-broker-launch\[\d+\]: Ignoring duplicate name '[^']+' in service file '/nix/store/[^']+'"
+)
+
+
 def _probe_journal_errors(run_cmd: CmdRunner, max_lines: int = 200) -> dict[str, Any]:
     rc, out, err = run_cmd(["journalctl", "-p", "err", "-b", "--no-pager"], 20.0, None)
     if rc == 127:
@@ -444,22 +449,38 @@ def _probe_journal_errors(run_cmd: CmdRunner, max_lines: int = 200) -> dict[str,
             {"rc": rc},
         )
     lines: list[str] = []
+    real_lines: list[str] = []
+    benign_dbus_dup = 0
     for raw in out.splitlines():
         stripped = raw.strip()
         if not stripped or stripped == "-- No entries --" or stripped.startswith("-- Journal begins"):
             continue
         lines.append(stripped)
+        if _BENIGN_DBUS_DUP_RE.search(stripped):
+            benign_dbus_dup += 1
+        else:
+            real_lines.append(stripped)
     truncated = len(lines) > max_lines
     data = {
         "error_count": len(lines),
+        "real_error_count": len(real_lines),
+        "benign_dbus_duplicate_count": benign_dbus_dup,
         "truncated": truncated,
         "errors": lines[:max_lines],
+        "real_errors": real_lines[:max_lines],
     }
-    if lines:
+    if real_lines:
         return _make_probe(
             "journal_errors",
             "fail",
-            f"{len(lines)} journal error line(s) at priority err in current boot",
+            f"{len(real_lines)} real journal error line(s) at priority err ({benign_dbus_dup} benign dbus-broker duplicate-name lines)",
+            data,
+        )
+    if benign_dbus_dup:
+        return _make_probe(
+            "journal_errors",
+            "pass",
+            f"0 real journal errors ({benign_dbus_dup} benign dbus-broker duplicate-name lines)",
             data,
         )
     return _make_probe("journal_errors", "pass", "0 journal error lines at priority err", data)
@@ -518,6 +539,24 @@ def _probe_pipewire_audio_sink(
         if uid is not None:
             extra_env["XDG_RUNTIME_DIR"] = f"/run/user/{uid}"
     rc, out, err = run_cmd(["wpctl", "status"], 15.0, extra_env or None)
+    if rc != 0 and os.geteuid() == 0 and username and "XDG_RUNTIME_DIR" in extra_env:
+        # PipeWire socket belongs to the logged-in desktop user; query as that user.
+        rc_u, out_u, err_u = run_cmd(
+            [
+                "runuser",
+                "-u",
+                username,
+                "--",
+                "env",
+                f"XDG_RUNTIME_DIR={extra_env['XDG_RUNTIME_DIR']}",
+                "wpctl",
+                "status",
+            ],
+            15.0,
+            None,
+        )
+        if rc_u != 127:
+            rc, out, err = rc_u, out_u, err_u
     if rc == 127:
         return _make_probe("pipewire_audio_sink", "skipped", "skipped:wpctl-binary-missing")
     if rc != 0:
@@ -585,6 +624,17 @@ def _compute_counts_and_overall(
     return counts, accounting_ok, overall
 
 
+def _probe_display_manager_service(run_cmd: CmdRunner) -> dict[str, Any]:
+    """Accept `sddm.service` or NixOS's `display-manager.service` alias."""
+    res = _probe_unit_active(run_cmd, "sddm_service", "sddm.service")
+    if res["status"] == "pass" or res["status"] == "skipped":
+        return res
+    alt = _probe_unit_active(run_cmd, "sddm_service", "display-manager.service")
+    if alt["status"] == "pass":
+        return alt
+    return res
+
+
 def run_kde_probe(
     *,
     user: str = "elysian",
@@ -599,7 +649,7 @@ def run_kde_probe(
     """Run all 10 read-only KDE Plasma 6 desktop and crash-audit checks."""
     checks = [
         _probe_unit_active(run_cmd, "graphical_target", "graphical.target"),
-        _probe_unit_active(run_cmd, "sddm_service", "sddm.service"),
+        _probe_display_manager_service(run_cmd),
         _probe_kde_processes(list_procs),
         _probe_wayland_socket(user, runtime_dir, wayland_socket_name, check_socket, resolve_uid),
         _probe_launched_app(list_procs, launched_app),
