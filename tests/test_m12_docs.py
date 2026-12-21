@@ -74,11 +74,14 @@ class M12DocsTests(unittest.TestCase):
         ]
         self.assertTrue(summary_lines[-1].endswith("(colophon.md)"))
         colophon = (book_src / "colophon.md").read_text(encoding="utf-8")
+        self.assertNotIn("Moss", colophon)
         for token in (
             "Tyler Port",
             "Eliezer ben Moshe",
-            "Elysia",
-            "Moss",
+            "Eli-ezer",
+            "Ely-sia",
+            "ben Moshe",
+            "Moses",
             "Numbers 13",
             "Western Wall",
             "Jerusalem",

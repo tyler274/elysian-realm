@@ -1,18 +1,12 @@
 # Colophon
 
 *The Design and Implementation of the Elysian Realm Operating System - As I've Written*
-is authored by **Tyler Port**, credited here under the pen name
+is authored by **Tyler Port**, credited here under the name
 **“Eliezer ben Moshe”**.
 
-The credit carries an intentional bilingual pun honoring the lineage of the
-operating system:
-
-- **Eliezer** (*אליעזר*, “God is my help”) echoes **Elysia**.
-- **ben** (*בן*) means “son of” or “heir of”.
-- **Moshe** (*משה*, Moses) echoes **Moss**, the kernel's earlier name.
-
-Read together, *Eliezer ben Moshe* literally winks at the project's evolution:
-**“Elysia, son/heir of Moss.”**
+The credit carries an intentional play on sound: **Eli-ezer**
+(*אליעזר*, “God is my help”) echoes **Ely-sia**, while **ben Moshe**
+(*בן משה*) simply means **son of Moshe (Moses)**.
 
 ## Personal Note & Acknowledgements
 
