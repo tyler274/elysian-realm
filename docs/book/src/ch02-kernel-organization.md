@@ -141,16 +141,15 @@ Across this layout:
 
 - **Core identity & framework:** `elysia` (zero-dependency `#![forbid(unsafe_code)]`
   boot contract), `elysia-core`, `elysia-lib`, `elysia-macros`, `elysia-ostd`.
-- **Non-`forbid` (TCB) workspace crates (11 crates):** `arch`, `asym-sched`,
-  `core` (`elysia-core`), `cpufreq`, `cpufreq-arm`, `memory`, `sync`,
-  `elysia-ostd`, `elysia-macros`, `uefi-stub`, and `usertest`. Note that
-  `asym-sched`, `cpufreq`, and `cpufreq-arm` appear in the audit script's
-  safe-transition pipeline while still being tracked explicitly in the ratchet
-  delta against `forbid_crates`.
+- **Non-`forbid` / TCB crates:** `7` of the `117` modular crates remain outside
+  `forbid_crates` while hardware facades and low-level runtime layers continue
+  to be decomposed.
 - **Pure-safe `#![forbid(unsafe_code)]` crates:**
-  <!-- METRIC:forbid_crate_count -->90<!-- /METRIC:forbid_crate_count -->
-  crates in total (87 workspace members plus 3 standalone `elysia-zfs*` crates:
-  `elysia-zfs`, `elysia-zfs-cli`, and `elysia-zfs-ioctl`).
+  <!-- METRIC:forbid_crate_count -->110<!-- /METRIC:forbid_crate_count -->
+  crates out of `117` across all eight domain groups
+  (`core`, `drivers`, `fs`, `net`, `sched`, `security`, `virt`, `zfs`) plus the
+  preserved `crates/elysia` contract and `crates/zfs/moss-zfs` (`Elysia` commit
+  `06461b07`).
 
 > **Why crate share exceeds LOC share:** Small, focused ABI and policy crates
 > (such as `open-flags`, `seek`, `stat`, `uts`, `clone`, and `exit-state`)
@@ -177,13 +176,13 @@ Three repository scripts turn architecture rules into hard CI gates:
 
 | Metric | Recorded Baseline | Notes |
 | --- | ---: | --- |
-| `#![forbid(unsafe_code)]` crates | <!-- METRIC:forbid_crate_count -->90<!-- /METRIC:forbid_crate_count --> | 87 workspace + 3 standalone `elysia-zfs*` |
-| Crate share | <!-- METRIC:forbid_crate_pct -->92.7%<!-- /METRIC:forbid_crate_pct --> | Monotonic; no crate may leave `forbid_crates` |
-| LOC share | <!-- METRIC:forbid_loc_pct -->70.2%<!-- /METRIC:forbid_loc_pct --> | Target: <!-- METRIC:tcb_target_pct -->88%<!-- /METRIC:tcb_target_pct --> |
-| Verus proof functions | <!-- METRIC:verus_proof_fns -->382<!-- /METRIC:verus_proof_fns --> | Linear ghost types {{cite:lattuada2023verus}} |
-| Kani harnesses | <!-- METRIC:kani_harnesses -->596<!-- /METRIC:kani_harnesses --> | CBMC backend {{cite:kroening2014cbmc}} |
-| Loom concurrency tests | <!-- METRIC:loom_tests -->45<!-- /METRIC:loom_tests --> | Exhaustive interleaving checks |
-| Miri Tree Borrows tests | <!-- METRIC:miri_tests -->1381<!-- /METRIC:miri_tests --> | Plus <!-- METRIC:miri_doctests -->24<!-- /METRIC:miri_doctests --> doctests {{cite:villani2025treeborrows}} |
+| `#![forbid(unsafe_code)]` crates | <!-- METRIC:forbid_crate_count -->110<!-- /METRIC:forbid_crate_count --> | 110 / 117 across 8 domain groups (`Elysia` `06461b07`) |
+| Crate share | <!-- METRIC:forbid_crate_pct -->94.0%<!-- /METRIC:forbid_crate_pct --> | Monotonic; no crate may leave `forbid_crates` |
+| LOC share | <!-- METRIC:forbid_loc_pct -->72.1%<!-- /METRIC:forbid_loc_pct --> | Target: <!-- METRIC:tcb_target_pct -->88%<!-- /METRIC:tcb_target_pct --> |
+| Verus proof functions | <!-- METRIC:verus_proof_fns -->417<!-- /METRIC:verus_proof_fns --> | Linear ghost types {{cite:lattuada2023verus}} |
+| Kani harnesses | <!-- METRIC:kani_harnesses -->726<!-- /METRIC:kani_harnesses --> | CBMC backend {{cite:kroening2014cbmc}} |
+| Loom concurrency tests | <!-- METRIC:loom_tests -->57<!-- /METRIC:loom_tests --> | Exhaustive interleaving checks |
+| Miri Tree Borrows tests | <!-- METRIC:miri_tests -->1513<!-- /METRIC:miri_tests --> | Plus <!-- METRIC:miri_doctests -->24<!-- /METRIC:miri_doctests --> doctests {{cite:villani2025treeborrows}} |
 
 At the same recorded baseline, `formal/proof-ratchet.json` tracks **143
 approved `kani::assume` entries** (156 total sites), each annotated with its

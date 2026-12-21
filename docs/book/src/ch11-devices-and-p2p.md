@@ -68,6 +68,6 @@ isolation. Elysia enforces:
 Bare-metal NVMe switch topologies, physical ACS routing, and live Zen 5 GPU/NVMe
 P2P throughput measurements remain pending physical Cyrene hardware bring-up.
 A companion standalone CUDA/`dma-buf` P2P differential-oracle crate and
-Qwen3-TTS WAV harness are proposed in open PR
-`tyler274/elysian-realm#60` (`DAB-548`, not yet merged; no throughput or
-latency measurements are claimed prior to merge and hardware execution).
+Qwen3-TTS WAV harness are merged in `tyler274/elysian-realm#60` (`DAB-548`,
+`crates/elysian-cuda-p2p-oracle/`, `nix/packages/cuda-p2p-oracle/`); bare-metal
+Cyrene throughput and latency measurements remain pending hardware execution.

@@ -21,10 +21,10 @@ provenance. Rather than relying on ad-hoc review, \elysia{} statically scans
 every Rust source file—resolving \texttt{use} aliases, \texttt{cfg}
 predicates, and macro expansions—and enforces non-decreasing artifact floors
 alongside an exact per-site allowlist of verifier escape hatches. At the
-recorded baseline, the ratchet governs 382 Verus proof functions, 596 Kani
-harnesses, 45 Loom concurrency tests, 1{,}381 Miri unit tests, and 24 Miri
-doctests with zero Verus escapes and exactly 143 approved
-\texttt{kani::assume} entries spanning 156 total sites (44.2\% input domains,
+recorded baseline (\texttt{Elysia} \texttt{06461b07}), the ratchet governs
+417 Verus proof functions, 726 Kani harnesses, 57 Loom concurrency tests,
+1{,}513 Miri unit tests, and 24 Miri doctests with zero Verus escapes and
+exactly 143 approved \texttt{kani::assume} entries spanning 156 total sites (44.2\% input domains,
 26.9\% preconditions, 25.6\% tractability bounds, and 3.2\% other justified
 categories). We formalize the ratchet invariants, analyze the empirical
 distribution of escape hatches, discuss soundness limitations and scanner
@@ -67,16 +67,16 @@ Table~\ref{tab:engines}:
 
 \begin{table}[h]
 \centering
-\caption{Recorded baseline counts across the four \elysia{} assurance engines (commit \texttt{3f879828}).}
+\caption{Recorded baseline counts across the four \elysia{} assurance engines (commit \texttt{06461b07}).}
 \label{tab:engines}
 \begin{tabular}{lrl}
 \toprule
 Engine / Metric & Count & Defect Class Targeted \\
 \midrule
-Verus \texttt{proof fn} items \cite{lattuada2023verus} &     382 & Unbounded inductive \& state-transition invariants \\
-Kani harnesses (CBMC) \cite{kroening2014cbmc}          &     596 & Bit-precise panic freedom, overflow, parser bounds \\
-Loom concurrency tests                                 &      45 & Memory-ordering races \& lost-wakeup interleavings \\
-Miri Tree Borrows tests \cite{villani2025treeborrows}  & 1{,}381 & Aliasing UB, provenance loss, uninitialized reads \\
+Verus \texttt{proof fn} items \cite{lattuada2023verus} &     417 & Unbounded inductive \& state-transition invariants \\
+Kani harnesses (CBMC) \cite{kroening2014cbmc}          &     726 & Bit-precise panic freedom, overflow, parser bounds \\
+Loom concurrency tests                                 &      57 & Memory-ordering races \& lost-wakeup interleavings \\
+Miri Tree Borrows tests \cite{villani2025treeborrows}  & 1{,}513 & Aliasing UB, provenance loss, uninitialized reads \\
 Miri doctests                                          &      24 & Executable invariants embedded in API docs \\
 \bottomrule
 \end{tabular}
@@ -249,8 +249,12 @@ axes:
     \texttt{ElyLD}, and \texttt{ElyMalloc}). Newly merged control-plane crates
     (\texttt{elysian-zpool-compat}, \texttt{elysian-install-gui}, and
     \texttt{elysian-book-citations}) continue the zero-\texttt{kani::assume}
-    discipline, while the Stage~4 differential benchmark suite remains in open
-    PR \texttt{elysian-realm\#63} (\texttt{DAB-666}, unmerged and unmeasured).
+    discipline, while the Stage~4 differential benchmark suite is merged in
+    \texttt{elysian-realm\#63} (\texttt{DAB-666}, bare-metal numbers still
+    unmeasured). All eight \elysia{} domain groups are now consolidated at
+    commit \texttt{06461b07} (110/117 = 94.0\% forbid crates, 72.1\% LOC); the
+    per-category and per-file escape breakdown tables above preserve the
+    locked \texttt{3f879828} category audit (same 143 entries / 156 sites).
 \end{enumerate}
 
 \section{Conclusion}

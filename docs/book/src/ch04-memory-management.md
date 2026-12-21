@@ -45,7 +45,7 @@ semantics continuously:
   execution applies, preventing accidental provenance loss during allocator or
   range-table manipulation.
 - **Scale:** At the recorded baseline,
-  <!-- METRIC:miri_tests -->1381<!-- /METRIC:miri_tests --> Miri unit tests and
+  <!-- METRIC:miri_tests -->1513<!-- /METRIC:miri_tests --> Miri unit tests and
   <!-- METRIC:miri_doctests -->24<!-- /METRIC:miri_doctests --> Miri doctests
   execute across the workspace.
 

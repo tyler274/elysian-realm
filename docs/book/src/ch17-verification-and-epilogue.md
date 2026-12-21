@@ -27,13 +27,13 @@ Two version-controlled manifests enforce monotonic progression in CI:
 
 | Assurance Layer | Recorded Count | Notes |
 | --- | --- | --- |
-| Verus proof functions | <!-- METRIC:verus_proof_fns -->382<!-- /METRIC:verus_proof_fns --> | Linear ghost-type SMT proofs {{cite:lattuada2023verus}} |
-| Kani bounded harnesses | <!-- METRIC:kani_harnesses -->596<!-- /METRIC:kani_harnesses --> | CBMC backend {{cite:kroening2014cbmc}} |
-| Loom concurrency tests | <!-- METRIC:loom_tests -->45<!-- /METRIC:loom_tests --> | Exhaustive interleaving checks |
-| Miri Tree Borrows tests | <!-- METRIC:miri_tests -->1381<!-- /METRIC:miri_tests --> | Plus <!-- METRIC:miri_doctests -->24<!-- /METRIC:miri_doctests --> doctests {{cite:villani2025treeborrows}} |
+| Verus proof functions | <!-- METRIC:verus_proof_fns -->417<!-- /METRIC:verus_proof_fns --> | Linear ghost-type SMT proofs {{cite:lattuada2023verus}} |
+| Kani bounded harnesses | <!-- METRIC:kani_harnesses -->726<!-- /METRIC:kani_harnesses --> | CBMC backend {{cite:kroening2014cbmc}} |
+| Loom concurrency tests | <!-- METRIC:loom_tests -->57<!-- /METRIC:loom_tests --> | Exhaustive interleaving checks |
+| Miri Tree Borrows tests | <!-- METRIC:miri_tests -->1513<!-- /METRIC:miri_tests --> | Plus <!-- METRIC:miri_doctests -->24<!-- /METRIC:miri_doctests --> doctests {{cite:villani2025treeborrows}} |
 | Miri doctests | <!-- METRIC:miri_doctests -->24<!-- /METRIC:miri_doctests --> | Executable documentation checks |
-| Pure-safe crate share | <!-- METRIC:forbid_crate_pct -->92.7%<!-- /METRIC:forbid_crate_pct --> | <!-- METRIC:forbid_crate_count -->90<!-- /METRIC:forbid_crate_count --> crates in `forbid_crates` |
-| Pure-safe LOC share | <!-- METRIC:forbid_loc_pct -->70.2%<!-- /METRIC:forbid_loc_pct --> | Target: <!-- METRIC:tcb_target_pct -->88%<!-- /METRIC:tcb_target_pct --> |
+| Pure-safe crate share | <!-- METRIC:forbid_crate_pct -->94.0%<!-- /METRIC:forbid_crate_pct --> | <!-- METRIC:forbid_crate_count -->110<!-- /METRIC:forbid_crate_count --> crates in `forbid_crates` |
+| Pure-safe LOC share | <!-- METRIC:forbid_loc_pct -->72.1%<!-- /METRIC:forbid_loc_pct --> | Target: <!-- METRIC:tcb_target_pct -->88%<!-- /METRIC:tcb_target_pct --> |
 
 Reproduce this snapshot offline with:
 
@@ -55,7 +55,8 @@ external compatibility against unmodified reference implementations:
 | `elysian-stage1-preflight` & `elysian-stage1-oracle` | Host read-only + Stage 1 guest | KVM/SVM, IOMMU, NVMe, TPM2, Secure Boot, `zswap` |
 | `elysian-stage2-oracle`, `elysian-oci-oracle`, `elysian-nested-virt-oracle`, `elysian-isolation-audit` | Headless QEMU/OVMF/`swtpm` + self-checks | Multi-dataset ZFS, rootless OCI, nested SVM/VMX, `am-i-isolated` / `cve-tarmageddon` |
 | `elysian-hw-p16-gen2-oracle` & `elysian-hw-surface-arm64-oracle` | 3-device reference hardware matrix | ThinkPad P16 Gen 2 (`21FA002TUS`) & Surface Pro 11 (`X1E80100`, `denali-oled`) alongside **Cyrene** (Zen 5 + RTX 5090) |
-| `elysian-cyrene-vm-e2e` (`#45`, `DAB-675`) & `elysian-cyrene-preflight` (`#46`) | Headless QEMU `q35` + enforcing OVMF/`swtpm` + read-only host probe | 6-stage dual-NVMe LiveUSB-to-ZFS-mirror Secure Boot reboot E2E; non-destructive bare-metal preflight |
+| `elysian-cyrene-vm-e2e` (`#45`, `DAB-675`), `cyrene-vm-e2e-soak` (`#61`, `DAB-681`), `cyrene-bootnext-preflight` (`#62`, `DAB-638`), `elysian-cyrene-preflight` (`#46`) | Headless QEMU `q35` + enforcing OVMF/`swtpm` + read-only host probes | 6-stage dual-NVMe LiveUSB-to-ZFS-mirror Secure Boot reboot E2E, soak, Stage 4a `--bootnext`/rollback, non-destructive preflight |
+| `elysian-cuda-p2p-oracle` (`#60`, `DAB-548`) & `elysian-stage4-bench` (`#63`, `DAB-666`) | Standalone P2P/audio & Tier 3 diff-benchmark harnesses | CUDA/`dma-buf` P2P conformance + Qwen3-TTS WAV oracle; Stage 4 PMU/histogram comparison schema |
 | `elysian-zpool-compat` (`#52`, `DAB-682`), `zfs-torture` (`#51`, `DAB-678`), `scratch-hw-torture` (`#53`, `DAB-684`) | OpenZFS 2.3+ feature profiles (`agents` 18 / `rpool` 19) & ephemeral images | Read-only/RW mount policy, label anti-clobber, synthetic crash-replay/mirror-heal, multi-lock scratch NVMe/USB probe |
 | `thinkpad-p16-oracle` (`#55`) & `rpool-dualboot-gate` (`#56`, `DAB-684`) | Read-only Stage 4B & dual-boot readiness gates | `21FA002TUS` hybrid Intel UHD + RTX 2000 Ada probe; `BootNext`-only `rpool` gate & Hyper-V/KVM/SVM parity |
 | `installer-ux-vm` (`#58`, `DAB-683`) & `elysian-book-citations` (`#57`) | WCAG AAA UX rubric & ISO 26324 DOI / source-ref audit | 6-step `elysia-install-gui` SVG/PPM/TUI frames, **RED LOCKED** ZPool visibility, pinned book/paper citations |
@@ -63,11 +64,9 @@ external compatibility against unmodified reference implementations:
 | `tests/openssh_interop.rs` & `tests/zdb_elevation_e2e.rs` | OpenSSH & live `zdb` | PQ KEX, key-only auth, sandboxed SFTP, elevation guards |
 
 Each oracle reports skipped hardware gates explicitly rather than masking
-missing hardware behind synthetic green exit codes. Two follow-up suites remain
-in **open pull requests** and are not reported as merged or measured here: the
-Stage 4 / Tier 3 differential benchmark suite (`tyler274/elysian-realm#63`,
-`DAB-666`) and the standalone CUDA/`dma-buf` P2P diff-oracle & Qwen3-TTS WAV
-harness (`tyler274/elysian-realm#60`, `DAB-548`).
+missing hardware behind synthetic green exit codes. Bare-metal benchmark and
+throughput numbers across the three-device hardware matrix remain unmeasured
+until physical runs complete.
 
 ## 17.4. Epilogue — As I've Written
 

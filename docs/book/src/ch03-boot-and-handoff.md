@@ -139,7 +139,13 @@ handoff pack targeting Surface Pro 11 (`X1E80100`, `denali-oled`). On `x86_64`,
 (LiveUSB ISO boot, dual-NVMe ZFS mirror provisioning, `zdb` verification, ISO
 eject, and cold reboot), paired with the strictly read-only Cyrene bare-metal
 preflight kit and runbook (`tyler274/elysian-realm#46`,
-`docs/runbooks/cyrene-bare-metal-bringup.md`).
+`docs/runbooks/cyrene-bare-metal-bringup.md`), the Secure Boot dual-NVMe ZFS VM
+E2E soak harness (`tyler274/elysian-realm#61`, `DAB-681`,
+`nix/packages/cyrene-vm-e2e-soak/`, `docs/runbooks/cyrene-vm-e2e-soak.md`), and
+the read-only Stage 4a `--bootnext` and rollback preflight harness
+(`tyler274/elysian-realm#62`, `DAB-638`,
+`nix/packages/cyrene-bootnext-preflight/`,
+`docs/runbooks/cyrene-stage4a-bootnext.md`).
 
 Emulated firmware, however, does not reproduce vendor-specific UEFI quirks (such
 as `ConOut`/GOP quirks, NVMe option ROM interactions, or platform TPM2 CRB

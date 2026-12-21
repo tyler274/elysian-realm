@@ -117,7 +117,7 @@ deterministic host stubs. That single abstraction unlocks three complementary
 assurance layers directly on production code:
 
 1. **Loom Exhaustive Interleaving Checks:**
-   <!-- METRIC:loom_tests -->45<!-- /METRIC:loom_tests --> Loom tests systematically
+   <!-- METRIC:loom_tests -->57<!-- /METRIC:loom_tests --> Loom tests systematically
    explore feasible thread schedules and memory-ordering edges (acquire/release,
    relaxed, sequential consistency) across lock-free and wait-queue protocols.
 2. **Property-Based Testing (`proptest`):** Exercises randomized operation

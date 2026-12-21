@@ -17,13 +17,14 @@ ratchet methodology of \elysia{}, a multi-architecture Rust operating system
 targeting \texttt{x86\_64}, \texttt{aarch64}, and \texttt{riscv64}. By
 splitting subsystems into \forbidunsafe{} control-plane crates and a compact,
 audited hardware-abstraction layer (\texttt{elysia-ostd}, 3{,}961 lines across
-nine modules), \elysia{} reaches 92.7\% crate coverage (90 crates) and 70.2\%
-production line coverage in safe Rust while targeting an 88\% line-coverage
-goal. To prevent invariant drift across rapid iteration, \elysia{} pairs its
-crate boundary with machine-checked monotonic ratchets over 382 Verus proof
-functions, 596 Kani bounded model-checking harnesses (with 143 documented
-\texttt{kani::assume} entries totaling 156 sites), 45 Loom concurrency tests,
-and 1{,}381 Miri Tree Borrows tests plus 24 Miri doctests. We document the
+nine modules), \elysia{} reaches 94.0\% crate coverage (110 of 117 modular
+crates across eight domain groups) and 72.1\% production line coverage in safe
+Rust while targeting an 88\% line-coverage goal (at commit \texttt{06461b07}).
+To prevent invariant drift across rapid iteration, \elysia{} pairs its
+crate boundary with machine-checked monotonic ratchets over 417 Verus proof
+functions, 726 Kani bounded model-checking harnesses (with 143 documented
+\texttt{kani::assume} entries totaling 156 sites), 57 Loom concurrency tests,
+and 1{,}513 Miri Tree Borrows tests plus 24 Miri doctests. We document the
 architecture, vertical system-call path, ratchet accounting rules, and threats
 to validity alongside a reproducible evaluation roadmap for Firecracker, QEMU,
 and bare-metal AMD Zen~5 hardware.
@@ -192,12 +193,16 @@ The TCB audit enforces three invariants on every change:
     audited TCB crates must carry a non-empty \texttt{SAFETY:} comment.
 \end{enumerate}
 
-At the recorded baseline (kernel commit
-\texttt{3f879828aa84377562c2f2ff35d461444bc1404b}), 90 crates reside in
-\texttt{forbid\_crates} (87 of 98 workspace members plus 3 standalone
-\texttt{elysia-zfs*} crates), yielding a recorded crate share of
-\textbf{92.7\%} and a production line share of \textbf{70.2\%} toward an
-\textbf{88\%} target.
+At the current locked ratchet baseline (\texttt{Elysia} commit
+\texttt{06461b072b17b9a4124fd237e704f27448214868}, post-\texttt{24C}
+eight-domain consolidation across \texttt{core}, \texttt{drivers}, \texttt{fs},
+\texttt{net}, \texttt{sched}, \texttt{security}, \texttt{virt}, and
+\texttt{zfs} plus preserved \texttt{crates/elysia} and
+\texttt{crates/zfs/moss-zfs}), 110 of 117 modular crates reside in
+\texttt{forbid\_crates}, yielding a recorded crate share of
+\textbf{94.0\%} and a production line share of \textbf{72.1\%} toward an
+\textbf{88\%} target (rising from the earlier \texttt{3f879828} snapshot of
+90 crates / 92.7\% / 70.2\%).
 
 \subsection{Proof-Hygiene Ratchet and Escape-Hatch Accounting}
 Verification counts can be gamed if contributors add trivial assumptions to
@@ -213,13 +218,13 @@ Table~\ref{tab:ratchet}.
 \toprule
 Metric & Recorded Value & Verification Engine / Rule \\
 \midrule
-\forbidunsafe{} crates     &     90 & Monotonic set (87 workspace + 3 standalone) \\
-Crate share                & 92.7\% & Monotonic floor in \texttt{tcb-ratchet.json} \\
-Production LOC share       & 70.2\% & Progress toward 88\% LOC target \\
-Verus proof functions      &    382 & SMT linear-ghost proofs \cite{lattuada2023verus} \\
-Kani harnesses             &    596 & Bounded model checking via CBMC \cite{kroening2014cbmc} \\
-Loom concurrency tests     &     45 & Exhaustive thread-interleaving checks \\
-Miri Tree Borrows tests    & 1{,}381 & Aliasing \& UB checks \cite{villani2025treeborrows} \\
+\forbidunsafe{} crates     &    110 & Monotonic set (110 / 117 across 8 domain groups) \\
+Crate share                & 94.0\% & Monotonic floor in \texttt{tcb-ratchet.json} \\
+Production LOC share       & 72.1\% & Progress toward 88\% LOC target \\
+Verus proof functions      &    417 & SMT linear-ghost proofs \cite{lattuada2023verus} \\
+Kani harnesses             &    726 & Bounded model checking via CBMC \cite{kroening2014cbmc} \\
+Loom concurrency tests     &     57 & Exhaustive thread-interleaving checks \\
+Miri Tree Borrows tests    & 1{,}513 & Aliasing \& UB checks \cite{villani2025treeborrows} \\
 Miri doctests              &     24 & Executable documentation invariants \\
 Approved \texttt{kani::assume} entries & 143 & 156 total sites; written justification required \\
 \bottomrule
@@ -239,8 +244,8 @@ We highlight four explicit limitations of the current baseline:
     memory safety only modulo the soundness of the audited \texttt{elysia-ostd},
     \texttt{arch}, \texttt{memory}, and \texttt{sync} crates. A bug in a
     \texttt{SAFETY:} invariant can invalidate downstream safe-code assumptions.
-  \item \textbf{Crate share versus LOC share gap:} The 22.5 percentage-point
-    gap between crate share (92.7\%) and production LOC share (70.2\%) reflects
+  \item \textbf{Crate share versus LOC share gap:} The 21.9 percentage-point
+    gap between crate share (94.0\%) and production LOC share (72.1\%) reflects
     substantial safe code that still resides inside TCB crates and the monolithic
     kernel facade (\texttt{src/}). Reaching the 88\% LOC target requires
     continued extraction of pure-safe logic crates.
@@ -275,17 +280,18 @@ covering:
     merged in \texttt{PhiLia093\#5}, \texttt{DAB-668}), coordinated across the
     five standalone repositories (\texttt{elysian-realm}, \texttt{PhiLia093},
     \texttt{Elysia}, \texttt{ElyLD}, and \texttt{ElyMalloc}). Host-side
-    pre-hardware differential benchmark tooling remains proposed in open PR
-    \texttt{elysian-realm\#63} (\texttt{DAB-666}); no bare-metal overhead
-    numbers are claimed in this draft.
+    pre-hardware differential benchmark tooling is merged in
+    \texttt{elysian-realm\#63} (\texttt{DAB-666},
+    \texttt{crates/elysian-stage4-bench/}); no bare-metal overhead numbers are
+    claimed in this draft.
 \end{itemize}
 
 \section{Conclusion}
 We presented the intra-kernel privilege-separation architecture and monotonic
 verification ratchet methodology of \elysia{}. By isolating hardware primitives
-inside the 3{,}961-line \texttt{elysia-ostd} framework while compiling 90
-subsystem crates with \forbidunsafe{}, \elysia{} attains 92.7\% crate coverage
-and 70.2\% production LOC coverage without forfeiting direct Linux-ABI call
+inside the 3{,}961-line \texttt{elysia-ostd} framework while compiling 110
+subsystem crates with \forbidunsafe{}, \elysia{} attains 94.0\% crate coverage
+and 72.1\% production LOC coverage without forfeiting direct Linux-ABI call
 paths. Tracking TCB shares, proof counts, and every \texttt{kani::assume}
 escape hatch as monotonic CI ratchets turns safety invariants into durable
 engineering artifacts that endure across iterations.
