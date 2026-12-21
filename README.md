@@ -10,7 +10,7 @@
 [![Book](https://img.shields.io/badge/Book-As%20I've%20Written-c98cff?style=for-the-badge&labelColor=2e1e48)](docs/book/src/SUMMARY.md)
 [![License](https://img.shields.io/badge/license-MIT-f5d69b?style=for-the-badge&labelColor=2e1e48)](LICENSE)
 
-<sub>**Elysian Systems Stack:** **Elysian-Realm** (Hi♪ Love Elf♥) · [PhiLia093](https://github.com/tyler274/sprout) (Hi♪ Love Elf♥) · [Elysia](https://github.com/tyler274/moss-kernel) (Miss Pink Elf♪) · [ElyLD](https://github.com/tyler274/ElyLD) (Miss Pink Elf♪) · [ElyMalloc](https://github.com/tyler274/ElyMalloc) (Hi♪ Love Elf♥)</sub>
+<sub>**Elysian Systems Stack:** **Elysian-Realm** (Hi♪ Love Elf♥) · [PhiLia093](https://github.com/tyler274/sprout) (Hi♪ Love Elf♥) · [Elysia](https://github.com/tyler274/Elysia) (Miss Pink Elf♪) · [ElyLD](https://github.com/tyler274/ElyLD) (Miss Pink Elf♪) · [ElyMalloc](https://github.com/tyler274/ElyMalloc) (Hi♪ Love Elf♥)</sub>
 
 </div>
 
@@ -26,7 +26,7 @@ for the interactive LiveUSB installer TUI).
 
 ## Stack Components
 
-- **Kernel**: [Elysia](https://github.com/tyler274/moss-kernel) *(Miss Pink Elf♪; standalone `tyler274/Elysia` cutover tracked in `DAB-669`)*
+- **Kernel**: [Elysia](https://github.com/tyler274/Elysia) *(Miss Pink Elf♪; standalone repository — `tyler274/moss-kernel` archived read-only)*
 - **Bootloader**: [PhiLia093](https://github.com/tyler274/sprout) *(Hi♪ Love Elf♥; opt-in Boot-on-ZFS derived from Edera Sprout, Apache-2.0; `useSprout = false` by default; standalone `tyler274/PhiLia093` cutover tracked in `DAB-669`)*
 - **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc) *(Hi♪ Love Elf♥; standalone repo)*
 - **Linker**: [ElyLD](https://github.com/tyler274/ElyLD) *(Miss Pink Elf♪; standalone repo)*
