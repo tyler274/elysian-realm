@@ -85,6 +85,7 @@
         useSproutDefault = false;
       };
       stage2-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/stage2-oracle.nix { };
+      cyrene-vm-e2e = pkgs.callPackage ./nix/packages/elysian-sandbox/cyrene-vm-e2e.nix { };
       oci-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/oci-oracle.nix { };
       assurance-gate = pkgs.callPackage ./nix/packages/elysian-sandbox/assurance-gate.nix {
         oracles = {
@@ -197,6 +198,7 @@
         cyrene-stage1-preflight = stage1-preflight.cyrene-stage1-preflight;
         elysian-stage1-oracle = stage1-oracle.elysian-stage1-oracle;
         elysian-stage2-oracle = stage2-oracle.elysian-stage2-oracle;
+        elysian-cyrene-vm-e2e = cyrene-vm-e2e.elysian-cyrene-vm-e2e;
         elysian-oci-oracle = oci-oracle.elysian-oci-oracle;
         elysian-assurance-gate = assurance-gate.elysian-assurance-gate;
       };
@@ -227,6 +229,7 @@
         cyrene-stage1-preflight = mkApp stage1-preflight.cyrene-stage1-preflight;
         elysian-stage1-oracle = mkApp stage1-oracle.elysian-stage1-oracle;
         elysian-stage2-oracle = mkApp stage2-oracle.elysian-stage2-oracle;
+        elysian-cyrene-vm-e2e = mkApp cyrene-vm-e2e.elysian-cyrene-vm-e2e;
         elysian-oci-oracle = mkApp oci-oracle.elysian-oci-oracle;
         elysian-assurance-gate = mkApp assurance-gate.elysian-assurance-gate;
       };
