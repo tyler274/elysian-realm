@@ -1,14 +1,68 @@
 # Chapter 11. Device Architecture, NVMe & DMA-BUF P2P
 
-Hardware drivers in Elysia separate protocol logic from register access so
-PCIe configuration, NVMe command rings, USB xHCI, and audio/video pipelines
-remain testable offline.
+Hardware drivers are historically the single largest source of memory-safety
+defects in monolithic kernels. Elysia eliminates most of that risk by splitting
+every driver subsystem into two parts: a `#![no_std]` `#![forbid(unsafe_code)]`
+**protocol and state-machine crate** that runs directly on developer hosts, and
+a thin **platform adapter** built on `elysia-ostd`'s typed DMA, MMIO, and
+register wrappers (introduced in [Chapter 2](ch02-kernel-organization.md)).
 
-## Peer-to-Peer DMA Safety
+## 11.1. Driver Crate Ecosystem
 
-- **Zero-Copy Storage & Accelerators:** Registered `dma-buf` objects bridge
-  `io_uring` submission rings with NVMe controllers and GPU memory without
-  bouncing buffers through kernel heap memory.
-- **IOMMU Quarantine:** PCIe Access Control Services (ACS) and IOMMU domain
-  isolation prevent unauthorized peer-to-peer DMA from escaping device or
-  container boundaries.
+| Subsystem | Pure-Safe Crates (`#![forbid(unsafe_code)]`) | Key Protocol Scope |
+| --- | --- | --- |
+| Storage & Partitioning | `nvme-core` (`gpt`, `hmb`), `nvme`, `dm-crypt`, `partition` | Protective MBR/GPT CRC32 parsing, NVMe Host Memory Buffer (`FID = 0x0D`), submission/completion rings |
+| Bus & Isolation | `pci`, `iommu` (`amd_vi`) | PCIe ECAM configuration, ACS capability checks, AMD-Vi IOMMU tables/rings/domain state machines |
+| Peripherals & Console | `usb`, `input`, `tty`, `wireless`, `rtl8126` | xHCI/HID/uinput framing, terminal discipline, NIC ring logic |
+| Accelerators & Media | `rdma`, `media`, `linuxkpi` | RDMA `uverbs`/`rdma_cm` binary ioctls, ALSA/V4L2 codecs, compatibility shims |
+
+Because `iommu::amd_vi` isolates MMIO, coherent DMA allocation, and PCI
+configuration reads behind the `IommuPlatform` trait, the entire controller
+command ring and domain-table state machine runs under host unit tests and Miri
+Tree Borrows {{cite:villani2025treeborrows}} with zero hardware attached.
+
+## 11.2. NVMe Parsing & Host Memory Buffer Discipline
+
+`nvme-core` isolates two high-exposure untrusted-input boundaries:
+
+- **Protective MBR & GPT (`gpt`):** Strictly validates `0xEE` protective MBR
+  records, header/array CRC32 checksums, backup-header failover, and
+  overflow-free partition LBA bounds before exposing block slices to VFS or
+  `elysia-zfs`.
+- **Host Memory Buffer (`hmb`):** Decodes Identify Controller HMB capabilities,
+  negotiates bounded sizes, encodes descriptor lists, and builds Admin Set
+  Features (`FID = 0x0D`) commands with checked arithmetic.
+
+## 11.3. Zero-Copy DMA-BUF Peer-to-Peer Pipelines
+
+Copying bulk frames through kernel heap memory wastes bandwidth and exposes
+data inside shared arenas. Elysia coordinates direct peer-to-peer transfers
+between `io_uring`, NVMe controllers, and GPUs via registered **`dma-buf`**
+objects:
+
+```text
+io_uring SQE  --->  dma-buf lease / pin state machine  --->  NVMe / GPU ring
+                           |
+                           v
+                  IOMMU domain + PCIe ACS
+              (device-scoped address translation)
+```
+
+Every transfer tracks buffer ownership linearly—unmapped, pinned, in-flight,
+fenced, or revoked—so a buffer cannot be freed, re-aliased, or torn down while
+a device holds an active DMA reference. Detailed fence and synchronization
+semantics appear in companion paper **P7** (`docs/papers/p7-dmabuf-p2p/`).
+
+## 11.4. IOMMU & ACS Quarantine
+
+Hardware peer-to-peer DMA bypasses CPU page tables unless constrained by bus
+isolation. Elysia enforces:
+
+- **Per-device/per-tenant IOMMU domains:** Translations map only the exact
+  backing frames leased to an authorized driver or container.
+- **PCIe Access Control Services (ACS):** Validates upstream forwarding and
+  redirect controls before permitting peer-to-peer routing so compromised
+  endpoints cannot impersonate sibling devices or read host secrets.
+
+Bare-metal NVMe switch topologies, physical ACS routing, and live Zen 5 GPU/NVMe
+P2P throughput measurements remain pending physical Cyrene hardware bring-up.

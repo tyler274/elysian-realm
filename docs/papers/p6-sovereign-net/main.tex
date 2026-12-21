@@ -9,22 +9,69 @@
 \maketitle
 
 \begin{abstract}
-We present the sovereign networking stack of \elysia{}, integrating atomic
-\texttt{NETLINK\_NETFILTER} firewall batches, a pure-safe WireGuard
-(\texttt{Noise\_IKpsk2}) control and data plane, and hybrid post-quantum SSH
-key exchange standardized under FIPS~203.
+Network-facing parsers, stateful firewalls, VPN tunnels, and SSH daemons sit
+directly on an operating system's remote attack surface. We present the
+sovereign networking stack of \elysia{}, uniting three \forbidunsafe{}
+components: a zero-dependency \texttt{nftables}-compatible firewall core
+(\texttt{net-fw}) with atomic Netlink batch commits, a pure-safe WireGuard
+protocol core (\texttt{net-wg}) implementing \texttt{Noise\_IKpsk2}, and a
+hybrid post-quantum SSH daemon (\texttt{elysian-sshd}) combining X25519 with
+NIST FIPS~203 ML-KEM-768 key encapsulation. All three layers are exercised
+differentially against unmodified Linux Netlink and OpenSSH baselines.
 \end{abstract}
 
-\section{Design}
-The WireGuard subsystem implements \texttt{Noise\_IKpsk2} state transitions,
-RFC~6479 sliding anti-replay windows, longest-prefix \texttt{AllowedIPs}
-lookup, cookie DoS mitigation, and explicit key zeroization
-\cite{donenfeld2017wireguard}. Remote administration pairs classical X25519
-with ML-KEM-768 \cite{nist2024fips203}.
+\section{Introduction}
+Remote compromise frequently begins with malformed packet headers, torn
+firewall updates, or replayed cryptographic handshakes. \elysia{} places
+wire-format parsing, connection-tracking quotas, cryptographic state
+transitions, and Netlink framing entirely inside \forbidunsafe{} Rust modules
+so hostile inputs execute outside \texttt{unsafe}.
 
-\section{Assurance}
-Wire codecs, netlink framing, and PQ KEX negotiation are exercised continuously
-by \texttt{curie-net-oracle} with fail-closed accounting.
+\section{Atomic Stateful Firewall (\texttt{net-fw})}
+The allocation-free \texttt{net-fw} crate implements IPv4/IPv6 + TCP/UDP/ICMP(v6)
+parsing with RFC~1071 checksum helpers, quota-bounded 5-tuple connection
+tracking (per-source and SYN-flood limits with unassured eviction), SNAT/DNAT/
+masquerade rewrites, reverse-path filtering, and all five \texttt{nftables}
+hooks under bounded step limits. \texttt{NFNL\_SUBSYS\_NFTABLES} codecs frame
+atomic batches (\texttt{BATCH\_BEGIN} / \texttt{NEWTABLE} / \texttt{NEWCHAIN} /
+\texttt{NEWRULE} / \texttt{BATCH\_END}) so rule updates commit wholly or roll
+back cleanly.
+
+\section{Pure-Safe WireGuard (\texttt{net-wg})}
+Following WireGuard's cryptographic design \cite{donenfeld2017wireguard},
+\texttt{net-wg} isolates protocol state behind pluggable crypto traits:
+\begin{itemize}
+  \item \texttt{Noise\_IKpsk2} handshake transitions, key-slot rotation, and
+    rekey/keepalive timers.
+  \item Stateless \texttt{MAC1}/\texttt{MAC2} cookie DoS mitigation with
+    token-bucket rate limiting.
+  \item RFC~6479 64-bit sliding anti-replay window guaranteeing monotonicity
+    and duplicate rejection.
+  \item Dual-stack IPv4/IPv6 \texttt{AllowedIPs} compressed radix trie for
+    deterministic longest-prefix lookup.
+  \item Explicit key zeroization on drop, wire-format codecs, and
+    \texttt{genetlink}/\texttt{RTNETLINK} \texttt{wg*} attribute codecs with
+    \texttt{tailscale0} coexistence metadata.
+\end{itemize}
+
+\section{Hybrid Post-Quantum SSH (\texttt{elysian-sshd})}
+Remote administration pairs classical X25519 key agreement with standardized
+ML-KEM-768 \cite{nist2024fips203} (or
+\texttt{sntrup761x25519-sha512@openssh.com}), defending recorded traffic
+against future quantum decryption. Automated integration tests verify hybrid
+KEX, key-only authentication, and sandboxed SFTP against unmodified OpenSSH
+clients.
+
+\section{Differential Assurance and Limitations}
+The \texttt{curie-net-oracle} harness cross-checks Netlink batch framing,
+\texttt{genetlink} WireGuard dump/ACK sequencing, and RFC~4253 framing with
+fail-closed accounting. High-rate physical NIC throughput and WAN soak testing
+remain pending bare-metal deployment.
+
+\section{Conclusion}
+Separating network protocol state from socket buffers and hardware rings lets
+firewalls, VPN tunnels, and post-quantum SSH share strong memory-safety and
+differential-testing guarantees.
 
 \bibliographystyle{plain}
 \bibliography{references}

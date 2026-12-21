@@ -9,23 +9,77 @@
 \maketitle
 
 \begin{abstract}
-\elysia{}-ZFS implements pooled copy-on-write transactional storage, native
-encryption, POSIX/NFSv4 ACLs, and ZVOL block devices in \forbidunsafe{} Rust.
-Correctness is validated differentially against unmodified OpenZFS~2.4.5
-oracle tooling.
+We present \elysia{}-ZFS, a \forbidunsafe{} \texttt{\#![no\_std]} Rust
+implementation of the OpenZFS on-disk format encompassing physical vdev labels,
+XDR \texttt{nvlist} encoding, multi-level copy-on-write transactions,
+pure-Rust decompression (\texttt{lz4}, \texttt{zle}, \texttt{zstd}), native
+\texttt{aes-256-gcm} dataset encryption, dual POSIX.1e/NFSv4 ACL codecs,
+persistent bookmarks, and raw \texttt{DRR\_*} replication streams. Rather than
+relying solely on self-authored unit fixtures, \elysia{}-ZFS validates pool
+images and CLI semantics differentially against unmodified OpenZFS~2.4.5
+oracle tooling alongside Kani bounded model checking.
 \end{abstract}
 
-\section{Storage Architecture}
-Following the original ZFS transactional object model \cite{bonwick2003zfs}
-and empirical end-to-end integrity design \cite{zhang2010zfs}, \elysia{}-ZFS
-implements multi-level MOS \texttt{meta\_dnode} growth, persistent bookmarks,
-Fletcher-4/SHA-256 checksums, and \texttt{DRR\_*} send/receive streams inside
-pure-safe Rust modules.
+\section{Introduction}
+Persistent filesystems sit directly beneath an operating system's integrity
+claims: memory corruption or parsing panics inside on-disk decoders can corrupt
+user data or turn malformed removable media into kernel compromise. Building on
+the transactional copy-on-write design of ZFS \cite{bonwick2003zfs} and its
+end-to-end integrity architecture \cite{zhang2010zfs}, \elysia{}-ZFS places
+every layer—from label election to POSIX ZPL and ACL codecs—inside
+\forbidunsafe{} crates (\texttt{elysia-zfs}, \texttt{elysia-zfs-cli}, and
+\texttt{elysia-zfs-ioctl}).
 
-\section{Differential Testing}
-Automated sandboxes compare pool images, \texttt{zdb}, \texttt{zstream}, and
-CLI semantics against OpenZFS~2.4.5 while tracking remaining gaps honestly in
-machine-checked ratchet files.
+\section{Layered Architecture}
+Table~\ref{tab:zfs-layers} summarizes the core module boundaries inside
+\texttt{elysia-zfs}. Because the crate avoids raw pointers and inline assembly,
+entire pool transactions execute directly on developer hosts under Miri Tree
+Borrows \cite{villani2025treeborrows} and Kani/CBMC \cite{kroening2014cbmc}.
+
+\begin{table}[h]
+\centering
+\caption{Principal module boundaries in \elysia{}-ZFS (\forbidunsafe{}).}
+\label{tab:zfs-layers}
+\begin{tabular}{ll}
+\toprule
+Layer & Representative Modules \\
+\midrule
+Labels \& Redundancy & \texttt{label}, \texttt{nvlist}, \texttt{uberblock}, \texttt{blkptr}, \texttt{mirror}, \texttt{raidz} \\
+Checksums \& ZIO     & \texttt{checksum}, \texttt{zio}, \texttt{compress}, \texttt{codec\_ddt}, \texttt{accel} \\
+Native Encryption    & \texttt{crypto}, \texttt{crypto\_keys}, \texttt{boot\_key} \\
+DMU / MOS / TXG      & \texttt{dmu}, \texttt{mos}, \texttt{txg}, \texttt{spacemap}, \texttt{zil}, \texttt{bookmark}, \texttt{send\_recv} \\
+ZPL, ACLs \& Leases  & \texttt{zpl}, \texttt{sa}, \texttt{acl\_xattr}, \texttt{casefold}, \texttt{quota}, \texttt{delegation\_vdev}, \texttt{zvol} \\
+Verification         & \texttt{verify}, \texttt{inject}, \texttt{scrub}, \texttt{arc\_pressure}, \texttt{loom\_tests} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Integrity, Encryption, and ACL Policy}
+Every block pointer carries an end-to-end checksum (\texttt{fletcher2},
+\texttt{fletcher4}, \texttt{sha256}, or \texttt{blake3}) verified against
+\texttt{zio\_eck\_t} trailers, enabling automatic failover across redundant
+DVAs. Native encryption unwraps \texttt{DSL\_CRYPTO\_KEY} material using
+\texttt{PBKDF2-HMAC-SHA1} and \texttt{HKDF-SHA512}/\texttt{SHA256}, encrypts
+dnodes and normal blocks with \texttt{aes-256-gcm}, checks
+\texttt{objset\_phys\_t} HMACs, and scrubs transient key buffers on drop.
+The standalone \texttt{acl\_xattr} engine mirrors OpenZFS~2.4.5 semantics for
+\texttt{xattr=\{off,dir,sa\}} (with inline SA spillover), POSIX.1e ACLs, and
+NFSv4 \texttt{ace\_t} evaluation with strict earlier-\texttt{DENY} precedence.
+
+\section{Differential Verification and Limitations}
+Generated pools, bookmarks, and replication streams are inspected directly by
+unmodified OpenZFS~2.4.5 \texttt{zdb -e -bbcc}, \texttt{zstream}, \texttt{zfs},
+and \texttt{zpool} binaries. At the recorded verification baseline
+(\texttt{3f879828}), \texttt{elysia-zfs/src/verify.rs} accounts for 58
+justified \texttt{kani::assume} sites narrowing symbolic integers to fixed
+on-disk bit widths. Physical multi-drive NVMe expansion, resilvering, and
+fault-recovery ZTS runs on bare-metal Zen~5 hardware remain pending dedicated
+bring-up.
+
+\section{Conclusion}
+Separating pure-safe OpenZFS protocol logic from block-device I/O enables
+end-to-end differential verification against OpenZFS~2.4.5 without sacrificing
+memory safety.
 
 \bibliographystyle{plain}
 \bibliography{references}

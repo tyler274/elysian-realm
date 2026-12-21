@@ -9,22 +9,68 @@
 \maketitle
 
 \begin{abstract}
-We formulate a 5-layer lexicographic arbitration lattice combining firmware
-feedback (AMD CPPC/HFI, Intel HWP/ITMT, ARM SCMI) with \texttt{sched\_ext}
-performance hooks and hard real-time determinism locks that guarantee fixed
-operating points and interrupt isolation on safety-critical cores.
+Heterogeneous processors expose asymmetric core capacities, 3D V-Cache vs.\
+frequency complexes, and dynamic firmware feedback interfaces, all of which
+complicate hard real-time latency guarantees. We formulate a pure-integer
+5-layer lexicographic arbitration lattice (\texttt{asym-sched}) paired with
+Linux-compatible \texttt{sched\_ext} performance hooks (\texttt{scx\_cpuperf})
+and an immutable hard-RT determinism lock (\texttt{rt\_asym\_lock}) ensuring
+fixed operating points, masked feedback interrupts, and zero unisolated task
+migrations onto reserved real-time cores.
 \end{abstract}
 
-\section{Temporal Isolation}
-Hard real-time partitions rely on Constant Bandwidth Server reservations
-\cite{abeni1998cbs} and immutable \texttt{rt\_isolated\_cpu\_mask} exclusion.
-Both \texttt{scx\_bpf\_cpuperf\_set} and lazy-preemption deferral fail closed
-with \texttt{-EPERM} on isolated cores, while proxy execution prevents priority
-inversion on contended locks.
+\section{Introduction}
+Modern scheduling must reconcile throughput on heterogeneous silicon with
+bounded worst-case latency for real-time partitions. Constant Bandwidth Server
+(CBS) reservations over EDF provide clean temporal isolation
+\cite{abeni1998cbs}, yet dynamic DVFS scaling, thermal/HFI notifications, and
+extensible BPF schedulers can silently undermine those bounds if allowed to
+act on isolated CPUs.
 
-\section{Verification}
-Core lock invariants are checked directly against production Rust code using
-Verus \cite{lattuada2023verus} and Kani bounded model checking.
+\section{Five-Layer Lexicographic Arbitration}
+Candidate CPU selection inside \texttt{asym-sched} evaluates a total-order
+\texttt{ArbitrationKey} purely in integer arithmetic:
+\begin{enumerate}
+  \item Hard affinity and \texttt{rt\_isolated\_cpu\_mask} exclusion.
+  \item Capacity fit classification (\texttt{util\_fits\_cpu} / \texttt{uclamp}).
+  \item Firmware class rating (HFI / \texttt{amd-hfi}) and cache-CCD affinity.
+  \item Integer Energy-Aware Scheduling (EAS) $\Delta E$ comparison.
+  \item Spare capacity, locality, \texttt{asym\_priority}, and CPU-index
+    tie-break.
+\end{enumerate}
+
+\section{Determinism Lock and \texttt{sched\_ext} Safety}
+Whenever \texttt{rt\_isolated\_cpu\_mask} is non-empty,
+\texttt{rt\_asym\_lock} enforces three unconditional invariants:
+\begin{enumerate}
+  \item \textbf{Fixed OPP pinning:} Isolated cores pin
+    $\mathit{min\_khz} = \mathit{max\_khz} = \mathit{pinned\_khz} > 0$; dynamic
+    DVFS/EPP/CPPC/HWP/SCMI/RPMI updates return \texttt{-EPERM}.
+  \item \textbf{IRQ masking:} Feedback and thermal interrupt masks satisfy
+    $(\mathit{irq\_mask} \mathbin{\&} \mathit{rt\_isolated\_mask}) = 0$.
+  \item \textbf{Migration isolation:} Non-RT and EAS migrations onto isolated
+    cores fail closed.
+\end{enumerate}
+On the extensible path, \texttt{scx\_bpf\_cpuperf\_set} (scaled to
+\texttt{SCX\_CPUPERF\_ONE = 1024}) and \texttt{PREEMPT\_LAZY} both reject
+isolated CPUs with \texttt{-EPERM}, cross-CPU \texttt{locked\_rq} calls fail
+with \texttt{-EINVAL}, idle wakeups promote lazy reschedules eagerly, and
+proxy execution (\texttt{rq->donor}) preserves effective lock-owner priority.
+
+\section{Verification and Limitations}
+Core partition schedules (\texttt{MAX\_PARTITIONS = 32},
+\texttt{MAX\_WINDOWS = 64}) and overflow-safe CBS admission
+(\texttt{CBS\_BANDWIDTH\_SCALE = 1\_000\_000}) are checked using Verus
+\cite{lattuada2023verus}, Kani/CBMC \cite{kroening2014cbmc}, and Loom.
+At baseline \texttt{3f879828}, \texttt{rt} and \texttt{ftmr} carry 11 and 17
+documented \texttt{kani::assume} sites respectively. Worst-case Zen~5
+hardware interrupt-latency histograms remain pending physical bare-metal
+measurement.
+
+\section{Conclusion}
+Coupling deterministic integer arbitration directly to immutable real-time
+isolation locks allows heterogeneous scheduling and \texttt{sched\_ext}
+extensibility without weakening hard-RT temporal boundaries.
 
 \bibliographystyle{plain}
 \bibliography{references}

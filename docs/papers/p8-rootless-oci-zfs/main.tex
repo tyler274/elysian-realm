@@ -9,16 +9,62 @@
 \maketitle
 
 \begin{abstract}
-We present the rootless container architecture of \elysia{} and
-\elysianrealm{}, combining descriptor-scoped capabilities, per-user control
-sockets without setuid binaries, and crash-safe delegated ZFS dataset leases.
+Rootless container managers often still rely on privileged helper binaries,
+setuid wrappers, or fragile userspace cleanup daemons that leak ephemeral
+snapshots after crashes. We present the rootless container architecture of
+\elysia{} and \elysianrealm{}, combining descriptor-scoped Capsicum
+capabilities, zero-SUID per-user control sockets authenticated via
+\texttt{SO\_PEERCRED}, a fail-closed \texttt{elysian-oci} lifecycle FSM, and
+crash-safe delegated \elysia{}-ZFS \texttt{DatasetLease} handles that
+atomically reclaim ephemeral clones and snapshots upon abnormal termination.
 \end{abstract}
 
-\section{Containment and Storage Delegation}
-Drawing on Capsicum capability confinement \cite{watson2010capsicum} and
-pooled copy-on-write datasets \cite{bonwick2003zfs}, \elysia{} binds every
-ephemeral container filesystem to a kernel lease object that deterministically
-reclaims snapshots and clones upon abnormal termination.
+\section{Introduction}
+Operating-system containers reduce attack surface only when launching,
+managing, and tearing them down requires no ambient root authority. Drawing on
+Capsicum capability confinement \cite{watson2010capsicum} and pooled
+copy-on-write ZFS datasets \cite{bonwick2003zfs}, \elysia{} replaces
+privileged daemons and ad-hoc garbage collectors with explicit kernel-enforced
+capabilities and descriptor-bound storage leases.
+
+\section{Zero-SUID Control Plane}
+Inside \elysianrealm{}, container management avoids setuid binaries entirely:
+\begin{enumerate}
+  \item \textbf{Peer-authenticated sockets:} Per-user control sockets verify
+    caller identity via \texttt{SO\_PEERCRED} before dispatching operations.
+  \item \textbf{Fail-closed FSM (\texttt{elysian-oci}):} Models container
+    transitions cleanly in \forbidunsafe{} Rust, rejecting illegal state jumps
+    and invalid bundle paths.
+  \item \textbf{Selectable isolation tiers:} Matches workload sensitivity to
+    namespace+Capsicum confinement, microVMs (Firecracker or
+    \texttt{elysia-bhyve}), or dual-VTL (\texttt{VTL0}/\texttt{VTL1}) guests.
+  \item \textbf{Elevation brokering:} Administrative actions route through a
+    fail-closed \texttt{ElevationBroker} with explicit polkit action
+    classification rather than ambient shell wrappers.
+\end{enumerate}
+
+\section{Crash-Safe Delegated ZFS Leases}
+Instead of tracking ephemeral root filesystems solely in a userspace state
+database that drifts after \texttt{SIGKILL}, \elysia{} binds every delegated
+dataset subtree to an open kernel \texttt{DatasetLease} descriptor:
+\begin{itemize}
+  \item While the descriptor stays open, the sandbox may clone, snapshot, and
+    mount strictly within its delegated quota.
+  \item On normal exit or abrupt crash, closing the lease descriptor triggers
+    atomic kernel-side reclamation of ephemeral snapshots and clones.
+\end{itemize}
+
+\section{Verification and Limitations}
+The \texttt{elysian-oci} FSM and \texttt{elysian-ctr} TUI layout pass host
+unit tests, strict-provenance Miri Tree Borrows \cite{villani2025treeborrows},
+and zero-\texttt{kani::assume} Kani proofs \cite{kroening2014cbmc}. Live
+\texttt{pod.sock} IPC wiring and end-to-end kernel \texttt{DatasetLease}
+ioctl stress runs remain tracked follow-ups.
+
+\section{Conclusion}
+Binding container privileges to Capsicum descriptors and container storage
+lifetimes to kernel \texttt{DatasetLease} handles eliminates both setuid
+escalation paths and crash-induced snapshot leaks.
 
 \bibliographystyle{plain}
 \bibliography{references}

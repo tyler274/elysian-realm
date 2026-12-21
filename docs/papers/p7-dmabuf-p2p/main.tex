@@ -9,17 +9,60 @@
 \maketitle
 
 \begin{abstract}
-We design a \forbidunsafe{} state machine coordinating zero-copy
-\texttt{dma-buf} transfers between \texttt{io\_uring}, NVMe controllers, and
-GPU memory while enforcing PCIe ACS and IOMMU domain quarantine.
+Zero-copy peer-to-peer (P2P) DMA between \texttt{io\_uring}, NVMe controllers,
+and GPUs eliminates kernel bounce-buffer overhead, yet introduces acute
+use-after-free and cross-tenant isolation risks when buffer pinning, fence
+completion, or bus routing are mishandled. We present a \forbidunsafe{}
+ownership state machine spanning \texttt{dma-buf}, \texttt{drm}
+(\texttt{gem}, \texttt{gpuvm}, \texttt{drm\_exec}, \texttt{syncobj}),
+\texttt{nvme-core}, and \texttt{iommu::amd\_vi}, verified under Miri Tree
+Borrows and Kani bounded model checking before issuing hardware register writes.
 \end{abstract}
 
-\section{Safety Model}
-Peer-to-peer DMA introduces subtle use-after-free and cross-tenant isolation
-risks. \elysia{} models buffer pinning, fence completion, and device revocation
-as explicit linear state transitions checked under Tree Borrows
-\cite{villani2025treeborrows} and bounded model checking before issuing
-hardware register writes.
+\section{Introduction}
+High-throughput storage and compute pipelines increasingly move frames directly
+between NVMe queues and GPU device memory without traversing CPU caches. In
+traditional C kernels, coordinating buffer lifetimes across three independent
+drivers invites reference-count leaks, ABBA locking deadlocks, and premature
+reclaim while DMA remains in flight.
+
+\section{Linear Ownership and Explicit Synchronization}
+\elysia{} decouples protocol state from MMIO and descriptor rings across
+\forbidunsafe{} crates:
+\begin{itemize}
+  \item \textbf{Buffer Lifecycle (\texttt{drm::gem}, \texttt{drm::dma\_buf}):}
+    Tracks exported and imported buffers through explicit linear states
+    (unmapped, pinned, in-flight, fenced, revoked), forbidding free or reuse
+    while any device holds an active pin.
+  \item \textbf{Deadlock-Free Locking (\texttt{drm::exec}):} Models wound-wait
+    mutex ordering across multi-buffer GPU submissions.
+  \item \textbf{Timeline Fences (\texttt{drm::syncobj}):} Coordinates
+    asynchronous completion across \texttt{io\_uring}, NVMe, display scanout,
+    and GPU command queues via checked monotonic sequence numbers.
+  \item \textbf{NVMe Validation (\texttt{nvme-core}):} Bounds-checks protective
+    MBR/GPT partitions and Host Memory Buffer (\texttt{FID = 0x0D}) descriptors
+    before mapping rings.
+\end{itemize}
+
+\section{IOMMU and PCIe ACS Quarantine}
+CPU page tables alone cannot confine device-initiated P2P transactions.
+\texttt{iommu::amd\_vi} isolates command-ring, event-log, and domain-table
+state machines behind the \texttt{IommuPlatform} trait so only authorized
+device domains can translate leased backing frames. Before enabling P2P
+routing, PCIe Access Control Services (ACS) checks reject misconfigured
+bridges that could bypass IOMMU translation.
+
+\section{Verification and Limitations}
+Host unit tests, Loom schedule checks, Miri Tree Borrows
+\cite{villani2025treeborrows}, and Kani/CBMC harnesses
+\cite{kroening2014cbmc} verify ownership transitions, overflow checks, and
+revocation ordering offline. Physical NVMe-to-GPU P2P bandwidth and ACS
+topology verification on bare-metal Zen~5 hardware remain pending bring-up.
+
+\section{Conclusion}
+Modeling DMA-BUF pinning, wound-wait locking, timeline fences, and IOMMU
+domains as pure-safe Rust state machines catches P2P lifetime and isolation
+defects long before touching physical hardware.
 
 \bibliographystyle{plain}
 \bibliography{references}
