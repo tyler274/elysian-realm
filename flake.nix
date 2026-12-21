@@ -59,6 +59,11 @@
         };
       };
 
+      elysian-eac-oracle = (pkgs.callPackage ./nix/packages/elysian-oracles/eac-oracle.nix { }).elysian-eac-oracle;
+      elysian-libc-oracle = (pkgs.callPackage ./nix/packages/elysian-oracles/libc-oracle.nix { }).elysian-libc-oracle;
+      elysian-nested-virt-oracle = (pkgs.callPackage ./nix/packages/elysian-oracles/nested-virt-oracle.nix { }).elysian-nested-virt-oracle;
+      elysian-isolation-audit = (pkgs.callPackage ./nix/packages/elysian-oracles/isolation-audit.nix { }).elysian-isolation-audit;
+
       live-usb-zfs-harness = pkgs.writeShellScriptBin "elysian-live-usb-zfs-harness" ''
         export PATH="${
           pkgs.lib.makeBinPath [
@@ -109,6 +114,12 @@
         default = elysian-realm;
         inherit elysian-realm live-usb-oracle zfs-provision;
         elysian-live-usb-zfs-harness = live-usb-zfs-harness;
+        inherit
+          elysian-eac-oracle
+          elysian-libc-oracle
+          elysian-nested-virt-oracle
+          elysian-isolation-audit
+          ;
         elysian-live-iso = elysian-live-usb.config.system.build.isoImage;
       };
 
@@ -116,6 +127,10 @@
         default = mkApp elysian-realm;
         elysian-realm = mkApp elysian-realm;
         elysian-live-usb-zfs-harness = mkApp live-usb-zfs-harness;
+        elysian-eac-oracle = mkApp elysian-eac-oracle;
+        elysian-libc-oracle = mkApp elysian-libc-oracle;
+        elysian-nested-virt-oracle = mkApp elysian-nested-virt-oracle;
+        elysian-isolation-audit = mkApp elysian-isolation-audit;
         curie-live-usb-oracle = mkApp live-usb-oracle;
         curie-cyrene-hw-oracle = mkApp cyrene-hw-oracle.curie-cyrene-hw-oracle;
         curie-zts-runner = mkApp zts-runner.curie-zts-runner;
