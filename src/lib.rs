@@ -13,6 +13,7 @@
 
 pub mod cli;
 pub mod cpu;
+pub mod guest_agent;
 pub mod install;
 pub mod json;
 pub mod live_usb;

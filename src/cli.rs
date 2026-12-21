@@ -109,6 +109,39 @@ enum Commands {
         #[command(subcommand)]
         command: CpuCommand,
     },
+    /// Elysia guest-agent clipboard policy and Hyper-V Enhanced Session RDP status.
+    GuestAgent {
+        #[command(subcommand)]
+        command: GuestAgentCommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum GuestAgentCommand {
+    /// Report guest-agent capabilities and default fail-closed policy.
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Evaluate a clipboard transfer against a per-VM policy.
+    CheckPolicy {
+        #[arg(long)]
+        vm_id: String,
+        #[arg(long, default_value = "disabled")]
+        direction: String,
+        #[arg(long, default_value = "host-to-guest")]
+        flow: String,
+        #[arg(long, default_value = "text")]
+        mime: String,
+        #[arg(long, default_value_t = 0)]
+        bytes: usize,
+        #[arg(long)]
+        allow_images: bool,
+        #[arg(long)]
+        allow_files: bool,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -451,6 +484,98 @@ pub fn dispatch(args: &[String], out: &mut dyn Write, _err: &mut dyn Write) -> R
             out,
         ),
         Commands::Cpu { command } => cmd_cpu(command, out),
+        Commands::GuestAgent { command } => cmd_guest_agent(command, out),
+    }
+}
+
+fn cmd_guest_agent(command: GuestAgentCommand, out: &mut dyn Write) -> Result<(), String> {
+    use crate::guest_agent::{
+        ClipboardDirection, ClipboardMime, DEFAULT_CLIPBOARD_BYTES, HYPERV_ENHANCED_RDP_PORT,
+        MAX_CLIPBOARD_BYTES, TransferFlow, VmClipboardPolicy,
+    };
+    match command {
+        GuestAgentCommand::Status { json: as_json } => {
+            if as_json {
+                let doc = json::Value::obj([
+                    ("agent", json::Value::str("elysian-guest-agent")),
+                    ("default_direction", json::Value::str("disabled")),
+                    (
+                        "default_max_payload_bytes",
+                        json::Value::Int(DEFAULT_CLIPBOARD_BYTES as i64),
+                    ),
+                    (
+                        "hard_max_payload_bytes",
+                        json::Value::Int(MAX_CLIPBOARD_BYTES as i64),
+                    ),
+                    (
+                        "hyperv_enhanced_rdp_port",
+                        json::Value::Int(i64::from(HYPERV_ENHANCED_RDP_PORT)),
+                    ),
+                    (
+                        "backends",
+                        json::Value::Array(vec![
+                            json::Value::str("spice-vdagent"),
+                            json::Value::str("qemu-guest-agent"),
+                            json::Value::str("wayland-data-control"),
+                            json::Value::str("hyperv-enhanced-rdp"),
+                        ]),
+                    ),
+                ]);
+                writeln!(out, "{}", doc.to_pretty_string()).map_err(|e| e.to_string())?;
+            } else {
+                writeln!(
+                    out,
+                    "elysian-guest-agent (default=disabled, max={}B, hv-rdp=vsock:{})",
+                    DEFAULT_CLIPBOARD_BYTES, HYPERV_ENHANCED_RDP_PORT
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        }
+        GuestAgentCommand::CheckPolicy {
+            vm_id,
+            direction,
+            flow,
+            mime,
+            bytes,
+            allow_images,
+            allow_files,
+            json: as_json,
+        } => {
+            let dir = ClipboardDirection::parse(&direction)
+                .map_err(|_| format!("invalid clipboard direction `{direction}`"))?;
+            let flow = match flow.as_str() {
+                "host-to-guest" | "h2g" => TransferFlow::HostToGuest,
+                "guest-to-host" | "g2h" => TransferFlow::GuestToHost,
+                _ => return Err(format!("invalid clipboard flow `{flow}`")),
+            };
+            let mime = match mime.as_str() {
+                "text" | "text/plain" => ClipboardMime::TextPlainUtf8,
+                "image" | "image/png" => ClipboardMime::ImagePng,
+                "file" | "text/uri-list" => ClipboardMime::UriList,
+                _ => return Err(format!("invalid clipboard mime `{mime}`")),
+            };
+            let policy = VmClipboardPolicy {
+                vm_id: vm_id.clone(),
+                direction: dir,
+                max_payload_bytes: DEFAULT_CLIPBOARD_BYTES,
+                allow_images,
+                allow_files,
+                allow_rdp_enhanced_session: false,
+            };
+            let allowed = policy.check_transfer(flow, mime, bytes);
+            if as_json {
+                let doc = json::Value::obj([
+                    ("vm_id", json::Value::str(&vm_id)),
+                    ("direction", json::Value::str(dir.as_str())),
+                    ("mime", json::Value::str(mime.as_str())),
+                    ("bytes", json::Value::Int(bytes as i64)),
+                    ("allowed", json::Value::Bool(allowed.is_ok())),
+                ]);
+                writeln!(out, "{}", doc.to_pretty_string()).map_err(|e| e.to_string())?;
+            }
+            allowed.map_err(|e| format!("clipboard transfer denied: {e:?}"))
+        }
     }
 }
 
@@ -1470,5 +1595,31 @@ mod tests {
 
         let (res, _) = run(&["cpu", "set-epp", "--value", "bogus", "--dry-run"]);
         assert!(res.is_err(), "invalid EPP mode must fail closed");
+
+        let (res, out) = run(&["guest-agent", "status", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"elysian-guest-agent\""));
+        assert!(out.contains("\"default_direction\": \"disabled\""));
+
+        let (res, _) = run(&["guest-agent", "check-policy", "--vm-id", "untrusted"]);
+        assert!(res.is_err(), "default guest-agent policy must fail closed");
+
+        let (res, out) = run(&[
+            "guest-agent",
+            "check-policy",
+            "--vm-id",
+            "ws0",
+            "--direction",
+            "host-to-guest",
+            "--flow",
+            "host-to-guest",
+            "--mime",
+            "text",
+            "--bytes",
+            "16",
+            "--json",
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"allowed\": true"));
     }
 }
