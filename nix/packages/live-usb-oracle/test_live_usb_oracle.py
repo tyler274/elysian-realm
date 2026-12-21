@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline unit tests for curie-live-usb-oracle (DAB-457 / M6.9e)."""
+"""Offline unit tests for elysian-live-usb-oracle (DAB-457 / M6.9e)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import stat
 import tempfile
 import unittest
 
-import curie_live_usb_oracle as oracle
+import elysian_live_usb_oracle as oracle
 
 
 class DiskTopologyTests(unittest.TestCase):
@@ -79,9 +79,9 @@ class QemuArgvTests(unittest.TestCase):
         self.assertIn(f"file={self.ovmf_vars}", joined)
         self.assertIn(f"readonly=on,file={self.iso}", joined)
         self.assertIn("ide-cd,drive=liveiso,bootindex=1", joined)
-        self.assertIn("nvme,serial=curie-rpool-0,drive=rpool0", joined)
-        self.assertIn("nvme,serial=curie-rpool-1,drive=rpool1", joined)
-        self.assertIn("nvme,serial=curie-agents-0,drive=agents0", joined)
+        self.assertIn("nvme,serial=elysian-rpool-0,drive=rpool0", joined)
+        self.assertIn("nvme,serial=elysian-rpool-1,drive=rpool1", joined)
+        self.assertIn("nvme,serial=elysian-agents-0,drive=agents0", joined)
         self.assertNotIn("bootindex=2", joined)
 
     def test_reboot_target_virtio_argv_omits_iso_and_sets_bootindex(self) -> None:
@@ -98,8 +98,8 @@ class QemuArgvTests(unittest.TestCase):
         self.assertIn("q35,accel=kvm", joined)
         self.assertIn("-cpu host", joined)
         self.assertNotIn("liveiso", joined)
-        self.assertIn("virtio-blk-pci,serial=curie-rpool-0,drive=rpool0,bootindex=1", joined)
-        self.assertIn("virtio-blk-pci,serial=curie-rpool-1,drive=rpool1,bootindex=2", joined)
+        self.assertIn("virtio-blk-pci,serial=elysian-rpool-0,drive=rpool0,bootindex=1", joined)
+        self.assertIn("virtio-blk-pci,serial=elysian-rpool-1,drive=rpool1,bootindex=2", joined)
 
     def test_boot_from_iso_requires_iso_and_rejects_secrets(self) -> None:
         topo = oracle.build_disk_topology(self.tmp)
@@ -325,10 +325,10 @@ class ProvisionerIntegrationAndParserTests(unittest.TestCase):
             self.assertEqual(len(topo["disks"]), 4)
             argv = oracle.build_provisioner_argv(
                 topology=topo,
-                root_key_path="/run/curie-oracle/keys/rpool.key",
-                agents_key_path="/run/curie-oracle/keys/agents-coda.key",
-                plan_out="/run/curie-oracle/plan.json",
-                nix_out="/run/curie-oracle/hardware-storage.nix",
+                root_key_path="/run/elysian-oracle/keys/rpool.key",
+                agents_key_path="/run/elysian-oracle/keys/agents-coda.key",
+                plan_out="/run/elysian-oracle/plan.json",
+                nix_out="/run/elysian-oracle/hardware-storage.nix",
             )
             self.assertIn("--rpool-topology", argv)
             self.assertIn("raidz1", argv)

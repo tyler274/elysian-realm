@@ -48,16 +48,62 @@
       zfs-provision = pkgs.callPackage ./nix/packages/zfs-provision { };
       elysian-hw-p16-gen2-oracle = pkgs.callPackage ./nix/packages/hw-oracles/p16-gen2.nix { };
       elysian-hw-surface-arm64-oracle = pkgs.callPackage ./nix/packages/hw-oracles/surface-arm64.nix { };
+      elysian-sandbox = import ./nix/packages/elysian-sandbox { inherit pkgs; };
       live-usb-oracle = pkgs.callPackage ./nix/packages/live-usb-oracle {
         cyreneZfsProvision = zfs-provision;
       };
-      cyrene-hw-oracle = pkgs.callPackage ./nix/packages/sandbox/cyrene-hw-oracle.nix { };
-      zts-runner = pkgs.callPackage ./nix/packages/sandbox/zts-runner.nix { };
-      assurance-gate = pkgs.callPackage ./nix/packages/sandbox/assurance-gate.nix {
+      cyrene-hw-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/cyrene-hw-oracle.nix { };
+      zts-runner = pkgs.callPackage ./nix/packages/elysian-sandbox/zts-runner.nix { };
+      zts-live = pkgs.callPackage ./nix/packages/elysian-sandbox/zts-live.nix {
+        elysianFirecracker = elysian-sandbox.elysian-firecracker;
+      };
+      net-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/net-oracle.nix {
+        elysianFirecracker = elysian-sandbox.elysian-firecracker;
+      };
+      bpf-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/bpf-oracle.nix {
+        elysianFirecracker = elysian-sandbox.elysian-firecracker;
+      };
+      browser-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/browser-oracle.nix {
+        elysianFirecracker = elysian-sandbox.elysian-firecracker;
+      };
+      asym-sched-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/asym-sched-oracle.nix {
+        elysianFirecracker = elysian-sandbox.elysian-firecracker;
+      };
+      cuda-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/cuda-oracle.nix {
+        elysianFirecracker = elysian-sandbox.elysian-firecracker;
+      };
+      gpu-vulkan-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/gpu-vulkan-oracle.nix {
+        elysianFirecracker = elysian-sandbox.elysian-firecracker;
+      };
+      zswap-bench = pkgs.callPackage ./nix/packages/elysian-sandbox/zswap-bench.nix { };
+      secprofile-on-off-bench =
+        pkgs.callPackage ./nix/packages/elysian-sandbox/secprofile-on-off-bench.nix { };
+      stage1-preflight = pkgs.callPackage ./nix/packages/elysian-sandbox/stage1-preflight.nix {
+        useSproutDefault = false;
+      };
+      stage1-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/stage1-oracle.nix {
+        useSproutDefault = false;
+      };
+      stage2-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/stage2-oracle.nix { };
+      oci-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/oci-oracle.nix { };
+      assurance-gate = pkgs.callPackage ./nix/packages/elysian-sandbox/assurance-gate.nix {
         oracles = {
-          curie-live-usb-oracle = live-usb-oracle;
-          curie-cyrene-hw-oracle = cyrene-hw-oracle.curie-cyrene-hw-oracle;
-          curie-zts-runner = zts-runner.curie-zts-runner;
+          elysian-live-usb-oracle = live-usb-oracle;
+          elysian-cyrene-hw-oracle = cyrene-hw-oracle.elysian-cyrene-hw-oracle;
+          elysian-zts-runner = zts-runner.elysian-zts-runner;
+          elysian-zts-live = zts-live.elysian-zts-live;
+          elysian-net-oracle = net-oracle.elysian-net-oracle;
+          elysian-bpf-oracle = bpf-oracle.elysian-bpf-oracle;
+          elysian-browser-oracle = browser-oracle.elysian-browser-oracle;
+          elysian-asym-sched-oracle = asym-sched-oracle.elysian-asym-sched-oracle;
+          elysian-cuda-oracle = cuda-oracle.elysian-cuda-oracle;
+          elysian-gpu-vulkan-oracle = gpu-vulkan-oracle.elysian-gpu-vulkan-oracle;
+          elysian-zswap-bench = zswap-bench.elysian-zswap-bench;
+          elysian-secprofile-on-off-bench = secprofile-on-off-bench.elysian-secprofile-on-off-bench;
+          cyrene-stage1-preflight = stage1-preflight.cyrene-stage1-preflight;
+          elysian-stage1-oracle = stage1-oracle.elysian-stage1-oracle;
+          elysian-stage2-oracle = stage2-oracle.elysian-stage2-oracle;
+          elysian-oci-oracle = oci-oracle.elysian-oci-oracle;
         };
       };
 
@@ -127,6 +173,24 @@
           elysian-isolation-audit
           ;
         elysian-live-iso = elysian-live-usb.config.system.build.isoImage;
+        # Migrated Elysian sandbox & oracle suite (23Q-1a, DAB-662).
+        elysian-live-usb-oracle = live-usb-oracle;
+        elysian-cyrene-hw-oracle = cyrene-hw-oracle.elysian-cyrene-hw-oracle;
+        elysian-zts-runner = zts-runner.elysian-zts-runner;
+        elysian-zts-live = zts-live.elysian-zts-live;
+        elysian-net-oracle = net-oracle.elysian-net-oracle;
+        elysian-bpf-oracle = bpf-oracle.elysian-bpf-oracle;
+        elysian-browser-oracle = browser-oracle.elysian-browser-oracle;
+        elysian-asym-sched-oracle = asym-sched-oracle.elysian-asym-sched-oracle;
+        elysian-cuda-oracle = cuda-oracle.elysian-cuda-oracle;
+        elysian-gpu-vulkan-oracle = gpu-vulkan-oracle.elysian-gpu-vulkan-oracle;
+        elysian-zswap-bench = zswap-bench.elysian-zswap-bench;
+        elysian-secprofile-on-off-bench = secprofile-on-off-bench.elysian-secprofile-on-off-bench;
+        cyrene-stage1-preflight = stage1-preflight.cyrene-stage1-preflight;
+        elysian-stage1-oracle = stage1-oracle.elysian-stage1-oracle;
+        elysian-stage2-oracle = stage2-oracle.elysian-stage2-oracle;
+        elysian-oci-oracle = oci-oracle.elysian-oci-oracle;
+        elysian-assurance-gate = assurance-gate.elysian-assurance-gate;
       };
 
       apps.${system} = {
@@ -139,10 +203,24 @@
         elysian-isolation-audit = mkApp elysian-isolation-audit;
         elysian-hw-p16-gen2-oracle = mkApp elysian-hw-p16-gen2-oracle;
         elysian-hw-surface-arm64-oracle = mkApp elysian-hw-surface-arm64-oracle;
-        curie-live-usb-oracle = mkApp live-usb-oracle;
-        curie-cyrene-hw-oracle = mkApp cyrene-hw-oracle.curie-cyrene-hw-oracle;
-        curie-zts-runner = mkApp zts-runner.curie-zts-runner;
-        curie-assurance-gate = mkApp assurance-gate.curie-assurance-gate;
+        # Migrated Elysian sandbox & oracle suite (23Q-1a, DAB-662).
+        elysian-live-usb-oracle = mkApp live-usb-oracle;
+        elysian-cyrene-hw-oracle = mkApp cyrene-hw-oracle.elysian-cyrene-hw-oracle;
+        elysian-zts-runner = mkApp zts-runner.elysian-zts-runner;
+        elysian-zts-live = mkApp zts-live.elysian-zts-live;
+        elysian-net-oracle = mkApp net-oracle.elysian-net-oracle;
+        elysian-bpf-oracle = mkApp bpf-oracle.elysian-bpf-oracle;
+        elysian-browser-oracle = mkApp browser-oracle.elysian-browser-oracle;
+        elysian-asym-sched-oracle = mkApp asym-sched-oracle.elysian-asym-sched-oracle;
+        elysian-cuda-oracle = mkApp cuda-oracle.elysian-cuda-oracle;
+        elysian-gpu-vulkan-oracle = mkApp gpu-vulkan-oracle.elysian-gpu-vulkan-oracle;
+        elysian-zswap-bench = mkApp zswap-bench.elysian-zswap-bench;
+        elysian-secprofile-on-off-bench = mkApp secprofile-on-off-bench.elysian-secprofile-on-off-bench;
+        cyrene-stage1-preflight = mkApp stage1-preflight.cyrene-stage1-preflight;
+        elysian-stage1-oracle = mkApp stage1-oracle.elysian-stage1-oracle;
+        elysian-stage2-oracle = mkApp stage2-oracle.elysian-stage2-oracle;
+        elysian-oci-oracle = mkApp oci-oracle.elysian-oci-oracle;
+        elysian-assurance-gate = mkApp assurance-gate.elysian-assurance-gate;
       };
 
       devShells.${system}.default = pkgs.mkShell {

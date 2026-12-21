@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Headless QEMU OVMF Live-USB + automated ZFS install verification harness.
 
-Unifies `elysian-realm` (Rust CLI) with the migrated `curie-live-usb-oracle`
+Unifies `elysian-realm` (Rust CLI) with the migrated `elysian-live-usb-oracle`
 and `cyrene-zfs-provision` tooling across three modes:
 
   plan   Fast, deterministic, host-only verification suite (CI-safe):
@@ -15,10 +15,10 @@ and `cyrene-zfs-provision` tooling across three modes:
   image  Host file-backed disk image GPT layout check (`sgdisk` when available)
          and OpenZFS `zdb` check (`skipped` when privileged loopback/`zpool` is unavailable).
 
-  qemu   Dispatches `curie_live_usb_oracle.py --mode install` under headless
+  qemu   Dispatches `elysian_live_usb_oracle.py --mode install` under headless
          QEMU + OVMF when `--iso`, QEMU, and OVMF firmware paths are supplied.
 
-  full   Dispatches `curie_live_usb_oracle.py --mode full` (install, clean live
+  full   Dispatches `elysian_live_usb_oracle.py --mode full` (install, clean live
          ISO shutdown, and ISO-less post-install reboot from target NVMe ESP)
          after validating the reboot QEMU argv.
 
@@ -518,7 +518,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     Path(__file__).resolve().parents[1]
                     / "packages"
                     / "live-usb-oracle"
-                    / "curie_live_usb_oracle.py"
+                    / "elysian_live_usb_oracle.py"
                 )
                 proc = _run_cmd(
                     [

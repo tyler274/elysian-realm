@@ -6,7 +6,7 @@
 }:
 
 pkgs.stdenvNoCC.mkDerivation {
-  pname = "curie-live-usb-oracle";
+  pname = "elysian-live-usb-oracle";
   version = "0.1.0";
 
   src = ./.;
@@ -26,9 +26,9 @@ pkgs.stdenvNoCC.mkDerivation {
 
   installPhase = ''
     runHook preInstall
-    install -d "$out/share/curie-live-usb-oracle" "$out/bin"
-    install -m 0755 curie_live_usb_oracle.py "$out/share/curie-live-usb-oracle/curie_live_usb_oracle.py"
-    cat > "$out/bin/curie-live-usb-oracle" <<EOF
+    install -d "$out/share/elysian-live-usb-oracle" "$out/bin"
+    install -m 0755 elysian_live_usb_oracle.py "$out/share/elysian-live-usb-oracle/elysian_live_usb_oracle.py"
+    cat > "$out/bin/elysian-live-usb-oracle" <<EOF
 #!${pkgs.runtimeShell}
 export PATH="${
       lib.makeBinPath [
@@ -40,16 +40,16 @@ export PATH="${
     }:\$PATH"
 export OVMF_CODE_PATH="\''${OVMF_CODE_PATH:-${pkgs.OVMFFull.fd}/FV/OVMF_CODE.fd}"
 export OVMF_VARS_PATH="\''${OVMF_VARS_PATH:-${pkgs.OVMFFull.fd}/FV/OVMF_VARS.fd}"
-exec ${pkgs.python3}/bin/python3 -B $out/share/curie-live-usb-oracle/curie_live_usb_oracle.py "\$@"
+exec ${pkgs.python3}/bin/python3 -B $out/share/elysian-live-usb-oracle/elysian_live_usb_oracle.py "\$@"
 EOF
-    chmod 0755 "$out/bin/curie-live-usb-oracle"
+    chmod 0755 "$out/bin/elysian-live-usb-oracle"
     runHook postInstall
   '';
 
   meta = {
     description = "Automated QEMU + OVMF Live-USB and ZFS installer oracle";
     license = lib.licenses.mit;
-    mainProgram = "curie-live-usb-oracle";
+    mainProgram = "elysian-live-usb-oracle";
     platforms = lib.platforms.linux;
   };
 }
