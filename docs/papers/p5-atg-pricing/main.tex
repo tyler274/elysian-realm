@@ -1,0 +1,31 @@
+\documentclass[11pt]{article}
+\usepackage{elysia-paper}
+
+\title{P5: Finite-Dimensional Convex-Hull and Cut-Rank Pricing for Heterogeneous Kernel Placement}
+\author{Tyler Port}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study finite-dimensional fixed-point geometric pricing and subadditive
+cut-rank bounds for placement across asymmetric CPUs, NVMe storage, and GPU
+devices, delivered strictly as proof-carrying certificates verified outside
+the kernel TCB.
+\end{abstract}
+
+\section{Non-TCB Certificate Discipline}
+In keeping with proof-carrying code \cite{necula1997pcc}, \elysia{} treats
+every geometric bound as an untrusted producer artifact. Only finite,
+machine-checked invariants validated by a small \forbidunsafe{} verifier or
+mechanized theorem prover \cite{lattuada2023verus} are accepted at runtime.
+
+\section{Scope}
+All arithmetic uses deterministic fixed-point integer representations so
+verification remains reproducible across architectures without floating-point
+rounding drift.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

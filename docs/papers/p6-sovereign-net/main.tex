@@ -1,0 +1,31 @@
+\documentclass[11pt]{article}
+\usepackage{elysia-paper}
+
+\title{P6: Composable Sovereign Networking: Atomic Netfilter, Noise\_IKpsk2, and Post-Quantum SSH}
+\author{Tyler Port}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present the sovereign networking stack of \elysia{}, integrating atomic
+\texttt{NETLINK\_NETFILTER} firewall batches, a pure-safe WireGuard
+(\texttt{Noise\_IKpsk2}) control and data plane, and hybrid post-quantum SSH
+key exchange standardized under FIPS~203.
+\end{abstract}
+
+\section{Design}
+The WireGuard subsystem implements \texttt{Noise\_IKpsk2} state transitions,
+RFC~6479 sliding anti-replay windows, longest-prefix \texttt{AllowedIPs}
+lookup, cookie DoS mitigation, and explicit key zeroization
+\cite{donenfeld2017wireguard}. Remote administration pairs classical X25519
+with ML-KEM-768 \cite{nist2024fips203}.
+
+\section{Assurance}
+Wire codecs, netlink framing, and PQ KEX negotiation are exercised continuously
+by \texttt{curie-net-oracle} with fail-closed accounting.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

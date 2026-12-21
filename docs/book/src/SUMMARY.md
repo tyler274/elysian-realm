@@ -1,0 +1,41 @@
+# Summary
+
+[Foreword: Amphoreus, Epoch Cycles, and the Names We Carry](foreword.md)
+[Preface — The Design and Implementation of the Elysian Realm Operating System - As I've Written](preface.md)
+
+# Part I — Foundations & Architecture
+
+- [Chapter 1. Introduction & Architecture Overview](ch01-introduction.md)
+- [Chapter 2. Kernel Organization & TCB Minimization](ch02-kernel-organization.md)
+- [Chapter 3. Boot Chain, Sprout UEFI & Measured Handoff](ch03-boot-and-handoff.md)
+
+# Part II — Memory, Processes & Scheduling
+
+- [Chapter 4. Memory Management & ElyMalloc](ch04-memory-management.md)
+- [Chapter 5. Processes, Threads & Structured Concurrency](ch05-processes-and-threads.md)
+- [Chapter 6. Asymmetric Scheduling & sched_ext](ch06-asymmetric-scheduling.md)
+- [Chapter 7. Hard Real-Time Partitions & Determinism Locks](ch07-realtime-determinism.md)
+
+# Part III — IPC, Storage & Devices
+
+- [Chapter 8. IPC, Signals & io_uring](ch08-ipc-and-io-uring.md)
+- [Chapter 9. Virtual File System, Naming & Access Control](ch09-vfs-and-acls.md)
+- [Chapter 10. Elysia-ZFS: CoW Storage & Integrity](ch10-elysia-zfs.md)
+- [Chapter 11. Device Architecture, NVMe & DMA-BUF P2P](ch11-devices-and-p2p.md)
+
+# Part IV — Networking, Security & Virtualization
+
+- [Chapter 12. Networking, Netfilter, WireGuard & PQ SSH](ch12-networking-and-pq-ssh.md)
+- [Chapter 13. Capabilities, Landlock & Exploit Mitigations](ch13-security-architecture.md)
+- [Chapter 14. Virtualization, Nested VMM & Confidential Computing](ch14-virtualization.md)
+
+# Part V — Graphics, Containers & Assurance
+
+- [Chapter 15. Graphics, Wayland Display & Open GPU Stack](ch15-graphics-and-gpu.md)
+- [Chapter 16. Rootless Containers, Delegation & elysian-realm](ch16-containers-and-tooling.md)
+- [Chapter 17. Formal Verification, Oracles & Metrics](ch17-verification-and-epilogue.md)
+
+---
+
+[Verification Metrics Snapshot](metrics-snapshot.md)
+[Colophon](colophon.md)

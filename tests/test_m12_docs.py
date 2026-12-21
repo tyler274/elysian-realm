@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Unit tests for M12 Elysia book, citation tooltips, papers, and sync scripts."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_script(name: str, rel: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / rel)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+mdbook_cite = _load_script("mdbook_cite", "scripts/mdbook-cite.py")
+sync_citations = _load_script("sync_citations", "scripts/sync-citations.py")
+sync_metrics = _load_script("sync_metrics", "scripts/sync-metrics.py")
+
+
+class M12DocsTests(unittest.TestCase):
+    def test_seventeen_chapters_present(self) -> None:
+        book_src = ROOT / "docs" / "book" / "src"
+        chapters = sorted(book_src.glob("ch*.md"))
+        self.assertEqual(len(chapters), 17)
+        summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
+        for ch in chapters:
+            self.assertIn(ch.name, summary)
+
+    def test_official_book_title_consistent(self) -> None:
+        title = "The Design and Implementation of the Elysian Realm Operating System - As I've Written"
+        for rel in (
+            "docs/book/book.toml",
+            "docs/book/README.md",
+            "docs/book/src/preface.md",
+            "docs/book/src/SUMMARY.md",
+            "docs/book/src/ch01-introduction.md",
+        ):
+            self.assertIn(title, (ROOT / rel).read_text(encoding="utf-8"), rel)
+
+    def test_foreword_is_first_in_summary_and_covers_nomenclature(self) -> None:
+        book_src = ROOT / "docs" / "book" / "src"
+        summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
+        self.assertLess(summary.index("foreword.md"), summary.index("preface.md"))
+        foreword = (book_src / "foreword.md").read_text(encoding="utf-8")
+        for token in (
+            "Foreword: Amphoreus, Epoch Cycles, and the Names We Carry",
+            "33,550,336",
+            "NeiKos496",
+            "PhiLia093",
+            "Elysian Realm",
+            "ElyMalloc",
+            "ElyLD",
+            "Cyrene",
+        ):
+            self.assertIn(token, foreword, token)
+
+    def test_colophon_is_last_in_summary_and_credits_eliezer_ben_moshe(self) -> None:
+        book_src = ROOT / "docs" / "book" / "src"
+        summary_lines = [
+            ln.strip()
+            for ln in (book_src / "SUMMARY.md").read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.strip().startswith("#") and ln.strip() != "---"
+        ]
+        self.assertTrue(summary_lines[-1].endswith("(colophon.md)"))
+        colophon = (book_src / "colophon.md").read_text(encoding="utf-8")
+        self.assertNotIn("Moss", colophon)
+        for token in (
+            "Tyler Port",
+            "Eliezer ben Moshe",
+            "Eli-ezer",
+            "Ely-sia",
+            "ben Moshe",
+            "Moses",
+            "Numbers 13",
+            "Western Wall",
+            "Jerusalem",
+            "TempleOS",
+            "Terry A. Davis",
+        ):
+            self.assertIn(token, colophon, token)
+
+    def test_eight_papers_present(self) -> None:
+        papers_dir = ROOT / "docs" / "papers"
+        mains = sorted(papers_dir.glob("p*/main.tex"))
+        self.assertEqual(len(mains), 8)
+        for tex in mains:
+            content = tex.read_text(encoding="utf-8")
+            self.assertIn(r"\author{Tyler Port}", content)
+            self.assertNotIn(r"\write18", content)
+            self.assertNotIn("shell-escape", content)
+
+    def test_sync_citations_passes_on_repo(self) -> None:
+        self.assertEqual(sync_citations.validate_repo(ROOT), [])
+
+    def test_mdbook_cite_renders_offline_tooltip_and_rejects_unknown(self) -> None:
+        refs = ROOT / "docs" / "references"
+        payload = mdbook_cite.build_tooltip_payload(
+            mdbook_cite.parse_bib(refs / "references.bib"),
+            mdbook_cite.parse_excerpts(refs / "excerpts.toml"),
+        )
+        out, used = mdbook_cite.render_markdown_citations(
+            "Verified kernel {{cite:klein2009sel4}}.",
+            payload,
+        )
+        self.assertEqual(used, ["klein2009sel4"])
+        self.assertIn('class="elysia-cite"', out)
+        self.assertIn('class="elysia-cite-data"', out)
+        self.assertIn("10.1145/1629575.1629596", out)
+        with self.assertRaises(KeyError):
+            mdbook_cite.render_markdown_citations("Bad {{cite:doesnotexist}}.", payload)
+
+    def test_sync_citations_rejects_shell_escape_and_legacy_brand(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            (tmp / "docs" / "references").mkdir(parents=True)
+            (tmp / "docs" / "papers" / "pbad").mkdir(parents=True)
+            (tmp / "docs" / "book" / "src").mkdir(parents=True)
+            (tmp / "docs" / "references" / "references.bib").write_text(
+                (ROOT / "docs" / "references" / "references.bib").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (tmp / "docs" / "references" / "excerpts.toml").write_text(
+                (ROOT / "docs" / "references" / "excerpts.toml").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            (tmp / "docs" / "papers" / "pbad" / "main.tex").write_text(
+                r"\immediate\write18{id} \cite{missing_key}",
+                encoding="utf-8",
+            )
+            (tmp / "docs" / "book" / "src" / "ch01.md").write_text(
+                "Legacy Moss kernel reference.",
+                encoding="utf-8",
+            )
+            errs = sync_citations.validate_repo(tmp)
+            self.assertTrue(any("shell-escape" in e for e in errs))
+            self.assertTrue(any("missing_key" in e for e in errs))
+            self.assertTrue(any("legacy brand" in e for e in errs))
+
+    def test_sync_metrics_generates_and_checks_cleanly(self) -> None:
+        metrics = json.loads((ROOT / "docs" / "references" / "metrics.json").read_text(encoding="utf-8"))
+        self.assertEqual(sync_metrics.sync(ROOT, metrics, check=True), [])
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            (tmp / "docs" / "book" / "src").mkdir(parents=True)
+            md = tmp / "docs" / "book" / "src" / "ch17.md"
+            md.write_text("Kani: <!-- METRIC:kani_harnesses -->1<!-- /METRIC:kani_harnesses -->", encoding="utf-8")
+            self.assertTrue(sync_metrics.sync(tmp, metrics, check=True))
+            sync_metrics.sync(tmp, metrics, check=False)
+            self.assertEqual(sync_metrics.sync(tmp, metrics, check=True), [])
+            self.assertIn(str(metrics["kani_harnesses"]), md.read_text(encoding="utf-8"))
+
+    def test_arxiv_packager_deterministic_and_fail_closed(self) -> None:
+        script = ROOT / "docs" / "papers" / "arxiv-package.sh"
+        p1 = ROOT / "docs" / "papers" / "p1-tcb-minimization"
+        with tempfile.TemporaryDirectory() as td:
+            t1 = Path(td) / "p1a.tar.gz"
+            t2 = Path(td) / "p1b.tar.gz"
+            r1 = subprocess.run(["bash", str(script), str(p1), str(t1)], capture_output=True, text=True, check=True)
+            r2 = subprocess.run(["bash", str(script), str(p1), str(t2)], capture_output=True, text=True, check=True)
+            self.assertEqual(r1.stdout.split()[0], r2.stdout.split()[0])
+            with tarfile.open(t1, "r:gz") as tf:
+                self.assertEqual(sorted(tf.getnames()), ["elysia-paper.sty", "main.tex", "references.bib"])
+
+            bad = Path(td) / "pbad"
+            bad.mkdir()
+            (bad / "main.tex").write_text(r"\write18{echo nope}", encoding="utf-8")
+            bad_out = Path(td) / "bad.tar.gz"
+            rb = subprocess.run(["bash", str(script), str(bad), str(bad_out)], capture_output=True, text=True)
+            self.assertNotEqual(rb.returncode, 0)
+            self.assertFalse(bad_out.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

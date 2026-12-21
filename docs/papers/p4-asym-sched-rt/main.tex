@@ -1,0 +1,31 @@
+\documentclass[11pt]{article}
+\usepackage{elysia-paper}
+
+\title{P4: Firmware-Assisted Asymmetric Scheduling Under Hard Real-Time Determinism Locks}
+\author{Tyler Port}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We formulate a 5-layer lexicographic arbitration lattice combining firmware
+feedback (AMD CPPC/HFI, Intel HWP/ITMT, ARM SCMI) with \texttt{sched\_ext}
+performance hooks and hard real-time determinism locks that guarantee fixed
+operating points and interrupt isolation on safety-critical cores.
+\end{abstract}
+
+\section{Temporal Isolation}
+Hard real-time partitions rely on Constant Bandwidth Server reservations
+\cite{abeni1998cbs} and immutable \texttt{rt\_isolated\_cpu\_mask} exclusion.
+Both \texttt{scx\_bpf\_cpuperf\_set} and lazy-preemption deferral fail closed
+with \texttt{-EPERM} on isolated cores, while proxy execution prevents priority
+inversion on contended locks.
+
+\section{Verification}
+Core lock invariants are checked directly against production Rust code using
+Verus \cite{lattuada2023verus} and Kani bounded model checking.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

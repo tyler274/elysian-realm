@@ -1,0 +1,32 @@
+\documentclass[11pt]{article}
+\usepackage{elysia-paper}
+
+\title{P3: Pure-Safe Copy-on-Write Storage with Differential OpenZFS Verification}
+\author{Tyler Port}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\elysia{}-ZFS implements pooled copy-on-write transactional storage, native
+encryption, POSIX/NFSv4 ACLs, and ZVOL block devices in \forbidunsafe{} Rust.
+Correctness is validated differentially against unmodified OpenZFS~2.4.5
+oracle tooling.
+\end{abstract}
+
+\section{Storage Architecture}
+Following the original ZFS transactional object model \cite{bonwick2003zfs}
+and empirical end-to-end integrity design \cite{zhang2010zfs}, \elysia{}-ZFS
+implements multi-level MOS \texttt{meta\_dnode} growth, persistent bookmarks,
+Fletcher-4/SHA-256 checksums, and \texttt{DRR\_*} send/receive streams inside
+pure-safe Rust modules.
+
+\section{Differential Testing}
+Automated sandboxes compare pool images, \texttt{zdb}, \texttt{zstream}, and
+CLI semantics against OpenZFS~2.4.5 while tracking remaining gaps honestly in
+machine-checked ratchet files.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

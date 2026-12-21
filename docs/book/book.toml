@@ -1,0 +1,20 @@
+[book]
+title = "The Design and Implementation of the Elysian Realm Operating System - As I've Written"
+authors = ["Tyler Port"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "target/book"
+create-missing = false
+
+[preprocessor.cite]
+command = "python3 -B ../../scripts/mdbook-cite.py"
+after = ["links"]
+
+[output.html]
+additional-css = ["theme/cite-tooltip.css"]
+additional-js = ["theme/cite-tooltip.js"]
+no-section-label = false
+default-theme = "coal"
+preferred-dark-theme = "coal"

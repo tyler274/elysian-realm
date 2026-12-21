@@ -1,0 +1,32 @@
+\documentclass[11pt]{article}
+\usepackage{elysia-paper}
+
+\title{P2: Monotonic Proof-Hygiene Ratchets Across Verus, Kani, Loom, and Strict-Provenance Miri}
+\author{Tyler Port}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We describe the continuous formal-verification ratchet enforcing non-decreasing
+assurance in \elysia{}. Every pull request is gated against recorded floors
+for Verus proofs, Kani bounded model checks, Loom concurrency schedules, and
+Miri Tree Borrows execution with strict provenance.
+\end{abstract}
+
+\section{Motivation}
+Formal verification decays rapidly when proofs live outside CI. Drawing on
+Verus \cite{lattuada2023verus}, state-machine refinement
+\cite{hawblitzel2015ironfleet}, and operational Rust aliasing models
+\cite{jung2020stackedborrows,villani2025treeborrows}, \elysia{} encodes proof
+counts and approved escapes inside version-controlled ratchet manifests.
+
+\section{Ratchet Mechanics}
+The baseline records 382 Verus proof functions, 596 Kani harnesses, 45 Loom
+tests, 1{,}381 Miri tests, and 24 Miri doctests. Any reduction or unapproved
+escape fails continuous integration immediately.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

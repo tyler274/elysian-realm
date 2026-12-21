@@ -1,0 +1,12 @@
+{
+  "source_commit": "3f879828aa84377562c2f2ff35d461444bc1404b",
+  "verus_proof_fns": 382,
+  "kani_harnesses": 596,
+  "loom_tests": 45,
+  "miri_tests": 1381,
+  "miri_doctests": 24,
+  "forbid_crate_pct": "92.7%",
+  "forbid_crate_count": 90,
+  "forbid_loc_pct": "70.2%",
+  "tcb_target_pct": "88%"
+}

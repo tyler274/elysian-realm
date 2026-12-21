@@ -1,0 +1,149 @@
+# Provenance registry for citation tooltips in the Elysia book.
+# Contains original concise summaries only (zero copyrighted textbook prose).
+# Every entry preserves authorship, publication venue, license/rights status,
+# and either a verified DOI or an explicit pre-DOI waiver.
+
+[meta]
+author = "Tyler Port"
+project = "The Design and Implementation of the Elysian Realm Operating System - As I've Written"
+policy = "Original paraphrased summaries only; mandatory DOI or explicit pre-DOI waiver."
+
+[[excerpt]]
+bib_key = "klein2009sel4"
+doi = "10.1145/1629575.1629596"
+attribution = "Klein et al., SOSP '09 (ACM)"
+license = "All rights reserved (citation metadata & original paraphrase)"
+summary = "First machine-checked functional correctness proof of a general-purpose OS microkernel in Isabelle/HOL, establishing refinement from abstract specification to C implementation."
+
+[[excerpt]]
+bib_key = "klein2014sel4tocs"
+doi = "10.1145/2560537"
+attribution = "Klein et al., ACM TOCS 32(1), 2014"
+license = "All rights reserved (citation metadata & original paraphrase)"
+summary = "Extends seL4 formal assurance to binary refinement and security properties including integrity and information-flow non-interference."
+
+[[excerpt]]
+bib_key = "hawblitzel2015ironfleet"
+doi = "10.1145/2815400.2815428"
+attribution = "Hawblitzel et al., SOSP '15 (ACM)"
+license = "All rights reserved (citation metadata & original paraphrase)"
+summary = "Combines TLA-style state-machine refinement with Hoare-logic verification to prove safety and liveness properties for practical systems software."
+
+[[excerpt]]
+bib_key = "lattuada2023verus"
+doi = "10.1145/3586037"
+attribution = "Lattuada et al., PACMPL (OOPSLA), 2023"
+license = "CC BY 4.0 (paraphrased summary)"
+summary = "SMT-based verifier for Rust using linear ghost types so ownership, borrowing, and specifications share one language."
+
+[[excerpt]]
+bib_key = "donenfeld2017wireguard"
+doi = "10.14722/NDSS.2017.23160"
+attribution = "Jason A. Donenfeld, NDSS '17"
+license = "Open access proceedings (paraphrased summary)"
+summary = "Kernel-space VPN tunnel built on Noise_IKpsk2, ChaCha20-Poly1305, Curve25519, BLAKE2s, and stateless cookie DoS mitigation."
+
+[[excerpt]]
+bib_key = "villani2025treeborrows"
+doi = "10.1145/3735592"
+attribution = "Villani et al., PACMPL (PLDI), 2025"
+license = "CC BY 4.0 (paraphrased summary)"
+summary = "Tree-structured operational aliasing model for Rust implemented in Miri, accommodating practical unsafe patterns while preserving optimizations."
+
+[[excerpt]]
+bib_key = "jung2020stackedborrows"
+doi = "10.1145/3371109"
+attribution = "Jung et al., PACMPL (POPL), 2020"
+license = "CC BY 4.0 (paraphrased summary)"
+summary = "Foundational stack-based operational semantics for pointer aliasing and undefined-behavior detection in Rust."
+
+[[excerpt]]
+bib_key = "necula1997pcc"
+doi = "10.1145/263699.263712"
+attribution = "George C. Necula, POPL '97 (ACM)"
+license = "All rights reserved (citation metadata & original paraphrase)"
+summary = "Introduces proof-carrying code: producers attach checkable safety proofs so consumers validate untrusted code via a small trusted checker."
+
+[[excerpt]]
+bib_key = "levy2017tock"
+doi = "10.1145/3132747.3132786"
+attribution = "Levy et al., SOSP '17 (ACM)"
+license = "All rights reserved (citation metadata & original paraphrase)"
+summary = "Demonstrates using Rust type safety to isolate kernel components and untrusted capsules on resource-constrained hardware."
+
+[[excerpt]]
+bib_key = "levy2025tock"
+doi = "10.1145/3731569.3764828"
+attribution = "Levy et al., SOSP '25 (ACM)"
+license = "Open access / ACM (paraphrased summary)"
+summary = "Retrospective on deploying a memory-safe Rust OS kernel at production scale across millions of devices."
+
+[[excerpt]]
+bib_key = "chen2025asterinas"
+doi = "10.48550/arXiv.2506.03876"
+attribution = "Chen et al., USENIX ATC '25 / arXiv:2506.03876"
+license = "arXiv perpetual non-exclusive license (paraphrased summary)"
+summary = "Introduces the Rust framekernel architecture separating a minimal unsafe framework layer (OSTD) from safe Linux-ABI kernel services."
+
+[[excerpt]]
+bib_key = "abeni1998cbs"
+doi = "10.1109/REAL.1998.739726"
+attribution = "Abeni and Buttazzo, IEEE RTSS '98"
+license = "All rights reserved (citation metadata & original paraphrase)"
+summary = "Defines the Constant Bandwidth Server (CBS) resource-reservation algorithm over EDF for temporal isolation of real-time workloads."
+
+[[excerpt]]
+bib_key = "nist2024fips203"
+doi = "10.6028/NIST.FIPS.203"
+attribution = "NIST FIPS 203 (2024)"
+license = "U.S. Government public domain (paraphrased summary)"
+summary = "Standardizes ML-KEM (Module-Lattice-Based Key-Encapsulation Mechanism), including ML-KEM-768 used in hybrid post-quantum SSH key exchange."
+
+[[excerpt]]
+bib_key = "mckusick2014freebsd"
+doi_waiver = "ISBN 978-0321968975 (commercial textbook without DOI)"
+attribution = "McKusick, Neville-Neil, and Watson, Addison-Wesley (2nd ed., 2014)"
+license = "All rights reserved (structural reference only; zero prose copied)"
+summary = "Classic chapter organization for describing a BSD-heritage operating system kernel from boot and VM through storage, IPC, networking, and security."
+
+[[excerpt]]
+bib_key = "watson2010capsicum"
+doi_waiver = "USENIX Security '10 proceedings (pre-DOI)"
+attribution = "Watson et al., USENIX Security '10"
+license = "Open access USENIX paper (paraphrased summary)"
+summary = "Integrates fine-grained file-descriptor capabilities and capability mode into POSIX/UNIX processes to restrict ambient authority."
+
+[[excerpt]]
+bib_key = "bonwick2003zfs"
+doi_waiver = "USENIX FAST '03 proceedings (pre-DOI)"
+attribution = "Bonwick et al., USENIX FAST '03"
+license = "Open access USENIX paper (paraphrased summary)"
+summary = "Describes the pooled copy-on-write storage architecture, transactional object model, and self-healing design of ZFS."
+
+[[excerpt]]
+bib_key = "zhang2010zfs"
+doi_waiver = "USENIX FAST '10 proceedings (pre-DOI)"
+attribution = "Zhang et al., USENIX FAST '10"
+license = "Open access USENIX paper (paraphrased summary)"
+summary = "Empirical study of ZFS end-to-end block checksums and redundant reconstruction against silent data corruption."
+
+[[excerpt]]
+bib_key = "hsr_amphoreus"
+doi_waiver = "Interactive game narrative / wiki reference (no DOI)"
+attribution = "HoYoverse, Honkai: Star Rail (Amphoreus arc, 2025)"
+license = "All rights reserved (naming attribution & original analytical paraphrase)"
+summary = "Depicts Scepter delta-me13 driving epoch cycles toward Irontomb until NeiKos496 and PhiLia093 invoke Remembrance to force 33,550,336 loops of the Eternal Recurrence."
+
+[[excerpt]]
+bib_key = "hsr_as_ive_written"
+doi_waiver = "Interactive game narrative / wiki reference (no DOI)"
+attribution = "HoYoverse, Honkai: Star Rail (Version 3.7 epilogue, 2025)"
+license = "All rights reserved (naming attribution & original analytical paraphrase)"
+summary = "In-game chronicle preserving the memory of Amphoreus and its heroes across simulated epochs, inspiring the subtitle of this book."
+
+[[excerpt]]
+bib_key = "hi3_elysian_realm"
+doi_waiver = "Interactive game narrative / wiki reference (no DOI)"
+attribution = "HoYoverse, Honkai Impact 3rd (Elysian Realm arc, 2022)"
+license = "All rights reserved (naming attribution & original analytical paraphrase)"
+summary = "Digital memory-simulation archive preserving the Thirteen Flame-Chasers' legacy, centered on Elysia (Flame-Chaser #2), whose narrative variant is Cyrene."

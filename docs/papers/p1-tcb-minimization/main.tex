@@ -1,0 +1,41 @@
+\documentclass[11pt]{article}
+\usepackage{elysia-paper}
+
+\title{P1: Minimizing the Unsafe Trusted Computing Base in a Multi-Architecture Rust Kernel}
+\author{Tyler Port}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present the intra-kernel separation architecture of \elysia{}, a
+multi-architecture Rust operating system targeting \texttt{x86\_64},
+\texttt{aarch64}, and \texttt{riscv64}. By enforcing \forbidunsafe{} across
+subsystem crates and isolating hardware register access inside a compact
+audited framework layer, \elysia{} attains 92.7\% crate coverage and 70.2\%
+line coverage in safe Rust while preserving Linux ABI compatibility.
+\end{abstract}
+
+\section{Introduction}
+Traditional monolithic kernels concentrate memory-safety risk inside millions
+of lines of unchecked C. Building on the microkernel refinement tradition
+\cite{klein2009sel4,klein2014sel4tocs}, embedded Rust isolation
+\cite{levy2017tock,levy2025tock}, and framekernel decomposition
+\cite{chen2025asterinas}, \elysia{} splits every subsystem into a pure-safe
+control plane and a minimal unsafe hardware adapter.
+
+\section{Architecture and Safety Boundaries}
+Control planes validate bounds, arithmetic overflow, and state transitions
+without raw pointers. Automated TCB audits reject undocumented
+\texttt{unsafe} blocks and block regressions below recorded crate and line
+shares.
+
+\section{Evaluation Outline}
+Future revisions will report per-architecture TCB ratios, compile-time checks,
+and runtime syscall overheads across Firecracker, QEMU, and bare-metal Zen~5
+hardware.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
