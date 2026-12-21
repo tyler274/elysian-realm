@@ -93,6 +93,20 @@ license = "All rights reserved (citation metadata & original paraphrase)"
 summary = "Defines the Constant Bandwidth Server (CBS) resource-reservation algorithm over EDF for temporal isolation of real-time workloads."
 
 [[excerpt]]
+bib_key = "leijen2019mimalloc"
+doi = "10.1007/978-3-030-34175-6_13"
+attribution = "Leijen, Zorn, and de Moura, APLAS 2019 (Springer)"
+license = "All rights reserved (citation metadata & original paraphrase)"
+summary = "Introduces per-page free-list sharding and deferred cross-thread free lists for high locality, predictable latency, and low fragmentation in general-purpose allocators."
+
+[[excerpt]]
+bib_key = "kroening2014cbmc"
+doi = "10.1007/978-3-642-54862-8_26"
+attribution = "Kroening and Tautschnig, TACAS 2014 (Springer)"
+license = "All rights reserved (citation metadata & original paraphrase)"
+summary = "Bounded model checker translating low-level control flow and bit-precise arithmetic into SAT/SMT formulas; serves as the verification backend used by Kani for Rust."
+
+[[excerpt]]
 bib_key = "nist2024fips203"
 doi = "10.6028/NIST.FIPS.203"
 attribution = "NIST FIPS 203 (2024)"

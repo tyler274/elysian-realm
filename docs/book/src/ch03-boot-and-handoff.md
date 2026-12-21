@@ -1,23 +1,137 @@
 # Chapter 3. Boot Chain, Sprout UEFI & Measured Handoff
 
-A trustworthy operating system begins at power-on. Elysia boots through
-**Sprout**, a `no_std` UEFI bootloader supporting `x86_64` and `aarch64`
-with Secure Boot policy verification, Unified Kernel Image (UKI) loading,
-and TPM2 PCR measurement.
+A trustworthy operating system begins at power-on. Any invariant proved inside
+the kernel collapses if an untrusted binary can run before kernel main or alter
+the command line, initrd, or early key material unobserved. Elysia establishes
+its root of trust through **Sprout / `PhiLia093`**, a `no_std` UEFI bootloader
+supporting `x86_64` and `aarch64` with Secure Boot verification, SBAT
+revocation metadata, Boot Loader Specification (BLS) discovery, and TPM2 PCR
+measurement.
 
-## Stages of Ignition
+## 3.1. Threat Model & Trust Anchors
 
-1. **Firmware & Secure Boot Verification:** Platform firmware validates
-   Sprout against enrolled PK/KEK/`db` keys before executing boot code.
-2. **Configuration & Kernel Measurement:** Sprout parses signed Boot Loader
-   Specification entries, measures kernel, initrd, and command-line digests
-   into TPM2 PCR banks, and prepares the typed handoff structure.
-3. **Encrypted Root Unlock:** Stage 1 opens the encrypted Elysia-ZFS root
-   dataset using either interactive passphrase entry or policy-bound TPM2
-   unsealing tied to measured PCR state.
-4. **Handoff & Memory Sanitization:** Before entering kernel main, boot
-   services exit cleanly, transient key buffers are zeroized, and the kernel
-   enforces `W^X` mappings from initial page tables onward.
+The boot chain defends against four classes of early-stage compromise:
 
-This measured handoff ensures later security subsystems inherit a verifiable
-chain of integrity {{cite:klein2014sel4tocs}}.
+1. **Unauthorized boot binaries:** Mitigated by UEFI Secure Boot enforcing
+   signatures against enrolled Platform Key (`PK`), Key Exchange Key (`KEK`),
+   and Authorized Signature Database (`db`) certificates.
+2. **Rollback to vulnerable bootloaders:** Mitigated by embedded **SBAT**
+   (Secure Boot Advanced Targeting) generation counters (`sbat.csv` / `sbat.rs`)
+   that allow firmware to revoke superseded builds without burning limited `dbx`
+   slots.
+3. **Tampered kernel arguments or initrd:** Mitigated by Unified Kernel Image
+   (UKI) signing and TPM2 PCR measurement of every loaded artifact prior to
+   execution.
+4. **Silent key leakage across handoff:** Mitigated by exiting UEFI Boot
+   Services cleanly, zeroizing transient passphrase or unseal buffers, and
+   establishing strict `W^X` page-table mappings before running general kernel
+   subsystems.
+
+## 3.2. Sprout / `PhiLia093` Workspace Architecture
+
+Sprout is organized as a focused `no_std` UEFI workspace targeting
+`x86_64-unknown-uefi` and `aarch64-unknown-uefi`:
+
+| Crate | Role |
+| --- | --- |
+| `boot` | Primary UEFI entrypoint, phase executor, menu, autoconfigure, boot counter, SBAT metadata |
+| `bls` | Boot Loader Specification entry parsing and deterministic version sorting |
+| `config` | Serialization structures for declarative bootloader configuration |
+| `eficore` | Core UEFI protocol helpers and safe wrappers over firmware services |
+| `parsing` | Value stamping, template expansion, and configuration parsers |
+| `build` | Build-time generation logic and embedded metadata |
+| `nixos-tool` | Integration helper for declarative NixOS boot entries |
+| `test-payload` | Minimal payload binary used by headless boot smoke tests |
+
+Inside `boot/src/`, execution is structured around declarative **phases**
+(`phases.rs`). Each `PhaseConfiguration` forks the current `SproutContext`,
+inserts scoped configuration values, freezes the context so downstream actions
+cannot silently mutate prior inputs, and runs its action list in order. Any
+action error propagates immediately and halts the phase rather than falling
+through to an unverified boot path.
+
+Before control transfers to another EFI image or kernel, the explicit
+`before_handoff` hook performs terminal cleanup (such as clearing display state
+and releasing transient resources). Additional modules isolate boot-attempt
+counting (`boot_counter.rs`), device/driver discovery (`drivers.rs`), entry
+extractors and generators (`extractors.rs`, `generators.rs`), and interactive
+menu logic (`menu.rs`).
+
+## 3.3. The Kernel Boot Contract (`crates/elysia`)
+
+On the kernel side, the minimal handoff contract lives in `crates/elysia`—a
+zero-dependency, `#![no_std]`, `#![forbid(unsafe_code)]` crate shared across
+the kernel, bootloaders, and host tooling. It defines:
+
+- **`ELYSIA_BOOT_MAGIC`:** `0x454C_5953_4941_0001` (ASCII `"ELYSIA"` plus
+  contract revision `0x0001`), preventing misaligned or stale descriptors from
+  being interpreted as valid handoff state.
+- **`ELYSIA_KERNEL_NAME`:** `"elysia"`, used consistently by boot discovery,
+  reporting, and tooling.
+- **`ElysiaVersion`:** Structured semantic version descriptor (`major`, `minor`,
+  `patch`, optional pre-release tag) encoded identically across architectures.
+
+Because `crates/elysia` forbids `unsafe` and carries zero dependencies, any
+bootloader or verification harness can parse and check boot descriptors without
+pulling in architectural code.
+
+## 3.4. Stages of Ignition
+
+The end-to-end boot transition proceeds through five ordered stages:
+
+```text
+[1. Platform Firmware]
+   Verifies Sprout / PhiLia093 signature (PK / KEK / db) & SBAT epoch.
+         |
+         v
+[2. Declarative Boot Phases & BLS Selection]
+   Fork/freeze SproutContext; parse/sort BLS or UKI entries; enforce
+   boot-counter fallback limits on repeated failed attempts.
+         |
+         v
+[3. Measurement & Policy Check]
+   Measure kernel, initrd, and command line digests into TPM2 PCR banks;
+   parse security boot tokens (elysia.asi, elysia.spec_mitigations).
+         |
+         v
+[4. Handoff & Early Kernel Hardening]
+   Run before_handoff hook; ExitBootServices(); zeroize transient buffers;
+   install initial W^X page tables; validate ELYSIA_BOOT_MAGIC.
+         |
+         v
+[5. Stage 1 Encrypted Root Unlock]
+   Unlock encrypted elysia-zfs root dataset via interactive passphrase or
+   PCR-policy-bound TPM2 unseal, then pivot to Stage 2 userspace.
+```
+
+Stage 3 parses early security parameters fail-closed inside pure-safe policy
+models (such as `SecurityBootConfig` in `memory::asi_secret`): malformed or
+duplicate tokens are rejected cleanly rather than silently downgraded to an
+insecure default.
+
+## 3.5. Measured Integrity & Later Subsystems
+
+The chain of measurements established before Stage 4 underpins Elysia's runtime
+security guarantees, echoing the end-to-end integrity discipline formalized for
+verified microkernels {{cite:klein2014sel4tocs}}:
+
+- **Storage unlock:** TPM2 unsealing binds the `elysia-zfs` root key to the
+  exact PCR state representing the verified bootloader, kernel, initrd, and
+  command line.
+- **Address Space Isolation (ASI):** Boot configuration selects whether the
+  kernel operates in `strict`, `vmm-only`, or `off` ASI mode; untrusted
+  partitions cannot opt out even if local override flags request it.
+- **Live-system attestation:** Userspace tools can inspect measured boot state
+  without trusting mutable root-filesystem files that were not part of the
+  pre-boot digest chain.
+
+## 3.6. Verification Harness & Current Boundaries
+
+Sprout and the measured handoff path are exercised headlessly using **OVMF**
+paired with a software TPM (**`swtpm`**), booting both `x86_64` and `aarch64`
+images to validate signature checks, phase execution, BLS sorting, and clean
+exit. Emulated firmware, however, does not reproduce vendor-specific UEFI
+quirks (such as `ConOut`/GOP quirks, NVMe option ROM interactions, or platform
+TPM2 CRB timing on bare-metal Zen 5 motherboards). Bare-metal Secure Boot
+enrollment and NVRAM verification therefore remain tracked separately from
+headless CI smoke runs.
