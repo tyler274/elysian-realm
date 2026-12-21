@@ -5,6 +5,7 @@
 //! `kernel/module/signing.c`.
 
 use crate::rkmod::RkmodError;
+use ed25519_dalek::{Signature, VerifyingKey};
 
 /// Exact 28-byte magic trailer appended to signed Linux/Elysia kernel modules.
 pub const MODULE_SIG_STRING: &[u8; 28] = b"~Module signature appended~\n";
@@ -15,6 +16,12 @@ pub const PKEY_ID_PKCS7: u8 = 2;
 
 /// DER OID bytes for PKCS#7 `id-signedData` (`1.2.840.113549.1.7.2`).
 pub const OID_PKCS7_SIGNED_DATA: &[u8] = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02];
+/// DER OID bytes for `id-sha256` (`2.16.840.1.101.3.4.2.1`).
+pub const OID_SHA256: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
+/// DER OID bytes for `id-Ed25519` (`1.3.101.112`).
+pub const OID_ED25519: &[u8] = &[0x2B, 0x65, 0x70];
+/// DER OID bytes for PKCS#9 `id-messageDigest` (`1.2.840.113549.1.9.4`).
+pub const OID_MESSAGE_DIGEST: &[u8] = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x09, 0x04];
 
 /// Module signature enforcement policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,8 +131,29 @@ pub fn parse_der_tlv(input: &[u8]) -> Result<(u8, &[u8], &[u8]), RkmodError> {
     Ok((tag, value, rest))
 }
 
-/// Validates the ASN.1 DER structure of a PKCS#7/CMS `ContentInfo(SignedData)` envelope.
-pub fn verify_pkcs7_signed_data_envelope(der: &[u8]) -> Result<Pkcs7Envelope<'_>, RkmodError> {
+/// Parsed RFC 5652 §5.3 `SignerInfo` fields from a PKCS#7/CMS `SignedData`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ParsedSignerInfo<'a> {
+    /// `SignerInfo.version` (`1` for `IssuerAndSerialNumber`, `3` for `SubjectKeyIdentifier`).
+    pub version: u8,
+    /// `digestAlgorithm` OID value bytes.
+    pub digest_alg_oid: &'a [u8],
+    /// Raw DER `SET OF` encoding (`0x31 || len || value`) when `signedAttrs` is present.
+    pub signed_attrs_content: Option<&'a [u8]>,
+    /// Extracted `id-messageDigest` attribute value bytes when present inside `signedAttrs`.
+    pub message_digest: Option<&'a [u8]>,
+    /// `signatureAlgorithm` OID value bytes.
+    pub signature_alg_oid: &'a [u8],
+    /// Raw `SignatureValue` `OCTET STRING` bytes.
+    pub signature: &'a [u8],
+}
+
+/// Validates the ASN.1 DER structure of a PKCS#7/CMS `ContentInfo(SignedData)`
+/// envelope and returns both the envelope and optional `[0] IMPLICIT`
+/// certificates slice.
+fn parse_signed_data_sections(
+    der: &[u8],
+) -> Result<(Pkcs7Envelope<'_>, Option<&[u8]>), RkmodError> {
     let (outer_tag, content_info, trailing) = parse_der_tlv(der)?;
     if outer_tag != 0x30 || !trailing.is_empty() {
         return Err(RkmodError::InvalidPkcs7Envelope);
@@ -162,25 +190,21 @@ pub fn verify_pkcs7_signed_data_envelope(der: &[u8]) -> Result<Pkcs7Envelope<'_>
         return Err(RkmodError::InvalidPkcs7Envelope);
     }
 
-    // Skip optional [0] certificates and [1] crls IMPLICIT sets.
-    if let Some((tag, _, rest)) = r3.first().copied().and_then(|t| {
-        if t == 0xA0 {
-            parse_der_tlv(r3).ok()
-        } else {
-            None
+    // Optional [0] IMPLICIT certificates and [1] IMPLICIT crls sets.
+    let mut certificates = None;
+    if r3.first().copied() == Some(0xA0) {
+        let (tag, certs_val, rest) = parse_der_tlv(r3)?;
+        if tag != 0xA0 {
+            return Err(RkmodError::InvalidPkcs7Envelope);
         }
-    }) && tag == 0xA0
-    {
+        certificates = Some(certs_val);
         r3 = rest;
     }
-    if let Some((tag, _, rest)) = r3.first().copied().and_then(|t| {
-        if t == 0xA1 {
-            parse_der_tlv(r3).ok()
-        } else {
-            None
+    if r3.first().copied() == Some(0xA1) {
+        let (tag, _, rest) = parse_der_tlv(r3)?;
+        if tag != 0xA1 {
+            return Err(RkmodError::InvalidPkcs7Envelope);
         }
-    }) && tag == 0xA1
-    {
         r3 = rest;
     }
 
@@ -189,13 +213,313 @@ pub fn verify_pkcs7_signed_data_envelope(der: &[u8]) -> Result<Pkcs7Envelope<'_>
         return Err(RkmodError::InvalidPkcs7Envelope);
     }
 
-    Ok(Pkcs7Envelope {
+    Ok((
+        Pkcs7Envelope {
+            version,
+            digest_algorithms,
+            encap_content_info,
+            signer_infos,
+            envelope_sha256: sha256_digest(der),
+        },
+        certificates,
+    ))
+}
+
+/// Validates the ASN.1 DER structure of a PKCS#7/CMS `ContentInfo(SignedData)` envelope.
+pub fn verify_pkcs7_signed_data_envelope(der: &[u8]) -> Result<Pkcs7Envelope<'_>, RkmodError> {
+    parse_signed_data_sections(der).map(|(env, _)| env)
+}
+
+/// Parses an ASN.1 `AlgorithmIdentifier ::= SEQUENCE { algorithm OID, parameters ANY OPTIONAL }`.
+fn parse_algorithm_id(input: &[u8]) -> Result<(&[u8], &[u8]), RkmodError> {
+    let (seq_tag, body, rest) = parse_der_tlv(input)?;
+    if seq_tag != 0x30 {
+        return Err(RkmodError::InvalidPkcs7Envelope);
+    }
+    let (oid_tag, oid, params) = parse_der_tlv(body)?;
+    if oid_tag != 0x06 || oid.is_empty() {
+        return Err(RkmodError::InvalidPkcs7Envelope);
+    }
+    // Accept absent parameters or DER NULL (0x05 0x00).
+    if !params.is_empty() {
+        let (ptag, pval, ptail) = parse_der_tlv(params)?;
+        if ptag != 0x05 || !pval.is_empty() || !ptail.is_empty() {
+            return Err(RkmodError::InvalidPkcs7Envelope);
+        }
+    }
+    Ok((oid, rest))
+}
+
+/// Encodes a DER `SET OF` (`0x31`) wrapper around `content` for RFC 5652 §5.4
+/// `signedAttrs` signature verification.
+fn der_encode_set(content: &[u8]) -> Result<Vec<u8>, RkmodError> {
+    let len = content.len();
+    let mut out = Vec::with_capacity(len.checked_add(5).ok_or(RkmodError::OutOfBounds)?);
+    out.push(0x31);
+    if len < 128 {
+        out.push(len as u8);
+    } else if len <= 0xFF {
+        out.push(0x81);
+        out.push(len as u8);
+    } else if len <= 0xFFFF {
+        out.push(0x82);
+        out.extend_from_slice(&(len as u16).to_be_bytes());
+    } else if len <= 0xFF_FFFF {
+        out.push(0x83);
+        let be = (len as u32).to_be_bytes();
+        out.extend_from_slice(&be[1..4]);
+    } else {
+        let len_u32 = u32::try_from(len).map_err(|_| RkmodError::OutOfBounds)?;
+        out.push(0x84);
+        out.extend_from_slice(&len_u32.to_be_bytes());
+    }
+    out.extend_from_slice(content);
+    Ok(out)
+}
+
+/// Parses the first RFC 5652 §5.3 `SignerInfo` from `SignedData.signerInfos`.
+pub fn parse_pkcs7_signer_info(der: &[u8]) -> Result<ParsedSignerInfo<'_>, RkmodError> {
+    let (env, _) = parse_signed_data_sections(der)?;
+    let (si_tag, si_body, _rest_sis) = parse_der_tlv(env.signer_infos)?;
+    if si_tag != 0x30 {
+        return Err(RkmodError::InvalidPkcs7Envelope);
+    }
+
+    let (ver_tag, ver_val, r1) = parse_der_tlv(si_body)?;
+    if ver_tag != 0x02 || ver_val.len() != 1 || (ver_val[0] != 1 && ver_val[0] != 3) {
+        return Err(RkmodError::InvalidPkcs7Envelope);
+    }
+    let version = ver_val[0];
+
+    // SignerIdentifier: SEQUENCE (IssuerAndSerialNumber) or [0] IMPLICIT OCTET STRING (SKI).
+    let (sid_tag, sid_val, r2) = parse_der_tlv(r1)?;
+    if (sid_tag != 0x30 && sid_tag != 0x80) || sid_val.is_empty() {
+        return Err(RkmodError::InvalidPkcs7Envelope);
+    }
+
+    let (digest_alg_oid, mut r3) = parse_algorithm_id(r2)?;
+
+    let mut signed_attrs_content = None;
+    let mut message_digest = None;
+    if r3.first().copied() == Some(0xA0) {
+        let (sa_tag, sa_val, after_sa) = parse_der_tlv(r3)?;
+        if sa_tag != 0xA0 || sa_val.is_empty() {
+            return Err(RkmodError::InvalidPkcs7Envelope);
+        }
+        let mut cursor = sa_val;
+        while !cursor.is_empty() {
+            let (attr_tag, attr_body, next) = parse_der_tlv(cursor)?;
+            if attr_tag != 0x30 {
+                return Err(RkmodError::InvalidPkcs7Envelope);
+            }
+            let (type_tag, attr_oid, after_type) = parse_der_tlv(attr_body)?;
+            if type_tag != 0x06 {
+                return Err(RkmodError::InvalidPkcs7Envelope);
+            }
+            let (set_tag, set_val, attr_tail) = parse_der_tlv(after_type)?;
+            if set_tag != 0x31 || set_val.is_empty() || !attr_tail.is_empty() {
+                return Err(RkmodError::InvalidPkcs7Envelope);
+            }
+            if attr_oid == OID_MESSAGE_DIGEST {
+                if message_digest.is_some() {
+                    return Err(RkmodError::InvalidPkcs7Envelope);
+                }
+                let (md_tag, md_bytes, md_tail) = parse_der_tlv(set_val)?;
+                if md_tag != 0x04 || !md_tail.is_empty() {
+                    return Err(RkmodError::InvalidPkcs7Envelope);
+                }
+                message_digest = Some(md_bytes);
+            }
+            cursor = next;
+        }
+        signed_attrs_content = Some(sa_val);
+        r3 = after_sa;
+    }
+
+    let (signature_alg_oid, r4) = parse_algorithm_id(r3)?;
+    let (sig_tag, signature, r5) = parse_der_tlv(r4)?;
+    if sig_tag != 0x04 || signature.is_empty() {
+        return Err(RkmodError::InvalidPkcs7Envelope);
+    }
+
+    // Optional unsignedAttrs [1] IMPLICIT.
+    if !r5.is_empty() {
+        let (ua_tag, _, ua_tail) = parse_der_tlv(r5)?;
+        if ua_tag != 0xA1 || !ua_tail.is_empty() {
+            return Err(RkmodError::InvalidPkcs7Envelope);
+        }
+    }
+
+    Ok(ParsedSignerInfo {
         version,
-        digest_algorithms,
-        encap_content_info,
-        signer_infos,
-        envelope_sha256: sha256_digest(der),
+        digest_alg_oid,
+        signed_attrs_content,
+        message_digest,
+        signature_alg_oid,
+        signature,
     })
+}
+
+/// Extracts raw 32-byte Ed25519 public keys from any X.509 certificates carried
+/// in `SignedData.certificates [0]`.
+fn extract_embedded_ed25519_keys(certificates: &[u8]) -> Vec<[u8; 32]> {
+    let mut keys = Vec::new();
+    let mut cursor = certificates;
+    while let Ok((cert_tag, cert_body, rest)) = parse_der_tlv(cursor) {
+        cursor = rest;
+        if cert_tag != 0x30 {
+            continue;
+        }
+        let Ok((tbs_tag, tbs_body, _)) = parse_der_tlv(cert_body) else {
+            continue;
+        };
+        if tbs_tag != 0x30 {
+            continue;
+        }
+        // TBSCertificate: [0] version?, serialNumber, signature, issuer, validity, subject, subjectPublicKeyInfo
+        let mut t = tbs_body;
+        if t.first().copied() == Some(0xA0) {
+            let Ok((_, _, next)) = parse_der_tlv(t) else {
+                continue;
+            };
+            t = next;
+        }
+        let mut ok = true;
+        for _ in 0..5 {
+            let Ok((_, _, next)) = parse_der_tlv(t) else {
+                ok = false;
+                break;
+            };
+            t = next;
+        }
+        if !ok {
+            continue;
+        }
+        let Ok((spki_tag, spki_body, _)) = parse_der_tlv(t) else {
+            continue;
+        };
+        if spki_tag != 0x30 {
+            continue;
+        }
+        let Ok((alg_oid, after_alg)) = parse_algorithm_id(spki_body) else {
+            continue;
+        };
+        if alg_oid != OID_ED25519 {
+            continue;
+        }
+        let Ok((bs_tag, bs_val, bs_tail)) = parse_der_tlv(after_alg) else {
+            continue;
+        };
+        if bs_tag == 0x03 && bs_tail.is_empty() && bs_val.len() == 33 && bs_val[0] == 0 {
+            let mut pk = [0u8; 32];
+            pk.copy_from_slice(&bs_val[1..33]);
+            keys.push(pk);
+        }
+    }
+    keys
+}
+
+/// Pure-Rust Ed25519 PKCS#7/CMS [`ModuleCryptoVerifier`] backed by `ed25519-dalek`.
+///
+/// Validates:
+/// - `SignedData` ASN.1 DER envelope and RFC 5652 `SignerInfo`;
+/// - `digestAlgorithm` is `id-sha256` (`2.16.840.1.101.3.4.2.1`);
+/// - `signatureAlgorithm` is `id-Ed25519` (`1.3.101.112`) with a 64-byte signature;
+/// - when `signedAttrs` is present, `id-messageDigest` matches `payload_sha256`
+///   and verifies `Ed25519::verify_strict` over the canonical `SET OF` (`0x31`)
+///   re-encoded `signedAttrs` (RFC 5652 §5.4);
+/// - when `signedAttrs` is absent (detached mode), verifies `Ed25519::verify_strict`
+///   over `payload_sha256`.
+///
+/// Returns `sha256_digest(&verifying_key_bytes)` as the signer fingerprint so
+/// [`verify_module_signature`] enforces the trusted keyring set.
+///
+/// RSA and ECDSA (P-256/P-384) `signatureAlgorithm` OIDs are rejected cleanly
+/// with [`RkmodError::UnsupportedSignatureFormat`].
+#[derive(Clone, Debug)]
+pub struct Ed25519Pkcs7Verifier {
+    trusted_public_keys: Vec<[u8; 32]>,
+}
+
+impl Ed25519Pkcs7Verifier {
+    /// Constructs a verifier trusting the supplied raw 32-byte Ed25519 public keys.
+    #[must_use]
+    pub fn new(trusted_public_keys: Vec<[u8; 32]>) -> Self {
+        Self {
+            trusted_public_keys,
+        }
+    }
+
+    /// Returns the SHA-256 fingerprint associated with a raw 32-byte Ed25519 public key.
+    #[must_use]
+    pub fn key_fingerprint(public_key: &[u8; 32]) -> [u8; 32] {
+        sha256_digest(public_key)
+    }
+
+    /// Returns the SHA-256 fingerprints of all trusted public keys in this verifier.
+    #[must_use]
+    pub fn trusted_fingerprints(&self) -> Vec<[u8; 32]> {
+        self.trusted_public_keys
+            .iter()
+            .map(Self::key_fingerprint)
+            .collect()
+    }
+}
+
+impl ModuleCryptoVerifier for Ed25519Pkcs7Verifier {
+    fn verify_pkcs7(
+        &self,
+        payload_sha256: &[u8; 32],
+        pkcs7_der: &[u8],
+    ) -> Result<[u8; 32], RkmodError> {
+        let (_env, certs_opt) = parse_signed_data_sections(pkcs7_der)?;
+        let si = parse_pkcs7_signer_info(pkcs7_der)?;
+
+        if si.digest_alg_oid != OID_SHA256 {
+            return Err(RkmodError::UnsupportedSignatureFormat);
+        }
+        if si.signature_alg_oid != OID_ED25519 {
+            return Err(RkmodError::UnsupportedSignatureFormat);
+        }
+        let sig_bytes: [u8; 64] = si
+            .signature
+            .try_into()
+            .map_err(|_| RkmodError::SignatureRejected)?;
+        let signature = Signature::from_bytes(&sig_bytes);
+
+        let message_buf: Vec<u8>;
+        let message: &[u8] = if let Some(sa_content) = si.signed_attrs_content {
+            let md = si.message_digest.ok_or(RkmodError::InvalidPkcs7Envelope)?;
+            if md != payload_sha256 {
+                return Err(RkmodError::SignatureRejected);
+            }
+            message_buf = der_encode_set(sa_content)?;
+            &message_buf
+        } else {
+            payload_sha256
+        };
+
+        // Prefer embedded X.509 Ed25519 keys when present so untrusted embedded
+        // certs still propagate their fingerprint to `verify_module_signature`.
+        let embedded = certs_opt
+            .map(extract_embedded_ed25519_keys)
+            .unwrap_or_default();
+        let candidates: &[[u8; 32]] = if embedded.is_empty() {
+            &self.trusted_public_keys
+        } else {
+            &embedded
+        };
+
+        for pk in candidates {
+            let Ok(vk) = VerifyingKey::from_bytes(pk) else {
+                continue;
+            };
+            if vk.verify_strict(message, &signature).is_ok() {
+                return Ok(Self::key_fingerprint(pk));
+            }
+        }
+        Err(RkmodError::SignatureRejected)
+    }
 }
 
 /// Parses and bounds-checks the trailing signature header and payload slices

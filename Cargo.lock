@@ -469,6 +469,7 @@ version = "0.1.0-alpha.2"
 dependencies = [
  "clap",
  "crossterm",
+ "ed25519-dalek",
  "ratatui",
  "russh",
  "russh-sftp",
