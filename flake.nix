@@ -48,6 +48,7 @@
       zfs-provision = pkgs.callPackage ./nix/packages/zfs-provision { };
       elysian-hw-p16-gen2-oracle = pkgs.callPackage ./nix/packages/hw-oracles/p16-gen2.nix { };
       elysian-hw-surface-arm64-oracle = pkgs.callPackage ./nix/packages/hw-oracles/surface-arm64.nix { };
+      elysian-cyrene-preflight = pkgs.callPackage ./nix/packages/hw-oracles/cyrene-preflight.nix { };
       elysian-sandbox = import ./nix/packages/elysian-sandbox { inherit pkgs; };
       live-usb-oracle = pkgs.callPackage ./nix/packages/live-usb-oracle {
         cyreneZfsProvision = zfs-provision;
@@ -174,6 +175,7 @@
         default = elysian-realm;
         inherit elysian-realm live-usb-oracle zfs-provision;
         inherit elysian-hw-p16-gen2-oracle elysian-hw-surface-arm64-oracle;
+        inherit elysian-cyrene-preflight;
         elysian-live-usb-zfs-harness = live-usb-zfs-harness;
         inherit
           elysian-eac-oracle
@@ -213,6 +215,7 @@
         elysian-isolation-audit = mkApp elysian-isolation-audit;
         elysian-hw-p16-gen2-oracle = mkApp elysian-hw-p16-gen2-oracle;
         elysian-hw-surface-arm64-oracle = mkApp elysian-hw-surface-arm64-oracle;
+        elysian-cyrene-preflight = mkApp elysian-cyrene-preflight;
         # Migrated Elysian sandbox & oracle suite (23Q-1a, DAB-662).
         elysian-live-usb-oracle = mkApp live-usb-oracle;
         elysian-cyrene-hw-oracle = mkApp cyrene-hw-oracle.elysian-cyrene-hw-oracle;
@@ -250,6 +253,7 @@
       checks.${system} = {
         inherit elysian-realm live-usb-oracle zfs-provision;
         inherit elysian-hw-p16-gen2-oracle elysian-hw-surface-arm64-oracle;
+        inherit elysian-cyrene-preflight;
       };
 
       lib = {
