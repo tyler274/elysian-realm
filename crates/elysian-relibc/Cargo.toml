@@ -1,0 +1,20 @@
+[workspace]
+
+[package]
+name = "elysian-relibc"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-Rust #![no_std] #![forbid(unsafe_code)] elysian-relibc ABI v1 bridge: POSIX syscall marshalling, ElyMalloc hooks, pthread/futex primitives, and curie-libc-oracle conformance harness"
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
