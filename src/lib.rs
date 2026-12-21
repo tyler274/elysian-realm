@@ -19,6 +19,7 @@ pub mod install;
 pub mod json;
 pub mod live_ai;
 pub mod live_usb;
+pub mod ocap;
 pub mod oci;
 pub mod oracle;
 pub mod privilege;
