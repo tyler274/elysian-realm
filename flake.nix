@@ -34,7 +34,7 @@
 
       elysian-realm = pkgs.rustPlatform.buildRustPackage {
         pname = "elysian-realm";
-        version = "0.1.0-alpha.1";
+        version = "0.1.0-alpha.2";
         src = self;
         cargoLock.lockFile = ./Cargo.lock;
         meta = {

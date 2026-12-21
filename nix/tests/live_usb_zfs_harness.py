@@ -15,8 +15,12 @@ and `cyrene-zfs-provision` tooling across three modes:
   image  Host file-backed disk image GPT layout check (`sgdisk` when available)
          and OpenZFS `zdb` check (`skipped` when privileged loopback/`zpool` is unavailable).
 
-  qemu   Dispatches `curie_live_usb_oracle.py --mode install|full` under headless
+  qemu   Dispatches `curie_live_usb_oracle.py --mode install` under headless
          QEMU + OVMF when `--iso`, QEMU, and OVMF firmware paths are supplied.
+
+  full   Dispatches `curie_live_usb_oracle.py --mode full` (install, clean live
+         ISO shutdown, and ISO-less post-install reboot from target NVMe ESP)
+         after validating the reboot QEMU argv.
 
 Pure Python 3 standard library; zero external runtime dependencies.
 """
@@ -34,7 +38,7 @@ import tempfile
 from typing import Any, Sequence
 
 SCHEMA_VERSION = 1
-VALID_MODES = ("plan", "image", "qemu")
+VALID_MODES = ("plan", "image", "qemu", "full")
 VALID_TOPOLOGIES = ("mirror", "raidz1", "raidz2", "raidz3")
 DISK_COUNTS = {
     "mirror": 2,
@@ -104,6 +108,35 @@ def build_headless_qemu_argv(
     for flag in FORBIDDEN_INLINE_SECRET_MARKERS:
         if any(tok == flag or tok.startswith(f"{flag}=") for tok in argv):
             raise HarnessError(f"refusing secret-bearing QEMU argv flag: {flag}")
+    return argv
+
+
+def build_post_install_reboot_argv(
+    *,
+    qemu_bin: str,
+    ovmf_code: str,
+    ovmf_vars: str,
+    disk_paths: list[str],
+    memory_mib: int = 4096,
+    smp: int = 4,
+    accel: str = "tcg",
+) -> list[str]:
+    """Construct an ISO-less headless QEMU q35 + OVMF argv booting the installed target."""
+    argv = build_headless_qemu_argv(
+        qemu_bin=qemu_bin,
+        ovmf_code=ovmf_code,
+        ovmf_vars=ovmf_vars,
+        disk_paths=disk_paths,
+        iso_path=None,
+        memory_mib=memory_mib,
+        smp=smp,
+        accel=accel,
+    )
+    if "-cdrom" in argv:
+        raise HarnessError("post-install reboot argv must not attach an ISO (-cdrom)")
+    for idx in range(len(argv) - 1):
+        if argv[idx] == "-boot" and argv[idx + 1] == "d":
+            raise HarnessError("post-install reboot argv must not boot from CD (-boot d)")
     return argv
 
 
@@ -442,10 +475,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         elif args.mode == "image":
             checks = run_image_check(args.elysian_bin)
-        elif args.mode == "qemu":
+        elif args.mode in ("qemu", "full"):
+            is_full = args.mode == "full"
+            oracle_mode = "full" if is_full else "install"
+            # Pre-validate ISO-less post-install reboot argv in --mode full.
+            if is_full:
+                probe_disks = [f"/var/tmp/rpool-{i}.img" for i in range(DISK_COUNTS[args.topology])]
+                build_post_install_reboot_argv(
+                    qemu_bin=args.qemu_bin,
+                    ovmf_code=args.ovmf_code,
+                    ovmf_vars=args.ovmf_vars,
+                    disk_paths=probe_disks,
+                )
             missing_reason: str | None = None
             if args.iso is None or not args.iso.is_file():
-                missing_reason = "--mode qemu requires an existing --iso PATH"
+                missing_reason = f"--mode {args.mode} requires an existing --iso PATH"
             elif shutil.which(args.qemu_bin) is None:
                 missing_reason = f"QEMU binary not found on PATH: {args.qemu_bin}"
             elif not Path(args.ovmf_code).is_file() or not Path(args.ovmf_vars).is_file():
@@ -459,6 +503,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                             "detail": missing_reason,
                         }
                     )
+                    if is_full:
+                        checks.append(
+                            {
+                                "name": "live_usb_oracle_qemu_reboot",
+                                "status": "skipped",
+                                "detail": missing_reason,
+                            }
+                        )
                 else:
                     raise HarnessError(missing_reason)
             else:
@@ -474,7 +526,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "-B",
                         str(oracle_py),
                         "--mode",
-                        "install",
+                        oracle_mode,
                         "--iso",
                         str(args.iso),
                         "--rpool-topology",
@@ -489,7 +541,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     check=False,
                 )
                 if proc.returncode != 0:
-                    raise HarnessError(f"live-usb-oracle qemu run failed (rc={proc.returncode})")
+                    raise HarnessError(
+                        f"live-usb-oracle {oracle_mode} run failed (rc={proc.returncode})"
+                    )
                 checks.append(
                     {
                         "name": "live_usb_oracle_qemu_install",
@@ -497,6 +551,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                         "detail": f"completed headless QEMU OVMF install oracle ({args.topology})",
                     }
                 )
+                if is_full:
+                    checks.append(
+                        {
+                            "name": "live_usb_oracle_qemu_reboot",
+                            "status": "pass",
+                            "detail": (
+                                f"completed ISO-less post-install OVMF reboot check ({args.topology})"
+                            ),
+                        }
+                    )
     except (HarnessError, OSError) as exc:
         errors.append(str(exc))
 
