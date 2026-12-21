@@ -1,5 +1,7 @@
 # Chapter 1. Introduction & Architecture Overview
 
+Welcome to *As I've Written - The Design and Implementation of the Elysian Realm Operating System* by Tyler Port.
+
 **Elysia** is a multi-architecture, memory-safe operating system stack
 targeting `x86_64`, `aarch64`, and `riscv64` with Linux ABI compatibility,
 end-to-end verified storage, sovereign networking, and hard real-time

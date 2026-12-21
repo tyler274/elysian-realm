@@ -37,6 +37,17 @@ class M12DocsTests(unittest.TestCase):
         for ch in chapters:
             self.assertIn(ch.name, summary)
 
+    def test_official_book_title_consistent(self) -> None:
+        title = "As I've Written - The Design and Implementation of the Elysian Realm Operating System"
+        for rel in (
+            "docs/book/book.toml",
+            "docs/book/README.md",
+            "docs/book/src/preface.md",
+            "docs/book/src/SUMMARY.md",
+            "docs/book/src/ch01-introduction.md",
+        ):
+            self.assertIn(title, (ROOT / rel).read_text(encoding="utf-8"), rel)
+
     def test_eight_papers_present(self) -> None:
         papers_dir = ROOT / "docs" / "papers"
         mains = sorted(papers_dir.glob("p*/main.tex"))

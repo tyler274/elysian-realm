@@ -1,5 +1,5 @@
 [book]
-title = "The Design and Implementation of the Elysia Operating System"
+title = "As I've Written - The Design and Implementation of the Elysian Realm Operating System"
 authors = ["Tyler Port"]
 language = "en"
 src = "src"

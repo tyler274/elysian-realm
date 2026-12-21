@@ -1,4 +1,4 @@
-# The Design and Implementation of the Elysia Operating System
+# As I've Written - The Design and Implementation of the Elysian Realm Operating System
 
 Author: **Tyler Port**
 
