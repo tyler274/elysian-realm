@@ -40,6 +40,11 @@ EXIT_FAIL = 1
 EXIT_INCOMPLETE = 2
 SCAFFOLD_EXIT = 2
 
+# Ensure sibling adapter imports work both in-tree and from Nix store pylib.
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
 X86_64_V4_FLAGS = ("avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl")
 
 # Oracles named by TYL-356 / Wave 19 that the flake does not define yet.
@@ -230,6 +235,67 @@ ORACLES: tuple[Oracle, ...] = (
         ("--host-probe", "--stage", "2", "--out", "{tmp}/browser-oracle.json", "--quiet"),
         kvm=False,
         json_artifact="browser-oracle.json",
+    ),
+    # Wave 26-32 VM soak, UX, P2P, benchmark, dual-boot, bootnext, and torture harnesses (DAB-697).
+    Oracle(
+        "elysian-cyrene-vm-e2e-soak",
+        "elysian-cyrene-vm-e2e-soak",
+        ("run", "--workdir", "{tmp}/soak", "--out", "{tmp}/elysian-cyrene-vm-e2e-soak.json"),
+        kvm=False,
+        json_artifact="elysian-cyrene-vm-e2e-soak.json",
+    ),
+    Oracle(
+        "elysia-installer-ux-vm",
+        "elysia-installer-ux-vm",
+        ("qemu-cmd",),
+        kvm=False,
+    ),
+    Oracle(
+        "elysian-cuda-p2p-oracle",
+        "elysian-cuda-p2p-oracle",
+        ("self-test", "--out", "{tmp}/elysian-cuda-p2p-oracle.json"),
+        kvm=False,
+        json_artifact="elysian-cuda-p2p-oracle.json",
+    ),
+    Oracle(
+        "elysian-stage4-bench",
+        "elysian-stage4-bench",
+        ("run", "--out", "{tmp}/elysian-stage4-bench.json"),
+        kvm=False,
+        json_artifact="elysian-stage4-bench.json",
+    ),
+    Oracle(
+        "elysian-thinkpad-p16-oracle",
+        "elysian-thinkpad-p16-oracle",
+        ("plan", "--out", "{tmp}/elysian-thinkpad-p16-oracle.json"),
+        kvm=False,
+        json_artifact="elysian-thinkpad-p16-oracle.json",
+    ),
+    Oracle(
+        "elysian-rpool-dualboot-gate",
+        "elysian-rpool-dualboot-gate",
+        ("plan", "--out", "{tmp}/elysian-rpool-dualboot-gate.json"),
+        kvm=False,
+        json_artifact="elysian-rpool-dualboot-gate.json",
+    ),
+    Oracle(
+        "elysian-cyrene-bootnext-preflight",
+        "elysian-cyrene-bootnext-preflight",
+        ("self-test",),
+        kvm=False,
+    ),
+    Oracle(
+        "elysian-zfs-torture",
+        "elysian-zfs-torture",
+        ("self-test",),
+        kvm=False,
+    ),
+    Oracle(
+        "elysian-scratch-hw-torture",
+        "elysian-scratch-hw-torture",
+        ("self-test", "--out", "{tmp}/elysian-scratch-hw-torture.json"),
+        kvm=False,
+        json_artifact="elysian-scratch-hw-torture.json",
     ),
     Oracle("elysian-abi-oracle", "elysian-abi-oracle", ("--linux-oracle", "--quiet")),
     Oracle("elysian-abi-oracle-capability", "elysian-abi-oracle", ("--capability-sandbox", "--linux-oracle", "--quiet")),
@@ -509,6 +575,163 @@ def _classify_with_artifact(
             return "skipped:no-moss-kernel", "QEMU q35 probe passed; set ELYSIAN_MOSS_KERNEL_DIR to run matrix check"
         if tiers.get("emulated_qemu_q35") == "skipped:no-qemu":
             return "skipped:no-qemu", "qemu-system-x86_64 not available"
+    if oracle.name == "elysian-cyrene-vm-e2e-soak":
+        if (
+            isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == "elysian-cyrene-vm-e2e-soak/v1"
+            and artifact_payload.get("accounting_ok") is True
+            and artifact_payload.get("read_only_host") is True
+            and artifact_payload.get("host_devices_touched") == []
+            and artifact_payload.get("secrets_read") is False
+            and isinstance(artifact_payload.get("overall"), dict)
+        ):
+            ov = artifact_payload["overall"].get("verdict")
+            if rc == 0 and ov == "pass":
+                return "pass", None
+            if rc == SCAFFOLD_EXIT and ov == "incomplete":
+                return (
+                    "skipped:hardware-required",
+                    "Cyrene VM soak prerequisites checked; pass --bringup-summary for live N=3 KVM evidence",
+                )
+        return "fail", f"elysian-cyrene-vm-e2e-soak exited {rc} without valid read-only soak report"
+    if oracle.name == "elysia-installer-ux-vm" and rc == 0:
+        try:
+            payload = json.loads(stdout)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict) and payload.get("status") == "skipped:no-vm-image":
+            return (
+                "skipped:hardware-required",
+                "Installer UX VM QEMU command validated; no VM image supplied",
+            )
+        return "fail", "elysia-installer-ux-vm exited 0 without valid qemu-cmd status"
+    if oracle.name == "elysian-cuda-p2p-oracle":
+        if (
+            isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == "elysian-cuda-p2p-oracle/v1"
+            and artifact_payload.get("accounting_ok") is True
+            and artifact_payload.get("read_only") is True
+            and type(artifact_payload.get("writes_performed")) is int
+            and artifact_payload.get("writes_performed") == 0
+            and isinstance(artifact_payload.get("overall"), dict)
+        ):
+            ov = artifact_payload["overall"].get("verdict")
+            if rc == 0 and ov == "pass":
+                return "pass", None
+            if rc == SCAFFOLD_EXIT and ov == "incomplete":
+                return (
+                    "skipped:hardware-required",
+                    "CUDA SDK / Linux 7.4 io_uring dma-buf P2P self-test passed; live GPU/NVMe hardware probe skipped",
+                )
+        return "fail", f"elysian-cuda-p2p-oracle exited {rc} without valid read-only report"
+    if oracle.name == "elysian-stage4-bench":
+        if (
+            isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema_version") == "elysian-stage4-bench/v1"
+            and artifact_payload.get("all_budgets_ok") is True
+        ):
+            if rc == 0 and artifact_payload.get("status") == "pass" and artifact_payload.get("hardware_blocked") is False:
+                return "pass", None
+            if rc == SCAFFOLD_EXIT and artifact_payload.get("reason") == "skipped:hardware-required":
+                return (
+                    "skipped:hardware-required",
+                    "Stage 4 differential benchmark budgets passed on synthetic-offline fixtures; bare-metal run required",
+                )
+        return "fail", f"elysian-stage4-bench exited {rc} without valid passing budgets report"
+    if oracle.name == "elysian-thinkpad-p16-oracle":
+        if (
+            isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == "elysian-thinkpad-p16-oracle/v1"
+            and artifact_payload.get("accounting_ok") is True
+            and artifact_payload.get("read_only") is True
+            and isinstance(artifact_payload.get("overall"), dict)
+        ):
+            ov = artifact_payload["overall"].get("verdict")
+            if rc == 0 and ov == "pass":
+                return "pass", None
+            if rc == SCAFFOLD_EXIT and ov == "incomplete":
+                return (
+                    "skipped:hardware-required",
+                    "ThinkPad P16 Gen 2 (21FA002TUS) oracle matrix validated; physical hardware required",
+                )
+        return "fail", f"elysian-thinkpad-p16-oracle exited {rc} without valid read-only report"
+    if oracle.name == "elysian-rpool-dualboot-gate":
+        if (
+            isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == "elysian-rpool-dualboot-gate/v1"
+            and artifact_payload.get("accounting_ok") is True
+            and isinstance(artifact_payload.get("overall"), dict)
+        ):
+            ov = artifact_payload["overall"].get("verdict")
+            if rc == 0 and ov == "pass":
+                return "pass", None
+            if rc == SCAFFOLD_EXIT and ov == "incomplete" and artifact_payload.get("dualboot_authorized") is False:
+                return (
+                    "skipped:hardware-required",
+                    "Dual-boot readiness 10-gate plan validated (unauthorized by default); manifest and hardware certs required",
+                )
+        return "fail", f"elysian-rpool-dualboot-gate exited {rc} without valid fail-closed report"
+    if oracle.name == "elysian-cyrene-bootnext-preflight" and rc == 0:
+        try:
+            payload = json.loads(stdout)
+        except json.JSONDecodeError:
+            payload = None
+        if (
+            isinstance(payload, dict)
+            and payload.get("schema") == "elysian-cyrene-bootnext-preflight/v1"
+            and payload.get("accounting_ok") is True
+            and payload.get("read_only") is True
+            and payload.get("nvram_mutated") is False
+            and payload.get("primary_esp_untouched") is True
+            and type(payload.get("writes_performed")) is int
+            and payload.get("writes_performed") == 0
+            and type(payload.get("failed")) is int
+            and payload.get("failed") == 0
+            and isinstance(payload.get("overall"), dict)
+            and payload["overall"].get("verdict") == "pass"
+        ):
+            return "pass", None
+        return "fail", "elysian-cyrene-bootnext-preflight exited 0 without valid read-only passing report"
+    if oracle.name == "elysian-zfs-torture" and rc == 0:
+        try:
+            payload = json.loads(stdout)
+        except json.JSONDecodeError:
+            payload = None
+        if (
+            isinstance(payload, dict)
+            and payload.get("schema") == "elysian-zfs-torture/v1"
+            and payload.get("accounting_ok") is True
+            and type(payload.get("failed")) is int
+            and payload.get("failed") == 0
+            and isinstance(payload.get("overall"), dict)
+        ):
+            ov = payload["overall"].get("verdict")
+            if ov == "pass" and type(payload.get("skipped")) is int and payload.get("skipped") == 0:
+                return "pass", None
+            if ov == "incomplete":
+                return (
+                    "skipped:hardware-required",
+                    f"Synthetic ZFS torture checks passed ({payload.get('passed')}/{payload.get('total')}); OpenZFS live hook skipped",
+                )
+        return "fail", "elysian-zfs-torture exited 0 without valid torture accounting report"
+    if oracle.name == "elysian-scratch-hw-torture":
+        if (
+            rc == 0
+            and isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == "elysian-scratch-hw-torture/v1"
+            and artifact_payload.get("dry_run") is True
+            and type(artifact_payload.get("writes_performed")) is int
+            and artifact_payload.get("writes_performed") == 0
+            and artifact_payload.get("ok") is True
+            and artifact_payload.get("argv_errors") == []
+        ):
+            if artifact_payload.get("scope") == "synthetic-fixture":
+                return (
+                    "skipped:hardware-required",
+                    "Scratch NVMe/USB torture guard self-test passed on synthetic fixtures; dedicated scratch hardware required",
+                )
+            return "pass", None
+        return "fail", f"elysian-scratch-hw-torture exited {rc} without valid dry-run self-test report"
     return classify(oracle, rc, stdout)
 
 
@@ -521,8 +744,8 @@ def run_oracle(
 ) -> dict:
     with tempfile.TemporaryDirectory(prefix="elysian-assurance-gate.") as td:
         tmp_out = Path(td) / "out"
-        if oracle.name in ("elysian-zts-runner", "elysian-bpf-oracle"):
-            # elysian-zts-runner and elysian-bpf-oracle write output files without creating parent directories.
+        if oracle.json_artifact or oracle.name in ("elysian-zts-runner", "elysian-bpf-oracle", "elysian-cyrene-vm-e2e-soak"):
+            # Ensure output parent exists before invoking harnesses that open --out directly.
             tmp_out.mkdir(parents=True, exist_ok=True)
         cmd = [
             binary,
@@ -636,6 +859,40 @@ def run_oracle(
                     "checks": artifact_payload.get("checks", []),
                     "overall": artifact_payload.get("overall"),
                 }
+            elif oracle.name in (
+                "elysian-cyrene-vm-e2e-soak",
+                "elysian-cuda-p2p-oracle",
+                "elysian-thinkpad-p16-oracle",
+                "elysian-rpool-dualboot-gate",
+            ):
+                summary = {
+                    "name": oracle.json_artifact,
+                    "schema": artifact_payload.get("schema"),
+                    "accounting_ok": artifact_payload.get("accounting_ok"),
+                    "counts": artifact_payload.get("counts"),
+                    "overall": artifact_payload.get("overall"),
+                }
+            elif oracle.name == "elysian-stage4-bench":
+                summary = {
+                    "name": oracle.json_artifact,
+                    "schema_version": artifact_payload.get("schema_version"),
+                    "evidence_kind": artifact_payload.get("evidence_kind"),
+                    "all_budgets_ok": artifact_payload.get("all_budgets_ok"),
+                    "status": artifact_payload.get("status"),
+                    "reason": artifact_payload.get("reason"),
+                    "tracking_ref": artifact_payload.get("tracking_ref"),
+                }
+            elif oracle.name == "elysian-scratch-hw-torture":
+                summary = {
+                    "name": oracle.json_artifact,
+                    "schema": artifact_payload.get("schema"),
+                    "mode": artifact_payload.get("mode"),
+                    "scope": artifact_payload.get("scope"),
+                    "dry_run": artifact_payload.get("dry_run"),
+                    "writes_performed": artifact_payload.get("writes_performed"),
+                    "ok": artifact_payload.get("ok"),
+                    "torture_stages": artifact_payload.get("torture_stages"),
+                }
             else:
                 summary = {
                     "name": oracle.json_artifact,
@@ -685,6 +942,55 @@ def exit_code(verdict: str) -> int:
     return {"pass": EXIT_PASS, "fail": EXIT_FAIL}.get(verdict, EXIT_INCOMPLETE)
 
 
+def _ingest_bringup_summary(path: Path | None) -> dict:
+    if path is None:
+        return {
+            "oracle": "elysian-cyrene-live-bringup",
+            "verdict": "skipped:hardware-required",
+            "rc": None,
+            "detail": "No --bringup-summary supplied; pass a validated elysian-cyrene-live-bringup/v1 summary.json",
+        }
+    import bringup_summary_adapter  # noqa: PLC0415
+
+    return bringup_summary_adapter.ingest_live_bringup_summary(
+        path,
+        oracle_name="elysian-cyrene-live-bringup",
+        missing_as_skipped=False,
+    )
+
+
+def render_markdown(report: Mapping[str, object]) -> str:
+    """Render a deterministic Markdown release-readiness table from a gate report."""
+    ov = report.get("overall") if isinstance(report.get("overall"), Mapping) else {}
+    counts = ov.get("counts") if isinstance(ov.get("counts"), Mapping) else {}
+    host = report.get("host") if isinstance(report.get("host"), Mapping) else {}
+    lines = [
+        "# Elysian Assurance Gate Report",
+        "",
+        f"- **Schema**: `{report.get('schema', SCHEMA)}`",
+        f"- **Overall verdict**: `{ov.get('verdict', 'unknown')}` "
+        f"(pass={counts.get('pass', 0)}, fail={counts.get('fail', 0)}, "
+        f"scaffold={counts.get('scaffold', 0)}, skipped={counts.get('skipped', 0)}, "
+        f"total={ov.get('total', 0)})",
+        f"- **Host**: `kvm={host.get('kvm')}`, `x86_64_v4={host.get('x86_64_v4')}`",
+        "",
+        "| Oracle | Verdict | Exit | Duration (s) | Detail |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    oracles = report.get("oracles") if isinstance(report.get("oracles"), list) else []
+    for entry in oracles:
+        if not isinstance(entry, Mapping):
+            continue
+        name = str(entry.get("oracle", ""))
+        verdict = str(entry.get("verdict", ""))
+        rc = "-" if entry.get("rc") is None else str(entry.get("rc"))
+        dur = "-" if entry.get("duration_s") is None else f"{entry.get('duration_s')}"
+        detail = str(entry.get("detail") or "").replace("|", "\\|").replace("\n", " ")
+        lines.append(f"| `{name}` | `{verdict}` | {rc} | {dur} | {detail} |")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def run_gate(
     oracles: Sequence[Oracle],
     *,
@@ -697,6 +1003,8 @@ def run_gate(
     progress: Callable[[str], None] = lambda _msg: None,
     artifact_out_dir: Path | None = None,
     env: Mapping[str, str] | None = None,
+    bringup_summary: Path | None = None,
+    include_bringup_summary: bool = False,
 ) -> dict:
     lookup = os.environ if env is None else env
     results = []
@@ -711,6 +1019,8 @@ def run_gate(
         res = run_oracle(oracle, resolve(oracle), timeout, artifact_out_dir=artifact_out_dir)
         progress(f"elysian-assurance-gate: {oracle.name}: {res['verdict']} ({res['duration_s']}s)")
         results.append(res)
+    if include_bringup_summary or bringup_summary is not None:
+        results.append(_ingest_bringup_summary(bringup_summary))
     return {
         "schema": SCHEMA,
         "host": {"kvm": has_kvm, "x86_64_v4": has_v4},
@@ -727,6 +1037,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--skip", action="append", default=[], choices=names, help="Report this oracle as skipped:excluded")
     ap.add_argument("--timeout", type=float, default=1800.0, help="Per-oracle timeout in seconds (default: 1800)")
     ap.add_argument("--out", default=None, help="Also write the JSON verdict to this path")
+    ap.add_argument("--markdown-out", default=None, help="Also write a deterministic Markdown summary to this path")
+    ap.add_argument(
+        "--bringup-summary",
+        default=None,
+        help="Path to a validated elysian-cyrene-live-bringup/v1 summary.json to ingest fail-closed",
+    )
     ap.add_argument("--list", action="store_true", help="Print the oracle inventory as JSON and exit 0")
     return ap
 
@@ -742,6 +1058,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_PASS
 
     out_path = Path(args.out) if args.out else None
+    bringup_path = Path(args.bringup_summary) if args.bringup_summary else None
     report = run_gate(
         ORACLES,
         only=set(args.only),
@@ -752,11 +1069,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         resolve=lambda o: os.environ.get(o.env, o.app),
         progress=lambda msg: print(msg, file=sys.stderr, flush=True),
         artifact_out_dir=out_path.parent if out_path else None,
+        bringup_summary=bringup_path,
+        include_bringup_summary=not bool(args.only),
     )
     rendered = json.dumps(report, indent=2) + "\n"
     if out_path is not None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(rendered, encoding="utf-8")
+    if args.markdown_out is not None:
+        md_path = Path(args.markdown_out)
+        md_path.parent.mkdir(parents=True, exist_ok=True)
+        md_path.write_text(render_markdown(report), encoding="utf-8")
     print(rendered, end="")
     return exit_code(report["overall"]["verdict"])
 
