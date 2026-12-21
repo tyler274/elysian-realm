@@ -1,8 +1,24 @@
-# elysian-realm
+<div align="center">
+
+<img src="assets/elysian-realm-emblem.png" alt="Elysian-Realm — Hi♪ Love Elf♥ emblem" width="240" />
+
+# Elysian-Realm
+
+**Hi♪ Love Elf♥ — Sovereign OS Stack CLI, Oracles, LiveUSB & Workstation Profiles**
+
+[![Language](https://img.shields.io/badge/Rust-forbid(unsafe__code)-f4a6c6?style=for-the-badge&labelColor=2e1e48)](src/lib.rs)
+[![Book](https://img.shields.io/badge/Book-As%20I've%20Written-c98cff?style=for-the-badge&labelColor=2e1e48)](docs/book/src/SUMMARY.md)
+[![License](https://img.shields.io/badge/license-MIT-f5d69b?style=for-the-badge&labelColor=2e1e48)](LICENSE)
+
+<sub>**Elysian Systems Stack:** **Elysian-Realm** (Hi♪ Love Elf♥) · [PhiLia093](https://github.com/tyler274/sprout) (Hi♪ Love Elf♥) · [Elysia](https://github.com/tyler274/moss-kernel) (Miss Pink Elf♪) · [ElyLD](https://github.com/tyler274/ElyLD) (Miss Pink Elf♪) · [ElyMalloc](https://github.com/tyler274/ElyMalloc) (Hi♪ Love Elf♥)</sub>
+
+</div>
 
 **Elysian-Realm** is the declarative OS stack CLI, LiveUSB builder, ZFS storage
-provisioner, installer, and NixOS/Elysia tooling extracted from the Curie
-project family.
+provisioner, installer, verification oracle hub, and reference workstation
+profile repository for the Elysian operating system stack. The emblem faithfully
+depicts Elysia's **Hi♪ Love Elf♥** motif with an open starlight book (original
+fan-inspired artwork, not official HoYoverse assets).
 
 The `elysian-realm` crate enforces `#![forbid(unsafe_code)]` and keeps its
 dependency footprint minimal (`clap` for CLI parsing, `ratatui` + `crossterm`
@@ -10,11 +26,24 @@ for the interactive LiveUSB installer TUI).
 
 ## Stack Components
 
-- **Kernel**: [Elysia](https://github.com/tyler274/moss-kernel)
-- **Bootloader**: [PhiLia093](https://github.com/tyler274/sprout) (opt-in Boot-on-ZFS; derived from Edera Sprout, Apache-2.0; `useSprout = false` by default)
-- **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc)
-- **Linker**: [ElyLD](https://github.com/tyler274/ElyLD)
+- **Kernel**: [Elysia](https://github.com/tyler274/moss-kernel) *(Miss Pink Elf♪; standalone `tyler274/Elysia` cutover tracked in `DAB-669`)*
+- **Bootloader**: [PhiLia093](https://github.com/tyler274/sprout) *(Hi♪ Love Elf♥; opt-in Boot-on-ZFS derived from Edera Sprout, Apache-2.0; `useSprout = false` by default; standalone `tyler274/PhiLia093` cutover tracked in `DAB-669`)*
+- **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc) *(Hi♪ Love Elf♥; standalone repo)*
+- **Linker**: [ElyLD](https://github.com/tyler274/ElyLD) *(Miss Pink Elf♪; standalone repo)*
 - **OS Stack & Tooling**: `elysian-realm` (this repository)
+
+## Reference Workstation Hardware Matrix
+
+| Profile | Role | Hardware Summary |
+| --- | --- | --- |
+| **`cyrene`** (`nix/profiles/workstations/cyrene/`) | Model AMD Zen 5 Desktop Workstation | AMD Ryzen 9 9950X3D, X870E, RTX 5090, Realtek RTL8126 5GbE, dual-NVMe ZFS mirror |
+| **`thinkpad-p16-gen2`** (`nix/profiles/workstations/thinkpad-p16-gen2/`) | Model Intel + Pro NVIDIA Mobile Workstation | Lenovo ThinkPad P16 Gen 2 (`21FA002TUS`): i7-13700HX (8P+8E, 24T), Intel UHD + RTX 2000 Ada Laptop 8GB, 32GB DDR5-5600, dual M.2 PCIe 4.0×4 NVMe Opal2, 16" WQXGA 165Hz, AX211, 2× TB4, SD Express 7.0, ALC3306, 94Wh |
+| **`surface-arm64`** (`nix/profiles/workstations/surface-arm64/`) | Model Qualcomm ARM64 Tablet | Microsoft Surface Pro 11th Edition (`x1e80100-microsoft-denali-oled`): Snapdragon X Elite 12-core `X1E80100` (Oryon 3×4, ARMv8.7/EL2), Adreno X1-85, FastConnect 7800 (`ath12k`), `pmic-glink` USB4/PD, `wcd9385`, SAM, `samsung,atna30dw01` OLED |
+
+## Companion Book & Papers
+
+- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port — [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (17 chapters, Foreword, Preface, Appendix A, Glossary, Citation Index, Colophon)
+- **Companion arXiv-ready paper drafts (P1–P8)** — [`docs/papers/`](docs/papers/)
 
 ## CLI Overview
 
