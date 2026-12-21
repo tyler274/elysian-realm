@@ -74,7 +74,17 @@ class M12DocsTests(unittest.TestCase):
         ]
         self.assertTrue(summary_lines[-1].endswith("(colophon.md)"))
         colophon = (book_src / "colophon.md").read_text(encoding="utf-8")
-        for token in ("Tyler Port", "Eliezer ben Moshe", "Elysia", "Moss"):
+        for token in (
+            "Tyler Port",
+            "Eliezer ben Moshe",
+            "Elysia",
+            "Moss",
+            "Numbers 13",
+            "Western Wall",
+            "Jerusalem",
+            "TempleOS",
+            "Terry A. Davis",
+        ):
             self.assertIn(token, colophon, token)
 
     def test_eight_papers_present(self) -> None:
