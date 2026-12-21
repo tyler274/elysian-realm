@@ -16,6 +16,7 @@ pub mod cpu;
 pub mod ctr;
 pub mod guest_agent;
 pub mod install;
+pub mod isolation_audit;
 pub mod json;
 pub mod live_ai;
 pub mod live_usb;
