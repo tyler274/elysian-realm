@@ -6,6 +6,7 @@
 //! - `kani_proofs`: zero-`kani::assume` formal verification harnesses (enabled under `#[cfg(kani)]`).
 //! - [`TerminalGuard`]: RAII drop guard restoring raw mode, alternate screen, and cursor.
 
+pub mod ai_assistant;
 #[cfg(kani)]
 pub mod kani_proofs;
 pub mod state;

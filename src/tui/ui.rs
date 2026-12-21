@@ -656,3 +656,36 @@ fn render_footer(frame: &mut Frame<'_>, area: Rect, state: &WizardState, geom: L
     ];
     frame.render_widget(Paragraph::new(text), area);
 }
+
+/// Renders the wizard together with the optional offline AI assistant overlay.
+pub fn render_with_ai(
+    frame: &mut Frame<'_>,
+    state: &WizardState,
+    ai: Option<&crate::tui::ai_assistant::AiAssistantState>,
+) {
+    render(frame, state);
+    let Some(assistant) = ai.filter(|a| a.visible) else {
+        return;
+    };
+    let area = frame.area();
+    if area.width < 24 || area.height < 8 {
+        return;
+    }
+    let panel_height = 6u16.min(area.height.saturating_sub(2));
+    let panel_width = area.width.saturating_sub(4).max(20);
+    let x = area.x + (area.width.saturating_sub(panel_width)) / 2;
+    let y = area.y + area.height.saturating_sub(panel_height + 2);
+    let rect = Rect::new(x, y, panel_width, panel_height);
+    let inner_w = panel_width.saturating_sub(2) as usize;
+    let lines: Vec<Line<'_>> = assistant
+        .format_panel_lines(inner_w)
+        .into_iter()
+        .map(Line::from)
+        .collect();
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .title(" Offline AI Assistant (Qwen4 + Qwen3-TTS + rmcp) ");
+    frame.render_widget(ratatui::widgets::Clear, rect);
+    frame.render_widget(Paragraph::new(lines).block(block), rect);
+}
