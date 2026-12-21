@@ -51,6 +51,19 @@ jobs:
               test_stage1_oracle \
               test_stage2_oracle \
               test_oci_oracle -v
+      - run: python3 -W error -B -m unittest discover -s nix/packages/elysian-oracles -p 'test_*.py' -v
+      - run: python3 -W error -B -m unittest discover -s nix/packages/hw-oracles -p 'test_*.py' -v
+      - name: Enforce zero legacy branding refs on migrated paths
+        run: |
+          ./scripts/check-no-curie-refs.sh --strict \
+            nix/packages/elysian-sandbox \
+            nix/packages/elysian-oracles \
+            nix/packages/hw-oracles \
+            nix/packages/live-usb-oracle \
+            nix/packages/zfs-provision \
+            flake.nix \
+            src \
+            nix/tests
 
   miri:
     name: Miri (Tree Borrows)
