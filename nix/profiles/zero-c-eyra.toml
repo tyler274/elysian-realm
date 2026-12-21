@@ -1,0 +1,69 @@
+# Zero-C static eyra / c-ward / rustix build profile for Elysia core CLIs,
+# Stage-1 initrd, and ZFS CLI (`DAB-615`, `M7.14`).
+
+schema = "elysia-zero-c-profile/v1"
+default_libc = "eyra"
+rustix_backend = "linux_raw"
+rustix_use_libc_auxv = false
+rustflags = "-C target-feature=+crt-static -C relocation-model=static -C link-arg=-Wl,--as-needed"
+
+forbidden_dt_needed = [
+  "libc.so",
+  "libm.so",
+  "libpthread.so",
+  "libdl.so",
+  "librt.so",
+  "libgcc_s.so",
+  "libstdc++.so",
+  "ld-linux",
+  "ld-musl",
+]
+
+[targets.elysian-realm]
+class = "core-cli"
+profile = "eyra"
+static = true
+features = ["zero-c", "eyra", "rustix-linux-raw"]
+
+[targets.elysian-ctr]
+class = "core-cli"
+profile = "eyra"
+static = true
+features = ["zero-c", "eyra", "rustix-linux-raw"]
+
+[targets.elysia-init]
+class = "initrd"
+profile = "eyra"
+static = true
+features = ["zero-c", "eyra", "no-libc-auxv"]
+
+[targets.elysian-zfs-cli]
+class = "zfs-cli"
+profile = "eyra"
+static = true
+features = ["zero-c", "eyra", "c-ward"]
+
+[relibc_contract]
+profile = "elysian-relibc"
+zero_c = true
+static = true
+abi_version = 1
+required_symbols = [
+  "_start",
+  "__errno_location",
+  "openat",
+  "read",
+  "write",
+  "lseek",
+  "fstat",
+  "close",
+  "mmap",
+  "munmap",
+  "mprotect",
+  "madvise",
+  "clock_gettime",
+  "sigaction",
+  "sigprocmask",
+  "clone",
+  "futex",
+]

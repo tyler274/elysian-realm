@@ -26,6 +26,7 @@ pub mod profiles;
 pub mod provision;
 pub mod ssh;
 pub mod tui;
+pub mod zero_c;
 
 /// Semantic version of the `elysian-realm` crate.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
