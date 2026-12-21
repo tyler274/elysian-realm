@@ -2,7 +2,10 @@
 
 use crate::ctr_gui::render::clipped_row_slice_range;
 use crate::ctr_gui::scene::{GuiConfig, Rect, hit_test_tab, solve_layout};
-use crate::ctr_gui::wayland::{WAYLAND_HEADER_LEN, WaylandHeader, decode_header, encode_header};
+use crate::ctr_gui::wayland::{
+    WAYLAND_HEADER_LEN, WaylandHeader, decode_header, encode_header, map_evdev_key_to_ctr,
+    wl_fixed_to_u32,
+};
 
 #[kani::proof]
 #[kani::solver(cadical)]
@@ -72,4 +75,23 @@ fn pointer_hit_test_always_valid_tab() {
     if let Some(tab) = hit_test_tab(&cfg, x, y) {
         assert!(tab.index() < 4);
     }
+}
+
+#[kani::proof]
+#[kani::solver(cadical)]
+fn wl_fixed_to_u32_clamps_negative_and_scales() {
+    let f: i32 = kani::any();
+    let v = wl_fixed_to_u32(f);
+    if f <= 0 {
+        assert_eq!(v, 0);
+    } else {
+        assert_eq!(v, (f >> 8) as u32);
+    }
+}
+
+#[kani::proof]
+#[kani::solver(cadical)]
+fn map_evdev_key_total_and_safe() {
+    let key: u32 = kani::any();
+    let _ = map_evdev_key_to_ctr(key);
 }

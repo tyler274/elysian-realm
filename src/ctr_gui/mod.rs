@@ -4,6 +4,7 @@
 //! Zero external GUI or C `libwayland` dependencies; inherits crate-level
 //! `#![forbid(unsafe_code)]`.
 
+pub mod client;
 #[cfg(kani)]
 pub mod kani_proofs;
 pub mod render;
@@ -206,11 +207,15 @@ pub fn run_gui_from_env() -> ExitCode {
                 );
                 return ExitCode::FAILURE;
             }
-            eprintln!(
-                "elysia-ctr-gui: live Wayland compositor event loop not yet attached (socket `{}`); run with `--headless` to verify scene/framebuffer",
-                ep.socket_path.display()
-            );
-            ExitCode::from(2)
+            match client::connect_unix(&ep)
+                .and_then(|mut c| c.run_event_loop(&mut state, &mut { cfg }, high_contrast))
+            {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(msg) => {
+                    eprintln!("elysia-ctr-gui: {msg}");
+                    ExitCode::FAILURE
+                }
+            }
         }
         Err(msg) => {
             eprintln!("elysia-ctr-gui: {msg}");
