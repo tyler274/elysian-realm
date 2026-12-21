@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Advisory)
+    url: https://github.com/tyler274/elysian-realm/security/advisories/new
+    about: Please report security vulnerabilities privately rather than in a public issue.
+  - name: Elysian Realm Roadmap (Project V2)
+    url: https://github.com/users/tyler274/projects/1
+    about: Track live progress across elysian-realm, PhiLia093, Elysia, ElyLD, and ElyMalloc.

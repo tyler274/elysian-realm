@@ -1,0 +1,47 @@
+name: Hardware Bring-Up Report
+description: Track bare-metal bring-up or oracle results on the reference hardware matrix
+title: "hw: "
+labels: ["hardware"]
+body:
+  - type: dropdown
+    id: device
+    attributes:
+      label: Reference Hardware Device
+      options:
+        - Cyrene (AMD Zen 5 + Radeon 610M + RTX 5090)
+        - ThinkPad P16 Gen 2 (21FA002TUS)
+        - Surface Pro 11 (X1E80100, denali-oled)
+        - Other hardware
+    validations:
+      required: true
+  - type: input
+    id: stage
+    attributes:
+      label: Bring-Up Stage / Issue
+      placeholder: "e.g., Stage 4 (#41), Multi-Device (#42)"
+    validations:
+      required: true
+  - type: input
+    id: revisions
+    attributes:
+      label: Component Revisions (elysian-realm / Elysia / PhiLia093)
+      placeholder: "e.g., elysian-realm@<sha>, Elysia@<sha>, PhiLia093@<sha>"
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Observed Results & Logs
+      description: Pass/fail/skip breakdown with sanitized serial, pstore, or oracle JSON output.
+      render: shell
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety Check
+      options:
+        - label: Verified read-only / rollback path before any disk or ESP write.
+          required: true
+        - label: Removed any secrets, passphrases, or recovery keys from attached output.
+          required: true

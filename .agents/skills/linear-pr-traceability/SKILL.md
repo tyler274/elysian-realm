@@ -9,14 +9,15 @@ Keep system design, Linear tickets (`DAB-NNN`), git branches, pull requests, ver
 
 ## 1. Core Rule — No Orphan PRs
 
-1. Every implementation, bugfix, CI, docs, or tooling PR **must** reference a Linear issue or subticket (`DAB-NNN`).
-2. Use `Refs DAB-NNN` for incremental slices and `Closes DAB-NNN` **only** when 100% of acceptance criteria are verified.
-3. Never leave unfilled placeholders (`DAB-XXX`) in commits or PR descriptions.
+1. Every implementation, bugfix, CI, docs, or tooling PR **must** reference both a public GitHub tracking issue (`Refs #NN` / `Closes #NN` on [Project V2 #1](https://github.com/users/tyler274/projects/1)) and its corresponding Linear issue or subticket (`DAB-NNN`).
+2. Use `Refs #NN` / `Refs DAB-NNN` for incremental slices and `Closes` **only** when 100% of acceptance criteria are verified.
+3. Never leave unfilled placeholders (`#NN`, `DAB-XXX`) in commits or PR descriptions.
 
 ## 2. Branch & Commit Naming
 
 - Branch format: `tp/<wave>-<slug>` (or `tp/dab-<nnn>-<slug>`).
 - Commit subjects: **Conventional Commits** (`feat(scope): ...`, `fix(scope): ...`, `docs(scope): ...`, `ci(scope): ...`).
+- Commit command: **`git commit -s`** (mandatory DCO 1.1 `Signed-off-by: Name <email>` trailer, enforced locally by `.githooks/commit-msg` and in CI by `.github/workflows/dco.yml`). Optional SSH commit signing via Bitwarden SSH agent is documented in `CONTRIBUTING.md`.
 - Zero AI attribution (`Co-Authored-By:`, "Generated with...") anywhere.
 
 ## 3. Canonical 6-Section PR Format

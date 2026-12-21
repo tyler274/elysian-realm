@@ -19,7 +19,7 @@ Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Ely
 
 ## 1. Hard Guardrails
 
-1. **Mandatory `linear-pr-traceability`**: Every PR maps to a `DAB-NNN` ticket or subticket, uses the 6 canonical PR headings (`Summary`, `Traceability`, `Verification`, `Unverified`, `Impact`, `Safety`), and prefixes every `## Unverified` bullet with `[hardware-blocked]` (`DAB-638`) or `[followup-required: DAB-NNN]`.
+1. **Mandatory `linear-pr-traceability` & DCO 1.1**: Every PR maps to both a public GitHub issue (`Refs #NN` / `Closes #NN`, tracked on [Project V2 #1](https://github.com/users/tyler274/projects/1)) and a `DAB-NNN` ticket, uses the 6 canonical PR headings (`Summary`, `Traceability`, `Verification`, `Unverified`, `Impact`, `Safety`), and prefixes every `## Unverified` bullet with `[hardware-blocked]` (`DAB-638`) or `[followup-required: DAB-NNN]`. Every commit **must** carry a DCO 1.1 trailer via `git commit -s`.
 2. **PR-only protected default branches**: All 5 standalone repositories enforce PR-only default-branch rulesets. Never push directly to `main` / `main3`.
 3. **Zero AI attribution anywhere**: Never add `Co-Authored-By:` trailers, "Generated with..." lines, or agent attribution in commits, PRs, docs, or code. Use Conventional Commits.
 4. **Strict verifier & CI merge gate**: Every PR requires independent **verifier PASS** **and** **all GitHub Actions CI checks green** before squash-merge. Report only commands actually run on the exact PR `HEAD`.
@@ -39,6 +39,6 @@ Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Ely
 1. Create a fresh worktree off `origin/main` fetched over HTTPS (`tp/<wave>-<slug>`).
 2. Implement the minimal, strictly scoped change with clean `SAFETY:` invariants (prefer `#![forbid(unsafe_code)]`).
 3. Run host tests, `fmt`, `clippy --all-targets -- -D warnings`, Miri (Tree Borrows + strict provenance), Kani (zero `kani::assume` where feasible), and `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" cargo doc --no-deps --locked`.
-4. Commit with Conventional Commits + `Refs DAB-NNN` (or `Closes DAB-NNN` only when 100% of acceptance criteria are verified).
+4. Commit with `git commit -s` (DCO 1.1 `Signed-off-by:`), Conventional Commits, `Refs #NN`, and `Refs DAB-NNN` (or `Closes` only when 100% of acceptance criteria are verified).
 5. Push via HTTPS, open PR with all 6 canonical headings, and hand off to the assigned verifier.
 6. After verifier PASS + CI green, squash-merge and remove the temporary worktree and branch.
