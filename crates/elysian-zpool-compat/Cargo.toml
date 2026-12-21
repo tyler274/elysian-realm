@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "elysian-zpool-compat"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe #![no_std] OpenZFS 2.3+ feature registry, fail-closed RO/RW mount safety policy, and anti-clobber vdev label/uberblock fingerprinting"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[lints.clippy]
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
