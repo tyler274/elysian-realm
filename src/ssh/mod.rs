@@ -3,7 +3,7 @@
 //! Architecture:
 //! - [`policy`]: pure-safe, zero-I/O, zero-dependency policy and rate-limit state
 //!   machine (verified under Miri Tree Borrows and zero-`kani::assume` Kani).
-//! - [`kani_proofs`]: formal verification harnesses for [`policy`].
+//! - `kani_proofs`: formal verification harnesses for [`policy`] (enabled under `#[cfg(kani)]`).
 //! - [`build_russh_server_config`]: constructs a hardened `russh::server::Config`
 //!   enforcing post-quantum KEX (`mlkem768x25519-sha256`), AEAD ciphers, EtM MACs,
 //!   zero compression, and key-only Ed25519/FIDO2 auth.

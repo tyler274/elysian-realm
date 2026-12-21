@@ -6,10 +6,11 @@ rust-version = "1.89"
 license = "MIT"
 description = "Elysian-Realm OS stack CLI: LiveUSB builder, declarative ZFS storage provisioner, installer, and NixOS/Elysia tooling"
 repository = "https://github.com/tyler274/elysian-realm"
+documentation = "https://docs.rs/elysian-realm"
 readme = "README.md"
 keywords = ["nixos", "zfs", "live-usb", "installer", "elysian-realm"]
 categories = ["command-line-utilities", "os"]
-exclude = ["nix/**", "tests/**", ".github/**", ".githooks/**", "scripts/**", "flake.nix", "flake.lock"]
+exclude = ["nix/**", "tests/**", ".github/**", ".githooks/**", ".agents/**", "scripts/**", "flake.nix", "flake.lock"]
 
 [dependencies]
 clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
