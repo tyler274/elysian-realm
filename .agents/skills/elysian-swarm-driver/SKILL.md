@@ -1,0 +1,44 @@
+---
+name: elysian-swarm-driver
+description: Multi-repo swarm orchestration playbook for the Elysian Realm OS stack (elysian-realm, Elysia, PhiLia093, ElyLD, ElyMalloc, and downstream nixos) — dynamically discovers live GitHub PRs, worktrees, and Linear milestones, enforces linear-pr-traceability and verifier/CI merge gates, and keeps parallel workers advancing the roadmap.
+---
+
+# Elysian Realm Multi-Repo Swarm Driver
+
+Playbook for coordinating parallel engineering agents across the five standalone
+**Elysian Realm** repositories plus downstream NixOS host configuration:
+
+- `tyler274/elysian-realm` — OS stack CLI, LiveUSB/ZFS provisioning, rootless OCI, post-quantum SSH, NixOS modules, oracles, book, papers, and release tooling.
+- `tyler274/Elysia` (legacy remote: `tyler274/moss-kernel`) — Multi-architecture Linux-ABI-compatible Rust kernel (`x86_64`, `aarch64`, `riscv64`).
+- `tyler274/PhiLia093` (archived predecessor: `tyler274/sprout`) — `no_std` UEFI Secure Boot & Boot-on-ZFS bootloader.
+- `tyler274/ElyLD` — Fast Rust ELF linker.
+- `tyler274/ElyMalloc` — Hardened `no_std` Rust memory allocator.
+- `tyler274/nixos` — Slim downstream host configuration consuming `inputs.elysian-realm`.
+
+Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Elysia Kernel, PhiLia093 UEFI, ElyLD, ElyMalloc & Hardware Matrix*) and companion storage/RT projects. Always pair this skill with `linear-pr-traceability` and `elysian-semver-release`.
+
+## 1. Hard Guardrails
+
+1. **Mandatory `linear-pr-traceability`**: Every PR maps to a `DAB-NNN` ticket or subticket, uses the 6 canonical PR headings (`Summary`, `Traceability`, `Verification`, `Unverified`, `Impact`, `Safety`), and prefixes every `## Unverified` bullet with `[hardware-blocked]` (`DAB-638`) or `[followup-required: DAB-NNN]`.
+2. **PR-only protected default branches**: All 5 standalone repositories enforce PR-only default-branch rulesets. Never push directly to `main` / `main3`.
+3. **Zero AI attribution anywhere**: Never add `Co-Authored-By:` trailers, "Generated with..." lines, or agent attribution in commits, PRs, docs, or code. Use Conventional Commits.
+4. **Strict verifier & CI merge gate**: Every PR requires independent **verifier PASS** **and** **all GitHub Actions CI checks green** before squash-merge. Report only commands actually run on the exact PR `HEAD`.
+5. **Isolated worktrees only**: Never edit primary checkouts or unrelated user worktrees. Always fetch and push via explicit HTTPS (`https://github.com/tyler274/<repo>.git`).
+6. **Zero secrets & zero live publish**: Never commit keys, certs, tokens, or dirty logs. Publish to `crates.io` strictly via tagged GitHub Releases (`release-publish.yml`), never manually from agent shells.
+7. **Clean naming**: Use **Elysia**, **`PhiLia093`**, **`ElyLD`**, **`ElyMalloc`**, and **`elysian-*`** oracle names across all new code, docs, and workflows.
+
+## 2. Turn-0 Discovery Checklist
+
+1. Query open PRs across the active repositories with `gh pr list --repo tyler274/<repo>`.
+2. Check active worktrees (`git worktree list`) and CI health (`gh pr checks`).
+3. Map each assigned slice to a `DAB-NNN` ticket/subticket and a disjoint set of files.
+4. Confirm reference hardware boundaries (**Cyrene** Zen 5 + RTX 5090, **ThinkPad P16 Gen 2 `21FA002TUS`**, **Surface Pro 11 `X1E80100`**).
+
+## 3. Standard Track Lifecycle
+
+1. Create a fresh worktree off `origin/main` fetched over HTTPS (`tp/<wave>-<slug>`).
+2. Implement the minimal, strictly scoped change with clean `SAFETY:` invariants (prefer `#![forbid(unsafe_code)]`).
+3. Run host tests, `fmt`, `clippy --all-targets -- -D warnings`, Miri (Tree Borrows + strict provenance), Kani (zero `kani::assume` where feasible), and `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" cargo doc --no-deps --locked`.
+4. Commit with Conventional Commits + `Refs DAB-NNN` (or `Closes DAB-NNN` only when 100% of acceptance criteria are verified).
+5. Push via HTTPS, open PR with all 6 canonical headings, and hand off to the assigned verifier.
+6. After verifier PASS + CI green, squash-merge and remove the temporary worktree and branch.

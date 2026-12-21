@@ -3,7 +3,7 @@
 //! Architecture:
 //! - [`state`]: pure-safe, zero-I/O 6-step deterministic wizard state machine.
 //! - [`ui`]: `ratatui` renderer supporting `80x24`, `120x40`, and compact `24x10`.
-//! - [`kani_proofs`]: zero-`kani::assume` formal verification harnesses.
+//! - `kani_proofs`: zero-`kani::assume` formal verification harnesses (enabled under `#[cfg(kani)]`).
 //! - [`TerminalGuard`]: RAII drop guard restoring raw mode, alternate screen, and cursor.
 
 #[cfg(kani)]

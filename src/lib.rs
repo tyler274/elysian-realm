@@ -2,14 +2,19 @@
 
 //! Elysian-Realm OS stack library and CLI.
 //!
-//! Provides a zero-dependency, pure-safe implementation of:
-//! - Hybrid UEFI LiveUSB planning, guarded flashing, and SHA-256 verification.
+//! Provides a `#![forbid(unsafe_code)]` Rust implementation of:
+//! - Hybrid UEFI LiveUSB planning, guarded flashing, and SHA-256 verification ([`live_usb`]).
 //! - Declarative, plan-first multi-pool ZFS storage provisioning with native
-//!   `aes-256-gcm` encryption, mirrored FAT32 Stage-1 ESPs for PhiLia093,
+//!   `aes-256-gcm` encryption, mirrored FAT32 Stage-1 ESPs for `PhiLia093`,
 //!   deadlock-free Tier-0 `zswap` + Tier-1 encrypted raw/RAID1 swap, and
-//!   fail-closed secret/ZVOL-swap validation.
-//! - Plan-first OS installation workflow.
-//! - OS stack oracle discovery and dispatch.
+//!   fail-closed secret/ZVOL-swap validation ([`provision`]).
+//! - Plan-first OS installation workflow and interactive TUI ([`install`], [`tui`]).
+//! - Rootless OCI container management and privilege brokering ([`oci`], [`ctr`], [`privilege`], [`ocap`]).
+//! - Post-quantum SSH (`mlkem768x25519-sha256`), offline AI/MCP tooling, and stack oracles
+//!   ([`ssh`], [`live_ai`], [`elysian_ai`], [`oracle`]).
+//!
+//! Releases follow Semantic Versioning 2.0.0 and are published to `crates.io`
+//! exclusively from tagged GitHub Releases after RustDoc, test, and dry-run gates.
 
 pub mod cli;
 pub mod cpu;
@@ -63,8 +68,8 @@ pub const STACK_COMPONENTS: &[StackComponent] = &[
     StackComponent {
         name: "philia093",
         role: "bootloader-crate",
-        repository: "https://github.com/tyler274/sprout",
-        notes: "PhiLia093 UEFI bootloader contract crate (crates/philia093, derived from Edera Sprout, Apache-2.0; useSprout = false default)",
+        repository: "https://github.com/tyler274/PhiLia093",
+        notes: "PhiLia093 UEFI bootloader (derived from Edera Sprout, Apache-2.0; useSprout = false default)",
     },
     StackComponent {
         name: "elymalloc",
