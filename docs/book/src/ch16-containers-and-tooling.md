@@ -13,14 +13,15 @@ Every control-plane module lives inside a pure-Rust workspace checked with
 
 | Module (`src/`) | Role |
 | --- | --- |
-| `oci.rs`, `ctr/` | `elysian-oci` spec/FSM and `elysian-ctr` CLI / Ratatui TUI for container lifecycle |
+| `oci.rs`, `oci_edera.rs`, `ctr/`, `ctr_gui/` | `elysian-oci` spec/FSM, zero-temp-disk layer streaming & `styrolite` hooks, `elysian-ctr` TUI & `elysia-ctr-gui` Wayland UI |
 | `ssh/` | Post-quantum `elysian-sshd` (X25519 + ML-KEM-768 {{cite:nist2024fips203}}) and sandboxed SFTP |
-| `privilege.rs` | Fail-closed `ElevationBroker` and polkit action classification (zero SUID) |
+| `privilege.rs`, `ocap/` | Fail-closed `ElevationBroker` plus `capsudo`/`capcurl` zero-SUID object-capability socket policies |
 | `provision.rs`, `install.rs`, `live_usb.rs` | Plan-then-confirm disk provisioning, ZFS setup, and LiveUSB workflows |
-| `live_ai/` | Offline `rmcp` NixOS/Elysian option indexer, exact serial/WWN install FSM, WCAG AAA / speech / BRLTTY hooks |
+| `live_ai/`, `elysian_ai/` | Offline `rmcp` NixOS/Elysian option indexer, exact serial/WWN install FSM, WCAG AAA / speech / BRLTTY hooks, pure-Rust Qwen4/Qwen3-TTS runtime |
+| `rkmod/`, `isolation_audit.rs` | Pure-safe `kmod`/`modprobe`/`depmod` with PKCS#7 signature enforcement, `am-i-isolated` escape checks, `hyperbench`, and `cve-tarmageddon` regression suite |
 | `cpu/`, `profiles.rs` | EPP / profile planning with RT-isolation safety guards |
 | `guest_agent/` | Pure-safe clipboard policy and Hyper-V enhanced-session codec |
-| `zero_c.rs`, `oracle.rs` | Zero-C static ELF64 linkage auditor (`eyra`/`c-ward`/`rustix`) and oracle registry |
+| `zero_c.rs`, `crates/elysian-relibc`, `oracle.rs` | Zero-C static ELF64 linkage auditor (`eyra`/`c-ward`/`rustix`), `elysian-relibc` ABI v1 bridge, and oracle registry |
 
 ## 16.2. Rootless OCI & Zero-SUID Sandboxes
 
@@ -68,5 +69,7 @@ during bare-metal installation:
 `elysian-realm` ships end-to-end integration tests verifying live OpenSSH
 hybrid post-quantum interoperation (`tests/openssh_interop.rs`) and `zdb`
 elevation flows (`tests/zdb_elevation_e2e.rs`), alongside NixOS module eval
-checks (`polkit.nix`, `sprout.nix`, `live-usb.nix`). Live `pod.sock` IPC and
-kernel `DatasetLease` ioctl bindings remain tracked follow-ups.
+checks (`polkit.nix`, `philia093.nix`, `live-usb.nix`) plus Release-tied
+SemVer 2.0.0 `crates.io` publishing (`release-publish.yml` and
+`semver-check.yml`). Live `pod.sock` IPC and kernel `DatasetLease` ioctl
+bindings remain tracked follow-ups.

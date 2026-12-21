@@ -7,7 +7,7 @@ Key terms, architectural acronyms, and invariants used throughout
 | --- | --- |
 | **ACS** | PCIe Access Control Services; hardware routing controls preventing unauthorized peer-to-peer DMA escapes between sibling endpoints. |
 | **ASI** | Address Space Isolation; maintaining separate `FullKernel` and `ReducedUntrusted` page-table views so secrets are unmapped during untrusted execution. |
-| **BLS** | Boot Loader Specification; declarative text format parsed and deterministically sorted by `PhiLia093` / Sprout. |
+| **BLS** | Boot Loader Specification; declarative text format parsed and deterministically sorted by `PhiLia093`. |
 | **Capsicum** | Object-capability security model pairing irreversible capability mode with per-descriptor `FdRights` masks {{cite:watson2010capsicum}}. |
 | **CBS** | Constant Bandwidth Server; resource-reservation algorithm over EDF guaranteeing bounded temporal isolation {{cite:abeni1998cbs}}. |
 | **CoW** | Copy-on-Write; deferring frame or block duplication until modification so snapshots, clones, and forks share immutable state safely. |
@@ -27,7 +27,7 @@ Key terms, architectural acronyms, and invariants used throughout
 | **MOS / DMU** | ZFS Meta Object Set and Data Management Unit; transactional copy-on-write object layers beneath POSIX ZPL and ZVOL. |
 | **`Noise_IKpsk2`** | Authenticated key-exchange handshake used by WireGuard {{cite:donenfeld2017wireguard}} providing forward secrecy, identity hiding, and optional PSK resistance. |
 | **OPP** | Operating Performance Point; discrete frequency/voltage pair pinned strictly on hard-RT isolated cores. |
-| **`PhiLia093`** | Primary UEFI bootloader / trust-root identity (evolving from Sprout) performing Secure Boot, SBAT, BLS, and TPM2 PCR-measured handoff. |
+| **`PhiLia093`** | Standalone UEFI bootloader repository (`tyler274/PhiLia093`) performing Secure Boot, SBAT, BLS, graphical bootmenu, and TPM2 PCR-measured handoff. |
 | **PKU / `XOM`** | Memory Protection Keys enabling execute-only memory (`XOM`) enforced via `WRPKRU` without altering page-table entries. |
 | **Ratchet** | Machine-checked monotonic baseline (`tcb-ratchet.json`, `proof-ratchet.json`) ensuring safe-code shares and proof counts never regress. |
 | **SA** | ZFS System Attribute; compact inline metadata stored inside a dnode bonus buffer, spilling oversized `xattr=sa` entries to hidden directories. |

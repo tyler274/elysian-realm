@@ -1,12 +1,12 @@
-# Chapter 3. Boot Chain, Sprout UEFI & Measured Handoff
+# Chapter 3. Boot Chain, PhiLia093 UEFI & Measured Handoff
 
 A trustworthy operating system begins at power-on. Any invariant proved inside
 the kernel collapses if an untrusted binary can run before kernel main or alter
 the command line, initrd, or early key material unobserved. Elysia establishes
-its root of trust through **Sprout / `PhiLia093`**, a `no_std` UEFI bootloader
-supporting `x86_64` and `aarch64` with Secure Boot verification, SBAT
-revocation metadata, Boot Loader Specification (BLS) discovery, and TPM2 PCR
-measurement.
+its root of trust through **`PhiLia093`** (`tyler274/PhiLia093`, derived from
+Edera's Apache-2.0 bootloader lineage), a `no_std` UEFI bootloader supporting
+`x86_64` and `aarch64` with Secure Boot verification, SBAT revocation metadata,
+Boot Loader Specification (BLS) discovery, and TPM2 PCR measurement.
 
 ## 3.1. Threat Model & Trust Anchors
 
@@ -27,9 +27,9 @@ The boot chain defends against four classes of early-stage compromise:
    establishing strict `W^X` page-table mappings before running general kernel
    subsystems.
 
-## 3.2. Sprout / `PhiLia093` Workspace Architecture
+## 3.2. `PhiLia093` Workspace Architecture
 
-Sprout is organized as a focused `no_std` UEFI workspace targeting
+`PhiLia093` is organized as a focused `no_std` UEFI workspace targeting
 `x86_64-unknown-uefi` and `aarch64-unknown-uefi`:
 
 | Crate | Role |
@@ -44,7 +44,7 @@ Sprout is organized as a focused `no_std` UEFI workspace targeting
 | `test-payload` | Minimal payload binary used by headless boot smoke tests |
 
 Inside `boot/src/`, execution is structured around declarative **phases**
-(`phases.rs`). Each `PhaseConfiguration` forks the current `SproutContext`,
+(`phases.rs`). Each `PhaseConfiguration` forks the current boot context,
 inserts scoped configuration values, freezes the context so downstream actions
 cannot silently mutate prior inputs, and runs its action list in order. Any
 action error propagates immediately and halts the phase rather than falling
@@ -82,11 +82,11 @@ The end-to-end boot transition proceeds through five ordered stages:
 
 ```text
 [1. Platform Firmware]
-   Verifies Sprout / PhiLia093 signature (PK / KEK / db) & SBAT epoch.
+   Verifies PhiLia093 signature (PK / KEK / db) & SBAT epoch.
          |
          v
 [2. Declarative Boot Phases & BLS Selection]
-   Fork/freeze SproutContext; parse/sort BLS or UKI entries; enforce
+   Fork/freeze boot context; parse/sort BLS or UKI entries; enforce
    boot-counter fallback limits on repeated failed attempts.
          |
          v
@@ -128,7 +128,7 @@ verified microkernels {{cite:klein2014sel4tocs}}:
 
 ## 3.6. Verification Harness & Current Boundaries
 
-Sprout and the measured handoff path are exercised headlessly using **OVMF**
+`PhiLia093` and the measured handoff path are exercised headlessly using **OVMF**
 paired with a software TPM (**`swtpm`**), booting both `x86_64` and `aarch64`
 images to validate signature checks, phase execution, BLS sorting, and clean
 exit. Emulated firmware, however, does not reproduce vendor-specific UEFI

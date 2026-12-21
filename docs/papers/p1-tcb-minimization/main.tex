@@ -267,8 +267,12 @@ covering:
     solver backends, and peak memory across Verus, Kani, Loom, and Miri.
   \item \textbf{Runtime overhead:} Differential Linux-versus-\elysia{}
     microbenchmarks (syscall entry, \texttt{futex}, \texttt{mmap}, descriptor
-    operations, and DMA-backed I/O) executed under Firecracker, QEMU, and
-    bare-metal Zen~5 hardware using pinned Nix assurance oracles.
+    operations, and DMA-backed I/O) executed under Firecracker, QEMU, and the
+    three-device reference hardware matrix: Cyrene (AMD Zen~5 + RTX~5090),
+    ThinkPad~P16~Gen~2 (\texttt{21FA002TUS}), and Surface~Pro~11
+    (\texttt{X1E80100}, \texttt{denali-oled}), coordinated across the five
+    standalone repositories (\texttt{elysian-realm}, \texttt{PhiLia093},
+    \texttt{Elysia}, \texttt{ElyLD}, and \texttt{ElyMalloc}).
 \end{itemize}
 
 \section{Conclusion}
