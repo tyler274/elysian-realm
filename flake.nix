@@ -161,12 +161,22 @@
           elysian-stage2-oracle = stage2-oracle.elysian-stage2-oracle;
           elysian-oci-oracle = oci-oracle.elysian-oci-oracle;
           inherit
+            elysian-realm
             elysian-eac-oracle
             elysian-libc-oracle
             elysian-nested-virt-oracle
             elysian-isolation-audit
             elysian-hw-p16-gen2-oracle
             elysian-hw-surface-arm64-oracle
+            elysian-cyrene-vm-e2e-soak
+            elysia-installer-ux-vm
+            elysian-cuda-p2p-oracle
+            elysian-stage4-bench
+            elysian-thinkpad-p16-oracle
+            elysian-rpool-dualboot-gate
+            elysian-cyrene-bootnext-preflight
+            elysian-zfs-torture
+            elysian-scratch-hw-torture
             ;
         };
       };

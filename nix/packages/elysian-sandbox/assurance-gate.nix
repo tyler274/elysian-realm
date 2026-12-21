@@ -19,14 +19,21 @@ let
       stem = if app == "elysian-realm" then app else lib.removePrefix "elysian-" app;
     in
     "ELYSIAN_ASSURANCE_${lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] stem)}_BIN";
+  binPath =
+    app: drv: if drv ? meta && drv.meta ? mainProgram then lib.getExe drv else "${drv}/bin/${app}";
   exports = lib.concatStringsSep "\n" (
     lib.mapAttrsToList (
-      app: drv: ''export ${envName app}="''${${envName app}:-${drv}/bin/${app}}"''
+      app: drv: ''export ${envName app}="''${${envName app}:-${binPath app drv}}"''
     ) oracles
   );
+  pyLib = pkgs.runCommand "elysian-assurance-gate-pylib" { } ''
+    mkdir -p $out
+    cp ${./elysian_assurance_gate.py} $out/elysian_assurance_gate.py
+    cp ${./bringup_summary_adapter.py} $out/bringup_summary_adapter.py
+  '';
   runner = pkgs.writeShellScriptBin "elysian-assurance-gate" ''
     ${exports}
-    exec ${pkgs.python3}/bin/python3 -B ${./elysian_assurance_gate.py} "$@"
+    exec ${pkgs.python3}/bin/python3 -B ${pyLib}/elysian_assurance_gate.py "$@"
   '';
 in
 {

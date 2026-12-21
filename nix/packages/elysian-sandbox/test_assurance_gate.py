@@ -656,6 +656,273 @@ exit 0
         self.assertEqual(gate._classify_with_artifact(iso, 0, iso_bad, None)[0], "fail")
         self.assertEqual(gate._classify_with_artifact(iso, 0, "not-json", None)[0], "fail")
 
+    def test_wave26_32_harnesses_wired_and_fail_closed(self):
+        by_name = {o.name: o for o in gate.ORACLES}
+        flake = (Path(__file__).parents[3] / "flake.nix").read_text(encoding="utf-8")
+        expected = (
+            "elysian-cyrene-vm-e2e-soak",
+            "elysia-installer-ux-vm",
+            "elysian-cuda-p2p-oracle",
+            "elysian-stage4-bench",
+            "elysian-thinkpad-p16-oracle",
+            "elysian-rpool-dualboot-gate",
+            "elysian-cyrene-bootnext-preflight",
+            "elysian-zfs-torture",
+            "elysian-scratch-hw-torture",
+        )
+        for name in expected:
+            oracle = by_name[name]
+            self.assertFalse(oracle.kvm, name)
+            self.assertIn(name, flake, name)
+
+        # cyrene-vm-e2e-soak: incomplete ok, host write fails closed.
+        soak = by_name["elysian-cyrene-vm-e2e-soak"]
+        self.assertEqual(
+            gate._classify_with_artifact(
+                soak,
+                2,
+                "",
+                {
+                    "schema": "elysian-cyrene-vm-e2e-soak/v1",
+                    "accounting_ok": True,
+                    "read_only_host": True,
+                    "host_devices_touched": [],
+                    "secrets_read": False,
+                    "overall": {"verdict": "incomplete"},
+                },
+            )[0],
+            "skipped:hardware-required",
+        )
+        self.assertEqual(
+            gate._classify_with_artifact(
+                soak,
+                2,
+                "",
+                {
+                    "schema": "elysian-cyrene-vm-e2e-soak/v1",
+                    "accounting_ok": True,
+                    "read_only_host": False,
+                    "host_devices_touched": [],
+                    "secrets_read": False,
+                    "overall": {"verdict": "incomplete"},
+                },
+            )[0],
+            "fail",
+        )
+
+        # installer-ux-vm: qemu-cmd reports honest skipped:hardware-required.
+        ux = by_name["elysia-installer-ux-vm"]
+        self.assertEqual(
+            gate._classify_with_artifact(ux, 0, json.dumps({"status": "skipped:no-vm-image"}), None)[0],
+            "skipped:hardware-required",
+        )
+        self.assertEqual(gate._classify_with_artifact(ux, 0, json.dumps({"status": "ok"}), None)[0], "fail")
+
+        # cuda-p2p-oracle: rejects bool writes_performed and non-zero writes.
+        p2p = by_name["elysian-cuda-p2p-oracle"]
+        self.assertEqual(
+            gate._classify_with_artifact(
+                p2p,
+                2,
+                "",
+                {
+                    "schema": "elysian-cuda-p2p-oracle/v1",
+                    "accounting_ok": True,
+                    "read_only": True,
+                    "writes_performed": 0,
+                    "overall": {"verdict": "incomplete"},
+                },
+            )[0],
+            "skipped:hardware-required",
+        )
+        self.assertEqual(
+            gate._classify_with_artifact(
+                p2p,
+                2,
+                "",
+                {
+                    "schema": "elysian-cuda-p2p-oracle/v1",
+                    "accounting_ok": True,
+                    "read_only": True,
+                    "writes_performed": False,
+                    "overall": {"verdict": "incomplete"},
+                },
+            )[0],
+            "fail",
+        )
+
+        # stage4-bench: uses schema_version and all_budgets_ok.
+        s4 = by_name["elysian-stage4-bench"]
+        self.assertEqual(
+            gate._classify_with_artifact(
+                s4,
+                2,
+                "",
+                {
+                    "schema_version": "elysian-stage4-bench/v1",
+                    "all_budgets_ok": True,
+                    "reason": "skipped:hardware-required",
+                },
+            )[0],
+            "skipped:hardware-required",
+        )
+        self.assertEqual(
+            gate._classify_with_artifact(
+                s4,
+                2,
+                "",
+                {
+                    "schema_version": "elysian-stage4-bench/v1",
+                    "all_budgets_ok": False,
+                    "reason": "skipped:hardware-required",
+                },
+            )[0],
+            "fail",
+        )
+
+        # thinkpad-p16-oracle & rpool-dualboot-gate.
+        tp16 = by_name["elysian-thinkpad-p16-oracle"]
+        self.assertEqual(
+            gate._classify_with_artifact(
+                tp16,
+                2,
+                "",
+                {
+                    "schema": "elysian-thinkpad-p16-oracle/v1",
+                    "accounting_ok": True,
+                    "read_only": True,
+                    "overall": {"verdict": "incomplete"},
+                },
+            )[0],
+            "skipped:hardware-required",
+        )
+        db = by_name["elysian-rpool-dualboot-gate"]
+        db_plan = {
+            "schema": "elysian-rpool-dualboot-gate/v1",
+            "accounting_ok": True,
+            "read_only": True,
+            "nvram_modified": False,
+            "secrets_read": False,
+            "writes_performed": 0,
+            "dualboot_authorized": False,
+            "overall": "skipped",
+        }
+        self.assertEqual(
+            gate._classify_with_artifact(db, 2, "", db_plan)[0],
+            "skipped:hardware-required",
+        )
+        self.assertEqual(
+            gate._classify_with_artifact(db, 2, "", dict(db_plan, dualboot_authorized=True))[0],
+            "fail",
+        )
+        self.assertEqual(
+            gate._classify_with_artifact(db, 2, "", dict(db_plan, nvram_modified=True))[0],
+            "fail",
+        )
+
+        # cyrene-bootnext-preflight: pass only with all read-only invariants.
+        bn = by_name["elysian-cyrene-bootnext-preflight"]
+        bn_ok = {
+            "schema": "elysian-cyrene-bootnext-preflight/v1",
+            "accounting_ok": True,
+            "read_only": True,
+            "nvram_mutated": False,
+            "primary_esp_untouched": True,
+            "writes_performed": 0,
+            "failed": 0,
+            "overall": {"verdict": "pass"},
+        }
+        self.assertEqual(gate._classify_with_artifact(bn, 0, json.dumps(bn_ok), None)[0], "pass")
+        bn_bad = dict(bn_ok, nvram_mutated=True)
+        self.assertEqual(gate._classify_with_artifact(bn, 0, json.dumps(bn_bad), None)[0], "fail")
+
+        # zfs-torture: rc=0 with overall.verdict=incomplete MUST NOT report pass.
+        zt = by_name["elysian-zfs-torture"]
+        zt_inc = {
+            "schema": "elysian-zfs-torture/v1",
+            "accounting_ok": True,
+            "passed": 7,
+            "total": 8,
+            "failed": 0,
+            "skipped": 1,
+            "overall": {"verdict": "incomplete"},
+        }
+        self.assertEqual(
+            gate._classify_with_artifact(zt, 0, json.dumps(zt_inc), None)[0],
+            "skipped:hardware-required",
+        )
+        zt_fail = dict(zt_inc, failed=1)
+        self.assertEqual(gate._classify_with_artifact(zt, 0, json.dumps(zt_fail), None)[0], "fail")
+
+        # scratch-hw-torture: synthetic-fixture self-test reports skipped:hardware-required.
+        sc = by_name["elysian-scratch-hw-torture"]
+        self.assertEqual(
+            gate._classify_with_artifact(
+                sc,
+                0,
+                "",
+                {
+                    "schema": "elysian-scratch-hw-torture/v1",
+                    "dry_run": True,
+                    "writes_performed": 0,
+                    "ok": True,
+                    "argv_errors": [],
+                    "scope": "synthetic-fixture",
+                },
+            )[0],
+            "skipped:hardware-required",
+        )
+        self.assertEqual(
+            gate._classify_with_artifact(
+                sc,
+                0,
+                "",
+                {
+                    "schema": "elysian-scratch-hw-torture/v1",
+                    "dry_run": False,
+                    "writes_performed": 0,
+                    "ok": True,
+                    "argv_errors": [],
+                    "scope": "synthetic-fixture",
+                },
+            )[0],
+            "fail",
+        )
+
+    def test_markdown_renderer_and_missing_bringup_summary(self):
+        rep = gate.run_gate(
+            [],
+            only=set(),
+            skip=set(),
+            timeout=10,
+            has_kvm=False,
+            has_v4=False,
+            resolve=lambda o: o.app,
+            include_bringup_summary=True,
+        )
+        self.assertEqual(rep["oracles"][0]["oracle"], "elysian-cyrene-live-bringup")
+        self.assertEqual(rep["oracles"][0]["verdict"], "skipped:hardware-required")
+        self.assertEqual(rep["overall"]["verdict"], "incomplete")
+        md = gate.render_markdown(rep)
+        self.assertIn("# Elysian Assurance Gate Report", md)
+        self.assertIn("`elysian-cyrene-live-bringup`", md)
+        self.assertIn("`skipped:hardware-required`", md)
+
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "missing.json"
+            bad_rep = gate.run_gate(
+                [],
+                only=set(),
+                skip=set(),
+                timeout=10,
+                has_kvm=False,
+                has_v4=False,
+                resolve=lambda o: o.app,
+                bringup_summary=missing,
+            )
+            self.assertEqual(bad_rep["oracles"][0]["verdict"], "fail")
+            self.assertEqual(bad_rep["overall"]["verdict"], "fail")
+
 
 if __name__ == "__main__":
     unittest.main()
