@@ -10,7 +10,7 @@ for the interactive LiveUSB installer TUI).
 
 ## Stack Components
 
-- **Kernel**: [Elysia / Moss](https://github.com/tyler274/moss-kernel)
+- **Kernel**: [Elysia](https://github.com/tyler274/moss-kernel)
 - **Bootloader**: [Sprout](https://github.com/tyler274/sprout) (opt-in Boot-on-ZFS; `useSprout = false` by default)
 - **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc)
 - **Linker**: [ElyLD](https://github.com/tyler274/ElyLD)
@@ -22,9 +22,9 @@ for the interactive LiveUSB installer TUI).
 # Print stack components and built-in hardware profiles
 elysian-realm info
 
-# Hybrid UEFI LiveUSB (dry-run by default)
-elysian-realm live-usb plan [--moss-efi PATH] [--json]
-elysian-realm live-usb build [--moss-efi PATH] [--apply]
+# Hybrid UEFI LiveUSB (dry-run by default; --moss-efi remains accepted as an alias)
+elysian-realm live-usb plan [--elysia-efi PATH] [--json]
+elysian-realm live-usb build [--elysia-efi PATH] [--apply]
 elysian-realm live-usb flash --iso PATH --target /dev/sdX [--apply --yes-erase-target]
 elysian-realm live-usb verify --iso PATH [--sha256 HEX]
 
@@ -38,6 +38,19 @@ elysian-realm provision apply --spec spec.json [--apply --yes-erase-disks]
 elysian-realm install plan --profile cyrene [--flake REF] [--enable-sprout] [--json]
 elysian-realm install apply --profile cyrene [--apply --yes-erase-disks]
 elysian-realm install tui [--profile cyrene] [--topology TOPO] [--with-bpool] [--enable-sprout]
+
+# Rootless Elysia OCI containers, ZFS DatasetLeases, and GPU/P2P inspection
+elysian-realm ctr list [--json]
+elysian-realm ctr inspect --id ID [--json]
+elysian-realm ctr validate --spec spec.json [--json]
+elysian-realm ctr tui      # (also available via `elysian-ctr tui`)
+
+# CPU topology, EPP, AMD 3D V-Cache, and ElevationBroker-gated scheduling plans
+elysian-realm cpu status [--json]
+elysian-realm cpu epp [--json]
+elysian-realm cpu x3d-mode [--mode cache|frequency|auto] [--dry-run] [--json]
+elysian-realm cpu profile --name NAME [--cpus LIST] [--epp MODE] [--dry-run] [--json]
+elysian-realm cpu set-epp --value MODE [--cpus LIST] [--dry-run] [--json]
 
 # OS stack oracles
 elysian-realm oracle list

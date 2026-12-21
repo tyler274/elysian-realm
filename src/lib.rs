@@ -13,10 +13,12 @@
 
 pub mod cli;
 pub mod cpu;
+pub mod ctr;
 pub mod guest_agent;
 pub mod install;
 pub mod json;
 pub mod live_usb;
+pub mod oci;
 pub mod oracle;
 pub mod privilege;
 pub mod profiles;
@@ -42,7 +44,7 @@ pub const STACK_COMPONENTS: &[StackComponent] = &[
         name: "elysia",
         role: "kernel",
         repository: "https://github.com/tyler274/moss-kernel",
-        notes: "High-assurance, Linux-compatible Rust OS kernel (evolution of Moss)",
+        notes: "High-assurance, Linux-compatible Rust OS kernel (Elysia)",
     },
     StackComponent {
         name: "sprout",
