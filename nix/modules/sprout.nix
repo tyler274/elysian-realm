@@ -112,7 +112,7 @@ in
               };
               efiBinary = lib.mkOption {
                 type = lib.types.path;
-                description = "Signed/signable PE/EFI binary or UKI (e.g. Elysia/Moss kernel x86_64 EFI stub).";
+                description = "Signed/signable PE/EFI binary or UKI (e.g. Elysia kernel x86_64 EFI stub).";
               };
               sortKey = lib.mkOption {
                 type = lib.types.nullOr lib.types.str;

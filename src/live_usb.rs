@@ -32,7 +32,7 @@ impl LiveUsbBuildPlan {
         if let Some(efi) = &moss_efi {
             argv.push("--impure".into());
             notes.push(format!(
-                "Stage Elysia/Moss demo EFI binary `{efi}` at /EFI/moss/moss-demo.efi via elysian.liveUsb.mossDemoEfi."
+                "Stage Elysia demo EFI binary `{efi}` at /EFI/moss/moss-demo.efi via elysian.liveUsb.mossDemoEfi."
             ));
         }
         Self {

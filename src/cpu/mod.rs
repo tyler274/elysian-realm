@@ -94,7 +94,7 @@ impl X3dMode {
     }
 }
 
-/// High-level Elysian-Realm / Moss asymmetric scheduler profile.
+/// High-level Elysian-Realm / Elysia asymmetric scheduler profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SchedulerProfile {
     Balanced,
@@ -629,9 +629,12 @@ fn normalized_cpu_ids(cpu_ids: &[u32]) -> Vec<u32> {
 }
 
 /// Build a validated `ElevationBroker` plan for setting Energy Performance Preference (EPP).
+///
+/// Fails closed if any target CPU is RT-isolated and `epp != EppMode::Performance`.
 pub fn plan_set_epp(
     epp: EppMode,
     cpu_ids: &[u32],
+    rt_isolated: &[u32],
     exe: &str,
     broker: ElevationBroker,
 ) -> Result<CpuApplyPlan, String> {
@@ -639,6 +642,16 @@ pub fn plan_set_epp(
         return Err(String::from("at least one CPU id is required for set-epp"));
     }
     let sorted_ids = normalized_cpu_ids(cpu_ids);
+    if epp != EppMode::Performance {
+        for id in &sorted_ids {
+            if rt_isolated.contains(id) {
+                return Err(format!(
+                    "refusing to set non-performance EPP `{}` on RT-isolated cpu{id}",
+                    epp.as_str()
+                ));
+            }
+        }
+    }
     let writes: Vec<CpuSysfsWrite> = sorted_ids
         .iter()
         .map(|id| CpuSysfsWrite {
@@ -690,6 +703,16 @@ pub fn plan_apply_profile(
         }
     }
     let epp = epp_override.unwrap_or_else(|| profile.epp());
+    if profile == SchedulerProfile::LatencyRt && epp != EppMode::Performance {
+        for id in &sorted_ids {
+            if rt_isolated.contains(id) {
+                return Err(format!(
+                    "refusing non-performance EPP override `{}` for latency-rt on RT-isolated cpu{id}",
+                    epp.as_str()
+                ));
+            }
+        }
+    }
     let mut writes = Vec::with_capacity(sorted_ids.len() * 2 + 1);
     for id in &sorted_ids {
         writes.push(CpuSysfsWrite {
@@ -848,6 +871,7 @@ mod tests {
         let epp_plan = plan_set_epp(
             EppMode::BalancePower,
             &[3, 1, 0, 2, 1],
+            &[8],
             "/nix/store/x/bin/elysian-realm",
             broker,
         )
@@ -861,6 +885,26 @@ mod tests {
                 .any(|w| w == ["--cpus", "0-3"])
         );
 
+        // Non-performance EPP targeting RT-isolated cpu8 must fail closed.
+        let epp_rt_conflict = plan_set_epp(
+            EppMode::BalancePower,
+            &[0, 8],
+            &[8],
+            "/nix/store/x/bin/elysian-realm",
+            broker,
+        );
+        assert!(epp_rt_conflict.is_err());
+
+        // Performance EPP on RT-isolated cpu8 is allowed.
+        let epp_rt_ok = plan_set_epp(
+            EppMode::Performance,
+            &[8],
+            &[8],
+            "/nix/store/x/bin/elysian-realm",
+            broker,
+        );
+        assert!(epp_rt_ok.is_ok());
+
         // Non-RT profile targeting RT-isolated cpu8 must fail closed.
         let rt_conflict = plan_apply_profile(
             SchedulerProfile::Powersave,
@@ -871,6 +915,17 @@ mod tests {
             broker,
         );
         assert!(rt_conflict.is_err());
+
+        // LatencyRt with non-performance EPP override on RT-isolated cpu8 must fail closed.
+        let rt_override_conflict = plan_apply_profile(
+            SchedulerProfile::LatencyRt,
+            Some(EppMode::Power),
+            &[8],
+            &[8],
+            "/nix/store/x/bin/elysian-realm",
+            broker,
+        );
+        assert!(rt_override_conflict.is_err());
 
         // LatencyRt profile may configure RT-isolated cpu8.
         let rt_ok = plan_apply_profile(

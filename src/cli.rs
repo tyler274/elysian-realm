@@ -4,9 +4,12 @@ use crate::cpu::{
     EppMode, SchedulerProfile, X3dMode, inspect_cpu_topology, parse_cpu_list, plan_apply_profile,
     plan_set_epp, plan_set_x3d_mode,
 };
+use crate::ctr::run_ctr_tui;
+use crate::ctr::state::CtrState;
 use crate::install::{InstallPlan, execute_install};
 use crate::json;
 use crate::live_usb::{LiveUsbBuildPlan, flash_iso, run_build, verify_iso};
+use crate::oci::{ContainerSnapshot, OciSpec};
 use crate::oracle::{ORACLES, run_oracle};
 use crate::privilege::{
     ElevationBroker, TargetPath, backend_slug, build_elevated_command, is_forbidden_secret_flag,
@@ -114,6 +117,11 @@ enum Commands {
         #[command(subcommand)]
         command: GuestAgentCommand,
     },
+    /// Inspect rootless Elysia OCI containers, ZFS DatasetLeases, and GPU/P2P attachments.
+    Ctr {
+        #[command(subcommand)]
+        command: CtrCommand,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -139,6 +147,34 @@ enum GuestAgentCommand {
         allow_images: bool,
         #[arg(long)]
         allow_files: bool,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum CtrCommand {
+    /// List containers, ZFS DatasetLeases, and GPU/P2P attachments (read-only preview).
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect a single container record and OCI spec summary by ID.
+    Inspect {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Validate an Elysia OCI runtime specification JSON file fail-closed.
+    Validate {
+        #[arg(long)]
+        spec: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Launch the interactive Ratatui container, ZFS lease, and GPU/P2P inspector.
+    Tui {
         #[arg(long)]
         json: bool,
     },
@@ -237,8 +273,8 @@ enum LiveUsbCommand {
     Plan {
         #[arg(long, default_value = ".")]
         flake: String,
-        #[arg(long)]
-        moss_efi: Option<String>,
+        #[arg(long, alias = "moss-efi")]
+        elysia_efi: Option<String>,
         #[arg(long)]
         json: bool,
     },
@@ -246,8 +282,8 @@ enum LiveUsbCommand {
     Build {
         #[arg(long, default_value = ".")]
         flake: String,
-        #[arg(long)]
-        moss_efi: Option<String>,
+        #[arg(long, alias = "moss-efi")]
+        elysia_efi: Option<String>,
         #[arg(long)]
         json: bool,
         #[arg(long)]
@@ -441,6 +477,21 @@ pub fn run_from_env() -> ExitCode {
     }
 }
 
+/// Entrypoint for the `elysian-ctr` companion binary (forwards directly to `ctr`).
+pub fn run_ctr_from_env() -> ExitCode {
+    let mut args = vec!["ctr".to_string()];
+    args.extend(std::env::args().skip(1));
+    let mut out = io::stdout();
+    let mut err = io::stderr();
+    match dispatch(&args, &mut out, &mut err) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            let _ = writeln!(err, "elysian-ctr: {msg}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 pub fn dispatch(args: &[String], out: &mut dyn Write, _err: &mut dyn Write) -> Result<(), String> {
     reject_secret_flags(args)?;
     let argv = std::iter::once("elysian-realm".to_string()).chain(args.iter().cloned());
@@ -485,6 +536,7 @@ pub fn dispatch(args: &[String], out: &mut dyn Write, _err: &mut dyn Write) -> R
         ),
         Commands::Cpu { command } => cmd_cpu(command, out),
         Commands::GuestAgent { command } => cmd_guest_agent(command, out),
+        Commands::Ctr { command } => cmd_ctr(command, out),
     }
 }
 
@@ -662,10 +714,10 @@ fn cmd_live_usb(command: LiveUsbCommand, out: &mut dyn Write) -> Result<(), Stri
     match command {
         LiveUsbCommand::Plan {
             flake,
-            moss_efi,
+            elysia_efi,
             json: as_json,
         } => {
-            let plan = LiveUsbBuildPlan::new(flake, moss_efi);
+            let plan = LiveUsbBuildPlan::new(flake, elysia_efi);
             if as_json {
                 let _ = write!(out, "{}", plan.to_json().to_pretty_string());
             } else {
@@ -675,11 +727,11 @@ fn cmd_live_usb(command: LiveUsbCommand, out: &mut dyn Write) -> Result<(), Stri
         }
         LiveUsbCommand::Build {
             flake,
-            moss_efi,
+            elysia_efi,
             json: as_json,
             apply,
         } => {
-            let plan = LiveUsbBuildPlan::new(flake, moss_efi);
+            let plan = LiveUsbBuildPlan::new(flake, elysia_efi);
             if as_json {
                 let _ = write!(out, "{}", plan.to_json().to_pretty_string());
             } else {
@@ -1371,9 +1423,10 @@ fn cmd_cpu(command: CpuCommand, out: &mut dyn Write) -> Result<(), String> {
             json: as_json,
         } => {
             let parsed_epp = EppMode::parse(&value)?;
-            let (cpu_ids, _) = resolve_cpu_ids_or_all(cpus.as_deref(), Path::new(&sysfs_root))?;
+            let (cpu_ids, rt_isolated) =
+                resolve_cpu_ids_or_all(cpus.as_deref(), Path::new(&sysfs_root))?;
             let broker = ElevationBroker::new(probe_env(cpu_is_interactive()), dry_run);
-            let plan = plan_set_epp(parsed_epp, &cpu_ids, &exe, broker)?;
+            let plan = plan_set_epp(parsed_epp, &cpu_ids, &rt_isolated, &exe, broker)?;
             if as_json {
                 let _ = write!(out, "{}", plan.to_json().to_pretty_string());
             } else {
@@ -1383,6 +1436,83 @@ fn cmd_cpu(command: CpuCommand, out: &mut dyn Write) -> Result<(), String> {
                     plan.description
                 );
             }
+            Ok(())
+        }
+    }
+}
+
+fn cmd_ctr(command: CtrCommand, out: &mut dyn Write) -> Result<(), String> {
+    match command {
+        CtrCommand::List { json: as_json } => {
+            let snap = ContainerSnapshot::preview_sample();
+            if as_json {
+                let _ = write!(out, "{}", snap.to_json().to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "containers={} leases={} gpus={} (read-only preview: no live pod.sock attached)",
+                    snap.containers.len(),
+                    snap.leases.len(),
+                    snap.gpus.len()
+                );
+                for c in &snap.containers {
+                    let _ = writeln!(
+                        out,
+                        "  {:<16} tier={:<16} state={:<8} leases={} gpus={}",
+                        c.spec.id,
+                        c.spec.tier.as_str(),
+                        c.state.as_str(),
+                        c.held_leases.len(),
+                        c.held_gpus.len()
+                    );
+                }
+            }
+            Ok(())
+        }
+        CtrCommand::Inspect { id, json: as_json } => {
+            let snap = ContainerSnapshot::preview_sample();
+            let rec = snap
+                .containers
+                .iter()
+                .find(|c| c.spec.id == id)
+                .ok_or_else(|| format!("container `{id}` not found in snapshot"))?;
+            if as_json {
+                let _ = write!(out, "{}", rec.to_json().to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "id={} tier={} state={} leases={} gpus={}",
+                    rec.spec.id,
+                    rec.spec.tier.as_str(),
+                    rec.state.as_str(),
+                    rec.held_leases.join(","),
+                    rec.held_gpus.join(",")
+                );
+            }
+            Ok(())
+        }
+        CtrCommand::Validate {
+            spec: spec_path,
+            json: as_json,
+        } => {
+            let raw = fs::read_to_string(&spec_path)
+                .map_err(|e| format!("read OCI spec `{spec_path}`: {e}"))?;
+            let spec = OciSpec::from_json_str(&raw)?;
+            if as_json {
+                let _ = write!(out, "{}", spec.to_json().to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "valid OCI {} spec: id={} tier={}",
+                    spec.oci_version,
+                    spec.id,
+                    spec.tier.as_str()
+                );
+            }
+            Ok(())
+        }
+        CtrCommand::Tui { json: as_json } => {
+            run_ctr_tui(CtrState::preview_default(), as_json)?;
             Ok(())
         }
     }
@@ -1621,5 +1751,29 @@ mod tests {
         ]);
         assert!(res.is_ok(), "{res:?}");
         assert!(out.contains("\"allowed\": true"));
+
+        let (res, out) = run(&["ctr", "list", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("ml-infer-01"));
+        assert!(out.contains("lease-01"));
+        assert!(out.contains("0000:01:00.0"));
+
+        let (res, out) = run(&["ctr", "inspect", "--id", "build-uvm-02", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("elysian-microvm"));
+
+        let (res, _) = run(&["ctr", "inspect", "--id", "missing"]);
+        assert!(res.is_err());
+
+        let (res, _) = run(&["ctr", "tui", "--json"]);
+        assert!(res.is_err(), "ctr tui must refuse --json");
+
+        // Backwards-compatible --moss-efi alias still works alongside --elysia-efi.
+        let (res, out) = run(&["live-usb", "plan", "--elysia-efi", "/tmp/e.efi", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("/tmp/e.efi"));
+        let (res, out) = run(&["live-usb", "plan", "--moss-efi", "/tmp/m.efi", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("/tmp/m.efi"));
     }
 }
