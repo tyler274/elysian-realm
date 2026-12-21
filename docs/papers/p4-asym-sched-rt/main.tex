@@ -99,6 +99,13 @@ Software verification establishes logical soundness of admission, arbitration,
 and locking invariants; worst-case interrupt-latency histograms, cross-CCD
 wakeup tail latencies, and hardware OPP-pinning verification on bare-metal
 AMD Zen~5 silicon remain pending physical real-time instrumentation runs.
+Cross-device topology probing is supported by merged read-only oracles for
+ThinkPad~P16~Gen~2 (\texttt{21FA002TUS}, \texttt{i7-13700HX} 8P+8E
+HWP/ITMT/HFI; \texttt{elysian-realm\#55}) and Surface~Pro~11
+(\texttt{X1E80100} \texttt{aarch64} DTB validator/handoff pack;
+\texttt{PhiLia093\#5}, \texttt{DAB-668}), while Stage~4 differential benchmark
+tooling remains in open PR \texttt{elysian-realm\#63} (\texttt{DAB-666},
+unmerged and unmeasured).
 
 \section{Conclusion}
 Coupling deterministic integer arbitration directly to immutable real-time

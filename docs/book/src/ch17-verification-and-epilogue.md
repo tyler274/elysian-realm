@@ -55,11 +55,19 @@ external compatibility against unmodified reference implementations:
 | `elysian-stage1-preflight` & `elysian-stage1-oracle` | Host read-only + Stage 1 guest | KVM/SVM, IOMMU, NVMe, TPM2, Secure Boot, `zswap` |
 | `elysian-stage2-oracle`, `elysian-oci-oracle`, `elysian-nested-virt-oracle`, `elysian-isolation-audit` | Headless QEMU/OVMF/`swtpm` + self-checks | Multi-dataset ZFS, rootless OCI, nested SVM/VMX, `am-i-isolated` / `cve-tarmageddon` |
 | `elysian-hw-p16-gen2-oracle` & `elysian-hw-surface-arm64-oracle` | 3-device reference hardware matrix | ThinkPad P16 Gen 2 (`21FA002TUS`) & Surface Pro 11 (`X1E80100`, `denali-oled`) alongside **Cyrene** (Zen 5 + RTX 5090) |
-| OVMF + `swtpm` boot smoke | UEFI / Secure Boot / SBAT | `PhiLia093` menu, high-contrast AAA, measured handoff |
+| `elysian-cyrene-vm-e2e` (`#45`, `DAB-675`) & `elysian-cyrene-preflight` (`#46`) | Headless QEMU `q35` + enforcing OVMF/`swtpm` + read-only host probe | 6-stage dual-NVMe LiveUSB-to-ZFS-mirror Secure Boot reboot E2E; non-destructive bare-metal preflight |
+| `elysian-zpool-compat` (`#52`, `DAB-682`), `zfs-torture` (`#51`, `DAB-678`), `scratch-hw-torture` (`#53`, `DAB-684`) | OpenZFS 2.3+ feature profiles (`agents` 18 / `rpool` 19) & ephemeral images | Read-only/RW mount policy, label anti-clobber, synthetic crash-replay/mirror-heal, multi-lock scratch NVMe/USB probe |
+| `thinkpad-p16-oracle` (`#55`) & `rpool-dualboot-gate` (`#56`, `DAB-684`) | Read-only Stage 4B & dual-boot readiness gates | `21FA002TUS` hybrid Intel UHD + RTX 2000 Ada probe; `BootNext`-only `rpool` gate & Hyper-V/KVM/SVM parity |
+| `installer-ux-vm` (`#58`, `DAB-683`) & `elysian-book-citations` (`#57`) | WCAG AAA UX rubric & ISO 26324 DOI / source-ref audit | 6-step `elysia-install-gui` SVG/PPM/TUI frames, **RED LOCKED** ZPool visibility, pinned book/paper citations |
+| OVMF + `swtpm` boot smoke & `PhiLia093#5` (`DAB-668`) | UEFI / Secure Boot / SBAT / `aarch64` DTB | `PhiLia093` menu, high-contrast AAA, measured handoff, Surface Pro 11 `X1E80100` DTB validator/handoff pack |
 | `tests/openssh_interop.rs` & `tests/zdb_elevation_e2e.rs` | OpenSSH & live `zdb` | PQ KEX, key-only auth, sandboxed SFTP, elevation guards |
 
 Each oracle reports skipped hardware gates explicitly rather than masking
-missing hardware behind synthetic green exit codes.
+missing hardware behind synthetic green exit codes. Two follow-up suites remain
+in **open pull requests** and are not reported as merged or measured here: the
+Stage 4 / Tier 3 differential benchmark suite (`tyler274/elysian-realm#63`,
+`DAB-666`) and the standalone CUDA/`dma-buf` P2P diff-oracle & Qwen3-TTS WAV
+harness (`tyler274/elysian-realm#60`, `DAB-548`).
 
 ## 17.4. Epilogue — As I've Written
 

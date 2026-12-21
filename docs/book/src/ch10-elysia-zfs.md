@@ -62,3 +62,29 @@ fixed on-disk bit widths, examined in companion paper **P2**).
 Physical multi-drive NVMe pool expansion, resilvering, and fault-recovery ZTS
 runs on bare-metal Cyrene hardware remain pending dedicated hardware bring-up;
 image-level oracle parity is verified continuously on hosts.
+
+## 10.5. OpenZFS 2.3+ Feature Gate & Torture Harnesses
+
+To guard existing host pools during dual-boot and Stage 4 bring-up,
+`elysian-realm` layers three safety-first tools in front of live storage:
+
+- **Feature compatibility gate (`crates/elysian-zpool-compat`,
+  `tyler274/elysian-realm#52`, `DAB-682`):** A `#![no_std]`
+  `#![forbid(unsafe_code)]` OpenZFS 2.3+ feature registry, fail-closed
+  read-only/read-write mount policy, and vdev label/uberblock anti-clobber
+  detector operating purely on caller-supplied byte slices (zero block-device
+  opens). It encodes the exact 19 canonical features observed across the Cyrene
+  reference pools: `agents` (18 active features) and the `rpool` mirror (19
+  active features, adding `large_dnode`).
+- **Synthetic pool torture (`nix/packages/zfs-torture/`,
+  `tyler274/elysian-realm#51`, `DAB-678`):** The `elysian-zfs-torture/v1` CLI
+  and companion `.github/workflows/zfs-torture.yml` run synthetic file-backed
+  vdev torture, crash-replay, mirror-heal, and anti-clobber checks strictly
+  inside validated ephemeral directories, refusing protected paths
+  (`/dev/nvme*`, `/dev/sd*`, `/dev/disk/*`, `/var/lib/sbctl`, `/boot`, `/efi`,
+  `/etc/secureboot`, `/proc`, `/sys`).
+- **Multi-lock scratch NVMe/USB torture (`nix/packages/scratch-hw-torture/`,
+  `tyler274/elysian-realm#53`, `DAB-684`):** A read-only-by-default
+  (`plan`/`--dry-run`) scratch-device torture and read-only `agents` probe
+  harness. No personal device serial numbers are committed in version control;
+  operators supply target and protected serials strictly at runtime.

@@ -62,13 +62,19 @@ Component & Files & LOC & Kani & Tests \\
 Per-user sockets authenticate callers via \texttt{SO\_PEERCRED}, routing
 lifecycle transitions through the fail-closed \texttt{elysian-oci} FSM,
 zero-temp-disk layer streaming and \texttt{styrolite} hooks
-(\texttt{oci\_edera}), and the companion \texttt{elysia-ctr-gui} Wayland
-client. Workloads select among namespace+Capsicum confinement, microVMs
-(Firecracker or \texttt{elysia-bhyve}), or dual-VTL
-(\texttt{VTL0}/\texttt{VTL1}) guests. Privileged host actions pass through
-\texttt{ElevationBroker} and \texttt{ocap} (\texttt{capsudo}/\texttt{capcurl})
-socket policies with explicit polkit action classification rather than ambient
-setuid wrappers.
+(\texttt{oci\_edera}), and the pure-Rust Wayland Unix-socket client
+\texttt{elysia-ctr-gui} (\texttt{elysian-realm\#48}). Workloads select among
+namespace+Capsicum confinement, microVMs (Firecracker or
+\texttt{elysia-bhyve}), or dual-VTL (\texttt{VTL0}/\texttt{VTL1}) guests.
+Privileged host actions pass through \texttt{ElevationBroker} and \texttt{ocap}
+(\texttt{capsudo}/\texttt{capcurl}) socket policies (\texttt{\#47}) with
+explicit polkit action classification rather than ambient setuid wrappers.
+Supporting Stage~4 installation and memory-safety tooling adds the 6-step
+\texttt{elysian-install-gui} core and VM UX audit harness (\texttt{\#58},
+\texttt{DAB-683}), the offline LiveUSB assistant wiring (\texttt{\#49}),
+\texttt{ElyMalloc} allocation hooks in \texttt{elysian-relibc} (\texttt{\#50}),
+and the enforcing Secure Boot dual-NVMe VM E2E oracle
+(\texttt{elysian-cyrene-vm-e2e}, \texttt{\#45}, \texttt{DAB-675}).
 
 \paragraph{Crash-Safe Delegated ZFS Leases.}
 Rather than tracking ephemeral container root filesystems in a userspace state

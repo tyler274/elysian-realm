@@ -269,10 +269,15 @@ covering:
     microbenchmarks (syscall entry, \texttt{futex}, \texttt{mmap}, descriptor
     operations, and DMA-backed I/O) executed under Firecracker, QEMU, and the
     three-device reference hardware matrix: Cyrene (AMD Zen~5 + RTX~5090),
-    ThinkPad~P16~Gen~2 (\texttt{21FA002TUS}), and Surface~Pro~11
-    (\texttt{X1E80100}, \texttt{denali-oled}), coordinated across the five
-    standalone repositories (\texttt{elysian-realm}, \texttt{PhiLia093},
-    \texttt{Elysia}, \texttt{ElyLD}, and \texttt{ElyMalloc}).
+    ThinkPad~P16~Gen~2 (\texttt{21FA002TUS}; read-only bring-up oracle merged
+    in \texttt{elysian-realm\#55}), and Surface~Pro~11 (\texttt{X1E80100},
+    \texttt{denali-oled}; \texttt{aarch64} DTB validator and handoff pack
+    merged in \texttt{PhiLia093\#5}, \texttt{DAB-668}), coordinated across the
+    five standalone repositories (\texttt{elysian-realm}, \texttt{PhiLia093},
+    \texttt{Elysia}, \texttt{ElyLD}, and \texttt{ElyMalloc}). Host-side
+    pre-hardware differential benchmark tooling remains proposed in open PR
+    \texttt{elysian-realm\#63} (\texttt{DAB-666}); no bare-metal overhead
+    numbers are claimed in this draft.
 \end{itemize}
 
 \section{Conclusion}

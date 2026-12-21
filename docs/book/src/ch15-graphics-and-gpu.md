@@ -47,6 +47,16 @@ Above DRM/KMS, Wayland compositors isolate client surfaces and input routing
 without granting clients global screen-capture or key-injection rights.
 Automated headless browser and desktop oracles exercise rendering correctness,
 sandbox isolation, and `zswap` memory-reclaim pressure under strict security
-profiles. Real-display scanout timing, VRR, and hardware video decode/encode
-soak tests on bare-metal Cyrene Radeon 610M silicon remain pending hardware
-bring-up.
+profiles. On the mobile reference laptop,
+`nix/packages/thinkpad-p16-oracle/` (`tyler274/elysian-realm#55`,
+`docs/runbooks/thinkpad-p16-gen2-bringup.md`) provides a strictly read-only
+Stage 4B bring-up oracle for ThinkPad P16 Gen 2 (`21FA002TUS`), probing
+`i7-13700HX` hybrid topology, Intel UHD + NVIDIA RTX 2000 Ada Laptop GPUs
+(PRIME offload/sync, GSP-RM, CUDA readiness notes), dual NVMe, Wi-Fi 6E AX211,
+Thunderbolt 4/USB4, S0ix (`s2idle`), and `2560x1600` 165Hz HiDPI scaling with
+honest `skipped:<reason>` verdicts when hardware is absent.
+
+Real-display scanout timing, VRR, and hardware video decode/encode soak tests
+on bare-metal Cyrene Radeon 610M silicon remain pending hardware bring-up;
+standalone CUDA/`dma-buf` P2P oracle work remains in open PR
+`tyler274/elysian-realm#60` (`DAB-548`, unmerged and unmeasured).

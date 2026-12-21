@@ -87,9 +87,12 @@ Protocol invariants are verified under Miri Tree Borrows
 \cite{villani2025treeborrows} and Kani/CBMC \cite{kroening2014cbmc}, while
 \texttt{elysian-net-oracle} cross-checks Netlink batch framing,
 \texttt{genetlink} WireGuard dump/ACK sequencing, and RFC~4253 framing with
-fail-closed accounting. High-rate physical NIC throughput, PPS scaling under
-SYN-flood load, and multi-host encrypted WAN soak tests remain pending
-bare-metal hardware deployment.
+fail-closed accounting. Merged control-plane hardening adds pure-safe Unix
+socket transport for object-capability delegation (\texttt{elysian-realm\#47})
+and Ed25519 PKCS\#7 signature checks with ZSTD type-2/XXH64 decompression in
+\texttt{rkmod} (\texttt{elysian-realm\#50}). High-rate physical NIC
+throughput, PPS scaling under SYN-flood load, and multi-host encrypted WAN soak
+tests remain pending bare-metal hardware deployment.
 
 \section{Conclusion}
 Separating network protocol state from socket buffers and hardware rings lets
