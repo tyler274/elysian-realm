@@ -27,6 +27,7 @@ pub mod oracle;
 pub mod privilege;
 pub mod profiles;
 pub mod provision;
+pub mod rkmod;
 pub mod ssh;
 pub mod tui;
 pub mod zero_c;
