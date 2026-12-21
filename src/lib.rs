@@ -14,6 +14,7 @@
 pub mod cli;
 pub mod cpu;
 pub mod ctr;
+pub mod ctr_gui;
 pub mod elysian_ai;
 pub mod guest_agent;
 pub mod install;
