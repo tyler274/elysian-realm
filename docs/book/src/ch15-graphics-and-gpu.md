@@ -22,7 +22,9 @@ GPU driver:
 | `kani_proofs.rs`, `loom_tests.rs` | Bounded model checking and concurrency schedule verification |
 
 Every handle lookup, VM-bind range, and fence sequence comparison executes
-outside `unsafe` with checked arithmetic.
+outside `unsafe` with checked arithmetic, exercised offline under Kani
+bounded model checking {{cite:kroening2014cbmc}} and Miri Tree Borrows
+{{cite:villani2025treeborrows}}.
 
 ## 15.2. Multi-Vendor Open Driver Architecture
 

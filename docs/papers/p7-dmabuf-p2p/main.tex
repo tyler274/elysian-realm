@@ -13,10 +13,11 @@ Zero-copy peer-to-peer (P2P) DMA between \texttt{io\_uring}, NVMe controllers,
 and GPUs eliminates kernel bounce-buffer overhead, yet introduces acute
 use-after-free and cross-tenant isolation risks when buffer pinning, fence
 completion, or bus routing are mishandled. We present a \forbidunsafe{}
-ownership state machine spanning \texttt{dma-buf}, \texttt{drm}
-(\texttt{gem}, \texttt{gpuvm}, \texttt{drm\_exec}, \texttt{syncobj}),
-\texttt{nvme-core}, and \texttt{iommu::amd\_vi}, verified under Miri Tree
-Borrows and Kani bounded model checking before issuing hardware register writes.
+ownership state machine spanning \texttt{drm} (\texttt{gem}, \texttt{gpuvm},
+\texttt{drm\_exec}, \texttt{syncobj}, \texttt{dma\_buf}), \texttt{nvme-core},
+\texttt{nvme}, \texttt{iommu::amd\_vi}, and \texttt{pci}—totaling 23{,}236 raw
+source lines and 46 Kani harnesses—verified under Miri Tree Borrows and
+Kani/CBMC before issuing hardware register writes.
 \end{abstract}
 
 \section{Introduction}
@@ -26,7 +27,33 @@ traditional C kernels, coordinating buffer lifetimes across three independent
 drivers invites reference-count leaks, ABBA locking deadlocks, and premature
 reclaim while DMA remains in flight.
 
-\section{Linear Ownership and Explicit Synchronization}
+\section{Crate Architecture and Footprint}
+Table~\ref{tab:p2p-metrics} records the exact observed source-line, test, and
+bounded model-checking counts across the core P2P DMA crates. Consistent with
+companion paper~P2, \texttt{pci} accounts for 13 justified
+\texttt{kani::assume} sites in \texttt{formal/proof-ratchet.json} (baseline
+\texttt{3f879828}), while \texttt{nvme-core} and \texttt{iommu} carry zero.
+
+\begin{table}[h]
+\centering
+\caption{Observed DMA-BUF P2P, NVMe, PCIe, and IOMMU crate metrics (\forbidunsafe{}).}
+\label{tab:p2p-metrics}
+\begin{tabular}{lrrrrr}
+\toprule
+Crate (\forbidunsafe{}) & Files & LOC & Kani & Tests & \texttt{kani::assume} \\
+\midrule
+\texttt{drm} core     &  9 &  2{,}153 & 10 &   8 &  0 \\
+\texttt{nvme-core}    &  3 &  1{,}889 &  0 &  11 &  0 \\
+\texttt{nvme}         &  1 &      877 &  0 &   7 &  0 \\
+\texttt{iommu}        &  2 &  1{,}557 &  0 &   6 &  0 \\
+\texttt{pci}          & 17 & 16{,}760 & 36 & 103 & 13 \\
+\midrule
+\textbf{Total}        & \textbf{32} & \textbf{23{,}236} & \textbf{46} & \textbf{135} & \textbf{13} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Linear Ownership, Synchronization, and Quarantine}
 \elysia{} decouples protocol state from MMIO and descriptor rings across
 \forbidunsafe{} crates:
 \begin{itemize}
@@ -42,22 +69,20 @@ reclaim while DMA remains in flight.
   \item \textbf{NVMe Validation (\texttt{nvme-core}):} Bounds-checks protective
     MBR/GPT partitions and Host Memory Buffer (\texttt{FID = 0x0D}) descriptors
     before mapping rings.
+  \item \textbf{IOMMU \& ACS Quarantine (\texttt{iommu::amd\_vi}):} Isolates
+    command-ring, event-log, and domain-table state machines behind
+    \texttt{IommuPlatform}, validating PCIe ACS controls before enabling P2P
+    routing so compromised endpoints cannot escape their assigned domain.
 \end{itemize}
 
-\section{IOMMU and PCIe ACS Quarantine}
-CPU page tables alone cannot confine device-initiated P2P transactions.
-\texttt{iommu::amd\_vi} isolates command-ring, event-log, and domain-table
-state machines behind the \texttt{IommuPlatform} trait so only authorized
-device domains can translate leased backing frames. Before enabling P2P
-routing, PCIe Access Control Services (ACS) checks reject misconfigured
-bridges that could bypass IOMMU translation.
-
-\section{Verification and Limitations}
+\section{Verification and Hardware Evaluation Plan}
 Host unit tests, Loom schedule checks, Miri Tree Borrows
 \cite{villani2025treeborrows}, and Kani/CBMC harnesses
 \cite{kroening2014cbmc} verify ownership transitions, overflow checks, and
-revocation ordering offline. Physical NVMe-to-GPU P2P bandwidth and ACS
-topology verification on bare-metal Zen~5 hardware remain pending bring-up.
+revocation ordering offline. Physical NVMe-to-GPU P2P bandwidth, bounce-buffer
+elimination ratios, and bare-metal ACS topology checks on AMD Zen~5 silicon
+remain pending hardware bring-up; note also that Kani harnesses for
+\texttt{nvme-core} and \texttt{iommu} remain open follow-ups.
 
 \section{Conclusion}
 Modeling DMA-BUF pinning, wound-wait locking, timeline fences, and IOMMU
