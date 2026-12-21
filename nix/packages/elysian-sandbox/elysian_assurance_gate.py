@@ -660,12 +660,16 @@ def _classify_with_artifact(
             isinstance(artifact_payload, dict)
             and artifact_payload.get("schema") == "elysian-rpool-dualboot-gate/v1"
             and artifact_payload.get("accounting_ok") is True
-            and isinstance(artifact_payload.get("overall"), dict)
+            and artifact_payload.get("read_only") is True
+            and artifact_payload.get("nvram_modified") is False
+            and artifact_payload.get("secrets_read") is False
+            and type(artifact_payload.get("writes_performed")) is int
+            and artifact_payload.get("writes_performed") == 0
         ):
-            ov = artifact_payload["overall"].get("verdict")
+            ov = artifact_payload.get("overall")
             if rc == 0 and ov == "pass":
                 return "pass", None
-            if rc == SCAFFOLD_EXIT and ov == "incomplete" and artifact_payload.get("dualboot_authorized") is False:
+            if rc == SCAFFOLD_EXIT and ov in ("skipped", "incomplete") and artifact_payload.get("dualboot_authorized") is False:
                 return (
                     "skipped:hardware-required",
                     "Dual-boot readiness 10-gate plan validated (unauthorized by default); manifest and hardware certs required",

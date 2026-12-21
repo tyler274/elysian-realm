@@ -797,32 +797,26 @@ exit 0
             "skipped:hardware-required",
         )
         db = by_name["elysian-rpool-dualboot-gate"]
+        db_plan = {
+            "schema": "elysian-rpool-dualboot-gate/v1",
+            "accounting_ok": True,
+            "read_only": True,
+            "nvram_modified": False,
+            "secrets_read": False,
+            "writes_performed": 0,
+            "dualboot_authorized": False,
+            "overall": "skipped",
+        }
         self.assertEqual(
-            gate._classify_with_artifact(
-                db,
-                2,
-                "",
-                {
-                    "schema": "elysian-rpool-dualboot-gate/v1",
-                    "accounting_ok": True,
-                    "dualboot_authorized": False,
-                    "overall": {"verdict": "incomplete"},
-                },
-            )[0],
+            gate._classify_with_artifact(db, 2, "", db_plan)[0],
             "skipped:hardware-required",
         )
         self.assertEqual(
-            gate._classify_with_artifact(
-                db,
-                2,
-                "",
-                {
-                    "schema": "elysian-rpool-dualboot-gate/v1",
-                    "accounting_ok": True,
-                    "dualboot_authorized": True,
-                    "overall": {"verdict": "incomplete"},
-                },
-            )[0],
+            gate._classify_with_artifact(db, 2, "", dict(db_plan, dualboot_authorized=True))[0],
+            "fail",
+        )
+        self.assertEqual(
+            gate._classify_with_artifact(db, 2, "", dict(db_plan, nvram_modified=True))[0],
             "fail",
         )
 
