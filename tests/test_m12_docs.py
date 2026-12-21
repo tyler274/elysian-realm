@@ -48,6 +48,23 @@ class M12DocsTests(unittest.TestCase):
         ):
             self.assertIn(title, (ROOT / rel).read_text(encoding="utf-8"), rel)
 
+    def test_foreword_is_first_in_summary_and_covers_nomenclature(self) -> None:
+        book_src = ROOT / "docs" / "book" / "src"
+        summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
+        self.assertLess(summary.index("foreword.md"), summary.index("preface.md"))
+        foreword = (book_src / "foreword.md").read_text(encoding="utf-8")
+        for token in (
+            "Foreword: Amphoreus, Epoch Cycles, and the Names We Carry",
+            "33,550,336",
+            "NeiKos496",
+            "PhiLia093",
+            "Elysian Realm",
+            "ElyMalloc",
+            "ElyLD",
+            "Cyrene",
+        ):
+            self.assertIn(token, foreword, token)
+
     def test_eight_papers_present(self) -> None:
         papers_dir = ROOT / "docs" / "papers"
         mains = sorted(papers_dir.glob("p*/main.tex"))

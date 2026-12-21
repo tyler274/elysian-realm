@@ -1,5 +1,6 @@
 # Summary
 
+[Foreword: Amphoreus, Epoch Cycles, and the Names We Carry](foreword.md)
 [Preface — The Design and Implementation of the Elysian Realm Operating System - As I've Written](preface.md)
 
 # Part I — Foundations & Architecture

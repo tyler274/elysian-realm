@@ -126,3 +126,24 @@ doi_waiver = "USENIX FAST '10 proceedings (pre-DOI)"
 attribution = "Zhang et al., USENIX FAST '10"
 license = "Open access USENIX paper (paraphrased summary)"
 summary = "Empirical study of ZFS end-to-end block checksums and redundant reconstruction against silent data corruption."
+
+[[excerpt]]
+bib_key = "hsr_amphoreus"
+doi_waiver = "Interactive game narrative / wiki reference (no DOI)"
+attribution = "HoYoverse, Honkai: Star Rail (Amphoreus arc, 2025)"
+license = "All rights reserved (naming attribution & original analytical paraphrase)"
+summary = "Depicts Scepter delta-me13 driving epoch cycles toward Irontomb until NeiKos496 and PhiLia093 invoke Remembrance to force 33,550,336 loops of the Eternal Recurrence."
+
+[[excerpt]]
+bib_key = "hsr_as_ive_written"
+doi_waiver = "Interactive game narrative / wiki reference (no DOI)"
+attribution = "HoYoverse, Honkai: Star Rail (Version 3.7 epilogue, 2025)"
+license = "All rights reserved (naming attribution & original analytical paraphrase)"
+summary = "In-game chronicle preserving the memory of Amphoreus and its heroes across simulated epochs, inspiring the subtitle of this book."
+
+[[excerpt]]
+bib_key = "hi3_elysian_realm"
+doi_waiver = "Interactive game narrative / wiki reference (no DOI)"
+attribution = "HoYoverse, Honkai Impact 3rd (Elysian Realm arc, 2022)"
+license = "All rights reserved (naming attribution & original analytical paraphrase)"
+summary = "Digital memory-simulation archive preserving the Thirteen Flame-Chasers' legacy, centered on Elysia (Flame-Chaser #2), whose narrative variant is Cyrene."
