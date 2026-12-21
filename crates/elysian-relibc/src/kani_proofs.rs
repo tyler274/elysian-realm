@@ -1,7 +1,7 @@
 //! Zero-`kani::assume` bounded model-checking proofs for `elysian-relibc`.
 
 use crate::abi::{LINUX_MAX_ERRNO, decode_syscall_ret};
-use crate::alloc_hook::align_up_checked;
+use crate::alloc_hook::{ElyMallocPolicy, align_up_checked, calloc_layout};
 use crate::pthread_futex::{
     FUTEX_CLOCK_REALTIME, FUTEX_WAIT, FUTEX_WAKE, PTHREAD_CLONE_REQUIRED, PthreadMutexWord,
     decode_futex_op, validate_pthread_clone_flags,
@@ -55,4 +55,36 @@ fn kani_futex_op_validation_and_clone_flags() {
     let flags: u64 = kani::any();
     let ok = validate_pthread_clone_flags(flags).is_ok();
     assert!(ok == ((flags & PTHREAD_CLONE_REQUIRED) == PTHREAD_CLONE_REQUIRED));
+}
+
+#[kani::proof]
+fn kani_relibc_calloc_layout_never_overflows() {
+    let nmemb: usize = kani::any();
+    let size: usize = kani::any();
+    let align: usize = kani::any();
+    if let Ok(req) = calloc_layout(nmemb, size, align) {
+        let Some(prod) = nmemb.checked_mul(size) else {
+            panic!("calloc_layout must reject overflow");
+        };
+        assert!(req.size == prod && req.size > 0);
+        assert!(req.align > 0 && req.align.is_power_of_two());
+        assert!(align_up_checked(req.size, req.align).is_some());
+    }
+}
+
+#[kani::proof]
+fn kani_relibc_policy_enforces_max_single_alloc_and_min_align() {
+    let use_kernel: bool = kani::any();
+    let policy = if use_kernel {
+        ElyMallocPolicy::kernel_default()
+    } else {
+        ElyMallocPolicy::userspace_default()
+    };
+    let size: usize = kani::any();
+    let align: usize = kani::any();
+    if let Ok(req) = policy.enforce(size, align) {
+        assert!(req.size > 0 && req.size <= policy.max_single_alloc);
+        assert!(req.align >= policy.min_align && req.align.is_power_of_two());
+        assert!(align_up_checked(req.size, req.align).is_some());
+    }
 }

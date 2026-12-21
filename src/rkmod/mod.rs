@@ -7,8 +7,12 @@
 //! Submodules:
 //! - [`elf`]: strict bounds-checked ELF64 `ET_REL` parser and `.modinfo` extractor.
 //! - [`sig`]: mandatory `module.sig_enforce=1` trailer, ASN.1 DER PKCS#7/CMS
-//!   `id-signedData` envelope validator, and pure-Rust FIPS 180-4 SHA-256 hasher.
-//! - [`zstd_codec`]: RFC 8878 ZSTD frame header & bounded Raw/RLE decoder for `.ko.zst`.
+//!   `id-signedData` envelope & `SignerInfo` parser, pure-Rust Ed25519
+//!   cryptographic verifier (`ed25519-dalek`), and FIPS 180-4 SHA-256 hasher.
+//! - [`zstd_codec`]: RFC 8878 ZSTD frame header & bounded Raw/RLE/Compressed
+//!   block decoder with XXH64 checksum verification for `.ko.zst`.
+//! - [`zstd_compressed`]: pure-Rust RFC 8878 `type = 2` Huffman/FSE block
+//!   decoder and XXH64 hasher.
 //! - [`depmod`]: deterministic `modules.dep` generator, alias lookup, 3-color DFS
 //!   topological load-order resolver, and end-to-end `modprobe` plan validator.
 
@@ -16,6 +20,7 @@ pub mod depmod;
 pub mod elf;
 pub mod sig;
 pub mod zstd_codec;
+pub mod zstd_compressed;
 
 #[cfg(kani)]
 mod kani_proofs;
@@ -26,13 +31,15 @@ pub use elf::{
     parse_elf64_module,
 };
 pub use sig::{
-    MODULE_SIG_STRING, ModuleCryptoVerifier, ModuleSigHeader, PKEY_ID_PKCS7, ParsedModuleSignature,
-    Pkcs7Envelope, SigPolicy, parse_module_signature, sha256_digest, verify_module_signature,
-    verify_pkcs7_signed_data_envelope,
+    Ed25519Pkcs7Verifier, MODULE_SIG_STRING, ModuleCryptoVerifier, ModuleSigHeader, OID_ED25519,
+    OID_MESSAGE_DIGEST, OID_SHA256, PKEY_ID_PKCS7, ParsedModuleSignature, ParsedSignerInfo,
+    Pkcs7Envelope, SigPolicy, parse_module_signature, parse_pkcs7_signer_info, sha256_digest,
+    verify_module_signature, verify_pkcs7_signed_data_envelope,
 };
 pub use zstd_codec::{
     ZSTD_FRAME_MAGIC, ZstdFrameHeader, decode_zstd_bounded, parse_zstd_frame_header,
 };
+pub use zstd_compressed::xxh64;
 
 use core::fmt;
 
@@ -69,7 +76,7 @@ pub enum RkmodError {
     InvalidZstdFrame,
     /// ZSTD frame window or content size exceeds configured safety cap.
     ZstdLimitExceeded,
-    /// ZSTD compressed block type (`2`, Huffman/FSE) requires external codec wiring.
+    /// Reserved for unsupported ZSTD block types (retained for error enum stability).
     UnsupportedZstdBlock,
     /// Module `vermagic` string does not match the target kernel release.
     VermagicMismatch,

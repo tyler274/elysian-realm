@@ -1,12 +1,14 @@
-//! Bounded pure-Rust RFC 8878 ZSTD frame header parser and Raw/RLE decoder
-//! for compressed kernel modules (`.ko.zst`).
+//! Bounded pure-Rust RFC 8878 ZSTD frame header parser and full block decoder
+//! (Raw, RLE, and Huffman/FSE Compressed blocks) with XXH64 content-checksum
+//! verification for compressed kernel modules (`.ko.zst`).
 //!
 //! Defends against zip-bomb allocations by enforcing `max_output_bytes` on both
-//! `Window_Size`, `Frame_Content_Size`, and decoded block output. Compressed
-//! block type `2` (Huffman/FSE) returns [`RkmodError::UnsupportedZstdBlock`]
-//! honestly until a full external ZSTD codec dependency is wired.
+//! `Window_Size`, `Frame_Content_Size`, and decoded block output.
 
 use crate::rkmod::RkmodError;
+use crate::rkmod::zstd_compressed::{
+    FrameDecodeState, MAX_BLOCK_SIZE, decode_compressed_block, xxh64,
+};
 
 /// Standard RFC 8878 ZSTD frame magic (`0xFD2FB528`, little-endian).
 pub const ZSTD_FRAME_MAGIC: u32 = 0xFD2F_B528;
@@ -153,13 +155,14 @@ pub fn parse_zstd_frame_header(
     })
 }
 
-/// Decodes a bounded ZSTD frame containing Raw (`0`) or RLE (`1`) blocks.
-///
-/// Compressed Huffman/FSE blocks (`2`) return [`RkmodError::UnsupportedZstdBlock`].
+/// Decodes a bounded RFC 8878 ZSTD frame supporting Raw (`0`), RLE (`1`), and
+/// Huffman/FSE Compressed (`2`) blocks, verifying the optional 32-bit XXH64
+/// `Content_Checksum` and `Frame_Content_Size`.
 pub fn decode_zstd_bounded(src: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, RkmodError> {
     let hdr = parse_zstd_frame_header(src, max_output_bytes)?;
     let mut pos = hdr.blocks_offset;
     let mut out = Vec::new();
+    let mut state = FrameDecodeState::new();
 
     loop {
         let end_hdr = pos.checked_add(3).ok_or(RkmodError::OutOfBounds)?;
@@ -171,6 +174,10 @@ pub fn decode_zstd_bounded(src: &[u8], max_output_bytes: usize) -> Result<Vec<u8
         let last_block = (bh & 1) != 0;
         let block_type = (bh >> 1) & 0x03;
         let block_size = (bh >> 3) as usize;
+
+        if block_size > MAX_BLOCK_SIZE {
+            return Err(RkmodError::ZstdLimitExceeded);
+        }
 
         match block_type {
             0 => {
@@ -200,7 +207,13 @@ pub fn decode_zstd_bounded(src: &[u8], max_output_bytes: usize) -> Result<Vec<u8
                 pos += 1;
                 out.resize(next_out, fill);
             }
-            2 => return Err(RkmodError::UnsupportedZstdBlock),
+            2 => {
+                // Compressed block: Huffman literals + FSE sequences.
+                let end = pos.checked_add(block_size).ok_or(RkmodError::OutOfBounds)?;
+                let block = src.get(pos..end).ok_or(RkmodError::Truncated)?;
+                decode_compressed_block(block, &mut state, &mut out, max_output_bytes)?;
+                pos = end;
+            }
             _ => return Err(RkmodError::InvalidZstdFrame),
         }
 
@@ -211,7 +224,17 @@ pub fn decode_zstd_bounded(src: &[u8], max_output_bytes: usize) -> Result<Vec<u8
 
     if hdr.content_checksum {
         let end = pos.checked_add(4).ok_or(RkmodError::OutOfBounds)?;
-        let _ = src.get(pos..end).ok_or(RkmodError::Truncated)?;
+        let cksum_bytes = src.get(pos..end).ok_or(RkmodError::Truncated)?;
+        let stored = u32::from_le_bytes([
+            cksum_bytes[0],
+            cksum_bytes[1],
+            cksum_bytes[2],
+            cksum_bytes[3],
+        ]);
+        let computed = (xxh64(&out, 0) & 0xFFFF_FFFF) as u32;
+        if stored != computed {
+            return Err(RkmodError::InvalidZstdFrame);
+        }
     }
     if let Some(expected) = hdr.content_size
         && out.len() as u64 != expected

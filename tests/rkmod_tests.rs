@@ -1,16 +1,19 @@
 //! Integration tests for `elysian_realm::rkmod` (Wave 23 Track `23J-er`, `DAB-657`).
 
+use ed25519_dalek::{Signer, SigningKey};
 use elysian_realm::rkmod::RkmodError;
 use elysian_realm::rkmod::depmod::{ModuleDatabase, ModuleMeta, ProbeRequest, build_modprobe_plan};
 use elysian_realm::rkmod::elf::{ELF_MACHINE_X86_64, parse_elf64_module};
 use elysian_realm::rkmod::sig::{
-    MODULE_SIG_STRING, ModuleCryptoVerifier, OID_PKCS7_SIGNED_DATA, PKEY_ID_PKCS7, SigPolicy,
-    parse_module_signature, sha256_digest, verify_module_signature,
+    Ed25519Pkcs7Verifier, MODULE_SIG_STRING, ModuleCryptoVerifier, OID_ED25519, OID_MESSAGE_DIGEST,
+    OID_PKCS7_SIGNED_DATA, OID_SHA256, PKEY_ID_PKCS7, SigPolicy, parse_module_signature,
+    parse_pkcs7_signer_info, sha256_digest, verify_module_signature,
     verify_pkcs7_signed_data_envelope,
 };
 use elysian_realm::rkmod::zstd_codec::{
     ZSTD_FRAME_MAGIC, decode_zstd_bounded, parse_zstd_frame_header,
 };
+use elysian_realm::rkmod::zstd_compressed::xxh64;
 
 fn build_synthetic_elf64_ko(modinfo: &[u8]) -> Vec<u8> {
     let shstrtab = b"\0.shstrtab\0.modinfo\0";
@@ -56,12 +59,129 @@ fn build_synthetic_elf64_ko(modinfo: &[u8]) -> Vec<u8> {
 }
 
 fn der_wrap(tag: u8, content: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(2 + content.len());
+    let mut out = Vec::with_capacity(5 + content.len());
     out.push(tag);
-    assert!(content.len() < 128);
-    out.push(content.len() as u8);
+    let len = content.len();
+    if len < 128 {
+        out.push(len as u8);
+    } else if len <= 0xFF {
+        out.push(0x81);
+        out.push(len as u8);
+    } else {
+        assert!(len <= 0xFFFF);
+        out.push(0x82);
+        out.extend_from_slice(&(len as u16).to_be_bytes());
+    }
     out.extend_from_slice(content);
     out
+}
+
+fn build_der_alg_id(oid: &[u8], with_null: bool) -> Vec<u8> {
+    let mut body = der_wrap(0x06, oid);
+    if with_null {
+        body.extend_from_slice(&[0x05, 0x00]);
+    }
+    der_wrap(0x30, &body)
+}
+
+fn build_synthetic_ed25519_cert(public_key: &[u8; 32]) -> Vec<u8> {
+    let version = der_wrap(0xA0, &der_wrap(0x02, &[2])); // v3
+    let serial = der_wrap(0x02, &[1]);
+    let sig_alg = build_der_alg_id(OID_ED25519, false);
+    let issuer = der_wrap(0x30, &[]);
+    let validity = der_wrap(0x30, &[]);
+    let subject = der_wrap(0x30, &[]);
+    let mut bit_string_val = Vec::with_capacity(33);
+    bit_string_val.push(0); // 0 unused bits
+    bit_string_val.extend_from_slice(public_key);
+    let mut spki_body = build_der_alg_id(OID_ED25519, false);
+    spki_body.extend_from_slice(&der_wrap(0x03, &bit_string_val));
+    let spki = der_wrap(0x30, &spki_body);
+    let mut tbs_body = Vec::new();
+    tbs_body.extend_from_slice(&version);
+    tbs_body.extend_from_slice(&serial);
+    tbs_body.extend_from_slice(&sig_alg);
+    tbs_body.extend_from_slice(&issuer);
+    tbs_body.extend_from_slice(&validity);
+    tbs_body.extend_from_slice(&subject);
+    tbs_body.extend_from_slice(&spki);
+    let tbs = der_wrap(0x30, &tbs_body);
+    let mut cert_body = tbs;
+    cert_body.extend_from_slice(&build_der_alg_id(OID_ED25519, false));
+    cert_body.extend_from_slice(&der_wrap(0x03, &[0; 65]));
+    der_wrap(0x30, &cert_body)
+}
+
+fn build_ed25519_pkcs7_der(
+    signing_key: &SigningKey,
+    payload_sha256: &[u8; 32],
+    use_signed_attrs: bool,
+    embed_cert: bool,
+    digest_oid: &[u8],
+    sig_oid: &[u8],
+) -> Vec<u8> {
+    let mut sa_body = Vec::new();
+    let message_to_sign = if use_signed_attrs {
+        // Attribute: id-contentType = id-data (1.2.840.113549.1.7.1)
+        let mut ct_attr = der_wrap(
+            0x06,
+            &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x09, 0x03],
+        );
+        ct_attr.extend_from_slice(&der_wrap(
+            0x31,
+            &der_wrap(
+                0x06,
+                &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x01],
+            ),
+        ));
+        // Attribute: id-messageDigest = payload_sha256
+        let mut md_attr = der_wrap(0x06, OID_MESSAGE_DIGEST);
+        md_attr.extend_from_slice(&der_wrap(0x31, &der_wrap(0x04, payload_sha256)));
+        sa_body.extend_from_slice(&der_wrap(0x30, &ct_attr));
+        sa_body.extend_from_slice(&der_wrap(0x30, &md_attr));
+        // RFC 5652 §5.4: sign canonical SET OF (0x31) encoding of signedAttrs.
+        der_wrap(0x31, &sa_body)
+    } else {
+        payload_sha256.to_vec()
+    };
+
+    let sig = signing_key.sign(&message_to_sign);
+
+    let mut si_body = Vec::new();
+    si_body.extend_from_slice(&der_wrap(0x02, &[1])); // CMSVersion = 1
+    // IssuerAndSerialNumber
+    let mut sid_body = der_wrap(0x30, &[]);
+    sid_body.extend_from_slice(&der_wrap(0x02, &[1]));
+    si_body.extend_from_slice(&der_wrap(0x30, &sid_body));
+    si_body.extend_from_slice(&build_der_alg_id(digest_oid, false));
+    if use_signed_attrs {
+        si_body.extend_from_slice(&der_wrap(0xA0, &sa_body));
+    }
+    si_body.extend_from_slice(&build_der_alg_id(sig_oid, false));
+    si_body.extend_from_slice(&der_wrap(0x04, &sig.to_bytes()));
+    let signer_info = der_wrap(0x30, &si_body);
+
+    let mut sd_body = Vec::new();
+    sd_body.extend_from_slice(&der_wrap(0x02, &[1])); // SignedData.version = 1
+    sd_body.extend_from_slice(&der_wrap(0x31, &build_der_alg_id(digest_oid, false)));
+    sd_body.extend_from_slice(&der_wrap(
+        0x30,
+        &der_wrap(
+            0x06,
+            &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x01],
+        ),
+    ));
+    if embed_cert {
+        let cert = build_synthetic_ed25519_cert(&signing_key.verifying_key().to_bytes());
+        sd_body.extend_from_slice(&der_wrap(0xA0, &cert));
+    }
+    sd_body.extend_from_slice(&der_wrap(0x31, &signer_info));
+
+    let sd = der_wrap(0x30, &sd_body);
+    let ctx0 = der_wrap(0xA0, &sd);
+    let mut ci_body = der_wrap(0x06, OID_PKCS7_SIGNED_DATA);
+    ci_body.extend_from_slice(&ctx0);
+    der_wrap(0x30, &ci_body)
 }
 
 fn build_synthetic_pkcs7_der() -> Vec<u8> {
@@ -244,7 +364,7 @@ fn zstd_raw_and_rle_decode_and_window_limits() {
     rle_frame.push(0x5A);
     assert_eq!(decode_zstd_bounded(&rle_frame, 64).unwrap(), vec![0x5A; 5]);
 
-    // Compressed block type 2 fails honestly with UnsupportedZstdBlock.
+    // Truncated compressed block type 2 fails cleanly with Truncated.
     let mut comp_frame = Vec::new();
     comp_frame.extend_from_slice(&ZSTD_FRAME_MAGIC.to_le_bytes());
     comp_frame.push(0x20);
@@ -253,7 +373,165 @@ fn zstd_raw_and_rle_decode_and_window_limits() {
     comp_frame.extend_from_slice(&comp_bh.to_le_bytes()[..3]);
     assert_eq!(
         decode_zstd_bounded(&comp_frame, 64),
-        Err(RkmodError::UnsupportedZstdBlock)
+        Err(RkmodError::Truncated)
+    );
+}
+
+#[test]
+fn xxh64_matches_official_known_answers() {
+    assert_eq!(xxh64(b"", 0), 0xEF46_DB37_51D8_E999);
+    assert_eq!(xxh64(b"a", 0), 0xD24E_C4F1_A98C_6E5B);
+    assert_eq!(xxh64(b"abc", 0), 0x44BC_2CF5_AD77_0999);
+    // Exercises 32-byte stripe loop + tail.
+    let mut buf = [0u8; 41];
+    for (i, b) in buf.iter_mut().enumerate() {
+        *b = (i as u8).wrapping_mul(31).wrapping_add(7);
+    }
+    assert_ne!(xxh64(&buf, 0), xxh64(&buf[..40], 0));
+}
+
+#[test]
+fn zstd_compressed_type2_frame_and_xxh64_checksum() {
+    // Real frame produced by `zstd -19 --check` (block_type=2, Huffman literals + FSE sequences).
+    const REAL_ZSTD_FRAME: &[u8] = &[
+        0x28, 0xb5, 0x2f, 0xfd, 0x64, 0xb7, 0x0a, 0x7d, 0x05, 0x00, 0x02, 0x89, 0x1d, 0x19, 0x70,
+        0xcd, 0x03, 0xd4, 0x1d, 0x29, 0xb3, 0x40, 0x89, 0x9a, 0xdc, 0x90, 0xbe, 0x08, 0x0f, 0xe2,
+        0x38, 0x8e, 0x3b, 0x1c, 0x16, 0xaa, 0x08, 0x64, 0x01, 0xb6, 0xfa, 0x94, 0x11, 0x3e, 0xd7,
+        0xd8, 0xea, 0xb6, 0xfc, 0xb5, 0xd5, 0xa7, 0x8c, 0xf0, 0xb9, 0xc6, 0x56, 0xb3, 0xe5, 0xaf,
+        0xad, 0x3e, 0x65, 0x84, 0xcf, 0x35, 0xb6, 0x7a, 0x2d, 0x7f, 0x6d, 0xf5, 0x29, 0x23, 0x7c,
+        0xae, 0xb1, 0xbe, 0xb9, 0xa7, 0xbc, 0xfa, 0xba, 0xc6, 0x56, 0x77, 0xf7, 0x44, 0x60, 0x0b,
+        0xd1, 0xec, 0xb8, 0x71, 0x20, 0x29, 0x0c, 0xfa, 0xf9, 0x79, 0x8b, 0x1b, 0xe0, 0x30, 0x90,
+        0x40, 0xe8, 0xc1, 0x0d, 0x91, 0x5a, 0xcc, 0xb8, 0x13, 0xfd, 0x04, 0x48, 0xf9, 0x25, 0xe5,
+        0x4a, 0xb9, 0x52, 0x1c, 0x67, 0xaa, 0x79, 0xfa, 0x8e, 0x3f, 0x01, 0x40, 0xa8, 0x21, 0xe4,
+        0x94, 0xfd, 0xdf, 0xf0, 0x99, 0x03, 0x12, 0xb0, 0x50, 0x08, 0x7e, 0x87, 0xe0, 0x19, 0x82,
+        0xbf, 0x3f, 0x55, 0x5a, 0xa5, 0x69, 0x58, 0xd5, 0xd6, 0x5a, 0x4d, 0x44, 0x6d, 0xab, 0x55,
+        0x53, 0x37, 0xd6, 0x6a, 0xd5, 0xad, 0x0c, 0x6f, 0xd1, 0x08, 0x7c, 0xea, 0xfd, 0x6f, 0x12,
+        0xa8, 0x0e, 0x40, 0x52, 0x03, 0x4b, 0xc9, 0xa4, 0x26,
+    ];
+
+    let mut expected =
+        String::from("name=elysia_zstd_test\nvermagic=7.4.0-elysia SMP\nlicense=MIT\n");
+    for i in 1..=60 {
+        expected.push_str(&format!(
+            "alias=pci:v00001234d0000{i:04x}sv00000000sd00000000\n"
+        ));
+    }
+    // Shell command substitution stripped the final newline when generating the fixture.
+    expected.pop();
+
+    let hdr = parse_zstd_frame_header(REAL_ZSTD_FRAME, 16 * 1024).expect("header");
+    assert!(hdr.content_checksum);
+    assert_eq!(hdr.content_size, Some(expected.len() as u64));
+
+    let decoded = decode_zstd_bounded(REAL_ZSTD_FRAME, 16 * 1024).expect("decode type-2 frame");
+    assert_eq!(decoded, expected.as_bytes());
+
+    // Zip-bomb cap rejects frame before decompression.
+    assert_eq!(
+        decode_zstd_bounded(REAL_ZSTD_FRAME, 512),
+        Err(RkmodError::ZstdLimitExceeded)
+    );
+
+    // Corrupted trailing XXH64 checksum fails closed.
+    let mut bad_cksum = REAL_ZSTD_FRAME.to_vec();
+    let last = bad_cksum.len() - 1;
+    bad_cksum[last] ^= 0x01;
+    assert_eq!(
+        decode_zstd_bounded(&bad_cksum, 16 * 1024),
+        Err(RkmodError::InvalidZstdFrame)
+    );
+}
+
+#[test]
+fn ed25519_pkcs7_verifier_validates_signed_attrs_embedded_cert_and_rejects_tampering() {
+    // Deterministic test-only key material (not a real or vendor secret).
+    let signing_key = SigningKey::from_bytes(&[0x5A; 32]);
+    let other_key = SigningKey::from_bytes(&[0xA5; 32]);
+    let pk = signing_key.verifying_key().to_bytes();
+    let fp = Ed25519Pkcs7Verifier::key_fingerprint(&pk);
+    let verifier = Ed25519Pkcs7Verifier::new(vec![pk]);
+
+    let modinfo = b"name=elysia_signed\0vermagic=7.4.0-elysia SMP\0license=MIT\0";
+    let payload = build_synthetic_elf64_ko(modinfo);
+    let digest = sha256_digest(&payload);
+
+    // 1. signedAttrs + embedded X.509 Ed25519 cert.
+    let pkcs7_sa =
+        build_ed25519_pkcs7_der(&signing_key, &digest, true, true, OID_SHA256, OID_ED25519);
+    let si = parse_pkcs7_signer_info(&pkcs7_sa).expect("parse SignerInfo");
+    assert_eq!(si.digest_alg_oid, OID_SHA256);
+    assert_eq!(si.signature_alg_oid, OID_ED25519);
+    assert_eq!(si.message_digest, Some(digest.as_slice()));
+
+    let signed_sa = sign_with_trailer(&payload, &pkcs7_sa);
+    assert_eq!(
+        verify_module_signature(&signed_sa, SigPolicy::Enforce, &[fp], Some(&verifier)),
+        Ok(payload.as_slice())
+    );
+
+    // 2. Detached mode (no signedAttrs, no embedded cert).
+    let pkcs7_det =
+        build_ed25519_pkcs7_der(&signing_key, &digest, false, false, OID_SHA256, OID_ED25519);
+    let signed_det = sign_with_trailer(&payload, &pkcs7_det);
+    assert_eq!(
+        verify_module_signature(&signed_det, SigPolicy::Enforce, &[fp], Some(&verifier)),
+        Ok(payload.as_slice())
+    );
+
+    // 3. Bit-flipped payload fails closed.
+    let mut tampered_payload = signed_sa.clone();
+    tampered_payload[40] ^= 0x01;
+    assert_eq!(
+        verify_module_signature(
+            &tampered_payload,
+            SigPolicy::Enforce,
+            &[fp],
+            Some(&verifier)
+        ),
+        Err(RkmodError::SignatureRejected)
+    );
+
+    // 4. Bit-flipped signature byte fails closed.
+    let mut tampered_sig = signed_sa.clone();
+    let sig_byte_idx = tampered_sig.len() - MODULE_SIG_STRING.len() - 12 - 1;
+    tampered_sig[sig_byte_idx] ^= 0x01;
+    assert_eq!(
+        verify_module_signature(&tampered_sig, SigPolicy::Enforce, &[fp], Some(&verifier)),
+        Err(RkmodError::SignatureRejected)
+    );
+
+    // 5. Valid signature from untrusted embedded cert fails closed with UntrustedSigner.
+    let pkcs7_untrusted =
+        build_ed25519_pkcs7_der(&other_key, &digest, true, true, OID_SHA256, OID_ED25519);
+    let signed_untrusted = sign_with_trailer(&payload, &pkcs7_untrusted);
+    assert_eq!(
+        verify_module_signature(
+            &signed_untrusted,
+            SigPolicy::Enforce,
+            &[fp],
+            Some(&verifier)
+        ),
+        Err(RkmodError::UntrustedSigner)
+    );
+
+    // 6. Non-Ed25519 signatureAlgorithm OID (RSA sha256WithRSAEncryption) rejected cleanly.
+    let rsa_oid = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B];
+    let pkcs7_rsa =
+        build_ed25519_pkcs7_der(&signing_key, &digest, true, false, OID_SHA256, rsa_oid);
+    let signed_rsa = sign_with_trailer(&payload, &pkcs7_rsa);
+    assert_eq!(
+        verify_module_signature(&signed_rsa, SigPolicy::Enforce, &[fp], Some(&verifier)),
+        Err(RkmodError::UnsupportedSignatureFormat)
+    );
+
+    // 7. Non-SHA-256 digestAlgorithm OID (SHA-1) rejected cleanly.
+    let sha1_oid = &[0x2B, 0x0E, 0x03, 0x02, 0x1A];
+    let pkcs7_sha1 =
+        build_ed25519_pkcs7_der(&signing_key, &digest, true, false, sha1_oid, OID_ED25519);
+    let signed_sha1 = sign_with_trailer(&payload, &pkcs7_sha1);
+    assert_eq!(
+        verify_module_signature(&signed_sha1, SigPolicy::Enforce, &[fp], Some(&verifier)),
+        Err(RkmodError::UnsupportedSignatureFormat)
     );
 }
 
