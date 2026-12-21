@@ -7,7 +7,7 @@
 
 - [Chapter 1. Introduction & Architecture Overview](ch01-introduction.md)
 - [Chapter 2. Kernel Organization & TCB Minimization](ch02-kernel-organization.md)
-- [Chapter 3. Boot Chain, Sprout UEFI & Measured Handoff](ch03-boot-and-handoff.md)
+- [Chapter 3. Boot Chain, PhiLia093 UEFI & Measured Handoff](ch03-boot-and-handoff.md)
 
 # Part II — Memory, Processes & Scheduling
 

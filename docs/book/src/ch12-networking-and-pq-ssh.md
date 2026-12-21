@@ -57,7 +57,7 @@ every push by `tests/openssh_interop.rs`.
 
 ## 12.4. Differential Network Assurance
 
-`curie-net-oracle` cross-checks Netlink batch framing, `genetlink` WireGuard
+`elysian-net-oracle` cross-checks Netlink batch framing, `genetlink` WireGuard
 dump/ACK sequencing, and RFC 4253 / PQ SSH framing against unmodified Linux
 networking stacks with fail-closed accounting, complementing host-side Kani
 {{cite:kroening2014cbmc}} and Miri Tree Borrows {{cite:villani2025treeborrows}}

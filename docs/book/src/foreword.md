@@ -98,7 +98,7 @@ systems software and automated engineering:
 | **Elysian Realm** | Complete OS stack, tooling, and declarative NixOS environment (`elysian-realm`) | The digital archive preserving the Thirteen Flame-Chasers' legacy |
 | **Elysia** (`elysia-zfs`, `elysia-ostd`, `elysia-bhyve`) | Multi-architecture memory-safe kernel and pure-safe subsystem crates | Elysia (*Herrscher of Human: Ego*, Flame-Chaser #2) |
 | **Cyrene** | Primary bare-metal Zen 5 workstation reference host | Amphoreus's signal of remembrance (`PhiLia093`) and Elysia's variant |
-| **PhiLia093** | UEFI bootloader handoff and trust-root crate (`philia093` / Sprout) | Cyrene's designation (*Philia*, Love)—carrying verified state across boot |
+| **PhiLia093** | Standalone UEFI bootloader & trust-root repo (`tyler274/PhiLia093`) | Cyrene's designation (*Philia*, Love)—carrying verified state across boot |
 | **ElyMalloc** | Hardened `no_std` kernel memory allocator with encoded freelists and guards | Elysian discipline over finite memory and clean reclamation |
 | **ElyLD** | Custom `x86_64` / `aarch64` linker for bare-metal kernel images | Elysian control over the final binary boundary and section layout |
 | *As I've Written* | Subtitle of this 17-chapter book and chronicle of invariants | `Amphoreus' Saga of Heroes.exe` / `δ-me13.exe` preserving memory for tomorrow |

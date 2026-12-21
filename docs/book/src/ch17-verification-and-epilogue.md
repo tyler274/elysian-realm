@@ -51,8 +51,10 @@ external compatibility against unmodified reference implementations:
 | Oracle | Reference Baseline | Primary Surfaces Checked |
 | --- | --- | --- |
 | OpenZFS parity (`zdb` / `zstream` / ZTS) | OpenZFS `2.4.5` | Pool labels, MOS/ZAP, ACLs, bookmarks, `DRR_*` streams |
-| `curie-net-oracle` | Linux Netlink + OpenSSH | `nftables` batches, `genetlink` WireGuard, RFC 4253 / ML-KEM-768 SSH |
-| `curie-stage1-preflight` & `curie-stage1-oracle` | Host read-only + Stage 1 guest | KVM/SVM, IOMMU, NVMe, TPM2, Secure Boot, `zswap` |
+| `elysian-net-oracle` | Linux Netlink + OpenSSH | `nftables` batches, `genetlink` WireGuard, RFC 4253 / ML-KEM-768 SSH |
+| `elysian-stage1-preflight` & `elysian-stage1-oracle` | Host read-only + Stage 1 guest | KVM/SVM, IOMMU, NVMe, TPM2, Secure Boot, `zswap` |
+| `elysian-stage2-oracle`, `elysian-oci-oracle`, `elysian-nested-virt-oracle`, `elysian-isolation-audit` | Headless QEMU/OVMF/`swtpm` + self-checks | Multi-dataset ZFS, rootless OCI, nested SVM/VMX, `am-i-isolated` / `cve-tarmageddon` |
+| `elysian-hw-p16-gen2-oracle` & `elysian-hw-surface-arm64-oracle` | 3-device reference hardware matrix | ThinkPad P16 Gen 2 (`21FA002TUS`) & Surface Pro 11 (`X1E80100`, `denali-oled`) alongside **Cyrene** (Zen 5 + RTX 5090) |
 | OVMF + `swtpm` boot smoke | UEFI / Secure Boot / SBAT | `PhiLia093` menu, high-contrast AAA, measured handoff |
 | `tests/openssh_interop.rs` & `tests/zdb_elevation_e2e.rs` | OpenSSH & live `zdb` | PQ KEX, key-only auth, sandboxed SFTP, elevation guards |
 

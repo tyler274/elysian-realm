@@ -60,11 +60,15 @@ Component & Files & LOC & Kani & Tests \\
 \section{Zero-SUID Isolation and Crash-Safe ZFS Leases}
 \paragraph{Zero-SUID Control Plane.}
 Per-user sockets authenticate callers via \texttt{SO\_PEERCRED}, routing
-lifecycle transitions through the fail-closed \texttt{elysian-oci} FSM.
-Workloads select among namespace+Capsicum confinement, microVMs (Firecracker or
-\texttt{elysia-bhyve}), or dual-VTL (\texttt{VTL0}/\texttt{VTL1}) guests.
-Privileged host actions pass through \texttt{ElevationBroker} with explicit
-polkit action classification rather than ambient setuid wrappers.
+lifecycle transitions through the fail-closed \texttt{elysian-oci} FSM,
+zero-temp-disk layer streaming and \texttt{styrolite} hooks
+(\texttt{oci\_edera}), and the companion \texttt{elysia-ctr-gui} Wayland
+client. Workloads select among namespace+Capsicum confinement, microVMs
+(Firecracker or \texttt{elysia-bhyve}), or dual-VTL
+(\texttt{VTL0}/\texttt{VTL1}) guests. Privileged host actions pass through
+\texttt{ElevationBroker} and \texttt{ocap} (\texttt{capsudo}/\texttt{capcurl})
+socket policies with explicit polkit action classification rather than ambient
+setuid wrappers.
 
 \paragraph{Crash-Safe Delegated ZFS Leases.}
 Rather than tracking ephemeral container root filesystems in a userspace state

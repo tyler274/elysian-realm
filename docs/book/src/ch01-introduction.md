@@ -43,10 +43,12 @@ Elysia:
    `mseal(2)`, Capsicum descriptor capabilities {{cite:watson2010capsicum}},
    Landlock, `seccomp`, and execute-only memory (`XOM`) where hardware supports
    it.
-5. **Sovereign Deployment & Reproducibility:** Boot provisioning, disk
-   configuration, rootless OCI containers, and assurance oracles are expressed
-   declaratively through `elysian-realm` and Nix, ensuring every verification
-   claim can be replayed offline from pinned inputs.
+5. **Sovereign Deployment & Reproducibility:** Five standalone repositories
+   (`tyler274/elysian-realm`, `tyler274/PhiLia093`, `tyler274/Elysia`,
+   `tyler274/ElyLD`, and `tyler274/ElyMalloc`) plus a slim downstream
+   `tyler274/nixos` host repo enforce PR-only default branches, automated
+   upstream syncs, Release-tied SemVer 2.0.0 `crates.io` publishing, and
+   Nix-reproducible `elysian-*` assurance oracles.
 
 ## 1.2. System Architecture Overview
 
@@ -84,8 +86,8 @@ a developer host under Miri, Loom, and Kani without booting a virtual machine.
                                    v
 +-----------------------------------------------------------------------+
 | Boot & Hardware Root of Trust                                         |
-|   Sprout / PhiLia093 UEFI  ->  Secure Boot / SBAT / TPM2 PCRs         |
-|   x86_64 (Zen 5)  |  aarch64  |  riscv64  |  Firecracker / QEMU       |
+|   PhiLia093 UEFI  ->  Secure Boot / SBAT / TPM2 PCRs                  |
+|   Cyrene (Zen 5 + RTX 5090) | ThinkPad P16 Gen 2 | Surface Pro 11     |
 +-----------------------------------------------------------------------+
 ```
 
@@ -104,7 +106,7 @@ Two properties make this layering unusually amenable to verification:
 
 | Layer | Representative Subsystems & Crates | Primary Assurance Mechanism |
 | --- | --- | --- |
-| Boot & Root of Trust | Sprout / `PhiLia093` UEFI (`boot`, `bls`, `config`, `eficore`, `parsing`), `elysia` boot contract, TPM2 PCR measurement | OVMF + `swtpm` smoke harness, SBAT checks |
+| Boot & Root of Trust | `PhiLia093` UEFI (`boot`, `bls`, `config`, `eficore`, `parsing`, `menu-core`), `elysia` boot contract, TPM2 PCR measurement | OVMF + `swtpm` smoke harness, SBAT checks |
 | Core Framework (TCB) | `elysia-ostd`, `arch`, `memory`, `sync`, `elysia-core` | Documented `SAFETY:` invariants, Verus, Miri |
 | Memory & Allocators | `memory`, `zswap`, `userfaultfd`, `ElyMalloc` (`elymalloc-core`, `elymalloc-c`, `vma-core`) | Tree Borrows, strict provenance, Kani |
 | Processes & Execution | `proc`, `clone`, `exit-state`, `fd-table`, `wait`, `futex`, `ptrace`, `prctl`, `epoll` | Verus transition proofs, Loom, Kani |

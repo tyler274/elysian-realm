@@ -114,11 +114,30 @@ This vertical slice explains why Elysia keeps both safety and velocity:
   traits (`CpuOps`, mockable copy backends) so even concurrency ordering inside
   `sync` is model-checked under Loom.
 
-## 2.4. Crate Organization & TCB Inventory
+## 2.4. Domain-Grouped Workspace Layout & TCB Inventory
 
-Following the M10 Elysia rename plan, workspace crates drop legacy prefixes and
-reserve the `elysia-` prefix for core identity, runtime, and flagship
-subsystems:
+The **Elysia** kernel repository (`tyler274/Elysia`) organizes its multi-crate
+workspace as a **virtual root `Cargo.toml`** grouped cleanly by domain:
+
+```text
+tyler274/Elysia/
+  Cargo.toml              # virtual workspace root
+  kernel/                 # thin architectural facade (trap, syscall, wiring)
+  crates/
+    core/                 # elysia, elysia-core, elysia-ostd, elysia-macros, memory, sync, arch
+    sched/                # asym-sched, sched-policy, sched-state, cpufreq*, rt, ftmr, atg-sched
+    fs/                   # vfs, mount, open-flags, seek, stat*, xattr, copy-range, fs-*
+    zfs/                  # elysia-zfs, elysia-zfs-cli, elysia-zfs-ioctl
+    net/                  # net-fw, net-msg, net-sockopt, net-unix, net-wg, socket-desc, iov
+    drivers/              # nvme*, pci, iommu, usb, input, tty, dm-crypt, drm*, rdma, media
+    security/             # security, caps, macho, recover, proc, clone, exit-state, fd-table, wait, futex
+    virt/                 # vmm, nested-svm, vbs, elysia-bhyve
+  tools/                  # host utilities and replay tooling
+  formal/                 # proof-ratchet.json, tcb-ratchet.json, Verus & Lean specs
+  scripts/                # TCB audit, ratchet, and strict naming gates
+```
+
+Across this layout:
 
 - **Core identity & framework:** `elysia` (zero-dependency `#![forbid(unsafe_code)]`
   boot contract), `elysia-core`, `elysia-lib`, `elysia-macros`, `elysia-ostd`.

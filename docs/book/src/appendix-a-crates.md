@@ -21,11 +21,34 @@ style `elysia-paper.sty` and are packaged deterministically by
 | **P7** | `p7-dmabuf-p2p/` | Memory-Safe DMA-BUF Peer-to-Peer Pipelines with IOMMU Quarantine {{cite:villani2025treeborrows}} | Ch. 8, Ch. 11, Ch. 15 |
 | **P8** | `p8-rootless-oci-zfs/` | Zero-SUID Container Sandboxes with Crash-Safe Delegated ZFS Leases {{cite:watson2010capsicum}} | Ch. 13, Ch. 16 |
 
-## A.2. Representative Crate Map by Architectural Layer
+## A.2. Five Standalone Repositories & Reference Hardware Matrix
+
+All five standalone repositories enforce PR-only default branches, automated
+upstream sync (`upstream-sync.yml`), and Release-tied SemVer 2.0.0 `crates.io`
+publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
+
+| Repository | Role | Domain Layout / Scope |
+| --- | --- | --- |
+| `tyler274/elysian-realm` | Control plane & tooling | `src/{oci,oci_edera,ctr,ctr_gui,ssh,privilege,ocap,rkmod,isolation_audit,live_ai,elysian_ai,zero_c,oracle}`, `crates/elysian-relibc`, `nix/`, `docs/{book,papers}` |
+| `tyler274/Elysia` | Multi-arch Rust kernel | Virtual root `Cargo.toml`, `kernel/`, `crates/{core,sched,fs,zfs,net,drivers,security,virt}/`, `tools/`, `formal/`, `scripts/` |
+| `tyler274/PhiLia093` | UEFI bootloader | `boot`, `bls`, `config`, `eficore`, `parsing`, `menu-core`, `build`, `nixos-tool` |
+| `tyler274/ElyLD` | Fast Rust ELF linker | Standalone linker workspace |
+| `tyler274/ElyMalloc` | Hardened `no_std` allocator | `elymalloc-core`, `elymalloc`, `elymalloc-c`, `vma-core` |
+| `tyler274/nixos` | Downstream host config | Imports `inputs.elysian-realm.nixosModules.*` for personal hosts |
+
+**Three-Device Reference Hardware Matrix:**
+
+| Device | Architecture & Silicon | Role |
+| --- | --- | --- |
+| **Cyrene** | AMD Zen 5 + Radeon 610M iGPU + NVIDIA RTX 5090 | Primary workstation reference host |
+| **ThinkPad P16 Gen 2** (`21FA002TUS`) | `x86_64` mobile workstation | Laptop / hybrid-GPU / docking oracle target |
+| **Surface Pro 11** (`X1E80100`, `denali-oled`) | `aarch64` Snapdragon X Elite | ARM64 UEFI / OLED / power-scaling oracle target |
+
+## A.3. Representative Crate Map by Architectural Layer
 
 | Layer | Tier | Representative Crates |
 | --- | --- | --- |
-| Boot & Trust Root | UEFI `no_std` | `PhiLia093` / Sprout (`boot`, `bls`, `config`, `eficore`, `parsing`, `build`, `nixos-tool`), `elysia` (`ELYSIA_BOOT_MAGIC`) |
+| Boot & Trust Root | UEFI `no_std` | `PhiLia093` (`boot`, `bls`, `config`, `eficore`, `parsing`, `menu-core`, `build`, `nixos-tool`), `elysia` (`ELYSIA_BOOT_MAGIC`) |
 | Audited Hardware TCB | Audited `unsafe` | `elysia-ostd` (`3,961` LOC), `arch`, `memory`, `sync`, `elysia-core`, `elysia-macros`, `uefi-stub` |
 | Allocators & VM | Safe / TCB | `ElyMalloc` (`elymalloc-core`, `elymalloc-c`, `vma-core`), `zswap`, `userfaultfd` |
 | Tasks & IPC | `#![forbid(unsafe_code)]` | `proc`, `clone`, `exit-state`, `fd-table`, `wait`, `futex`, `ptrace`, `prctl`, `uts`, `pipe`, `iov`, `epoll`, `timerfd`, `inotify`, `flock`, `ntsync` |
@@ -34,9 +57,9 @@ style `elysia-paper.sty` and are packaged deterministically by
 | Devices & GPU | `#![forbid(unsafe_code)]` | `nvme-core`, `nvme`, `dm-crypt`, `pci`, `iommu`, `usb`, `input`, `tty`, `wireless`, `rtl8126`, `rdma`, `media`, `drm`, `drm-amd`, `drm-intel`, `drm-msm` |
 | Networking & Security | `#![forbid(unsafe_code)]` | `net-fw`, `net-msg`, `net-sockopt`, `net-unix`, `net-wg`, `security`, `caps`, `macho`, `recover` |
 | Virtualization | `#![forbid(unsafe_code)]` | `vmm`, `nested-svm`, `vbs`, `elysia-bhyve` |
-| Control Plane | Pure Rust | `elysian-realm` (`oci`, `ctr`, `ssh`, `privilege`, `provision`, `install`, `live_ai`, `cpu`, `guest_agent`, `zero_c`, `oracle`) |
+| Control Plane | Pure Rust | `elysian-realm` (`oci`, `oci_edera`, `ctr`, `ctr_gui`, `ssh`, `privilege`, `ocap`, `rkmod`, `isolation_audit`, `provision`, `install`, `live_ai`, `elysian_ai`, `cpu`, `guest_agent`, `zero_c`, `oracle`, `elysian-relibc`) |
 
-## A.3. Reproducible Verification Commands
+## A.4. Reproducible Verification Commands
 
 ```sh
 # Offline book checks & HTML build
