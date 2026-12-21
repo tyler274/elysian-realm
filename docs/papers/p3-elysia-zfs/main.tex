@@ -104,7 +104,17 @@ and \texttt{zpool} binaries. Key threats and pending evaluations are:
     pending dedicated bring-up; current parity checks run on image files.
   \item \textbf{Throughput benchmarks:} Sustained sequential and random IOPS
     comparisons against OpenZFS~2.4.5 across encrypted and compressed datasets
-    are deferred to the hardware evaluation phase.
+    are deferred to the hardware evaluation phase. Prior to bare-metal dual-boot
+    transitions, \texttt{elysian-realm} adds a pure-safe OpenZFS~2.3+ feature
+    compatibility gate and label anti-clobber detector
+    (\texttt{elysian-zpool-compat}, \texttt{\#52}, \texttt{DAB-682}) encoding
+    the observed Cyrene \texttt{agents} (18 features) and \texttt{rpool} (19
+    features, including \texttt{large\_dnode}) profiles, a synthetic ephemeral
+    vdev torture/crash-replay/mirror-heal suite (\texttt{zfs-torture},
+    \texttt{\#51}, \texttt{DAB-678}), a multi-lock scratch NVMe/USB probe kit
+    (\texttt{scratch-hw-torture}, \texttt{\#53}, \texttt{DAB-684}), and a
+    read-only \texttt{BootNext}-only dual-boot readiness gate
+    (\texttt{rpool-dualboot-gate}, \texttt{\#56}, \texttt{DAB-684}).
 \end{enumerate}
 
 \section{Conclusion}

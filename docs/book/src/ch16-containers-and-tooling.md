@@ -13,15 +13,18 @@ Every control-plane module lives inside a pure-Rust workspace checked with
 
 | Module (`src/`) | Role |
 | --- | --- |
-| `oci.rs`, `oci_edera.rs`, `ctr/`, `ctr_gui/` | `elysian-oci` spec/FSM, zero-temp-disk layer streaming & `styrolite` hooks, `elysian-ctr` TUI & `elysia-ctr-gui` Wayland UI |
+| `oci.rs`, `oci_edera.rs`, `ctr/`, `ctr_gui/` | `elysian-oci` spec/FSM, zero-temp-disk layer streaming & `styrolite` hooks, `elysian-ctr` TUI & pure-Rust Wayland Unix-socket client `elysia-ctr-gui` (`src/ctr_gui/client.rs`, mock-compositor E2E, `#48`) |
 | `ssh/` | Post-quantum `elysian-sshd` (X25519 + ML-KEM-768 {{cite:nist2024fips203}}) and sandboxed SFTP |
-| `privilege.rs`, `ocap/` | Fail-closed `ElevationBroker` plus `capsudo`/`capcurl` zero-SUID object-capability socket policies |
-| `provision.rs`, `install.rs`, `live_usb.rs` | Plan-then-confirm disk provisioning, ZFS setup, and LiveUSB workflows |
+| `privilege.rs`, `ocap/` | Fail-closed `ElevationBroker` plus `capsudo`/`capcurl` zero-SUID object-capability socket policies and Unix transport (`src/ocap/transport.rs`, `#47`) |
+| `provision.rs`, `install.rs`, `live_usb.rs`, `tui/` | Plan-then-confirm disk provisioning, ZFS setup, LiveUSB workflows, and installer TUI with offline assistant wiring (`src/tui/ai_assistant.rs`, `nix/modules/cyrene-live-iso-ai.nix`, `#49`) |
 | `live_ai/`, `elysian_ai/` | Offline `rmcp` NixOS/Elysian option indexer, exact serial/WWN install FSM, WCAG AAA / speech / BRLTTY hooks, pure-Rust Qwen4/Qwen3-TTS runtime |
-| `rkmod/`, `isolation_audit.rs` | Pure-safe `kmod`/`modprobe`/`depmod` with PKCS#7 signature enforcement, `am-i-isolated` escape checks, `hyperbench`, and `cve-tarmageddon` regression suite |
+| `rkmod/`, `isolation_audit.rs` | Pure-safe `kmod`/`modprobe`/`depmod` with Ed25519 PKCS#7 signature enforcement, ZSTD type-2/XXH64 decompression (`#50`), `am-i-isolated` escape checks, `hyperbench`, and `cve-tarmageddon` regression suite |
 | `cpu/`, `profiles.rs` | EPP / profile planning with RT-isolation safety guards |
 | `guest_agent/` | Pure-safe clipboard policy and Hyper-V enhanced-session codec |
-| `zero_c.rs`, `crates/elysian-relibc`, `oracle.rs` | Zero-C static ELF64 linkage auditor (`eyra`/`c-ward`/`rustix`), `elysian-relibc` ABI v1 bridge, and oracle registry |
+| `zero_c.rs`, `crates/elysian-relibc`, `oracle.rs` | Zero-C static ELF64 linkage auditor (`eyra`/`c-ward`/`rustix`), `elysian-relibc` ABI v1 bridge with `ElyMalloc` allocation hooks (`#50`), and oracle registry |
+| `crates/elysian-install-gui` | Pure-safe 6-step Wayland installer GUI core (`DAB-683`, `#58`): pearlescent/sakura/champagne-gold & WCAG AAA palettes, checked HiDPI layouts, **RED LOCKED** `agents` (18) / `rpool` (19) protection, SVG/PPM/TUI/JSON renderers, zero-`kani::assume` proofs |
+| `crates/elysian-zpool-compat` | `#![no_std]` OpenZFS 2.3+ feature gate & vdev label anti-clobber detector (`DAB-682`, `#52`) |
+| `crates/elysian-book-citations` | Zero-dependency DOI & pinned source-range hover-tooltip validator for this book and Papers P1–P8 (`#57`), paired with `docs/eac-v2-distro-dossier.md` |
 
 ## 16.2. Rootless OCI & Zero-SUID Sandboxes
 
@@ -42,7 +45,7 @@ containment and delegation state machine.
 
 ## 16.3. Crash-Safe Delegated `Elysia-ZFS` Leases
 
-Ephemereal container root filesystems frequently leak snapshots or clones when
+Ephemeral container root filesystems frequently leak snapshots or clones when
 a container manager crashes. Elysia binds delegated `Elysia-ZFS` datasets
 {{cite:bonwick2003zfs}} to kernel **`DatasetLease`** handles:
 
@@ -68,8 +71,11 @@ during bare-metal installation:
 
 `elysian-realm` ships end-to-end integration tests verifying live OpenSSH
 hybrid post-quantum interoperation (`tests/openssh_interop.rs`) and `zdb`
-elevation flows (`tests/zdb_elevation_e2e.rs`), alongside NixOS module eval
-checks (`polkit.nix`, `philia093.nix`, `live-usb.nix`) plus Release-tied
+elevation flows (`tests/zdb_elevation_e2e.rs`), alongside the headless
+installer UX audit harness (`nix/packages/installer-ux-vm/`, `#58`), standalone
+`crates/elysian-book-citations` checks (`#57`), NixOS module eval checks
+(`polkit.nix`, `philia093.nix`, `live-usb.nix`, `cyrene-live-iso-ai.nix`),
+standalone `tyler274/Elysia` URL alignment (`#54`), and Release-tied
 SemVer 2.0.0 `crates.io` publishing (`release-publish.yml` and
 `semver-check.yml`). Live `pod.sock` IPC and kernel `DatasetLease` ioctl
 bindings remain tracked follow-ups.

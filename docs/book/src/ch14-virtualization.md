@@ -53,4 +53,11 @@ narrow descriptor rights allowed by `policy`.
 
 Headless nested-SVM and Firecracker/QEMU checks run in virtualized harnesses;
 bare-metal Zen 5 SVM/GMET performance and confidential-compute attestation
-remain pending physical hardware runs.
+remain pending physical hardware runs. For host transition safety,
+`nix/packages/rpool-dualboot-gate/` (`tyler274/elysian-realm#56`, `DAB-684`,
+documented in `docs/runbooks/rpool-dualboot-migration.md`) provides a strictly
+read-only (`read_only: true`, `writes_performed: 0`, `nvram_modified: false`)
+`rpool` dual-boot readiness gate and Hyper-V/KVM/SVM parity runner. It keeps
+NixOS fallback as the primary default boot target (`BootNext` one-shot only)
+and requires both a valid Tier D scratch soak certificate and a valid Tier C
+`agents` read-only certificate before setting `dualboot_authorized: true`.

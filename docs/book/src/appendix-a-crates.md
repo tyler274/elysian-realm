@@ -29,7 +29,7 @@ publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
 
 | Repository | Role | Domain Layout / Scope |
 | --- | --- | --- |
-| `tyler274/elysian-realm` | Control plane & tooling | `src/{oci,oci_edera,ctr,ctr_gui,ssh,privilege,ocap,rkmod,isolation_audit,live_ai,elysian_ai,zero_c,oracle}`, `crates/elysian-relibc`, `nix/`, `docs/{book,papers}` |
+| `tyler274/elysian-realm` | Control plane & tooling | `src/{oci,oci_edera,ctr,ctr_gui,ssh,privilege,ocap,rkmod,isolation_audit,live_ai,elysian_ai,tui,zero_c,oracle}`, `crates/{elysian-book-citations,elysian-install-gui,elysian-relibc,elysian-zpool-compat}`, `nix/`, `docs/{book,papers,runbooks}` |
 | `tyler274/Elysia` | Multi-arch Rust kernel | Virtual root `Cargo.toml`, `kernel/`, `crates/{core,sched,fs,zfs,net,drivers,security,virt}/`, `tools/`, `formal/`, `scripts/` |
 | `tyler274/PhiLia093` | UEFI bootloader | `boot`, `bls`, `config`, `eficore`, `parsing`, `menu-core`, `build`, `nixos-tool` |
 | `tyler274/ElyLD` | Fast Rust ELF linker | Standalone linker workspace |
@@ -41,8 +41,8 @@ publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
 | Device | Architecture & Silicon | Role |
 | --- | --- | --- |
 | **Cyrene** | AMD Zen 5 + Radeon 610M iGPU + NVIDIA RTX 5090 | Primary workstation reference host |
-| **ThinkPad P16 Gen 2** (`21FA002TUS`) | `x86_64` mobile workstation | Laptop / hybrid-GPU / docking oracle target |
-| **Surface Pro 11** (`X1E80100`, `denali-oled`) | `aarch64` Snapdragon X Elite | ARM64 UEFI / OLED / power-scaling oracle target |
+| **ThinkPad P16 Gen 2** (`21FA002TUS`) | `x86_64` mobile workstation | Laptop / hybrid-GPU / docking oracle target (`thinkpad-p16-oracle`, `#55`) |
+| **Surface Pro 11** (`X1E80100`, `denali-oled`) | `aarch64` Snapdragon X Elite | ARM64 UEFI / OLED / power-scaling oracle target (`PhiLia093#5`, `DAB-668`, DTB validator/handoff pack) |
 
 ## A.3. Representative Crate Map by Architectural Layer
 
@@ -57,12 +57,13 @@ publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
 | Devices & GPU | `#![forbid(unsafe_code)]` | `nvme-core`, `nvme`, `dm-crypt`, `pci`, `iommu`, `usb`, `input`, `tty`, `wireless`, `rtl8126`, `rdma`, `media`, `drm`, `drm-amd`, `drm-intel`, `drm-msm` |
 | Networking & Security | `#![forbid(unsafe_code)]` | `net-fw`, `net-msg`, `net-sockopt`, `net-unix`, `net-wg`, `security`, `caps`, `macho`, `recover` |
 | Virtualization | `#![forbid(unsafe_code)]` | `vmm`, `nested-svm`, `vbs`, `elysia-bhyve` |
-| Control Plane | Pure Rust | `elysian-realm` (`oci`, `oci_edera`, `ctr`, `ctr_gui`, `ssh`, `privilege`, `ocap`, `rkmod`, `isolation_audit`, `provision`, `install`, `live_ai`, `elysian_ai`, `cpu`, `guest_agent`, `zero_c`, `oracle`, `elysian-relibc`) |
+| Control Plane | Pure Rust | `elysian-realm` (`oci`, `oci_edera`, `ctr`, `ctr_gui`, `ssh`, `privilege`, `ocap`, `rkmod`, `isolation_audit`, `provision`, `install`, `tui`, `live_ai`, `elysian_ai`, `cpu`, `guest_agent`, `zero_c`, `oracle`, `elysian-book-citations`, `elysian-install-gui`, `elysian-relibc`, `elysian-zpool-compat`) |
 
 ## A.4. Reproducible Verification Commands
 
 ```sh
-# Offline book checks & HTML build
+# Offline book checks, citation crate tests & HTML build
+cargo test --manifest-path crates/elysian-book-citations/Cargo.toml
 python3 -W error -B scripts/sync-metrics.py --check
 python3 -W error -B scripts/sync-citations.py
 python3 -W error -B scripts/mdbook-cite.py --check

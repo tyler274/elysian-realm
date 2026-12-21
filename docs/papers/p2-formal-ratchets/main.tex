@@ -246,7 +246,11 @@ axes:
     \texttt{aarch64} runner tiers and enforcing Release-tied SemVer~2.0.0
     publishing gates across all five standalone repositories
     (\texttt{elysian-realm}, \texttt{PhiLia093}, \texttt{Elysia},
-    \texttt{ElyLD}, and \texttt{ElyMalloc}).
+    \texttt{ElyLD}, and \texttt{ElyMalloc}). Newly merged control-plane crates
+    (\texttt{elysian-zpool-compat}, \texttt{elysian-install-gui}, and
+    \texttt{elysian-book-citations}) continue the zero-\texttt{kani::assume}
+    discipline, while the Stage~4 differential benchmark suite remains in open
+    PR \texttt{elysian-realm\#63} (\texttt{DAB-666}, unmerged and unmeasured).
 \end{enumerate}
 
 \section{Conclusion}

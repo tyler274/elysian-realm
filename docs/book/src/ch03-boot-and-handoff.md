@@ -131,8 +131,18 @@ verified microkernels {{cite:klein2014sel4tocs}}:
 `PhiLia093` and the measured handoff path are exercised headlessly using **OVMF**
 paired with a software TPM (**`swtpm`**), booting both `x86_64` and `aarch64`
 images to validate signature checks, phase execution, BLS sorting, and clean
-exit. Emulated firmware, however, does not reproduce vendor-specific UEFI
-quirks (such as `ConOut`/GOP quirks, NVMe option ROM interactions, or platform
-TPM2 CRB timing on bare-metal Zen 5 motherboards). Bare-metal Secure Boot
-enrollment and NVRAM verification therefore remain tracked separately from
-headless CI smoke runs.
+exit. On the `aarch64` side, `tyler274/PhiLia093#5` (`DAB-668`, merged
+2026-12-21) adds a `philia093`/`eficore` Device Tree Blob (DTB) validator and
+handoff pack targeting Surface Pro 11 (`X1E80100`, `denali-oled`). On `x86_64`,
+`elysian-cyrene-vm-e2e` (`tyler274/elysian-realm#45`, `DAB-675`) exercises a
+6-stage headless QEMU `q35` + enforcing Secure Boot OVMF + `swtpm` lifecycle
+(LiveUSB ISO boot, dual-NVMe ZFS mirror provisioning, `zdb` verification, ISO
+eject, and cold reboot), paired with the strictly read-only Cyrene bare-metal
+preflight kit and runbook (`tyler274/elysian-realm#46`,
+`docs/runbooks/cyrene-bare-metal-bringup.md`).
+
+Emulated firmware, however, does not reproduce vendor-specific UEFI quirks (such
+as `ConOut`/GOP quirks, NVMe option ROM interactions, or platform TPM2 CRB
+timing on bare-metal Zen 5 motherboards). Bare-metal Secure Boot enrollment and
+NVRAM verification therefore remain tracked separately from headless CI smoke
+runs.
