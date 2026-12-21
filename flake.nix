@@ -46,6 +46,8 @@
       };
 
       zfs-provision = pkgs.callPackage ./nix/packages/zfs-provision { };
+      elysian-hw-p16-gen2-oracle = pkgs.callPackage ./nix/packages/hw-oracles/p16-gen2.nix { };
+      elysian-hw-surface-arm64-oracle = pkgs.callPackage ./nix/packages/hw-oracles/surface-arm64.nix { };
       live-usb-oracle = pkgs.callPackage ./nix/packages/live-usb-oracle {
         cyreneZfsProvision = zfs-provision;
       };
@@ -104,6 +106,9 @@
         polkit = ./nix/modules/polkit.nix;
         sprout = ./nix/modules/sprout.nix;
         sshd = ./nix/modules/sshd.nix;
+        workstation-cyrene = ./nix/profiles/workstations/cyrene/default.nix;
+        workstation-thinkpad-p16-gen2 = ./nix/profiles/workstations/thinkpad-p16-gen2/default.nix;
+        workstation-surface-arm64 = ./nix/profiles/workstations/surface-arm64/default.nix;
       };
 
       nixosConfigurations = {
@@ -113,6 +118,7 @@
       packages.${system} = {
         default = elysian-realm;
         inherit elysian-realm live-usb-oracle zfs-provision;
+        inherit elysian-hw-p16-gen2-oracle elysian-hw-surface-arm64-oracle;
         elysian-live-usb-zfs-harness = live-usb-zfs-harness;
         inherit
           elysian-eac-oracle
@@ -131,6 +137,8 @@
         elysian-libc-oracle = mkApp elysian-libc-oracle;
         elysian-nested-virt-oracle = mkApp elysian-nested-virt-oracle;
         elysian-isolation-audit = mkApp elysian-isolation-audit;
+        elysian-hw-p16-gen2-oracle = mkApp elysian-hw-p16-gen2-oracle;
+        elysian-hw-surface-arm64-oracle = mkApp elysian-hw-surface-arm64-oracle;
         curie-live-usb-oracle = mkApp live-usb-oracle;
         curie-cyrene-hw-oracle = mkApp cyrene-hw-oracle.curie-cyrene-hw-oracle;
         curie-zts-runner = mkApp zts-runner.curie-zts-runner;
@@ -152,6 +160,7 @@
 
       checks.${system} = {
         inherit elysian-realm live-usb-oracle zfs-provision;
+        inherit elysian-hw-p16-gen2-oracle elysian-hw-surface-arm64-oracle;
       };
 
       lib = {
