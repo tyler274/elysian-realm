@@ -430,8 +430,11 @@ pub fn validate_tar_path(path: &str) -> Result<usize, IsolationError> {
 
 /// Validates that a symlink/hardlink `target` stays contained under extraction root relative to `entry_path`.
 pub fn validate_tar_link_target(entry_path: &str, target: &str) -> Result<(), IsolationError> {
+    let tbytes = target.as_bytes();
+    let has_win_drive = tbytes.len() >= 2 && tbytes[0].is_ascii_alphabetic() && tbytes[1] == b':';
     if target.is_empty()
         || target.starts_with('/')
+        || has_win_drive
         || target.contains('\\')
         || target.bytes().any(|b| b == 0 || b == b'\r' || b == b'\n')
     {

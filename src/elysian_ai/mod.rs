@@ -19,7 +19,7 @@ pub use backend::{
 };
 pub use qwen3_tts::{
     AudioFrame, DEFAULT_TTS_SAMPLE_RATE_HZ, MAX_TTS_DURATION_MS, MAX_TTS_TEXT_BYTES,
-    Qwen3TtsConfig, TtsError, encode_wav_pcm16_le, synthesize_speech,
+    Qwen3TtsConfig, TtsError, encode_wav_pcm16_le, synthesize_speech, try_encode_wav_pcm16_le,
 };
 pub use qwen4_chat::{
     ChatMessage, ChatResponse, ChatRole, ChatSession, DEFAULT_QWEN4_MODEL_ID, Qwen4Config,

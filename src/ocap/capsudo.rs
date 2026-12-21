@@ -78,11 +78,12 @@ pub fn is_clean_abs_path(path: &str) -> bool {
         && !path.bytes().any(|b| b == 0 || b < 0x20 || b == 0x7f)
 }
 
-/// Check whether `exe` basename is a forbidden shell/wrapper.
+/// Check whether `exe` basename is a forbidden shell/wrapper (trimming trailing slashes).
 #[inline]
 #[must_use]
 pub fn is_forbidden_shell(exe: &str) -> bool {
-    let base = exe.rsplit('/').next().unwrap_or(exe);
+    let trimmed = exe.trim_end_matches('/');
+    let base = trimmed.rsplit('/').next().unwrap_or(trimmed);
     FORBIDDEN_SHELLS.contains(&base)
 }
 
@@ -239,13 +240,17 @@ pub fn validate_capsudo_request(
 }
 
 impl CapsudoRequest {
-    /// Encode a minimal length-prefixed header + executable + argv frame.
+    /// Encode a length-prefixed capability request frame (version 1 header + executable + argv,
+    /// followed by optional `cwd` and `env` trailer).
     pub fn encode(&self) -> Result<Vec<u8>, CapsudoError> {
         if self.args.len() > MAX_CAPSUDO_ARGS {
             return Err(CapsudoError::ArgLimitExceeded);
         }
         if self.executable.len() > MAX_CAPSUDO_STR_BYTES {
             return Err(CapsudoError::InvalidPath);
+        }
+        if self.env.len() > MAX_CAPSUDO_ARGS {
+            return Err(CapsudoError::ArgLimitExceeded);
         }
         let mut out = Vec::new();
         out.extend_from_slice(&CAPSUDO_MAGIC);
@@ -260,10 +265,33 @@ impl CapsudoRequest {
             out.extend_from_slice(&(a.len() as u16).to_le_bytes());
             out.extend_from_slice(a.as_bytes());
         }
+        // Optional cwd + env trailer (kept compatible with minimal v1 frames on decode).
+        match self.cwd {
+            Some(ref cwd) => {
+                if cwd.len() > MAX_CAPSUDO_STR_BYTES {
+                    return Err(CapsudoError::InvalidPath);
+                }
+                out.push(1);
+                out.extend_from_slice(&(cwd.len() as u16).to_le_bytes());
+                out.extend_from_slice(cwd.as_bytes());
+            }
+            None => out.push(0),
+        }
+        out.push(self.env.len() as u8);
+        for (k, v) in &self.env {
+            if k.len() > MAX_CAPSUDO_STR_BYTES || v.len() > MAX_CAPSUDO_STR_BYTES {
+                return Err(CapsudoError::EnvNotAllowlisted);
+            }
+            out.extend_from_slice(&(k.len() as u16).to_le_bytes());
+            out.extend_from_slice(k.as_bytes());
+            out.extend_from_slice(&(v.len() as u16).to_le_bytes());
+            out.extend_from_slice(v.as_bytes());
+        }
         Ok(out)
     }
 
-    /// Decode and validate a length-prefixed capability request frame.
+    /// Decode and validate a length-prefixed capability request frame (supports minimal frames
+    /// without trailer and full frames carrying `cwd` and `env`).
     pub fn decode(bytes: &[u8]) -> Result<Self, CapsudoError> {
         if bytes.len() < 8 {
             return Err(CapsudoError::InvalidFrame);
@@ -303,14 +331,83 @@ impl CapsudoRequest {
             args.push(s);
             pos = aend;
         }
+        if pos == bytes.len() {
+            return Ok(Self {
+                executable,
+                args,
+                env: BTreeMap::new(),
+                cwd: None,
+            });
+        }
+        let has_cwd = *bytes.get(pos).ok_or(CapsudoError::InvalidFrame)?;
+        pos = pos.checked_add(1).ok_or(CapsudoError::InvalidFrame)?;
+        let cwd = match has_cwd {
+            0 => None,
+            1 => {
+                let len_end = pos.checked_add(2).ok_or(CapsudoError::InvalidFrame)?;
+                let lb = bytes.get(pos..len_end).ok_or(CapsudoError::InvalidFrame)?;
+                let clen = u16::from_le_bytes([lb[0], lb[1]]) as usize;
+                if clen == 0 || clen > MAX_CAPSUDO_STR_BYTES {
+                    return Err(CapsudoError::InvalidFrame);
+                }
+                pos = len_end;
+                let cend = pos.checked_add(clen).ok_or(CapsudoError::InvalidFrame)?;
+                let cb = bytes.get(pos..cend).ok_or(CapsudoError::InvalidFrame)?;
+                pos = cend;
+                Some(
+                    core::str::from_utf8(cb)
+                        .map_err(|_| CapsudoError::InvalidFrame)?
+                        .to_string(),
+                )
+            }
+            _ => return Err(CapsudoError::InvalidFrame),
+        };
+        let envc = *bytes.get(pos).ok_or(CapsudoError::InvalidFrame)? as usize;
+        if envc > MAX_CAPSUDO_ARGS {
+            return Err(CapsudoError::InvalidFrame);
+        }
+        pos = pos.checked_add(1).ok_or(CapsudoError::InvalidFrame)?;
+        let mut env = BTreeMap::new();
+        for _ in 0..envc {
+            let klen_end = pos.checked_add(2).ok_or(CapsudoError::InvalidFrame)?;
+            let klb = bytes.get(pos..klen_end).ok_or(CapsudoError::InvalidFrame)?;
+            let klen = u16::from_le_bytes([klb[0], klb[1]]) as usize;
+            if klen == 0 || klen > MAX_CAPSUDO_STR_BYTES {
+                return Err(CapsudoError::InvalidFrame);
+            }
+            pos = klen_end;
+            let kend = pos.checked_add(klen).ok_or(CapsudoError::InvalidFrame)?;
+            let kb = bytes.get(pos..kend).ok_or(CapsudoError::InvalidFrame)?;
+            let key = core::str::from_utf8(kb)
+                .map_err(|_| CapsudoError::InvalidFrame)?
+                .to_string();
+            pos = kend;
+
+            let vlen_end = pos.checked_add(2).ok_or(CapsudoError::InvalidFrame)?;
+            let vlb = bytes.get(pos..vlen_end).ok_or(CapsudoError::InvalidFrame)?;
+            let vlen = u16::from_le_bytes([vlb[0], vlb[1]]) as usize;
+            if vlen > MAX_CAPSUDO_STR_BYTES {
+                return Err(CapsudoError::InvalidFrame);
+            }
+            pos = vlen_end;
+            let vend = pos.checked_add(vlen).ok_or(CapsudoError::InvalidFrame)?;
+            let vb = bytes.get(pos..vend).ok_or(CapsudoError::InvalidFrame)?;
+            let val = core::str::from_utf8(vb)
+                .map_err(|_| CapsudoError::InvalidFrame)?
+                .to_string();
+            pos = vend;
+            if env.insert(key, val).is_some() {
+                return Err(CapsudoError::InvalidFrame);
+            }
+        }
         if pos != bytes.len() {
             return Err(CapsudoError::InvalidFrame);
         }
         Ok(Self {
             executable,
             args,
-            env: BTreeMap::new(),
-            cwd: None,
+            env,
+            cwd,
         })
     }
 }

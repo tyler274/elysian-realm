@@ -69,7 +69,12 @@ impl VirtiofsdConfig {
         let trimmed = self.shared_dir.trim_end_matches('/');
         let norm = if trimmed.is_empty() { "/" } else { trimmed };
         for &bad in FORBIDDEN_SHARED_ROOTS {
-            if norm == bad {
+            let matches_bad = if bad == "/" {
+                norm == "/"
+            } else {
+                norm == bad || norm.starts_with(&format!("{bad}/"))
+            };
+            if matches_bad {
                 return Err(format!(
                     "virtiofsd refuses to export sensitive host directory `{norm}`"
                 ));
@@ -250,5 +255,36 @@ impl CdiContainerInjection {
                 json::Value::Array(self.devices.iter().map(CdiDeviceEntry::to_json).collect()),
             ),
         ]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn virtiofsd_rejects_subdirectories_of_sensitive_host_roots() {
+        for bad in ["/etc", "/etc/ssh", "/boot/EFI", "/proc/1", "/sys/fs", "/"] {
+            let cfg = VirtiofsdConfig {
+                shared_dir: bad.to_string(),
+                socket_path: "/run/elysian/vfs.sock".to_string(),
+                sandbox: VirtiofsdSandbox::Namespace,
+                cache: VirtiofsdCachePolicy::Auto,
+                xattr: false,
+                rlimit_nofile: 1024,
+                thread_pool_size: 2,
+            };
+            assert!(cfg.validate().is_err(), "expected rejection for {bad}");
+        }
+        let ok = VirtiofsdConfig {
+            shared_dir: "/var/lib/elysian/shared".to_string(),
+            socket_path: "/run/elysian/vfs.sock".to_string(),
+            sandbox: VirtiofsdSandbox::Namespace,
+            cache: VirtiofsdCachePolicy::Auto,
+            xattr: false,
+            rlimit_nofile: 1024,
+            thread_pool_size: 2,
+        };
+        assert!(ok.validate().is_ok());
     }
 }

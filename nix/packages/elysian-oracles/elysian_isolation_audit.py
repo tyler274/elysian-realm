@@ -134,6 +134,8 @@ def check_am_i_isolated() -> dict[str, Any]:
     return {
         "name": "am_i_isolated",
         "status": "pass",
+        "probe_status": "pass",
+        "containment_note": "probe executed; inspect no_new_privs, seccomp_mode, and exposed_danger_devs for actual containment",
         "euid": euid,
         "no_new_privs": no_new_privs,
         "seccomp_mode": seccomp,

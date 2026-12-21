@@ -127,6 +127,106 @@ enum Commands {
         #[command(subcommand)]
         command: LiveAiCommand,
     },
+    /// Pure-safe Linux/Elysia kernel module inspection (`rkmod`).
+    Kmod {
+        #[command(subcommand)]
+        command: KmodCommand,
+    },
+    /// Pure-Rust offline AI runtime (`Qwen4` chat, `Qwen3-TTS`, `rmcp` bridge).
+    Ai {
+        #[command(subcommand)]
+        command: AiCommand,
+    },
+    /// Containment probe (`am-i-isolated`) and archive path traversal checks.
+    Audit {
+        #[command(subcommand)]
+        command: AuditCommand,
+    },
+    /// Zero-SUID object-capability policy (`capsudo` / `capcurl`) validators.
+    Ocap {
+        #[command(subcommand)]
+        command: OcapCommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum KmodCommand {
+    /// Inspect an uncompressed ELF64 `ET_REL` kernel module and optional signature trailer.
+    Inspect {
+        #[arg(long)]
+        file: String,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum AiCommand {
+    /// Report active offline inference backend capabilities.
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Handle one JSON-RPC 2.0 `rmcp` request offline.
+    Mcp {
+        #[arg(long)]
+        request: String,
+    },
+    /// Synthesize a bounded offline Qwen3-TTS PCM-16LE WAV cue (metadata JSON or summary).
+    Tts {
+        #[arg(long)]
+        text: String,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum AuditCommand {
+    /// Probe current process isolation posture (read-only).
+    Isolation {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Validate a tar entry path (and optional link target) against traversal escapes.
+    TarPath {
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        target: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum OcapCommand {
+    /// Validate a URI against a strict HTTPS read-only `capcurl` policy.
+    ValidateUri {
+        #[arg(long)]
+        url: String,
+        #[arg(long)]
+        host: String,
+        #[arg(long, default_value = "/")]
+        prefix: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Validate a `capsudo` request against a scoped capability grant.
+    ValidateRequest {
+        #[arg(long)]
+        socket: String,
+        #[arg(long)]
+        exe: String,
+        #[arg(long)]
+        cwd: Option<String>,
+        #[arg(long = "allow-arg")]
+        allow_args: Vec<String>,
+        #[arg(long = "arg")]
+        args: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -200,6 +300,19 @@ enum CtrCommand {
     Tui {
         #[arg(long)]
         json: bool,
+    },
+    /// Run the pure-Rust Wayland GUI (`elysia-ctr-gui`), or deterministic headless preview.
+    Gui {
+        #[arg(long)]
+        headless: bool,
+        #[arg(long, default_value_t = 960)]
+        width: u32,
+        #[arg(long, default_value_t = 600)]
+        height: u32,
+        #[arg(long, default_value_t = 1)]
+        scale: u32,
+        #[arg(long)]
+        high_contrast: bool,
     },
 }
 
@@ -561,6 +674,256 @@ pub fn dispatch(args: &[String], out: &mut dyn Write, _err: &mut dyn Write) -> R
         Commands::GuestAgent { command } => cmd_guest_agent(command, out),
         Commands::Ctr { command } => cmd_ctr(command, out),
         Commands::LiveAi { command } => cmd_live_ai(command, out),
+        Commands::Kmod { command } => cmd_kmod(command, out),
+        Commands::Ai { command } => cmd_ai(command, out),
+        Commands::Audit { command } => cmd_audit(command, out),
+        Commands::Ocap { command } => cmd_ocap(command, out),
+    }
+}
+
+fn cmd_kmod(command: KmodCommand, out: &mut dyn Write) -> Result<(), String> {
+    use crate::rkmod::{parse_elf64_module, parse_module_signature};
+    match command {
+        KmodCommand::Inspect {
+            file,
+            json: as_json,
+        } => {
+            let raw = fs::read(&file).map_err(|e| format!("read kernel module `{file}`: {e}"))?;
+            let (payload, sig_present) = match parse_module_signature(&raw) {
+                Ok(parsed) => (parsed.payload, true),
+                Err(_) => (raw.as_slice(), false),
+            };
+            let elf = parse_elf64_module(payload)
+                .map_err(|e| format!("invalid ELF64 kernel module `{file}`: {e}"))?;
+            if as_json {
+                let obj = json::Value::obj([
+                    ("file", json::Value::str(&file)),
+                    ("machine", json::Value::Int(i64::from(elf.machine))),
+                    ("signed_trailer", json::Value::Bool(sig_present)),
+                    (
+                        "name",
+                        json::Value::str(elf.modinfo.name.as_deref().unwrap_or("")),
+                    ),
+                    (
+                        "vermagic",
+                        json::Value::str(elf.modinfo.vermagic.as_deref().unwrap_or("")),
+                    ),
+                ]);
+                let _ = write!(out, "{}", obj.to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "module={} machine=0x{:x} signed_trailer={} vermagic={}",
+                    elf.modinfo.name.as_deref().unwrap_or("<unnamed>"),
+                    elf.machine,
+                    sig_present,
+                    elf.modinfo.vermagic.as_deref().unwrap_or("<none>")
+                );
+            }
+            Ok(())
+        }
+    }
+}
+
+fn cmd_ai(command: AiCommand, out: &mut dyn Write) -> Result<(), String> {
+    use crate::elysian_ai::{
+        DeterministicCpuBackend, InferenceBackend, Qwen3TtsConfig, handle_ai_mcp_request,
+        synthesize_speech, try_encode_wav_pcm16_le,
+    };
+    use crate::live_ai::OptionIndex;
+    let mut backend = DeterministicCpuBackend::new(0);
+    match command {
+        AiCommand::Status { json: as_json } => {
+            let caps = backend.caps();
+            let kind_name = match backend.kind() {
+                crate::elysian_ai::InferenceBackendKind::WgpuVulkan => "wgpu-vulkan",
+                crate::elysian_ai::InferenceBackendKind::CudaOxide => "cuda-oxide",
+                crate::elysian_ai::InferenceBackendKind::DeterministicCpu => "deterministic-cpu",
+            };
+            if as_json {
+                let obj = json::Value::obj([
+                    ("backend", json::Value::str(kind_name)),
+                    ("available", json::Value::Bool(backend.is_available())),
+                    (
+                        "max_vram_bytes",
+                        json::Value::Int(caps.max_vram_bytes as i64),
+                    ),
+                ]);
+                let _ = write!(out, "{}", obj.to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "backend={} available={} max_vram_bytes={}",
+                    kind_name,
+                    backend.is_available(),
+                    caps.max_vram_bytes
+                );
+            }
+            Ok(())
+        }
+        AiCommand::Mcp { request } => {
+            let idx = OptionIndex::builtin_elysian();
+            let resp = handle_ai_mcp_request(&mut backend, &idx, &request);
+            let _ = writeln!(out, "{}", resp.to_compact_string());
+            Ok(())
+        }
+        AiCommand::Tts {
+            text,
+            json: as_json,
+        } => {
+            let cfg = Qwen3TtsConfig::default();
+            let frame = synthesize_speech(&mut backend, &cfg, &text)
+                .map_err(|e| format!("tts synthesis failed: {e:?}"))?;
+            let wav =
+                try_encode_wav_pcm16_le(&frame).map_err(|e| format!("wav encode failed: {e:?}"))?;
+            if as_json {
+                let obj = json::Value::obj([
+                    (
+                        "sample_rate_hz",
+                        json::Value::Int(frame.sample_rate_hz as i64),
+                    ),
+                    ("channels", json::Value::Int(i64::from(frame.channels))),
+                    ("samples", json::Value::Int(frame.samples.len() as i64)),
+                    ("wav_bytes", json::Value::Int(wav.len() as i64)),
+                ]);
+                let _ = write!(out, "{}", obj.to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "tts sample_rate_hz={} channels={} samples={} wav_bytes={}",
+                    frame.sample_rate_hz,
+                    frame.channels,
+                    frame.samples.len(),
+                    wav.len()
+                );
+            }
+            Ok(())
+        }
+    }
+}
+
+fn cmd_audit(command: AuditCommand, out: &mut dyn Write) -> Result<(), String> {
+    use crate::isolation_audit::{
+        evaluate_isolation, format_report_json, probe_current_process, validate_tar_link_target,
+        validate_tar_path,
+    };
+    match command {
+        AuditCommand::Isolation { json: as_json } => {
+            let snap = probe_current_process();
+            let rep = evaluate_isolation(snap);
+            if as_json {
+                let _ = writeln!(out, "{}", format_report_json(&rep));
+            } else {
+                let _ = writeln!(
+                    out,
+                    "verdict={} seccomp_mode={} no_new_privs={} exposed_danger_devs=0x{:x}",
+                    rep.verdict.as_str(),
+                    snap.seccomp_mode,
+                    snap.no_new_privs,
+                    snap.exposed_danger_devs
+                );
+            }
+            Ok(())
+        }
+        AuditCommand::TarPath {
+            path,
+            target,
+            json: as_json,
+        } => {
+            validate_tar_path(&path).map_err(|e| format!("tar path rejected: {e:?}"))?;
+            if let Some(ref t) = target {
+                validate_tar_link_target(&path, t)
+                    .map_err(|e| format!("tar link target rejected: {e:?}"))?;
+            }
+            if as_json {
+                let obj = json::Value::obj([
+                    ("valid", json::Value::Bool(true)),
+                    ("path", json::Value::str(&path)),
+                    ("target", json::Value::str(target.as_deref().unwrap_or(""))),
+                ]);
+                let _ = write!(out, "{}", obj.to_pretty_string());
+            } else {
+                let _ = writeln!(out, "valid tar path: {path}");
+            }
+            Ok(())
+        }
+    }
+}
+
+fn cmd_ocap(command: OcapCommand, out: &mut dyn Write) -> Result<(), String> {
+    use crate::ocap::{
+        CapcurlPolicy, CapsudoCapability, CapsudoRequest, HttpMethod, validate_capsudo_request,
+    };
+    match command {
+        OcapCommand::ValidateUri {
+            url,
+            host,
+            prefix,
+            json: as_json,
+        } => {
+            let policy = CapcurlPolicy::https_read_only(host, prefix);
+            let parsed = policy
+                .check_request(HttpMethod::Get, &url)
+                .map_err(|e| format!("capcurl denied URI: {e:?}"))?;
+            if as_json {
+                let obj = json::Value::obj([
+                    ("valid", json::Value::Bool(true)),
+                    ("scheme", json::Value::str(&parsed.scheme)),
+                    ("host", json::Value::str(&parsed.host)),
+                    ("port", json::Value::Int(i64::from(parsed.port))),
+                    ("path", json::Value::str(&parsed.path)),
+                ]);
+                let _ = write!(out, "{}", obj.to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "allowed {}://{}:{}{}",
+                    parsed.scheme, parsed.host, parsed.port, parsed.path
+                );
+            }
+            Ok(())
+        }
+        OcapCommand::ValidateRequest {
+            socket,
+            exe,
+            cwd,
+            allow_args,
+            args,
+            json: as_json,
+        } => {
+            let cap = CapsudoCapability {
+                socket_path: socket,
+                executable: exe.clone(),
+                allowed_args: allow_args,
+                allowed_env_keys: vec![],
+                pinned_cwd: cwd.clone(),
+                max_args: 64,
+            };
+            let req = CapsudoRequest {
+                executable: exe,
+                args,
+                env: std::collections::BTreeMap::new(),
+                cwd,
+            };
+            validate_capsudo_request(&cap, &req)
+                .map_err(|e| format!("capsudo denied request: {e:?}"))?;
+            if as_json {
+                let obj = json::Value::obj([
+                    ("valid", json::Value::Bool(true)),
+                    ("executable", json::Value::str(&req.executable)),
+                    ("argc", json::Value::Int(req.args.len() as i64)),
+                ]);
+                let _ = write!(out, "{}", obj.to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "valid capsudo request: {} ({} arg(s))",
+                    req.executable,
+                    req.args.len()
+                );
+            }
+            Ok(())
+        }
     }
 }
 
@@ -1583,6 +1946,41 @@ fn cmd_ctr(command: CtrCommand, out: &mut dyn Write) -> Result<(), String> {
             run_ctr_tui(CtrState::preview_default(), as_json)?;
             Ok(())
         }
+        CtrCommand::Gui {
+            headless,
+            width,
+            height,
+            scale,
+            high_contrast,
+        } => {
+            use crate::ctr_gui::{
+                render_headless, resolve_wayland_endpoint_from_env, scene::GuiConfig,
+            };
+            let state = CtrState::preview_default();
+            let cfg = GuiConfig::new(width, height, scale);
+            if headless {
+                let (frame, fb) = render_headless(&state, &cfg, high_contrast);
+                let digest = fb.fnv1a_digest();
+                let _ = writeln!(
+                    out,
+                    "{{\"schema\":\"elysia-ctr-gui/v1\",\"mode\":\"headless-preview\",\"width\":{},\"height\":{},\"scale\":{},\"fb_width\":{},\"fb_height\":{},\"high_contrast\":{},\"nodes\":{},\"framebuffer_fnv1a\":\"{digest:016x}\"}}",
+                    frame.width,
+                    frame.height,
+                    cfg.scale,
+                    fb.width,
+                    fb.height,
+                    high_contrast,
+                    frame.nodes.len()
+                );
+                Ok(())
+            } else {
+                let ep = resolve_wayland_endpoint_from_env()?;
+                Err(format!(
+                    "live Wayland event loop not attached (socket `{}`); use `--headless`",
+                    ep.socket_path.display()
+                ))
+            }
+        }
     }
 }
 
@@ -1856,5 +2254,80 @@ mod tests {
         ]);
         assert!(res.is_ok(), "{res:?}");
         assert!(out.contains("elysian-mcp-nixos-offline"));
+    }
+
+    #[test]
+    fn wave25_cli_subcommands_wire_and_fail_closed() {
+        let (res, out) = run(&["ai", "status", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("deterministic-cpu"));
+
+        let (res, out) = run(&["ai", "tts", "--text", "hello", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"wav_bytes\""));
+
+        let (res, out) = run(&["audit", "isolation", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"verdict\""));
+
+        let (res, _) = run(&["audit", "tar-path", "--path", "a/b", "--target", "C:evil"]);
+        assert!(res.is_err());
+
+        let (res, out) = run(&[
+            "ocap",
+            "validate-uri",
+            "--url",
+            "https://cache.nixos.org/narinfo/abc",
+            "--host",
+            "cache.nixos.org",
+            "--prefix",
+            "/narinfo/",
+            "--json",
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"valid\": true"));
+
+        let (res, _) = run(&[
+            "ocap",
+            "validate-uri",
+            "--url",
+            "https://[::ffff:127.0.0.1]/narinfo/abc",
+            "--host",
+            "::ffff:127.0.0.1",
+            "--prefix",
+            "/narinfo/",
+        ]);
+        assert!(res.is_err());
+
+        let (res, out) = run(&[
+            "ocap",
+            "validate-request",
+            "--socket",
+            "/run/elysian/capsudo.sock",
+            "--exe",
+            "/run/current-system/sw/bin/zpool",
+            "--allow-arg",
+            "status",
+            "--arg",
+            "status",
+            "--json",
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"valid\": true"));
+
+        let (res, _) = run(&["kmod", "inspect", "--file", "/nonexistent/mod.ko"]);
+        assert!(res.is_err());
+
+        let (res, out) = run(&[
+            "ctr",
+            "gui",
+            "--headless",
+            "--width",
+            "640",
+            "--height",
+            "480",
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("elysia-ctr-gui/v1"));
     }
 }

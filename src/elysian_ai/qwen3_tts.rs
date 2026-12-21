@@ -124,14 +124,32 @@ pub fn synthesize_speech<B: InferenceBackend>(
 }
 
 /// Encodes an [`AudioFrame`] as a standard 44-byte-header PCM-16LE RIFF/WAVE buffer.
-#[must_use]
-pub fn encode_wav_pcm16_le(frame: &AudioFrame) -> Vec<u8> {
-    let data_bytes = (frame.samples.len() * 2) as u32;
-    let byte_rate = frame.sample_rate_hz * (frame.channels as u32) * 2;
-    let block_align = frame.channels * 2;
-    let mut out = Vec::with_capacity(44 + data_bytes as usize);
+/// Uses overflow-checked arithmetic for header byte counts.
+pub fn try_encode_wav_pcm16_le(frame: &AudioFrame) -> Result<Vec<u8>, TtsError> {
+    let data_bytes_usize = frame
+        .samples
+        .len()
+        .checked_mul(2)
+        .ok_or(TtsError::DurationExceeded)?;
+    let data_bytes = u32::try_from(data_bytes_usize).map_err(|_| TtsError::DurationExceeded)?;
+    let riff_size = 36u32
+        .checked_add(data_bytes)
+        .ok_or(TtsError::DurationExceeded)?;
+    let byte_rate = frame
+        .sample_rate_hz
+        .checked_mul(u32::from(frame.channels))
+        .and_then(|v| v.checked_mul(2))
+        .ok_or(TtsError::UnsupportedFormat)?;
+    let block_align = frame
+        .channels
+        .checked_mul(2)
+        .ok_or(TtsError::UnsupportedFormat)?;
+    let total_cap = 44usize
+        .checked_add(data_bytes_usize)
+        .ok_or(TtsError::DurationExceeded)?;
+    let mut out = Vec::with_capacity(total_cap);
     out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&36u32.saturating_add(data_bytes).to_le_bytes());
+    out.extend_from_slice(&riff_size.to_le_bytes());
     out.extend_from_slice(b"WAVE");
     out.extend_from_slice(b"fmt ");
     out.extend_from_slice(&16u32.to_le_bytes());
@@ -146,5 +164,11 @@ pub fn encode_wav_pcm16_le(frame: &AudioFrame) -> Vec<u8> {
     for &s in &frame.samples {
         out.extend_from_slice(&s.to_le_bytes());
     }
-    out
+    Ok(out)
+}
+
+/// Encodes an [`AudioFrame`] as a standard 44-byte-header PCM-16LE RIFF/WAVE buffer.
+#[must_use]
+pub fn encode_wav_pcm16_le(frame: &AudioFrame) -> Vec<u8> {
+    try_encode_wav_pcm16_le(frame).unwrap_or_default()
 }
