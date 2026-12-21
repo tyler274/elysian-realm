@@ -9,23 +9,252 @@
 \maketitle
 
 \begin{abstract}
-We describe the continuous formal-verification ratchet enforcing non-decreasing
-assurance in \elysia{}. Every pull request is gated against recorded floors
-for Verus proofs, Kani bounded model checks, Loom concurrency schedules, and
-Miri Tree Borrows execution with strict provenance.
+Formal verification of an actively evolving operating system frequently erodes
+under everyday maintenance: proofs are commented out after refactors, bounded
+model-checking harnesses silently lose coverage, and unjustified solver
+assumptions accumulate to keep continuous integration green. We present the
+\emph{monotonic proof-hygiene ratchet} implemented in \elysia{}, a
+multi-architecture Rust kernel combining four complementary assurance engines:
+Verus SMT verification, Kani/CBMC bounded model checking, Loom exhaustive
+concurrency exploration, and Miri execution under Tree Borrows with strict
+provenance. Rather than relying on ad-hoc review, \elysia{} statically scans
+every Rust source file—resolving \texttt{use} aliases, \texttt{cfg}
+predicates, and macro expansions—and enforces non-decreasing artifact floors
+alongside an exact per-site allowlist of verifier escape hatches. At the
+recorded baseline, the ratchet governs 382 Verus proof functions, 596 Kani
+harnesses, 45 Loom concurrency tests, 1{,}381 Miri unit tests, and 24 Miri
+doctests with zero Verus escapes and exactly 143 approved
+\texttt{kani::assume} entries spanning 156 total sites (44.2\% input domains,
+26.9\% preconditions, 25.6\% tractability bounds, and 3.2\% other justified
+categories). We formalize the ratchet invariants, analyze the empirical
+distribution of escape hatches, discuss soundness limitations and scanner
+threats to validity, and outline future evaluation.
 \end{abstract}
 
-\section{Motivation}
-Formal verification decays rapidly when proofs live outside CI. Drawing on
-Verus \cite{lattuada2023verus}, state-machine refinement
-\cite{hawblitzel2015ironfleet}, and operational Rust aliasing models
-\cite{jung2020stackedborrows,villani2025treeborrows}, \elysia{} encodes proof
-counts and approved escapes inside version-controlled ratchet manifests.
+\section{Introduction}
+Machine-checked proofs offer strong correctness guarantees at the moment they
+are written, but software repositories are not static artifacts. As an
+operating system adds device drivers, filesystem codecs, scheduler policies,
+and architecture ports, three failure modes routinely erode formal assurance:
+\begin{enumerate}
+  \item \textbf{Silent attrition:} Proof functions or model-checking harnesses
+    are deleted, \texttt{\#[ignore]}d, or excluded by \texttt{cfg} gates
+    during urgent fixes and never restored.
+  \item \textbf{Assumption creep:} Contributors insert \texttt{assume},
+    \texttt{admit}, \texttt{external\_body}, or \texttt{kani::assume} clauses
+    to make a solver pass, quietly shrinking the proven property or rendering it
+    vacuous.
+  \item \textbf{Tooling divergence:} Verification engines run outside the
+    default developer workflow, allowing regressions across Verus, Kani, Loom,
+    or Miri to survive unnoticed for months.
+\end{enumerate}
 
-\section{Ratchet Mechanics}
-The baseline records 382 Verus proof functions, 596 Kani harnesses, 45 Loom
-tests, 1{,}381 Miri tests, and 24 Miri doctests. Any reduction or unapproved
-escape fails continuous integration immediately.
+Drawing on Proof-Carrying Code \cite{necula1997pcc}, verified microkernels
+\cite{klein2009sel4,klein2014sel4tocs}, systems state-machine refinement
+\cite{hawblitzel2015ironfleet}, and modern Rust verification infrastructure
+\cite{lattuada2023verus,kroening2014cbmc,jung2020stackedborrows,villani2025treeborrows},
+\elysia{} treats verification hygiene itself as a machine-checked invariant.
+Every change passes through a deterministic ratchet script
+(\texttt{proof-ratchet.sh}) that compares the live repository scan against
+version-controlled JSON baselines (\texttt{formal/proof-ratchet.json} and
+\texttt{formal/tcb-ratchet.json}).
+
+\section{Complementary Assurance Engines}
+No single verification tool covers every class of operating-system defect.
+\elysia{} intentionally combines four engines whose strengths overlap across
+the pure-safe subsystem crates and the audited hardware TCB, summarized in
+Table~\ref{tab:engines}:
+
+\begin{table}[h]
+\centering
+\caption{Recorded baseline counts across the four \elysia{} assurance engines (commit \texttt{3f879828}).}
+\label{tab:engines}
+\begin{tabular}{lrl}
+\toprule
+Engine / Metric & Count & Defect Class Targeted \\
+\midrule
+Verus \texttt{proof fn} items \cite{lattuada2023verus} &     382 & Unbounded inductive \& state-transition invariants \\
+Kani harnesses (CBMC) \cite{kroening2014cbmc}          &     596 & Bit-precise panic freedom, overflow, parser bounds \\
+Loom concurrency tests                                 &      45 & Memory-ordering races \& lost-wakeup interleavings \\
+Miri Tree Borrows tests \cite{villani2025treeborrows}  & 1{,}381 & Aliasing UB, provenance loss, uninitialized reads \\
+Miri doctests                                          &      24 & Executable invariants embedded in API docs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Verus} proves unbounded functional properties over linear
+    ghost state (such as process exit escalations, CBS utilization bounds, and
+    geometric invariants) via SMT solving \cite{lattuada2023verus}.
+  \item \textbf{Kani} compiles Rust MIR into CBMC \cite{kroening2014cbmc} to
+    exhaustively check bounded wire-format codecs, ACL parsers, page-table
+    descriptor encoders, and security state machines for panics, arithmetic
+    overflow, and out-of-bounds indexing.
+  \item \textbf{Loom} exhaustively explores feasible thread interleavings and
+    atomic memory-ordering edges (acquire/release, relaxed, sequential
+    consistency) on synchronization primitives parameterized over
+    \texttt{CpuOps}.
+  \item \textbf{Miri} interprets Rust MIR under Tree Borrows
+    \cite{villani2025treeborrows} (building on Stacked Borrows
+    \cite{jung2020stackedborrows}) and strict provenance checks to expose
+    undefined behavior without relying on hardware traps.
+\end{itemize}
+
+\section{Ratchet Mechanics and Static Scanning}
+The ratchet gate executes a source-level scanner across all tracked
+\texttt{*.rs} files (excluding \texttt{target/}) with comments and string
+literals stripped, evaluating \texttt{cfg} predicates corresponding to Miri
+test builds and Kani builds.
+
+\subsection{Monotonicity Conditions}
+Let $v(t), k(t), l(t), m(t), d(t)$ denote the scanned counts at revision $t$
+for Verus proof functions, Kani harnesses, Loom tests, Miri tests, and Miri
+doctests respectively, and let $E(t)$ denote the multiset of verifier escape
+tuples $(\mathit{file}, \mathit{kind}, \mathit{stmt})$ detected in the tree.
+The ratchet requires:
+\begin{align}
+  v(t) &\ge v(t-1), \quad k(t) \ge k(t-1), \quad l(t) \ge l(t-1), \\
+  m(t) &\ge m(t-1), \quad d(t) \ge d(t-1), \\
+  E(t) &\subseteq A(t),
+\end{align}
+where $A(t)$ is the explicitly reviewed allowlist stored in
+\texttt{formal/proof-ratchet.json}, and every entry $a \in A(t)$ must carry a
+non-empty human justification explaining why the escape is sound. Raising the
+recorded baseline requires an explicit \texttt{--update} invocation reviewed
+in version control.
+
+\subsection{Escape Detection Coverage}
+To prevent trivial renaming bypasses, the scanner resolves \texttt{use} and
+\texttt{extern crate} aliases and tracks both bare and path-qualified escape
+forms across:
+\begin{itemize}
+  \item \textbf{Verus escapes:} \texttt{assume(}, \texttt{admit(} (inside or
+    outside \texttt{verus!} blocks), \texttt{\#[verifier::external\_body]},
+    \texttt{\#[verifier::external]}, and \texttt{assume\_specification}.
+  \item \textbf{Kani escapes:} \texttt{kani::assume},
+    \texttt{kani::stub\_verified}, \texttt{kani::stub}, and
+    \texttt{kani::any\_where}.
+  \item \textbf{Macro-expanded Miri counts:} \texttt{\#[test]} items stamped
+    out by \texttt{macro\_rules!} invocations are counted per expansion while
+    honoring \texttt{\#[ignore]} and \texttt{--skip} filters mirroring CI.
+\end{itemize}
+
+\section{Empirical Escape-Hatch Accounting}
+At the recorded baseline (\texttt{3f879828}), \elysia{} carries \textbf{zero}
+Verus escapes (\texttt{assume}, \texttt{admit}, \texttt{external\_body},
+\texttt{external}, or \texttt{assume\_specification}) and \textbf{143 approved
+\texttt{kani::assume} entries} representing \textbf{156 total call sites}.
+Table~\ref{tab:escapes} categorizes every site by the justification prefix
+recorded in \texttt{formal/proof-ratchet.json}.
+
+\begin{table}[h]
+\centering
+\caption{Distribution of approved \texttt{kani::assume} escape hatches at baseline \texttt{3f879828} (shares rounded to one decimal place).}
+\label{tab:escapes}
+\begin{tabular}{lrrr}
+\toprule
+Justification Category & Entries & Sites & Share of Sites \\
+\midrule
+Input domain                        &  61 &  69 & 44.2\% \\
+Precondition                        &  41 &  42 & 26.9\% \\
+Tractability bound                  &  36 &  40 & 25.6\% \\
+Domain bound                        &   2 &   2 &  1.3\% \\
+Reachable-state invariant           &   1 &   1 &  0.6\% \\
+Symmetry                            &   1 &   1 &  0.6\% \\
+Tractability bound and precondition &   1 &   1 &  0.6\% \\
+\midrule
+\textbf{Total}                      & \textbf{143} & \textbf{156} & \textbf{100.0\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Over 96\% of all sites fall cleanly into three disciplined categories:
+\begin{enumerate}
+  \item \textbf{Input domains (44.2\%):} Narrowing symbolic integers to match
+    on-disk or architectural bit-widths (e.g., 24-bit vdev identifiers, 36-bit
+    \texttt{x86\_64} PTE PFNs, or 10-bit space-map pass fields).
+  \item \textbf{Preconditions (26.9\%):} Encoding invariants established by
+    earlier construction steps (e.g., sorted exception tables, disjoint
+    \texttt{XCR0}/\texttt{IA32\_XSS} masks, or mutually exclusive
+    \texttt{write}/\texttt{cow} PTE flags).
+  \item \textbf{Tractability bounds (25.6\%):} Capping loop counts or table
+    dimensions so CBMC unrolls terminate reliably without exhausting memory.
+\end{enumerate}
+
+Table~\ref{tab:hotspots} highlights the eight files accounting for the largest
+concentrations of \texttt{kani::assume} sites. Persistent storage format
+verification (\texttt{elysia-zfs/src/verify.rs}) dominates with 58 sites
+(37.2\% of all sites), reflecting the high density of fixed-width bitfields in
+on-disk structures, followed by redundancy and real-time harnesses
+(\texttt{ftmr}, 17; \texttt{rt}, 11).
+
+\begin{table}[h]
+\centering
+\caption{Top eight files by approved \texttt{kani::assume} site count at baseline \texttt{3f879828}.}
+\label{tab:hotspots}
+\begin{tabular}{lr}
+\toprule
+File (clean Elysia crate path) & Sites \\
+\midrule
+\texttt{crates/elysia-zfs/src/verify.rs}    & 58 \\
+\texttt{crates/ftmr/src/kani\_proofs.rs}    & 17 \\
+\texttt{crates/rt/src/kani\_proofs.rs}      & 11 \\
+\texttt{crates/proc-vm/src/kani\_proofs.rs} &  9 \\
+\texttt{crates/cpu/src/fault\_recovery.rs}  &  7 \\
+\texttt{crates/ntsync/src/kani\_proofs.rs}  &  6 \\
+\texttt{crates/pci/src/lib.rs}              &  5 \\
+\texttt{crates/perf/src/kani\_proofs.rs}    &  5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Threats to Validity and Limitations}
+We distinguish strictly between what a syntactic ratchet proves and what still
+demands human or semantic review:
+\begin{itemize}
+  \item \textbf{Proof strength versus count:} A monotonic count prevents
+    deletion, not weakening. A contributor could replace a strong postcondition
+    with a trivial assertion while keeping the harness count constant; code
+    review and mutation testing remain necessary complements.
+  \item \textbf{Soundness of approved assumptions:} An overly strong
+    \texttt{kani::assume} can render a harness vacuously true even when its
+    justification sounds plausible. Pairing Kani with reachability checks
+    (reporting unreachable verification conditions) and favoring
+    zero-\texttt{kani::assume} constructors reduces this risk.
+  \item \textbf{Lexical scanner boundaries:} Although the scanner strips
+    comments/literals and resolves \texttt{use} aliases, procedural macros or
+    build-script-generated code can emit constructs invisible to static
+    token scanning.
+  \item \textbf{Unmeasured cost metrics:} This initial draft records artifact
+    counts and escape distributions only; full solver runtimes, peak memory,
+    and historical trend curves across Waves~1--22 are reserved for subsequent
+    revisions.
+\end{itemize}
+
+\section{Evaluation Plan}
+Future revisions of this paper will extend the empirical study along three
+axes:
+\begin{enumerate}
+  \item \textbf{Historical ratchet trajectory:} Plotting Verus, Kani, Loom,
+    Miri, and escape-density ratios across development waves to quantify how
+    often the ratchet blocks regressions and how assumption density evolves.
+  \item \textbf{Zero-assumption migration:} Measuring the fraction of new
+    harnesses written with zero \texttt{kani::assume} statements via bounded
+    const generics and fail-closed constructors.
+  \item \textbf{CI cost accounting:} Reporting cold and warm wall-clock times
+    and memory footprints per engine across \texttt{x86\_64} and
+    \texttt{aarch64} runner tiers.
+\end{enumerate}
+
+\section{Conclusion}
+Formal verification endures in an evolving operating system only when enforced
+continuously alongside everyday code changes. \elysia{}'s monotonic
+proof-hygiene ratchet turns Verus proofs, Kani harnesses, Loom schedules, Miri
+Tree Borrows tests, and every verifier escape hatch into auditable,
+non-regressing repository invariants. With zero Verus escapes and every one of
+the 156 \texttt{kani::assume} sites categorized and justified, the baseline
+provides a transparent foundation for scaling formal assurance across the
+entire kernel.
 
 \bibliographystyle{plain}
 \bibliography{references}
