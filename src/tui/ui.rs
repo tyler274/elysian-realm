@@ -190,7 +190,7 @@ fn welcome_lines(state: &WizardState, compact: bool) -> Vec<Line<'static>> {
         Line::from("  - Dry-run enabled (no disk writes without explicit confirmation gate)"),
         Line::from("  - Native OpenZFS aes-256-gcm; raw secrets are never stored or echoed"),
         Line::from("  - Tier-0 zswap + Tier-1 encrypted swap; ZVOL swap refused by default"),
-        Line::from("  - Sprout / PhiLia093 bootloader opt-in (enable_sprout = false default)"),
+        Line::from("  - PhiLia093 bootloader opt-in (enable_sprout = false default)"),
         Line::from(""),
         Line::from(Span::styled(
             "> Continue to Storage Topology (Enter / Tab)",
@@ -399,7 +399,7 @@ fn bootloader_lines(state: &WizardState, compact: bool) -> Vec<Line<'static>> {
             Line::from(format!("prof: {}", state.profile)),
             Line::styled(
                 format!(
-                    "{}sprout: {}",
+                    "{}philia093: {}",
                     focus_prefix(state.focus_index == 0),
                     bool_badge(state.enable_sprout)
                 ),
@@ -427,7 +427,7 @@ fn bootloader_lines(state: &WizardState, compact: bool) -> Vec<Line<'static>> {
         Line::from(""),
         Line::styled(
             format!(
-                "{}enable_sprout       : {} (Sprout / PhiLia093 opt-in; default OFF)",
+                "{}enable_sprout       : {} (PhiLia093 opt-in; default OFF)",
                 focus_prefix(state.focus_index == 0),
                 bool_badge(state.enable_sprout)
             ),
@@ -498,7 +498,7 @@ fn review_lines(state: &WizardState, compact: bool) -> Vec<Line<'static>> {
 
     let mut lines = vec![
         Line::from(format!(
-            "  Plan summary      : profile={} topo={} disks={} bpool={} sprout={} steps={}",
+            "  Plan summary      : profile={} topo={} disks={} bpool={} philia093={} steps={}",
             state.profile,
             state.topology.as_str(),
             state.disk_count,

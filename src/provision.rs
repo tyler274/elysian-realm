@@ -6,7 +6,7 @@
 //! - Refuses inline secret fields inside JSON specs.
 //! - Refuses ZVOL swap unless explicitly overridden with `--allow-unsafe-zvol-swap`.
 //! - Native OpenZFS `aes-256-gcm` encryption (`passphrase`/`raw`).
-//! - Mirrored FAT32 Stage-1 ESPs for Sprout Boot-on-ZFS.
+//! - Mirrored FAT32 Stage-1 ESPs for PhiLia093 Boot-on-ZFS.
 //! - Deadlock-free Tier-0 `zswap` + Tier-1 encrypted raw/RAID1 swap + optional
 //!   encrypted XFS `/nix/var/nix/builds` scratch.
 
@@ -38,7 +38,7 @@ pub const FORBIDDEN_SECRET_KEYS: &[&str] = &[
     "luks_passphrase",
 ];
 
-/// Sprout Stage-1 paths replicated on every mirrored FAT32 ESP.
+/// PhiLia093 Stage-1 paths replicated on every mirrored FAT32 ESP.
 pub const SPROUT_STAGE1_PATHS: &[&str] = &["EFI/sprout/sproutx64.efi", "EFI/BOOT/BOOTX64.EFI"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1170,7 +1170,7 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
         let note = if *primary {
             if esp_sprout {
                 format!(
-                    "Primary ESP mounted at /boot; replicate Sprout Stage-1 ({})",
+                    "Primary ESP mounted at /boot; replicate PhiLia093 Stage-1 ({})",
                     SPROUT_STAGE1_PATHS.join(", ")
                 )
             } else {

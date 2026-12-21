@@ -421,7 +421,7 @@ struct InstallSpecArgs {
     allow_image_files: bool,
     #[arg(long)]
     verify_zdb: bool,
-    #[arg(long)]
+    #[arg(long, alias = "enable-philia093")]
     enable_sprout: bool,
     #[arg(long)]
     json: bool,
@@ -461,7 +461,7 @@ enum InstallCommand {
         allow_image_files: bool,
         #[arg(long)]
         verify_zdb: bool,
-        #[arg(long)]
+        #[arg(long, alias = "enable-philia093")]
         enable_sprout: bool,
         #[arg(long)]
         json: bool,

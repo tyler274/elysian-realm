@@ -49,7 +49,7 @@ impl OptionIndex {
             name: "cyrene.boot.useSprout".into(),
             option_type: "bool".into(),
             default_value: "false".into(),
-            description: "Opt-in PhiLia093/Sprout UEFI Boot-on-ZFS Stage-1 selector (remains false by default).".into(),
+            description: "Opt-in PhiLia093 UEFI Boot-on-ZFS Stage-1 selector (derived from Edera Sprout, Apache-2.0; remains false by default).".into(),
             source: "elysian-realm/nixos".into(),
         });
         idx.insert(OptionEntry {

@@ -988,7 +988,7 @@ impl WizardState {
             (WizardStep::Bootloader, 0) => {
                 self.enable_sprout = !self.enable_sprout;
                 self.status_message = if self.enable_sprout {
-                    "Sprout / PhiLia093 opt-in enabled"
+                    "PhiLia093 opt-in enabled"
                 } else {
                     "Default bootloader retained (enable_sprout = false)"
                 };

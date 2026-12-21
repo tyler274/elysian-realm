@@ -11,7 +11,7 @@ for the interactive LiveUSB installer TUI).
 ## Stack Components
 
 - **Kernel**: [Elysia](https://github.com/tyler274/moss-kernel)
-- **Bootloader**: [Sprout](https://github.com/tyler274/sprout) (opt-in Boot-on-ZFS; `useSprout = false` by default)
+- **Bootloader**: [PhiLia093](https://github.com/tyler274/sprout) (opt-in Boot-on-ZFS; derived from Edera Sprout, Apache-2.0; `useSprout = false` by default)
 - **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc)
 - **Linker**: [ElyLD](https://github.com/tyler274/ElyLD)
 - **OS Stack & Tooling**: `elysian-realm` (this repository)
@@ -34,7 +34,7 @@ elysian-realm provision plan --profile cyrene [--json]
 elysian-realm provision validate --spec spec.json
 elysian-realm provision apply --spec spec.json [--apply --yes-erase-disks]
 
-# Plan-first OS installation workflow (dry-run default)
+# Plan-first OS installation workflow (dry-run default; --enable-philia093 aliases --enable-sprout)
 elysian-realm install plan --profile cyrene [--flake REF] [--enable-sprout] [--json]
 elysian-realm install apply --profile cyrene [--apply --yes-erase-disks]
 elysian-realm install tui [--profile cyrene] [--topology TOPO] [--with-bpool] [--enable-sprout]
@@ -71,17 +71,17 @@ elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
   arguments are refused fail-closed.
 - **Deadlock-free swap**: ZVOL swap is refused by default; profiles default to
   Tier-0 `zswap` (`zstd`/`zsmalloc`) + Tier-1 encrypted raw/RAID1 swap.
-- **Sprout opt-in gate**: `nix/modules/sprout.nix` defaults
+- **PhiLia093 opt-in gate**: `nix/modules/sprout.nix` defaults
   `elysian.boot.useSprout` (and its `cyrene.boot.useSprout` alias) to `false`.
 
 ## Migrated Nix Definitions
 
 - `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias)
-- `nix/modules/sprout.nix`: portable Sprout Boot-on-ZFS module (`elysian.boot` + `cyrene.boot` alias)
+- `nix/modules/sprout.nix`: portable PhiLia093 Boot-on-ZFS module (`elysian.boot` + `cyrene.boot` alias; option keys kept for backward compatibility)
 - `nix/packages/live-usb-oracle/`: QEMU + OVMF Live-USB and installer oracle
 - `nix/packages/zfs-provision/`: reference Python ZFS provisioner & unit tests
 - `nix/packages/sandbox/`: Firecracker/QEMU/ZTS/hardware oracle tooling
-- `nix/tests/cyrene-sprout-eval.nix`: Sprout NixOS evaluation & OVMF tests
+- `nix/tests/cyrene-sprout-eval.nix`: PhiLia093 NixOS evaluation & OVMF tests
 
 ## Development
 

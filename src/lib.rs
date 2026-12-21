@@ -5,7 +5,7 @@
 //! Provides a zero-dependency, pure-safe implementation of:
 //! - Hybrid UEFI LiveUSB planning, guarded flashing, and SHA-256 verification.
 //! - Declarative, plan-first multi-pool ZFS storage provisioning with native
-//!   `aes-256-gcm` encryption, mirrored FAT32 Stage-1 ESPs for Sprout,
+//!   `aes-256-gcm` encryption, mirrored FAT32 Stage-1 ESPs for PhiLia093,
 //!   deadlock-free Tier-0 `zswap` + Tier-1 encrypted raw/RAID1 swap, and
 //!   fail-closed secret/ZVOL-swap validation.
 //! - Plan-first OS installation workflow.
@@ -52,13 +52,13 @@ pub const STACK_COMPONENTS: &[StackComponent] = &[
         name: "sprout",
         role: "bootloader",
         repository: "https://github.com/tyler274/sprout",
-        notes: "UEFI Secure Boot + Boot-on-ZFS bootloader (opt-in; useSprout = false default)",
+        notes: "PhiLia093 UEFI Secure Boot + Boot-on-ZFS bootloader (derived from Edera Sprout, Apache-2.0; opt-in, useSprout = false default)",
     },
     StackComponent {
         name: "philia093",
         role: "bootloader-crate",
         repository: "https://github.com/tyler274/sprout",
-        notes: "PhiLia093 UEFI bootloader contract crate (crates/philia093, evolution of Sprout; useSprout = false default)",
+        notes: "PhiLia093 UEFI bootloader contract crate (crates/philia093, derived from Edera Sprout, Apache-2.0; useSprout = false default)",
     },
     StackComponent {
         name: "elymalloc",
