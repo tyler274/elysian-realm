@@ -1,4 +1,4 @@
-//! Offline conformance harness targeting `.#curie-libc-oracle` (`DAB-614`).
+//! Offline conformance harness targeting `.#elysian-libc-oracle` (`DAB-614`).
 
 use crate::abi::{
     RELIBC_ABI_VERSION, REQUIRED_RELIBC_SYMBOLS, RelibcErrno, SysNr, SyscallArch,

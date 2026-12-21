@@ -4,7 +4,7 @@
 //! Aligns byte-for-byte with `[relibc_contract]` in
 //! `nix/profiles/zero-c-eyra.toml` (`required_symbols = 17`, `abi_version = 1`,
 //! `zero_c = true`, `static = true`) and emits conformance reports targeting
-//! `.#curie-libc-oracle`.
+//! `.#elysian-libc-oracle`.
 
 #![no_std]
 #![forbid(unsafe_code)]
