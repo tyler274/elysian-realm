@@ -1,0 +1,17 @@
+[workspace]
+
+[package]
+name = "elysian-book-citations"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe DOI and source-code line-range tooltip citation validator for The Design and Implementation of the Elysian Realm Operating System - As I've Written and Papers P1-P8"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[lints.clippy]
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
