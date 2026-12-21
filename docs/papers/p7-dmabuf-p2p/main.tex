@@ -1,0 +1,26 @@
+\documentclass[11pt]{article}
+\usepackage{elysia-paper}
+
+\title{P7: Memory-Safe DMA-BUF Peer-to-Peer Pipelines with IOMMU Quarantine}
+\author{Tyler Port}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We design a \forbidunsafe{} state machine coordinating zero-copy
+\texttt{dma-buf} transfers between \texttt{io\_uring}, NVMe controllers, and
+GPU memory while enforcing PCIe ACS and IOMMU domain quarantine.
+\end{abstract}
+
+\section{Safety Model}
+Peer-to-peer DMA introduces subtle use-after-free and cross-tenant isolation
+risks. \elysia{} models buffer pinning, fence completion, and device revocation
+as explicit linear state transitions checked under Tree Borrows
+\cite{villani2025treeborrows} and bounded model checking before issuing
+hardware register writes.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

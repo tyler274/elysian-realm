@@ -1,0 +1,21 @@
+% Shared arXiv-safe LaTeX style for Elysia OS papers (P1-P8).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{elysia-paper}[2026/12/21 Elysia OS Research Series]
+
+\RequirePackage[T1]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage{amsmath,amssymb}
+\RequirePackage{booktabs}
+\RequirePackage{hyperref}
+\RequirePackage[margin=1in]{geometry}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\newcommand{\elysia}{\textsc{Elysia}}
+\newcommand{\elysianrealm}{\texttt{elysian-realm}}
+\newcommand{\forbidunsafe}{\texttt{\#![forbid(unsafe\_code)]}}

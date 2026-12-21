@@ -1,0 +1,25 @@
+\documentclass[11pt]{article}
+\usepackage{elysia-paper}
+
+\title{P8: Zero-SUID Container Sandboxes with Crash-Safe Delegated ZFS Leases}
+\author{Tyler Port}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present the rootless container architecture of \elysia{} and
+\elysianrealm{}, combining descriptor-scoped capabilities, per-user control
+sockets without setuid binaries, and crash-safe delegated ZFS dataset leases.
+\end{abstract}
+
+\section{Containment and Storage Delegation}
+Drawing on Capsicum capability confinement \cite{watson2010capsicum} and
+pooled copy-on-write datasets \cite{bonwick2003zfs}, \elysia{} binds every
+ephemeral container filesystem to a kernel lease object that deterministically
+reclaims snapshots and clones upon abnormal termination.
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
