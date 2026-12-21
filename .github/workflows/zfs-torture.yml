@@ -1,0 +1,54 @@
+name: Synthetic ZFS Torture
+
+on:
+  pull_request:
+    paths:
+      - "nix/packages/zfs-torture/**"
+      - ".github/workflows/zfs-torture.yml"
+  push:
+    branches: [main]
+    paths:
+      - "nix/packages/zfs-torture/**"
+      - ".github/workflows/zfs-torture.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zfs-torture:
+    name: Synthetic ZFS replicas, crash replay, mirror heal, and anti-clobber
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: Compile and run synthetic ZFS torture unit tests
+        run: |
+          python3 -W error -B -m py_compile \
+            nix/packages/zfs-torture/elysian_zfs_torture.py \
+            nix/packages/zfs-torture/test_zfs_torture.py
+          python3 -W error -B -m unittest discover \
+            -s nix/packages/zfs-torture -p 'test_*.py' -v
+      - name: Run plan, self-test, synthetic run, and report validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -W error -B nix/packages/zfs-torture/elysian_zfs_torture.py plan
+          python3 -W error -B nix/packages/zfs-torture/elysian_zfs_torture.py self-test > /dev/null
+          rc=0
+          python3 -W error -B nix/packages/zfs-torture/elysian_zfs_torture.py run \
+            --seed 26078 --out "$RUNNER_TEMP/zfs-torture-report.json" || rc=$?
+          test "$rc" -eq 2 || { echo "::error::expected exit 2 (incomplete without live OpenZFS image), got $rc"; exit 1; }
+          python3 -W error -B nix/packages/zfs-torture/elysian_zfs_torture.py validate \
+            --report "$RUNNER_TEMP/zfs-torture-report.json"
+      - name: Check strict naming hygiene in new files
+        run: ./scripts/check-no-curie-refs.sh --strict nix/packages/zfs-torture
