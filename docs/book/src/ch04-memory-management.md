@@ -135,3 +135,17 @@ controls directly atop its software invariants:
 Per-page permission encoding invariants in `arch` and `memory` remain checked
 by Kani harnesses (explicitly recording architectural preconditions such as
 mutually exclusive `write` and `cow` flags inside `formal/proof-ratchet.json`).
+
+At the allocator and toolchain boundary (Wave 32):
+
+- **`ElyMalloc#7` (`5c2f8df2`, `DAB-672`):** Added live `elymalloc-core`
+  integration (`elymalloc-core-integration/v1`, `all_ok: true`, `realloc_ok: true`,
+  `calloc_zero_ok: true`) and a committed differential baseline gate
+  (`frag_bps: 1427/0/0`, `ccd_cut_rank: 2`) backed by `elymalloc-atg-bounds`
+  Kani `5/5` and Miri `10/10` (`5/5` `elymalloc-atg-bounds` + `5/5`
+  `elymalloc-bench`).
+- **`ElyLD#8` (`d2460faa`, `DAB-673`):** Verified `N=3` byte-for-byte
+  reproducible linking for a 3-crate `x86_64-unknown-linux-gnu` binary
+  (`413.48ms` median, `3/3` `elyld` invocations) and 2-crate `#![no_std]` UEFI
+  PE32+ images for both `x86_64-unknown-uefi` (`176.4ms`, `8,704` B) and
+  `aarch64-unknown-uefi` (`186.92ms`, `9,728` B).

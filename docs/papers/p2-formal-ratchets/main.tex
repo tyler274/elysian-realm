@@ -255,6 +255,12 @@ axes:
     commit \texttt{06461b07} (110/117 = 94.0\% forbid crates, 72.1\% LOC); the
     per-category and per-file escape breakdown tables above preserve the
     locked \texttt{3f879828} category audit (same 143 entries / 156 sites).
+    Wave~32 adds standalone CI ratchets for \texttt{ElyMalloc\#7}
+    (\texttt{5c2f8df2}: live integration, baseline drift gate, Kani 5/5, Miri
+    10/10), \texttt{ElyLD\#8} (\texttt{d2460faa}: $N{=}3$ reproducible Linux
+    and dual-arch UEFI linking), \texttt{PhiLia093\#8} (\texttt{8d84b9c4}:
+    \texttt{menu-core} Kani 5/5, live TPM2 PCR~5/11/12), and the 3/3 live KVM
+    soak in \texttt{elysian-realm\#68} (\texttt{f0b111ac}).
 \end{enumerate}
 
 \section{Conclusion}

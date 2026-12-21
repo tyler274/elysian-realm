@@ -284,6 +284,16 @@ covering:
     \texttt{elysian-realm\#63} (\texttt{DAB-666},
     \texttt{crates/elysian-stage4-bench/}); no bare-metal overhead numbers are
     claimed in this draft.
+    \item \textbf{Wave~32 toolchain and live-VM evidence.} \texttt{ElyLD\#8}
+    (\texttt{d2460faa}) verifies $N{=}3$ reproducible Linux and dual-arch UEFI
+    PE32+ linking (\texttt{38{,}014/147{,}046} pure-safe LOC);
+    \texttt{ElyMalloc\#7} (\texttt{5c2f8df2}) adds live
+    \texttt{elymalloc-core} integration with Kani 5/5 and Miri 10/10;
+    \texttt{PhiLia093\#8} (\texttt{8d84b9c4}) verifies live OVMF enforcing
+    Secure Boot plus TPM2 PCR~5/11/12 digests (\texttt{24{,}618} pure-safe LOC,
+    93.6\%); and \texttt{elysian-realm\#68} (\texttt{f0b111ac}) completes a 3/3
+    live KVM encrypted ZFS mirror soak (10 VT-d IOMMU groups, decoy
+    \texttt{agents} anti-clobber SHA-256 unchanged).
 \end{itemize}
 
 \section{Conclusion}

@@ -152,3 +152,16 @@ as `ConOut`/GOP quirks, NVMe option ROM interactions, or platform TPM2 CRB
 timing on bare-metal Zen 5 motherboards). Bare-metal Secure Boot enrollment and
 NVRAM verification therefore remain tracked separately from headless CI smoke
 runs.
+
+In Wave 32, two live-emulated milestones advanced this boot path further:
+
+- **`PhiLia093#8` (`8d84b9c4`, `DAB-647`):** Verified live OVMF enforcing Secure
+  Boot + `swtpm` bootmenu rendering (`4/4` Stage 0 checks), `PHILIA_TABLE_OK`
+  handoff, measured TPM2 PCR `5`/`11`/`12` and `TCG2_EVENT` digests, live QMP
+  `h` high-contrast toggle (`LIVE_H_TOGGLE_OK`), `menu-core` Kani `5/5`, and
+  `24,618` pure-safe LOC (`93.6%`).
+- **`elysian-realm#68` (`f0b111ac`, `DAB-457`/`DAB-632`):** Completed a 3-cycle
+  clean-slate live KVM encrypted ZFS mirror bring-up soak (`3/3` pass: `70.3s`,
+  `69.3s`, `66.8s`; `9/9` probes/cycle; `10` VT-d IOMMU groups; decoy `agents`
+  SHA-256 `86143bb484476f1b483c1ccc2d9b455db9886254468b50b750ac92e06833d48a`
+  unchanged across all cycles, `anti_clobber_ok: true`).
