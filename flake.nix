@@ -7,8 +7,8 @@
       url = "git+https://github.com/nix-community/lanzaboote.git?shallow=1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    sprout = {
-      url = "github:tyler274/sprout";
+    philia093 = {
+      url = "github:tyler274/PhiLia093";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     elyld = {
@@ -22,7 +22,7 @@
       self,
       nixpkgs,
       lanzaboote,
-      sprout,
+      philia093,
       elyld,
     }@inputs:
     let
@@ -37,12 +37,66 @@
         version = "0.1.0-alpha.2";
         src = self;
         cargoLock.lockFile = ./Cargo.lock;
+        cargoBuildFlags = [ "-p" "elysian-realm" ];
+        cargoTestFlags = [ "-p" "elysian-realm" ];
         meta = {
           description = "Elysian-Realm OS stack CLI: LiveUSB builder, declarative ZFS storage provisioner, installer, and NixOS/Elysia tooling";
           license = pkgs.lib.licenses.mit;
           mainProgram = "elysian-realm";
           platforms = pkgs.lib.platforms.unix;
         };
+      };
+
+      mkWorkspaceCrate =
+        {
+          pname,
+          version ? "0.1.0",
+          description,
+          mainProgram ? null,
+        }:
+        pkgs.rustPlatform.buildRustPackage {
+          inherit pname version;
+          src = self;
+          cargoLock.lockFile = ./Cargo.lock;
+          cargoBuildFlags = [ "-p" pname ];
+          cargoTestFlags = [ "-p" pname ];
+          meta = {
+            inherit description;
+            license = [
+              pkgs.lib.licenses.mit
+              pkgs.lib.licenses.asl20
+            ];
+            platforms = pkgs.lib.platforms.unix;
+          }
+          // pkgs.lib.optionalAttrs (mainProgram != null) { inherit mainProgram; };
+        };
+
+      elysian-zpool-compat = mkWorkspaceCrate {
+        pname = "elysian-zpool-compat";
+        description = "Pure-safe no_std OpenZFS 2.3+ feature registry, RO/RW mount safety policy, and anti-clobber vdev fingerprinting";
+      };
+      elysian-install-gui = mkWorkspaceCrate {
+        pname = "elysian-install-gui";
+        description = "Pure-safe 6-step Wayland installer GUI core, HiDPI layout engine, and locked-ZPool safety proofs";
+        mainProgram = "elysia-install-gui";
+      };
+      elysian-cuda-p2p-oracle-rs = mkWorkspaceCrate {
+        pname = "elysian-cuda-p2p-oracle";
+        version = "0.1.0-alpha.2";
+        description = "Pure-safe CUDA SDK conformance, Linux 7.4 io_uring dma-buf P2P, differential latency, and TTS WAV oracle crate";
+      };
+      elysian-stage4-bench-rs = mkWorkspaceCrate {
+        pname = "elysian-stage4-bench";
+        description = "Pure-safe Tier 3 differential Linux 7.4 vs Elysia benchmark, telemetry, and Book/Paper table emitter crate";
+        mainProgram = "elysian-stage4-bench";
+      };
+      elysian-book-citations = mkWorkspaceCrate {
+        pname = "elysian-book-citations";
+        description = "Pure-safe DOI and source-code line-range tooltip citation validator";
+      };
+      elysian-relibc = mkWorkspaceCrate {
+        pname = "elysian-relibc";
+        description = "Pure-Rust no_std elysian-relibc ABI v1 bridge and conformance harness";
       };
 
       zfs-provision = pkgs.callPackage ./nix/packages/zfs-provision { };
@@ -122,6 +176,16 @@
       elysian-nested-virt-oracle = (pkgs.callPackage ./nix/packages/elysian-oracles/nested-virt-oracle.nix { }).elysian-nested-virt-oracle;
       elysian-isolation-audit = (pkgs.callPackage ./nix/packages/elysian-oracles/isolation-audit.nix { }).elysian-isolation-audit;
 
+      elysian-cyrene-vm-e2e-soak = (pkgs.callPackage ./nix/packages/cyrene-vm-e2e-soak { }).elysian-cyrene-vm-e2e-soak;
+      elysia-installer-ux-vm = pkgs.callPackage ./nix/packages/installer-ux-vm { };
+      elysian-cuda-p2p-oracle = pkgs.callPackage ./nix/packages/cuda-p2p-oracle { };
+      elysian-stage4-bench = pkgs.callPackage ./nix/packages/stage4-bench { };
+      elysian-thinkpad-p16-oracle = pkgs.callPackage ./nix/packages/thinkpad-p16-oracle { };
+      elysian-rpool-dualboot-gate = pkgs.callPackage ./nix/packages/rpool-dualboot-gate { };
+      elysian-cyrene-bootnext-preflight = (pkgs.callPackage ./nix/packages/cyrene-bootnext-preflight { }).elysian-cyrene-bootnext-preflight;
+      elysian-zfs-torture = (pkgs.callPackage ./nix/packages/zfs-torture { }).elysian-zfs-torture;
+      elysian-scratch-hw-torture = pkgs.callPackage ./nix/packages/scratch-hw-torture { };
+
       live-usb-zfs-harness = pkgs.writeShellScriptBin "elysian-live-usb-zfs-harness" ''
         export PATH="${
           pkgs.lib.makeBinPath [
@@ -160,6 +224,8 @@
       nixosModules = {
         live-usb = ./nix/modules/live-usb.nix;
         polkit = ./nix/modules/polkit.nix;
+        philia093 = ./nix/modules/sprout.nix;
+        # Compatibility alias for pre-PhiLia093 consumers.
         sprout = ./nix/modules/sprout.nix;
         sshd = ./nix/modules/sshd.nix;
         workstation-cyrene = ./nix/profiles/workstations/cyrene/default.nix;
@@ -203,6 +269,27 @@
         elysian-cyrene-vm-e2e = cyrene-vm-e2e.elysian-cyrene-vm-e2e;
         elysian-oci-oracle = oci-oracle.elysian-oci-oracle;
         elysian-assurance-gate = assurance-gate.elysian-assurance-gate;
+        # Standalone workspace crates (32C-flake-wire, DAB-655).
+        inherit
+          elysian-zpool-compat
+          elysian-install-gui
+          elysian-cuda-p2p-oracle-rs
+          elysian-stage4-bench-rs
+          elysian-book-citations
+          elysian-relibc
+          ;
+        # Additional Nix oracle, VM soak, and hardware torture packages (32C-flake-wire, DAB-655).
+        inherit
+          elysian-cyrene-vm-e2e-soak
+          elysia-installer-ux-vm
+          elysian-cuda-p2p-oracle
+          elysian-stage4-bench
+          elysian-thinkpad-p16-oracle
+          elysian-rpool-dualboot-gate
+          elysian-cyrene-bootnext-preflight
+          elysian-zfs-torture
+          elysian-scratch-hw-torture
+          ;
       };
 
       apps.${system} = {
@@ -235,6 +322,18 @@
         elysian-cyrene-vm-e2e = mkApp cyrene-vm-e2e.elysian-cyrene-vm-e2e;
         elysian-oci-oracle = mkApp oci-oracle.elysian-oci-oracle;
         elysian-assurance-gate = mkApp assurance-gate.elysian-assurance-gate;
+        # Binary workspace crates & additional Nix harnesses (32C-flake-wire, DAB-655).
+        elysian-install-gui = mkApp elysian-install-gui;
+        elysian-stage4-bench-rs = mkApp elysian-stage4-bench-rs;
+        elysian-cyrene-vm-e2e-soak = mkApp elysian-cyrene-vm-e2e-soak;
+        elysia-installer-ux-vm = mkApp elysia-installer-ux-vm;
+        elysian-cuda-p2p-oracle = mkApp elysian-cuda-p2p-oracle;
+        elysian-stage4-bench = mkApp elysian-stage4-bench;
+        elysian-thinkpad-p16-oracle = mkApp elysian-thinkpad-p16-oracle;
+        elysian-rpool-dualboot-gate = mkApp elysian-rpool-dualboot-gate;
+        elysian-cyrene-bootnext-preflight = mkApp elysian-cyrene-bootnext-preflight;
+        elysian-zfs-torture = mkApp elysian-zfs-torture;
+        elysian-scratch-hw-torture = mkApp elysian-scratch-hw-torture;
       };
 
       devShells.${system}.default = pkgs.mkShell {
@@ -254,6 +353,23 @@
         inherit elysian-realm live-usb-oracle zfs-provision;
         inherit elysian-hw-p16-gen2-oracle elysian-hw-surface-arm64-oracle;
         inherit elysian-cyrene-preflight;
+        inherit
+          elysian-zpool-compat
+          elysian-install-gui
+          elysian-cuda-p2p-oracle-rs
+          elysian-stage4-bench-rs
+          elysian-book-citations
+          elysian-relibc
+          elysian-cyrene-vm-e2e-soak
+          elysia-installer-ux-vm
+          elysian-cuda-p2p-oracle
+          elysian-stage4-bench
+          elysian-thinkpad-p16-oracle
+          elysian-rpool-dualboot-gate
+          elysian-cyrene-bootnext-preflight
+          elysian-zfs-torture
+          elysian-scratch-hw-torture
+          ;
       };
 
       lib = {
@@ -262,7 +378,10 @@
             targetSystem ? system,
           }:
           import ./nix/tests/cyrene-sprout-eval.nix {
-            inherit pkgs nixpkgs inputs;
+            inherit pkgs nixpkgs;
+            inputs = inputs // {
+              sprout = philia093;
+            };
             system = targetSystem;
           };
       };

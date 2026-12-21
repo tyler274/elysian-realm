@@ -9,7 +9,9 @@ use elysian_cuda_p2p_oracle::diff_oracle::{
 };
 use elysian_cuda_p2p_oracle::p2p_dmabuf::{
     DMA_BUF_SYNC_READ, DMA_BUF_SYNC_WRITE, DmabufDescriptor, DmabufRsrcTable,
-    IORING_RSRC_REGISTER_DMABUF, P2P_PAGE_SIZE, P2pError, P2pTransfer, PcieBdf,
+    IO_REGBUF_TYPE_DMABUF, IO_REGBUF_TYPE_EMPTY, IO_REGBUF_TYPE_UADDR, IO_URING_REGBUF_DESC_SIZE,
+    IORING_RSRC_REGISTER_SPARSE, IORING_RSRC_UPDATE_EXTENDED, IoUringRegbufDesc, P2P_PAGE_SIZE,
+    P2pError, P2pTransfer, PcieBdf,
 };
 use elysian_cuda_p2p_oracle::tts_audio::{
     DEFAULT_TTS_SAMPLE_RATE_HZ, WAV_HEADER_BYTES, WavError, analyze_wav_signal,
@@ -74,7 +76,23 @@ fn cuda_conformance_launch_alloc_and_streams() {
 
 #[test]
 fn dmabuf_p2p_registration_zero_copy_and_faults() {
-    assert_eq!(IORING_RSRC_REGISTER_DMABUF, 3);
+    // Linux 7.4 include/uapi/linux/io_uring.h:777,808,813-829 parity.
+    assert_eq!(IORING_RSRC_REGISTER_SPARSE, 1 << 0);
+    assert_eq!(IORING_RSRC_UPDATE_EXTENDED, 1 << 1);
+    assert_eq!(IO_REGBUF_TYPE_EMPTY, 0);
+    assert_eq!(IO_REGBUF_TYPE_UADDR, 1);
+    assert_eq!(IO_REGBUF_TYPE_DMABUF, 2);
+    assert_eq!(
+        core::mem::size_of::<IoUringRegbufDesc>(),
+        IO_URING_REGBUF_DESC_SIZE
+    );
+    assert_eq!(core::mem::offset_of!(IoUringRegbufDesc, reg_type), 0);
+    assert_eq!(core::mem::offset_of!(IoUringRegbufDesc, flags), 4);
+    assert_eq!(core::mem::offset_of!(IoUringRegbufDesc, size), 8);
+    assert_eq!(core::mem::offset_of!(IoUringRegbufDesc, uaddr), 16);
+    assert_eq!(core::mem::offset_of!(IoUringRegbufDesc, dmabuf_fd), 24);
+    assert_eq!(core::mem::offset_of!(IoUringRegbufDesc, target_fd), 28);
+    assert_eq!(core::mem::offset_of!(IoUringRegbufDesc, resv), 32);
     let nvme = PcieBdf {
         domain: 0,
         bus: 1,

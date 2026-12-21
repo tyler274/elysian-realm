@@ -58,6 +58,9 @@ class TestCudaP2pOracle(unittest.TestCase):
         self.assertTrue(ok, errs)
         self.assertEqual(report["overall"]["verdict"], "incomplete")
         self.assertEqual(report["overall"]["exit_code"], 2)
+        self.assertEqual(report["ioring_rsrc_update_extended"], 2)
+        self.assertEqual(report["io_regbuf_type_dmabuf"], 2)
+        self.assertEqual(report["io_uring_regbuf_desc_size"], 80)
         self.assertEqual(report["counts"], {"pass": 4, "fail": 0, "skipped": 1})
         self.assertEqual(report["stages"][-1]["status"], "skipped:no-gpu-hw")
 

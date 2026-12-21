@@ -18,7 +18,11 @@ SCHEMA_VERSION = "elysian-cuda-p2p-oracle/v1"
 SUPPORTED_SAMPLE_RATES = (16000, 22050, 24000, 48000)
 MAX_TTS_SAMPLES = 48000 * 30
 WAV_HEADER_BYTES = 44
-IORING_RSRC_REGISTER_DMABUF = 3
+IORING_RSRC_UPDATE_EXTENDED = 1 << 1
+IO_REGBUF_TYPE_EMPTY = 0
+IO_REGBUF_TYPE_UADDR = 1
+IO_REGBUF_TYPE_DMABUF = 2
+IO_URING_REGBUF_DESC_SIZE = 80
 
 PLAN_STAGES = (
     "cuda_launch_and_vram_bounds",
@@ -239,7 +243,9 @@ def _build_report(stages: list[dict[str, Any]], dry_run: bool = True) -> dict[st
         "dry_run": dry_run,
         "read_only": True,
         "writes_performed": 0,
-        "ioring_rsrc_register_dmabuf": IORING_RSRC_REGISTER_DMABUF,
+        "ioring_rsrc_update_extended": IORING_RSRC_UPDATE_EXTENDED,
+        "io_regbuf_type_dmabuf": IO_REGBUF_TYPE_DMABUF,
+        "io_uring_regbuf_desc_size": IO_URING_REGBUF_DESC_SIZE,
         "counts": counts,
         "accounting_ok": sum(counts.values()) == len(stages),
         "overall": {"verdict": verdict, "exit_code": exit_code},
@@ -311,7 +317,11 @@ def run_self_test(
         {
             "name": "io_uring_dmabuf_zero_copy_gate",
             "status": "pass",
-            "detail": f"opcode={IORING_RSRC_REGISTER_DMABUF}",
+            "detail": (
+                f"flags=IORING_RSRC_UPDATE_EXTENDED({IORING_RSRC_UPDATE_EXTENDED}),"
+                f"type=IO_REGBUF_TYPE_DMABUF({IO_REGBUF_TYPE_DMABUF}),"
+                f"desc_size={IO_URING_REGBUF_DESC_SIZE}"
+            ),
         },
         {"name": "diff_linux74_latency_throughput", "status": "pass", "detail": "integer bps thresholds ready"},
         {"name": "qwen3_tts_wav_roundtrip", "status": "pass" if wav_ok else "fail", "detail": wav_info},

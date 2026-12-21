@@ -1,5 +1,3 @@
-[workspace]
-
 [package]
 name = "elysian-relibc"
 version = "0.1.0"
