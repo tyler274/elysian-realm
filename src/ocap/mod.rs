@@ -7,6 +7,7 @@
 
 pub mod capcurl;
 pub mod capsudo;
+pub mod transport;
 
 #[cfg(kani)]
 mod kani_proofs;
@@ -19,6 +20,10 @@ pub use capsudo::{
     CAPSUDO_MAGIC, CAPSUDO_VERSION, CapsudoCapability, CapsudoError, CapsudoRequest,
     MAX_CAPSUDO_ARGS, MAX_CAPSUDO_STR_BYTES, check_arg_count, is_arg_allowed, is_clean_abs_path,
     is_env_key_allowed, is_forbidden_secret_arg, is_forbidden_shell, validate_capsudo_request,
+};
+pub use transport::{
+    MAX_OCAP_FRAME_BYTES, OcapSocketResponse, bind_ocap_listener, send_ocap_request,
+    serve_one_ocap_request,
 };
 
 #[cfg(test)]
@@ -51,6 +56,20 @@ mod tests {
         let decoded = CapsudoRequest::decode(&encoded).unwrap();
         assert_eq!(decoded.executable, req.executable);
         assert_eq!(decoded.args, req.args);
+        assert_eq!(decoded.cwd, req.cwd);
+        assert_eq!(decoded.env, req.env);
+
+        // Trailing slashes on forbidden shells must still be blocked.
+        assert!(is_forbidden_shell("/bin/sh/"));
+        assert!(is_forbidden_shell("/usr/bin/bash///"));
+        // IPv4-mapped IPv6 and full fe80::/10 + fc00::/7 ranges must be blocked.
+        assert!(is_blocked_ip_literal("::ffff:127.0.0.1"));
+        assert!(is_blocked_ip_literal("::ffff:169.254.169.254"));
+        assert!(is_blocked_ip_literal("fe81::1"));
+        assert!(is_blocked_ip_literal("febf::1"));
+        assert!(is_blocked_ip_literal("fc00::1"));
+        assert!(is_blocked_ip_literal("fd12::34"));
+        assert!(!is_blocked_ip_literal("2606:4700:4700::1111"));
 
         // Forbidden LD_PRELOAD, shells, secret flags, and wrong cwd fail closed.
         let mut bad_env = req.clone();
@@ -179,5 +198,50 @@ mod tests {
         assert!(cmd.env_clear);
         assert_eq!(cmd.argv[0], cap.socket_path);
         assert_eq!(cmd.argv[1], cap.executable);
+    }
+
+    #[cfg(all(unix, not(miri)))]
+    #[test]
+    fn live_unix_socket_roundtrip_accepts_valid_and_rejects_invalid() {
+        let dir = std::env::temp_dir().join(format!("elysian-ocap-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let sock = dir.join("capsudo.sock");
+        let cap = CapsudoCapability {
+            socket_path: sock.to_str().unwrap().to_string(),
+            executable: "/run/current-system/sw/bin/zpool".into(),
+            allowed_args: vec!["status".into()],
+            allowed_env_keys: vec!["LC_ALL".into()],
+            pinned_cwd: Some("/run/elysian".into()),
+            max_args: 4,
+        };
+        let listener = bind_ocap_listener(&cap).unwrap();
+        let server_cap = cap.clone();
+        let handle = std::thread::spawn(move || serve_one_ocap_request(&listener, &server_cap));
+
+        let mut env = BTreeMap::new();
+        env.insert("LC_ALL".into(), "C".into());
+        let req = CapsudoRequest {
+            executable: cap.executable.clone(),
+            args: vec!["status".into()],
+            env,
+            cwd: Some("/run/elysian".into()),
+        };
+        let resp = send_ocap_request(&cap, &req).unwrap();
+        assert!(matches!(
+            resp,
+            OcapSocketResponse::Accepted { status_code: 0, .. }
+        ));
+        let server_resp = handle.join().unwrap().unwrap();
+        assert_eq!(resp, server_resp);
+
+        // Unauthorized request rejected client-side before touching the socket.
+        let bad = CapsudoRequest {
+            args: vec!["destroy".into()],
+            ..req
+        };
+        assert!(send_ocap_request(&cap, &bad).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

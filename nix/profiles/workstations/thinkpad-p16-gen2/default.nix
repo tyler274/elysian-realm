@@ -107,12 +107,12 @@ in
 
   config = lib.mkIf cfg.enable {
     boot = {
+      # ITMT/HFI ranking is enabled automatically via intel_pstate=active + ACPI _CPC.
       kernelParams = [
         "intel_pstate=active"
         "mem_sleep_default=s2idle"
         "nvidia-drm.modeset=1"
-      ]
-      ++ lib.optional cfg.enableHfi "sched_itmt=1";
+      ];
       kernelModules = [
         "i915"
         "iwlwifi"

@@ -138,25 +138,27 @@ pub const fn is_blocked_ipv4_octets(a: u8, b: u8) -> bool {
 #[must_use]
 pub fn is_blocked_ip_literal(host: &str) -> bool {
     let h = host.to_ascii_lowercase();
-    if h == "localhost" || h.ends_with(".localhost") || h == "::1" || h == "::" {
+    if h == "localhost" || h.ends_with(".localhost") {
         return true;
     }
-    if h.starts_with("fe80:") || h.starts_with("fc") || h.starts_with("fd") {
-        // Only treat as IPv6 literal if it contains ':'.
-        if h.contains(':') {
-            return true;
-        }
-    }
-    let parts: Vec<&str> = h.split('.').collect();
-    if parts.len() == 4
-        && let (Ok(a), Ok(b), Ok(_c), Ok(_d)) = (
-            parts[0].parse::<u8>(),
-            parts[1].parse::<u8>(),
-            parts[2].parse::<u8>(),
-            parts[3].parse::<u8>(),
-        )
-    {
-        return is_blocked_ipv4_octets(a, b);
+    if let Ok(ip) = h.parse::<core::net::IpAddr>() {
+        return match ip {
+            core::net::IpAddr::V4(v4) => {
+                let [a, b, _, _] = v4.octets();
+                is_blocked_ipv4_octets(a, b)
+            }
+            core::net::IpAddr::V6(v6) => {
+                if let Some(mapped) = v6.to_ipv4_mapped() {
+                    let [a, b, _, _] = mapped.octets();
+                    return is_blocked_ipv4_octets(a, b);
+                }
+                let seg0 = v6.segments()[0];
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || (seg0 & 0xffc0) == 0xfe80 // fe80::/10 link-local
+                    || (seg0 & 0xfe00) == 0xfc00 // fc00::/7 ULA
+            }
+        };
     }
     false
 }

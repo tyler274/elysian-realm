@@ -71,7 +71,11 @@ in
       default = {
         profile = "surface-arm64";
         model = cfg.surfaceModel;
-        device = "Microsoft Surface Pro 11th Edition (denali-oled)";
+        device =
+          if cfg.surfaceModel == "x1e80100-microsoft-denali-oled" then
+            "Microsoft Surface Pro 11th Edition (denali-oled)"
+          else
+            "Microsoft Surface ARM64 (${cfg.surfaceModel})";
         arch = "aarch64-linux";
         bootloader = {
           name = "PhiLia093";
