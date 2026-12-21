@@ -221,6 +221,11 @@ def default_zpool_reader(args: tuple[str, ...]) -> str:
     return proc.stdout
 
 
+def _is_exact_zero_int(val: Any) -> bool:
+    """Return True strictly for integer ``0`` (rejects ``bool`` ``False``)."""
+    return isinstance(val, int) and not isinstance(val, bool) and val == 0
+
+
 def _recount_gates(gates: list[GateResult]) -> dict[str, int]:
     counts = {"pass": 0, "fail": 0, "skipped": 0}
     for g in gates:
@@ -269,8 +274,8 @@ def validate_certificate(
         return False, f"cert-status-not-pass:{cert.get('status')!r}"
     if cert.get("dry_run") is True and not allow_simulated:
         return False, "dry-run-cert-refused"
-    if require_zero_writes and cert.get("writes_performed") != 0:
-        return False, f"nonzero-writes:{cert.get('writes_performed')!r}"
+    if require_zero_writes and not _is_exact_zero_int(cert.get("writes_performed")):
+        return False, f"nonzero-or-nonint-writes:{cert.get('writes_performed')!r}"
     digest = cert.get("evidence_sha256")
     if not isinstance(digest, str) or not SHA256_HEX_RE.match(digest):
         return False, "invalid-evidence-sha256"
@@ -355,7 +360,7 @@ def evaluate_dualboot_gate(
             )
         )
         sw_delta = manifest_map.get("rpool_sectors_written_delta")
-        sw_ok = isinstance(sw_delta, int) and not isinstance(sw_delta, bool) and sw_delta == 0
+        sw_ok = _is_exact_zero_int(sw_delta)
         gates.append(
             GateResult(
                 "rpool-sectors-written-zero",
@@ -369,25 +374,30 @@ def evaluate_dualboot_gate(
     # 6-7: Exact 19-feature rpool / 18-feature agents parity checks.
     if zpool_reader is not None:
         try:
-            _ = zpool_reader(("status", "-x", "rpool"))
+            status_out = zpool_reader(("status", "-x", "rpool")).strip()
         except RuntimeError as exc:
             gates.append(GateResult("rpool-zpool-features-19", "fail", f"zpool-probe-failed:{exc}"))
             gates.append(GateResult("agents-zpool-features-18", "fail", f"zpool-probe-failed:{exc}"))
         else:
-            gates.append(
-                _feature_set_check(
-                    manifest_map.get("rpool_active_features"),
-                    RPOOL_19_FEATURES,
-                    "rpool-zpool-features-19",
+            if status_out != "pool 'rpool' is healthy":
+                reason = f"zpool-unhealthy:{status_out or 'empty-output'}"
+                gates.append(GateResult("rpool-zpool-features-19", "fail", reason))
+                gates.append(GateResult("agents-zpool-features-18", "fail", reason))
+            else:
+                gates.append(
+                    _feature_set_check(
+                        manifest_map.get("rpool_active_features"),
+                        RPOOL_19_FEATURES,
+                        "rpool-zpool-features-19",
+                    )
                 )
-            )
-            gates.append(
-                _feature_set_check(
-                    manifest_map.get("agents_active_features"),
-                    AGENTS_18_FEATURES,
-                    "agents-zpool-features-18",
+                gates.append(
+                    _feature_set_check(
+                        manifest_map.get("agents_active_features"),
+                        AGENTS_18_FEATURES,
+                        "agents-zpool-features-18",
+                    )
                 )
-            )
     elif not manifest_present:
         gates.append(GateResult("rpool-zpool-features-19", "skipped", "manifest-not-provided"))
         gates.append(GateResult("agents-zpool-features-18", "skipped", "manifest-not-provided"))
@@ -532,11 +542,17 @@ def check_virt_parity(
 
     nested_amd = _read_text_optional(kvm_amd_nested_path)
     nested_intel = _read_text_optional(kvm_intel_nested_path)
-    raw_nested = (nested_amd or nested_intel or "").strip()
+    amd_val = (nested_amd or "").strip()
+    intel_val = (nested_intel or "").strip()
+    if amd_val:
+        src, raw_nested = "kvm_amd", amd_val
+    elif intel_val:
+        src, raw_nested = "kvm_intel", intel_val
+    else:
+        src, raw_nested = "", ""
     if raw_nested == "":
         gates.append(GateResult("nested-virt-enabled", "skipped", "nested-param-unreadable"))
     elif raw_nested in ("1", "Y", "y"):
-        src = "kvm_amd" if nested_amd is not None else "kvm_intel"
         gates.append(GateResult("nested-virt-enabled", "pass", f"{src}:nested={raw_nested}"))
     else:
         gates.append(GateResult("nested-virt-enabled", "fail", f"nested-disabled:{raw_nested}"))
@@ -574,8 +590,12 @@ def validate_report(
         return False, ["report-must-be-object"]
     if report.get("read_only") is not True:
         errors.append("read_only-must-be-true")
-    if report.get("writes_performed") != 0:
+    if not _is_exact_zero_int(report.get("writes_performed")):
         errors.append("writes_performed-must-be-zero")
+    if is_dualboot and report.get("nvram_modified") is not False:
+        errors.append("nvram_modified-must-be-false")
+    if is_dualboot and report.get("secrets_read") is not False:
+        errors.append("secrets_read-must-be-false")
     gates = report.get("gates")
     if not isinstance(gates, list):
         return False, ["gates-must-be-list"]

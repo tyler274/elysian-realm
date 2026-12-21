@@ -61,7 +61,9 @@ python3 -B nix/packages/rpool-dualboot-gate/elysian_rpool_dualboot_gate.py evalu
 ```
 
 The command fails closed if:
-- `zpool` is missing or fails (`--live-zpool`);
+- `zpool` is missing, times out, fails, or `zpool status -x rpool` does not
+  report `pool 'rpool' is healthy` (`--live-zpool`); live `zpool get` feature
+  cross-checking is validated from the manifest and Tier D/C certificates;
 - any input or `--out` path is a symlink or targets `/dev/nvme*`, `/dev/sd*`,
   `/dev/vd*`, `/dev/hd*`, `/dev/disk`, `/boot`, `/efi`, `/var/lib/sbctl`,
   `/etc/secureboot`, or key/secret filename patterns;

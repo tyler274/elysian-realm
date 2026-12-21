@@ -189,6 +189,61 @@ class DualBootGateTests(unittest.TestCase):
             self.assertEqual(report["overall"], "pass")
             self.assertFalse(report["vm_launched"])
 
+    def test_degraded_zpool_status_and_bool_writes_fail_closed(self) -> None:
+        # OpenZFS `zpool status -x rpool` exits 0 even when DEGRADED/FAULTED.
+        report = gate.evaluate_dualboot_gate(
+            _valid_manifest(),
+            tier_d_cert=_valid_cert("tier-d-scratch-soak", gate.RPOOL_19_FEATURES),
+            tier_c_cert=_valid_cert("tier-c-agents-ro", gate.AGENTS_18_FEATURES),
+            zpool_reader=lambda _args: "  pool: rpool\n state: DEGRADED\n",
+        )
+        self.assertEqual(report["overall"], "fail")
+        self.assertFalse(report["dualboot_authorized"])
+        statuses = {g["id"]: g["status"] for g in report["gates"]}
+        self.assertEqual(statuses["rpool-zpool-features-19"], "fail")
+        self.assertEqual(statuses["agents-zpool-features-18"], "fail")
+
+        # Bool `False` must never be accepted as integer `0` for `writes_performed`.
+        bool_c = _valid_cert("tier-c-agents-ro", gate.AGENTS_18_FEATURES)
+        bool_c["writes_performed"] = False
+        ok_c, detail_c = gate.validate_certificate(
+            bool_c,
+            expected_tier="tier-c-agents-ro",
+            expected_features=gate.AGENTS_18_FEATURES,
+            require_zero_writes=True,
+            allow_simulated=False,
+        )
+        self.assertFalse(ok_c)
+        self.assertIn("nonzero-or-nonint-writes", detail_c)
+
+        bad_rep = gate.evaluate_dualboot_gate(None, tier_d_cert=None, tier_c_cert=None)
+        bad_rep["writes_performed"] = False
+        bad_rep["nvram_modified"] = True
+        bad_rep["secrets_read"] = True
+        ok_r, errs_r = gate.validate_report(bad_rep, gate.REQUIRED_GATE_IDS, is_dualboot=True)
+        self.assertFalse(ok_r)
+        self.assertIn("writes_performed-must-be-zero", errs_r)
+        self.assertIn("nvram_modified-must-be-false", errs_r)
+        self.assertIn("secrets_read-must-be-false", errs_r)
+
+    def test_whitespace_nested_amd_falls_through_to_intel(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cpuinfo = Path(td) / "cpuinfo"
+            cpuinfo.write_text("flags\t: fpu vmx\n", encoding="utf-8")
+            amd = Path(td) / "amd_nested"
+            amd.write_text("   \n", encoding="utf-8")
+            intel = Path(td) / "intel_nested"
+            intel.write_text("Y\n", encoding="utf-8")
+            rep = gate.check_virt_parity(
+                kvm_path=str(Path(td) / "missing_kvm"),
+                cpuinfo_path=str(cpuinfo),
+                kvm_amd_nested_path=str(amd),
+                kvm_intel_nested_path=str(intel),
+            )
+            nested_gate = next(g for g in rep["gates"] if g["id"] == "nested-virt-enabled")
+            self.assertEqual(nested_gate["status"], "pass")
+            self.assertEqual(nested_gate["detail"], "kvm_intel:nested=Y")
+
     def test_cli_plan_self_test_and_evaluate(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             out_plan = Path(td) / "plan.json"
