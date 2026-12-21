@@ -1,0 +1,55 @@
+name: DCO Sign-Off Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: Developer Certificate of Origin 1.1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with full PR history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify Signed-off-by trailer on every PR commit
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            RANGE="${BASE_SHA}..${HEAD_SHA}"
+          else
+            RANGE="HEAD~1..HEAD"
+          fi
+          COMMITS="$(git rev-list --no-merges "${RANGE}")"
+          if [[ -z "${COMMITS}" ]]; then
+            echo "dco: no non-merge commits in range ${RANGE}"
+            exit 0
+          fi
+          MISSING=0
+          for SHA in ${COMMITS}; do
+            MSG="$(git show -s --format=%B "${SHA}")"
+            if printf '%s\n' "${MSG}" | grep -Eq '^Signed-off-by: [^<>[:space:]][^<>]* <[^<>[:space:]]+@[^<>[:space:]]+>$'; then
+              echo "dco: ok ${SHA}"
+            else
+              SUBJ="$(git show -s --format=%s "${SHA}")"
+              echo "::error::Commit ${SHA} (${SUBJ}) is missing a valid 'Signed-off-by: Name <email>' DCO 1.1 trailer."
+              MISSING=$((MISSING + 1))
+            fi
+          done
+          if [[ "${MISSING}" -gt 0 ]]; then
+            echo "dco: failed (${MISSING} commit(s) missing Signed-off-by trailer; run 'git commit -s' / 'git rebase --signoff')."
+            exit 1
+          fi
+          echo "dco: all commits signed off."

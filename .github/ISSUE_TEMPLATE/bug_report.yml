@@ -1,0 +1,55 @@
+name: Bug Report
+description: Report a reproducible defect in elysian-realm or its NixOS modules/oracles
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For security vulnerabilities, please use
+        **Private Vulnerability Reporting** instead (see `SECURITY.md`).
+  - type: input
+    id: component
+    attributes:
+      label: Component / Subcommand
+      description: Affected module, CLI subcommand, oracle, or NixOS module.
+      placeholder: "e.g., elysian-realm provision, elysian-oci, elysian-stage2-oracle"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or Commit SHA
+      placeholder: "e.g., v0.1.0-alpha.2 or full commit SHA"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps
+      description: Minimal commands to reproduce the issue.
+      placeholder: |
+        1. Run `...`
+        2. Observe `...`
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual Behavior / Log Output
+      render: shell
+    validations:
+      required: true
+  - type: checkboxes
+    id: hygiene
+    attributes:
+      label: Safety Check
+      options:
+        - label: I removed any secrets, private keys, tokens, or personal credentials from logs.
+          required: true

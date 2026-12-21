@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Enforce Developer Certificate of Origin (DCO 1.1) sign-off locally.
+# Enable once per clone with: git config core.hooksPath .githooks
+set -euo pipefail
+
+MSG_FILE="${1:-}"
+if [[ -z "${MSG_FILE}" || ! -f "${MSG_FILE}" ]]; then
+  echo "commit-msg: missing commit message file" >&2
+  exit 1
+fi
+
+# Ignore comment lines and skip merge commits (Git writes .git/MERGE_HEAD).
+if [[ -f "$(git rev-parse --git-path MERGE_HEAD 2>/dev/null || echo /nonexistent)" ]]; then
+  exit 0
+fi
+
+if grep -v '^#' "${MSG_FILE}" | grep -Eq '^Signed-off-by: [^<>[:space:]][^<>]* <[^<>[:space:]]+@[^<>[:space:]]+>$'; then
+  exit 0
+fi
+
+cat >&2 <<'EOF'
+error: commit is missing a DCO 1.1 'Signed-off-by: Name <email>' trailer.
+
+Re-run with:
+  git commit -s ...
+or amend the previous commit with:
+  git commit --amend -s --no-edit
+
+See CONTRIBUTING.md for DCO 1.1 and optional SSH commit signing setup.
+EOF
+exit 1
