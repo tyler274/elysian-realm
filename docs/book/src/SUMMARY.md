@@ -37,5 +37,8 @@
 
 ---
 
+[Appendix A — Crate & Paper Index](appendix-a-crates.md)
+[Glossary](glossary.md)
+[Citation Index](citation-index.md)
 [Verification Metrics Snapshot](metrics-snapshot.md)
 [Colophon](colophon.md)

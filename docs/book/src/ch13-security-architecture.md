@@ -1,16 +1,65 @@
 # Chapter 13. Capabilities, Landlock & Exploit Mitigations
 
-Security in Elysia follows least privilege and defense in depth across
-syscalls, namespaces, and memory protections.
+Security in Elysia is layered: no single mitigation is trusted to stand alone,
+and every policy engine lives inside a `#![no_std]` `#![forbid(unsafe_code)]`
+crate (`security`, `caps`, `seccomp`, `landlock`, `capsicum`) tested against
+adversarial inputs and red-team probes.
 
-## Containment Layers
+## 13.1. Security Policy Modules
 
-- **Object Capabilities:** Descriptor-scoped rights inspired by Capsicum
-  {{cite:watson2010capsicum}} remove ambient filesystem and network authority
-  from sandboxed tasks.
-- **Landlock & LSM:** Stackable rulesets mediate path access, `REFER`
-  renames/links, namespace creation, and capability grants with fail-closed
-  checks across ancestor chains.
-- **Memory & Kernel Lockdown:** `mseal(2)`, PKU `XOM`, CET shadow stacks,
-  ARM `PAC`/`BTI`, strict module signing, and `lockdown=integrity` policies
-  close common post-exploitation primitives.
+The `security` crate consolidates core exploit-mitigation and confinement
+state machines:
+
+| Module | Defense / Primitive |
+| --- | --- |
+| `capsicum` | Per-descriptor rights (`FdRights`) and irreversible one-way capability mode {{cite:watson2010capsicum}} |
+| `seccomp` | cBPF filter validator, bounded interpreter, and ABI guard |
+| `io_uring_cbpf` | cBPF SQE opcode filter and `binfmt_misc` BPF dispatch policy |
+| `pinsyscalls` | OpenBSD-style syscall-origin pinning (`PT_OPENBSD_SYSCALLS`) and `MAP_STACK` pivot policy |
+| `sud` | Syscall User Dispatch address-range and selector policy |
+| `toctou` | Single-fetch `CopyOnceSlice` and `SingleFetchGuard` eliminating double-fetch races |
+| `bpf_cap` | Signed BPF bytecode enforcement, `BPF_TOKEN` delegation, and scoped BPF rights |
+| `ptrace` | Linux `ptrace_may_access` and partition confinement |
+| `uaccess` | Fail-closed canonical userspace slice and `iovec` bounds validation |
+| `mitigations` | `kptr_restrict` scrubbing and `x86_64`/Zen 5 CPU mitigation controls |
+
+## 13.2. Least Privilege: Capsicum, Landlock & `seccomp`
+
+Ambient authority turns minor parser bugs into full host compromise. Elysia
+layers three orthogonal confinement boundaries:
+
+1. **Object Capabilities (Capsicum):** Processes enter one-way capability mode
+   where global namespace lookups fail closed; operations proceed strictly via
+   already-held file descriptors carrying explicit `FdRights` masks
+   {{cite:watson2010capsicum}}.
+2. **Landlock Path & Directory Mediation:** Stackable rulesets restrict file
+   creation, execution, `REFER` renames/links, namespace creation, and
+   capability grants, enforcing fail-closed inheritance checks across ancestor
+   chains through `fork` and `exec`.
+3. **cBPF Filtering (`seccomp` & `io_uring_cbpf`):** Filters both classic
+   syscall entry and asynchronous `io_uring` SQE opcodes inside bounded,
+   validated interpreters.
+
+## 13.3. Post-Exploitation & Memory Hardening
+
+Even if an attacker attains arbitrary execution inside a confined userspace
+task, layered hardware and kernel defenses raise the exploitation bar:
+
+- **Immutable & Execute-Only Memory:** `mseal(2)` locks critical mappings
+  against unmapping or permission edits; Intel/AMD `PKU` (`WRPKRU`) enforces
+  execute-only memory (`XOM`) while preserving key `0` invariants.
+- **Control-Flow Integrity:** `x86_64` CET shadow stacks (`SHSTK`) protect
+  return addresses, and `aarch64` `PAC`/`BTI` harden indirect branches.
+- **Kernel Self-Protection:** `W^X` JIT backends (`Writable -> SealedRx ->
+  Rejected`), strict module signature enforcement, `memfd_secret(2)` direct-map
+  teardown with scrub-before-restore tracking, `lockdown=integrity` policies,
+  and single-fetch `CopyOnceSlice` guards close common TOCTOU and double-fetch
+  primitives.
+
+## 13.4. Adversarial Testing
+
+Security invariants are verified continuously via unit tests, Kani bounded
+model checking (e.g., proving `PkruWord` preserves key `0` and `XOM`, and
+`DirectMapTeardownTracker` forbids restore-without-scrub), Miri strict
+provenance, and automated red-team regression suites inside isolated local
+sandboxes.

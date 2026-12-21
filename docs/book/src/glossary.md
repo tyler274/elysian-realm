@@ -1,0 +1,40 @@
+# Glossary
+
+Key terms, architectural acronyms, and invariants used throughout
+*The Design and Implementation of the Elysian Realm Operating System - As I've Written*.
+
+| Term | Definition |
+| --- | --- |
+| **ACS** | PCIe Access Control Services; hardware routing controls preventing unauthorized peer-to-peer DMA escapes between sibling endpoints. |
+| **ASI** | Address Space Isolation; maintaining separate `FullKernel` and `ReducedUntrusted` page-table views so secrets are unmapped during untrusted execution. |
+| **BLS** | Boot Loader Specification; declarative text format parsed and deterministically sorted by `PhiLia093` / Sprout. |
+| **Capsicum** | Object-capability security model pairing irreversible capability mode with per-descriptor `FdRights` masks {{cite:watson2010capsicum}}. |
+| **CBS** | Constant Bandwidth Server; resource-reservation algorithm over EDF guaranteeing bounded temporal isolation {{cite:abeni1998cbs}}. |
+| **CoW** | Copy-on-Write; deferring frame or block duplication until modification so snapshots, clones, and forks share immutable state safely. |
+| **`DatasetLease`** | Kernel-enforced lease handle binding delegated `Elysia-ZFS` snapshots and clones to a container owner descriptor for crash-safe atomic reclamation. |
+| **`dma-buf`** | Kernel buffer-sharing abstraction coordinating zero-copy peer-to-peer transfers among `io_uring`, NVMe, and GPU pipelines. |
+| **`DRR_*`** | ZFS send/receive stream record types enabling incremental and raw encrypted replication. |
+| **Elysia** | Multi-architecture, Linux-ABI-compatible Rust operating system targeting `x86_64`, `aarch64`, and `riscv64`. |
+| **`elysia-ostd`** | Audited 3,961-line hardware-abstraction TCB wrapping DMA, MMIO, typed frames, MSR/port I/O, exception fixups, `uaccess`, and FPU/SIMD guards. |
+| **ElyMalloc** | Hardened `no_std`, no-`alloc` Rust allocator inspired by mimalloc {{cite:leijen2019mimalloc}} with always-on encoded freelists, canary trailers, and `PROT_NONE` guards. |
+| **Framekernel** | Kernel architecture keeping fast monolithic call paths while confining `unsafe` operations to a small audited framework crate {{cite:chen2025asterinas}}. |
+| **GMET** | AMD Guest Mode Execute Trap; hardware virtualization feature enforcing execute-only / supervisor-vs-user NPT restrictions for HVCI. |
+| **IOMMU** | Input-Output Memory Management Unit (e.g., AMD-Vi); enforces device-scoped DMA address translation and domain quarantine. |
+| **Kani / CBMC** | Rust bounded model checker lowering MIR to CBMC SAT/SMT formulas {{cite:kroening2014cbmc}} to verify panic freedom, overflow absence, and parser bounds. |
+| **Loom** | Exhaustive concurrency testing library exploring feasible atomic memory-ordering schedules on synchronization primitives. |
+| **Miri / Tree Borrows** | Rust undefined-behavior interpreter enforcing Stacked Borrows {{cite:jung2020stackedborrows}} / Tree Borrows {{cite:villani2025treeborrows}} and strict provenance. |
+| **ML-KEM-768** | Standardized lattice-based key-encapsulation mechanism (`FIPS 203` {{cite:nist2024fips203}}) used in hybrid post-quantum SSH key exchange. |
+| **MOS / DMU** | ZFS Meta Object Set and Data Management Unit; transactional copy-on-write object layers beneath POSIX ZPL and ZVOL. |
+| **`Noise_IKpsk2`** | Authenticated key-exchange handshake used by WireGuard {{cite:donenfeld2017wireguard}} providing forward secrecy, identity hiding, and optional PSK resistance. |
+| **OPP** | Operating Performance Point; discrete frequency/voltage pair pinned strictly on hard-RT isolated cores. |
+| **`PhiLia093`** | Primary UEFI bootloader / trust-root identity (evolving from Sprout) performing Secure Boot, SBAT, BLS, and TPM2 PCR-measured handoff. |
+| **PKU / `XOM`** | Memory Protection Keys enabling execute-only memory (`XOM`) enforced via `WRPKRU` without altering page-table entries. |
+| **Ratchet** | Machine-checked monotonic baseline (`tcb-ratchet.json`, `proof-ratchet.json`) ensuring safe-code shares and proof counts never regress. |
+| **SA** | ZFS System Attribute; compact inline metadata stored inside a dnode bonus buffer, spilling oversized `xattr=sa` entries to hidden directories. |
+| **SBAT** | Secure Boot Advanced Targeting; generation-based revocation metadata embedded in UEFI binaries. |
+| **TCB** | Trusted Computing Base; the minimal set of audited `unsafe` crates whose soundness underpins all `#![forbid(unsafe_code)]` layers. |
+| **TXG** | ZFS Transaction Group; atomic batch of copy-on-write mutations committed through a new uberblock. |
+| **UKI** | Unified Kernel Image; single signed EFI binary bundling bootloader stub, kernel, initrd, and command line. |
+| **Verus** | SMT-based verifier for Rust using linear ghost types {{cite:lattuada2023verus}} to prove unbounded functional invariants. |
+| **`VTL0` / `VTL1`** | Virtual Trust Levels separating normal guest OS execution (`VTL0`) from an isolated security monitor domain (`VTL1`). |
+| **`W^X`** | Write-XOR-Execute invariant guaranteeing memory pages are never simultaneously writable and executable. |
