@@ -70,7 +70,7 @@ impl InstallPlan {
                     "--esp".into(),
                     format!("{}/boot", mount_root.trim_end_matches('/')),
                 ],
-                note: Some("Opt-in Sprout Boot-on-ZFS Stage-1 installation (preserves existing NVRAM entries)".into()),
+                note: Some("Opt-in PhiLia093 Boot-on-ZFS Stage-1 installation (preserves existing NVRAM entries)".into()),
             });
         } else {
             steps.push(PlannedCommand {
@@ -134,7 +134,7 @@ impl InstallPlan {
 
     pub fn format_text(&self) -> String {
         let mut out = format!(
-            "Elysian-Realm install plan (profile={}, flake={}, root={}, sprout={})\n",
+            "Elysian-Realm install plan (profile={}, flake={}, root={}, philia093={})\n",
             self.profile, self.flake_ref, self.mount_root, self.enable_sprout
         );
         for (idx, step) in self.steps.iter().enumerate() {

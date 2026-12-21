@@ -1,5 +1,5 @@
 # Reusable flashable hybrid UEFI Live USB image for Elysian-Realm rescue/install
-# and optional Elysia + Sprout demo staging.
+# and optional Elysia + PhiLia093 demo staging.
 #
 # Built on nixpkgs' `installer/cd-dvd/installation-cd-minimal.nix`, so it
 # inherits hybrid BIOS+UEFI ISO generation (`makeEfiBootable` + `makeUsbBootable`),
@@ -28,7 +28,7 @@ in
       type = lib.types.nullOr lib.types.path;
       default = null;
       description = ''
-        Optional path to a built Elysia + Sprout demo `.efi` binary to
+        Optional path to a built Elysia + PhiLia093 demo `.efi` binary to
         stage on the live ISO at `/EFI/moss/moss-demo.efi`.
 
         Note: nixpkgs' `iso-image.nix` keeps the El Torito FAT image (`efi.img`)
@@ -79,7 +79,7 @@ in
             Staged path on this ISO: /EFI/moss/moss-demo.efi
 
             From a UEFI Shell or GRUB command line, chainload this binary to
-            trial the Elysia + Sprout demo profile without touching local
+            trial the Elysia + PhiLia093 demo profile without touching local
             disks. Alternatively, copy it onto a FAT32 EFI System Partition.
           '';
           target = "/EFI/moss/README.txt";

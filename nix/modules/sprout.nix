@@ -4,7 +4,9 @@
   ...
 }:
 
-# Portable opt-in Sprout / PhiLia093 (`crates/philia093`) Boot-on-ZFS switchover module.
+# Portable opt-in PhiLia093 (`crates/philia093`, derived from Edera Sprout, Apache-2.0)
+# Boot-on-ZFS switchover module. Option keys (`useSprout`, `sprout`, `boot.sprout`)
+# remain unchanged for backward compatibility.
 #
 # Safety gate:
 #   `elysian.boot.useSprout` (and its `cyrene.boot.useSprout` alias) defaults to
@@ -21,7 +23,7 @@ in
 
   options.elysian.boot = {
     useSprout = lib.mkEnableOption ''
-      Sprout UEFI bootloader in place of Lanzaboote (opt-in; keep false until
+      PhiLia093 UEFI bootloader in place of Lanzaboote (opt-in; keep false until
       bare-metal switchover is explicitly approved by the owner)
     '';
 
@@ -74,7 +76,7 @@ in
       blsStrictMode = lib.mkOption {
         type = lib.types.bool;
         default = false;
-        description = "Enable strict BLS / systemd-boot compatibility mode in Sprout.";
+        description = "Enable strict BLS / systemd-boot compatibility mode in PhiLia093.";
       };
 
       drivers = lib.mkOption {
@@ -108,7 +110,7 @@ in
             options = {
               title = lib.mkOption {
                 type = lib.types.str;
-                description = "Display title in Sprout's boot menu.";
+                description = "Display title in PhiLia093's boot menu.";
               };
               efiBinary = lib.mkOption {
                 type = lib.types.path;
@@ -153,7 +155,7 @@ in
   };
 
   config = lib.mkIf cfg.useSprout {
-    # Explicitly disable Lanzaboote so only Sprout owns `system.build.installBootLoader`.
+    # Explicitly disable Lanzaboote so only PhiLia093 owns `system.build.installBootLoader`.
     boot.lanzaboote.enable = lib.mkForce false;
 
     boot.sprout = {
