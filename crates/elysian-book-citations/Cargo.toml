@@ -1,5 +1,3 @@
-[workspace]
-
 [package]
 name = "elysian-book-citations"
 version = "0.1.0"

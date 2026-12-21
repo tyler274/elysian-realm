@@ -1,5 +1,3 @@
-[workspace]
-
 [package]
 name = "elysian-stage4-bench"
 version = "0.1.0"

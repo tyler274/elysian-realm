@@ -1,8 +1,43 @@
-//! Pure-safe `io_uring` `IORING_RSRC_REGISTER_DMABUF` zero-copy NVMe<->GPU P2P
-//! descriptor validation, fixed-slot registration table, and bounce-buffer guard.
+//! Pure-safe `io_uring` `IORING_RSRC_UPDATE_EXTENDED` / `IO_REGBUF_TYPE_DMABUF`
+//! zero-copy NVMe<->GPU P2P descriptor validation, fixed-slot registration
+//! table, and bounce-buffer guard matching upstream Linux 7.4 `include/uapi/linux/io_uring.h`.
 
-/// Linux 7.4 `io_uring` resource registration opcode for `dma-buf` zero-copy slots.
-pub const IORING_RSRC_REGISTER_DMABUF: u32 = 3;
+/// `IORING_RSRC_REGISTER_SPARSE` flag from `include/uapi/linux/io_uring.h`.
+pub const IORING_RSRC_REGISTER_SPARSE: u32 = 1 << 0;
+/// `IORING_RSRC_UPDATE_EXTENDED` flag from `enum io_uring_rsrc_reg_flags` (Linux 7.4 `io_uring.h:808`).
+pub const IORING_RSRC_UPDATE_EXTENDED: u32 = 1 << 1;
+/// `IO_REGBUF_TYPE_EMPTY` from `enum io_uring_regbuf_type` (Linux 7.4 `io_uring.h:813`).
+pub const IO_REGBUF_TYPE_EMPTY: u32 = 0;
+/// `IO_REGBUF_TYPE_UADDR` from `enum io_uring_regbuf_type` (Linux 7.4 `io_uring.h:814`).
+pub const IO_REGBUF_TYPE_UADDR: u32 = 1;
+/// `IO_REGBUF_TYPE_DMABUF` from `enum io_uring_regbuf_type` (Linux 7.4 `io_uring.h:815`).
+pub const IO_REGBUF_TYPE_DMABUF: u32 = 2;
+
+/// Upstream Linux 7.4 `struct io_uring_regbuf_desc` (`include/uapi/linux/io_uring.h:820-829`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IoUringRegbufDesc {
+    /// Buffer registration type (`IO_REGBUF_TYPE_*`).
+    pub reg_type: u32,
+    /// Descriptor flags.
+    pub flags: u32,
+    /// Buffer size in bytes.
+    pub size: u64,
+    /// User virtual address (for `IO_REGBUF_TYPE_UADDR`).
+    pub uaddr: u64,
+    /// Exported `dma-buf` file descriptor (for `IO_REGBUF_TYPE_DMABUF`).
+    pub dmabuf_fd: i32,
+    /// Target device file descriptor.
+    pub target_fd: i32,
+    /// Reserved zero-initialized padding matching `__u64 __resv[6]`.
+    pub resv: [u64; 6],
+}
+
+/// Expected byte size of upstream Linux 7.4 `struct io_uring_regbuf_desc`.
+pub const IO_URING_REGBUF_DESC_SIZE: usize = 80;
+
+const _: () = assert!(core::mem::size_of::<IoUringRegbufDesc>() == IO_URING_REGBUF_DESC_SIZE);
+const _: () = assert!(core::mem::align_of::<IoUringRegbufDesc>() == 8);
 /// `DMA_BUF_SYNC_READ` flag matching `linux/dma-buf.h`.
 pub const DMA_BUF_SYNC_READ: u64 = 1 << 0;
 /// `DMA_BUF_SYNC_WRITE` flag matching `linux/dma-buf.h`.
@@ -64,7 +99,7 @@ pub enum P2pError {
     ApertureExceeded,
 }
 
-/// Registered `dma-buf` descriptor matching `IORING_RSRC_REGISTER_DMABUF` semantics.
+/// Registered `dma-buf` descriptor matching `IORING_RSRC_UPDATE_EXTENDED` / `IO_REGBUF_TYPE_DMABUF` semantics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DmabufDescriptor {
     /// Unique `dma-buf` object token.
@@ -117,7 +152,7 @@ pub const fn is_strict_zero_copy(uses_bounce_buffer: bool, peer_accessible_bar: 
     !uses_bounce_buffer && peer_accessible_bar
 }
 
-/// Fixed-capacity `io_uring` `IORING_RSRC_REGISTER_DMABUF` slot table.
+/// Fixed-capacity `io_uring` `IORING_RSRC_UPDATE_EXTENDED` (`IO_REGBUF_TYPE_DMABUF`) slot table.
 #[derive(Debug, Clone)]
 pub struct DmabufRsrcTable {
     slots: [Option<DmabufDescriptor>; MAX_DMABUF_SLOTS],

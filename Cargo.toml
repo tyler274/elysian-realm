@@ -1,3 +1,15 @@
+[workspace]
+resolver = "3"
+members = [
+    ".",
+    "crates/elysian-book-citations",
+    "crates/elysian-cuda-p2p-oracle",
+    "crates/elysian-install-gui",
+    "crates/elysian-relibc",
+    "crates/elysian-stage4-bench",
+    "crates/elysian-zpool-compat",
+]
+
 [package]
 name = "elysian-realm"
 version = "0.1.0-alpha.2"
@@ -10,7 +22,7 @@ documentation = "https://docs.rs/elysian-realm"
 readme = "README.md"
 keywords = ["nixos", "zfs", "live-usb", "installer", "elysian-realm"]
 categories = ["command-line-utilities", "os"]
-exclude = ["nix/**", "tests/**", ".github/**", ".githooks/**", ".agents/**", "scripts/**", "flake.nix", "flake.lock"]
+exclude = ["crates/**", "nix/**", "tests/**", ".github/**", ".githooks/**", ".agents/**", "scripts/**", "flake.nix", "flake.lock"]
 
 [dependencies]
 clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
