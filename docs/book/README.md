@@ -1,4 +1,4 @@
-# As I've Written - The Design and Implementation of the Elysian Realm Operating System
+# The Design and Implementation of the Elysian Realm Operating System - As I've Written
 
 Author: **Tyler Port**
 

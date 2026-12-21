@@ -38,7 +38,7 @@ class M12DocsTests(unittest.TestCase):
             self.assertIn(ch.name, summary)
 
     def test_official_book_title_consistent(self) -> None:
-        title = "As I've Written - The Design and Implementation of the Elysian Realm Operating System"
+        title = "The Design and Implementation of the Elysian Realm Operating System - As I've Written"
         for rel in (
             "docs/book/book.toml",
             "docs/book/README.md",

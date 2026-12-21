@@ -1,6 +1,6 @@
 # Preface
 
-*As I've Written - The Design and Implementation of the Elysian Realm Operating System* documents the
+*The Design and Implementation of the Elysian Realm Operating System - As I've Written* documents the
 architecture, safety invariants, storage stack, networking protocols, and
 formal verification methodology of the **Elysia** operating system stack,
 authored by **Tyler Port**.

@@ -1,6 +1,6 @@
 # Summary
 
-[Preface — As I've Written - The Design and Implementation of the Elysian Realm Operating System](preface.md)
+[Preface — The Design and Implementation of the Elysian Realm Operating System - As I've Written](preface.md)
 
 # Part I — Foundations & Architecture
 
