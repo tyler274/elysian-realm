@@ -9,6 +9,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -195,12 +196,45 @@ class TestScratchHwTorture(unittest.TestCase):
         self.assertIn("agents-18-destroy", names)
         self.assertEqual(len(kit.RPOOL_19_FEATURES), 19)
         self.assertEqual(len(kit.AGENTS_18_FEATURES), 18)
+        self.assertIn("zstd_compress", kit.AGENTS_18_FEATURES)
+        self.assertIn("block_cloning_endian", kit.AGENTS_18_FEATURES)
+        self.assertNotIn("large_dnode", kit.AGENTS_18_FEATURES)
+        self.assertEqual(kit.RPOOL_19_FEATURES, kit.AGENTS_18_FEATURES + ("large_dnode",))
         rpool_step = next(s for s in steps if s["stage"] == "rpool-19-create-mirror")
         agents_step = next(s for s in steps if s["stage"] == "agents-18-create-single")
         self.assertIn("-d", rpool_step["argv"])
         self.assertEqual(sum(1 for tok in rpool_step["argv"] if tok.startswith("feature@")), 19)
         self.assertIn("-d", agents_step["argv"])
         self.assertEqual(sum(1 for tok in agents_step["argv"] if tok.startswith("feature@")), 18)
+
+    def test_missing_zpool_binary_fails_closed(self) -> None:
+        with mock.patch.object(kit.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "zpool-binary-missing"):
+                kit._default_zpool_reader()
+            res = kit.validate_target_device(
+                "/dev/disk/by-id/nvme-SYNTH-SCRATCH",
+                expect_serial="SYNTH-1",
+                confirm_wipe_serial="SYNTH-1",
+                realpath_fn=lambda _p: "/dev/nvme9n1",
+                mount_reader=lambda: "",
+                serial_reader=lambda _p: "SYNTH-1",
+                tran_reader=lambda _p: "nvme",
+            )
+            self.assertFalse(res["ok"])
+            self.assertIn("zpool-probe-failed:RuntimeError", res["reasons"])
+
+    def test_manifest_and_out_symlink_bypass_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = pathlib.Path(td)
+            manifest_link = base / "manifest.json"
+            manifest_link.symlink_to("/var/lib/sbctl/keys/db/db.key")
+            with self.assertRaisesRegex(ValueError, "manifest-path-forbidden"):
+                kit._load_manifest(str(manifest_link))
+
+            out_link = base / "report.json"
+            out_link.symlink_to("/boot/evil.json")
+            with self.assertRaisesRegex(ValueError, "out-path-forbidden"):
+                kit._emit({"ok": True}, str(out_link))
 
     def test_dry_run_and_execute_mutually_exclusive(self) -> None:
         with self.assertRaises(SystemExit) as ctx:

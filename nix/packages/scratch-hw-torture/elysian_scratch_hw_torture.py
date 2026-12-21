@@ -39,30 +39,29 @@ FORBIDDEN_SECRET_FRAGMENTS: tuple[str, ...] = (
     "id_ed25519",
 )
 
-# Synthetic OpenZFS feature sets modeling Cyrene pool layouts (19-feature rpool
-# mirror equivalent, 18-feature agents single-partition equivalent).
-RPOOL_19_FEATURES: tuple[str, ...] = (
-    "async_destroy",
+# Exact active OpenZFS feature sets matching Cyrene pool ground truth (#2384):
+# 18 features on `agents` single-partition, + `large_dnode` (19) on `rpool`.
+AGENTS_18_FEATURES: tuple[str, ...] = (
     "empty_bpobj",
     "lz4_compress",
-    "multi_vdev_crash_dump",
     "spacemap_histogram",
     "enabled_txg",
     "hole_birth",
     "extensible_dataset",
     "embedded_data",
-    "bookmarks",
-    "filesystem_limits",
-    "large_blocks",
-    "large_dnode",
-    "sha512",
-    "skein",
-    "edonr",
+    "userobj_accounting",
     "encryption",
-    "allocation_classes",
+    "project_quota",
+    "spacemap_v2",
+    "log_spacemap",
     "zstd_compress",
+    "zilsaxattr",
+    "head_errlog",
+    "block_cloning",
+    "vdev_zaps_v2",
+    "block_cloning_endian",
 )
-AGENTS_18_FEATURES: tuple[str, ...] = RPOOL_19_FEATURES[:-1]
+RPOOL_19_FEATURES: tuple[str, ...] = AGENTS_18_FEATURES + ("large_dnode",)
 
 _POOL_MEMBER_RE = re.compile(r"(/dev/[^\s]+)")
 _STAT_SECTORS_WRITTEN_INDEX = 6
@@ -110,7 +109,7 @@ def _default_mount_reader() -> str:
 
 def _default_zpool_reader() -> str:
     if not shutil.which("zpool"):
-        return ""
+        raise RuntimeError("zpool-binary-missing")
     proc = subprocess.run(
         ["zpool", "status", "-P"],
         check=False,
@@ -367,12 +366,23 @@ def build_torture_plan(resolved_dev: str) -> list[dict[str, Any]]:
     ]
 
 
+def _assert_safe_io_path(path_str: str, label: str) -> str:
+    resolved = os.path.realpath(path_str)
+    if (
+        _is_forbidden_secret_path(path_str)
+        or _is_forbidden_host_path(path_str)
+        or _is_forbidden_secret_path(resolved)
+        or _is_forbidden_host_path(resolved)
+    ):
+        raise ValueError(f"{label}-path-forbidden")
+    return resolved
+
+
 def _load_manifest(path_str: str | None) -> dict[str, Any]:
     if not path_str:
         return {}
-    if _is_forbidden_secret_path(path_str) or _is_forbidden_host_path(path_str):
-        raise ValueError("manifest-path-forbidden")
-    p = pathlib.Path(path_str)
+    resolved = _assert_safe_io_path(path_str, "manifest")
+    p = pathlib.Path(resolved)
     data = json.loads(p.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError("manifest-must-be-object")
@@ -436,7 +446,8 @@ def cmd_self_test() -> dict[str, Any]:
 def _emit(payload: dict[str, Any], out: str | None) -> None:
     text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
     if out:
-        p = pathlib.Path(out)
+        resolved = _assert_safe_io_path(out, "out")
+        p = pathlib.Path(resolved)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
     sys.stdout.write(text)
