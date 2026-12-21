@@ -5,33 +5,177 @@ Welcome to *The Design and Implementation of the Elysian Realm Operating System 
 **Elysia** is a multi-architecture, memory-safe operating system stack
 targeting `x86_64`, `aarch64`, and `riscv64` with Linux ABI compatibility,
 end-to-end verified storage, sovereign networking, and hard real-time
-isolation. The architecture draws on classic operating system organization
-{{cite:mckusick2014freebsd}} while applying modern Rust ownership semantics
-and machine-checked verification across every subsystem.
+isolation. The book follows the proven subsystem-by-subsystem progression of
+classic BSD operating-system texts {{cite:mckusick2014freebsd}}—moving from
+boot and memory through processes, scheduling, storage, networking, and
+security—while applying Rust ownership semantics, capability-based isolation,
+and machine-checked verification to every layer.
 
-## Design Goals
+This chapter introduces the goals that govern the entire stack, maps out its
+architectural layers, outlines the nomenclature shared across the codebase, and
+explains how quantitative claims in subsequent chapters are kept truthful.
 
-1. **Minimal Unsafe Trusted Computing Base (TCB):** Keep device drivers,
-   filesystems, networking, security policy, and scheduling logic inside
-   `#![forbid(unsafe_code)]` crates, isolating low-level hardware operations
-   within a small audited framework layer {{cite:chen2025asterinas}}.
-2. **Continuous Formal Assurance:** Enforce monotonic ratchets over Verus
-   proofs {{cite:lattuada2023verus}}, Kani bounded model checks, Loom
-   concurrency tests, and strict-provenance Miri Tree Borrows checks
-   {{cite:villani2025treeborrows}}.
-3. **End-to-End Integrity:** Protect persistent data from silent corruption
-   with pooled copy-on-write storage and checksummed metadata
-   {{cite:bonwick2003zfs}} {{cite:zhang2010zfs}}.
-4. **Sovereign Deployment & Reproducibility:** Deliver declarative boot,
-   provisioning, and container management through `elysian-realm` and
-   Nix-reproducible assurance oracles.
+## 1.1. Design Goals
 
-## Subsystem Map
+Five engineering commitments shape every crate boundary and policy decision in
+Elysia:
 
-| Layer | Representative Subsystems | Assurance Mechanism |
+1. **Minimal Unsafe Trusted Computing Base (TCB):** Device drivers,
+   filesystems, networking protocols, security policies, syscall validators,
+   and scheduling state machines live inside `#![forbid(unsafe_code)]` crates.
+   Hardware register access, page-table updates, DMA descriptors, and
+   exception-table fixups are confined to a compact, audited framework layer
+   following the framekernel model {{cite:chen2025asterinas}}.
+2. **Continuous Formal Assurance:** Correctness claims are enforced by
+   monotonic ratchets rather than point-in-time audits. Verus linear-ghost-type
+   proofs {{cite:lattuada2023verus}}, Kani bounded model checks backed by CBMC
+   {{cite:kroening2014cbmc}}, Loom concurrency schedules, and strict-provenance
+   Miri Tree Borrows execution {{cite:villani2025treeborrows}} are tracked in
+   machine-checked baseline files whose counts may only rise and whose escape
+   hatches require explicit justification.
+3. **End-to-End Integrity:** Persistent data and metadata are protected against
+   silent corruption through pooled copy-on-write storage, transactional object
+   groups, and end-to-end block checksums {{cite:bonwick2003zfs}}
+   {{cite:zhang2010zfs}}.
+4. **Defense in Depth with Linux ABI Compatibility:** Applications compiled
+   for Linux run without source modification while operating beneath modern
+   hardening primitives: Address Space Isolation (ASI), `memfd_secret(2)`,
+   `mseal(2)`, Capsicum descriptor capabilities {{cite:watson2010capsicum}},
+   Landlock, `seccomp`, and execute-only memory (`XOM`) where hardware supports
+   it.
+5. **Sovereign Deployment & Reproducibility:** Boot provisioning, disk
+   configuration, rootless OCI containers, and assurance oracles are expressed
+   declaratively through `elysian-realm` and Nix, ensuring every verification
+   claim can be replayed offline from pinned inputs.
+
+## 1.2. System Architecture Overview
+
+Rather than treating the kernel as a single monolithic compilation unit, Elysia
+composes roughly a hundred focused crates beneath a thin architectural facade.
+Pure-safe crates encode Linux ABI parsing, flag validation, state machines, and
+data structures as `#![no_std]` Rust modules that compile and run directly on
+a developer host under Miri, Loom, and Kani without booting a virtual machine.
+
+```text
++-----------------------------------------------------------------------+
+| Userspace & Declarative Control Plane                                 |
+|   elysian-realm   elysian-sshd   rootless OCI   CLI / MCP tooling     |
++-----------------------------------------------------------------------+
+                                   |
+                         Linux ABI / ioctl / Netlink
+                                   v
++-----------------------------------------------------------------------+
+| Kernel Facade (src/)                                                  |
+|   arch  bpf  clock  console  drivers  fs  interrupts  kernel          |
+|   memory  net  process  sched  sync  testing                          |
++-----------------------------------------------------------------------+
+         |                                                |
+         v                                                v
++--------------------------------------+  +-----------------------------+
+| Pure-Safe Subsystem Crates           |  | Audited Hardware TCB        |
+| #![forbid(unsafe_code)]              |  | #![deny(undocumented_...)]  |
+|                                      |  |                             |
+|  elysia, clone, exit-state, fd-table |  |  elysia-ostd (3,961 LOC)    |
+|  futex, wait, proc, vfs, fs-*,       |  |  arch, memory, sync,        |
+|  elysia-zfs, zswap, userfaultfd,     |  |  elysia-core,               |
+|  net-*, caps, rt, asym-sched, ...    |  |  uefi-stub                  |
++--------------------------------------+  +-----------------------------+
+                                   |
+                                   v
++-----------------------------------------------------------------------+
+| Boot & Hardware Root of Trust                                         |
+|   Sprout / PhiLia093 UEFI  ->  Secure Boot / SBAT / TPM2 PCRs         |
+|   x86_64 (Zen 5)  |  aarch64  |  riscv64  |  Firecracker / QEMU       |
++-----------------------------------------------------------------------+
+```
+
+Two properties make this layering unusually amenable to verification:
+
+- **Host-side execution:** Because a subsystem crate such as `fd-table` or
+  `exit-state` carries zero raw pointers and zero inline assembly, its exact
+  production state machine runs inside host `cargo test`, Miri, Loom, and Kani
+  unchanged.
+- **Explicit hardware seams:** Whenever safe code must read an MSR, map a DMA
+  buffer, copy bytes across the user/kernel boundary, or enter an FPU/SIMD
+  section, it crosses a typed interface provided by `elysia-ostd` (described in
+  [Chapter 2](ch02-kernel-organization.md)).
+
+## 1.3. Subsystem Map
+
+| Layer | Representative Subsystems & Crates | Primary Assurance Mechanism |
 | --- | --- | --- |
-| Boot & Root of Trust | Sprout UEFI Secure Boot, TPM2 CRB, measured handoff | OVMF + `swtpm` smoke harness |
-| Core Framework (TCB) | `elysia-ostd`, architecture traps, page tables, allocators | Documented `SAFETY` audits, Verus, Miri |
-| Kernel Services | VFS, Elysia-ZFS, IPC, `io_uring`, scheduler, `sched_ext` | `#![forbid(unsafe_code)]`, Kani, Loom |
-| Security & Isolation | Capabilities, Landlock, `mseal`, PKU XOM, VBS/GMET | Differential red-team oracles |
-| Userspace Stack | `elysian-realm`, `elysian-sshd`, rootless OCI sandboxes | End-to-end Firecracker/QEMU oracles |
+| Boot & Root of Trust | Sprout / `PhiLia093` UEFI (`boot`, `bls`, `config`, `eficore`, `parsing`), `elysia` boot contract, TPM2 PCR measurement | OVMF + `swtpm` smoke harness, SBAT checks |
+| Core Framework (TCB) | `elysia-ostd`, `arch`, `memory`, `sync`, `elysia-core` | Documented `SAFETY:` invariants, Verus, Miri |
+| Memory & Allocators | `memory`, `zswap`, `userfaultfd`, `ElyMalloc` (`elymalloc-core`, `elymalloc-c`, `vma-core`) | Tree Borrows, strict provenance, Kani |
+| Processes & Execution | `proc`, `clone`, `exit-state`, `fd-table`, `wait`, `futex`, `ptrace`, `prctl`, `epoll` | Verus transition proofs, Loom, Kani |
+| Scheduling & Real-Time | `asym-sched`, `sched-policy`, `sched-state`, `rt`, `cpufreq`, `ftmr` | Deterministic lock checks, CBS/EDF bounds |
+| Storage & VFS | `vfs`, `mount`, `fs-ext4`, `fs-fat32`, `fs-overlay`, `fs-squashfs`, `fs-tmpfs`, `elysia-zfs` | CoW checksums, Kani format decoders |
+| Devices & Virtualization | `nvme`, `pci`, `iommu`, `usb`, `input`, `tty`, `vmm`, `nested-svm`, `elysia-bhyve`, `vbs` | Typed DMA/MMIO wrappers, QEMU oracles |
+| Networking & Security | `net-fw`, `net-msg`, `net-sockopt`, `net-unix`, `net-wg`, `caps`, `landlock`, `seccomp`, `capsicum` | Differential oracles, PQ SSH (`FIPS 203`) |
+| Userspace & Containers | `elysian-realm`, `elysian-sshd`, rootless OCI sandboxes, `ttd` time-travel replay | End-to-end Firecracker/QEMU oracles |
+
+## 1.4. Recorded Baseline Metrics
+
+Quantitative figures across this book are synchronized directly from the
+kernel's monotonic ratchet manifests rather than hand-edited. At the recorded
+baseline, Elysia enforces:
+
+- <!-- METRIC:forbid_crate_count -->90<!-- /METRIC:forbid_crate_count -->
+  crates compiled with `#![forbid(unsafe_code)]`
+  (<!-- METRIC:forbid_crate_pct -->92.7%<!-- /METRIC:forbid_crate_pct --> crate
+  share) and <!-- METRIC:forbid_loc_pct -->70.2%<!-- /METRIC:forbid_loc_pct -->
+  line share, progressing toward the
+  <!-- METRIC:tcb_target_pct -->88%<!-- /METRIC:tcb_target_pct --> LOC target.
+- <!-- METRIC:verus_proof_fns -->382<!-- /METRIC:verus_proof_fns --> Verus proof
+  functions, <!-- METRIC:kani_harnesses -->596<!-- /METRIC:kani_harnesses -->
+  Kani bounded model-checking harnesses,
+  <!-- METRIC:loom_tests -->45<!-- /METRIC:loom_tests --> Loom concurrency
+  tests, <!-- METRIC:miri_tests -->1381<!-- /METRIC:miri_tests --> Miri Tree
+  Borrows tests, and
+  <!-- METRIC:miri_doctests -->24<!-- /METRIC:miri_doctests --> Miri doctests.
+
+See [Verification Metrics Snapshot](metrics-snapshot.md) for the exact source
+commit and complete table.
+
+## 1.5. How This Book Is Organized
+
+The remaining chapters are divided into five parts:
+
+- **Part I — Foundations & Architecture (Chapters 1–3):** Overall system goals,
+  intra-kernel TCB separation and the vertical syscall slice, and the measured
+  UEFI boot chain into kernel main.
+- **Part II — Memory, Processes & Scheduling (Chapters 4–7):** Virtual and
+  physical memory, `ElyMalloc`, process/thread lifecycle, asymmetric scheduling,
+  and hard real-time partitions.
+- **Part III — IPC, Storage & Devices (Chapters 8–11):** Inter-process
+  communication, `io_uring`, VFS and ACL semantics, `elysia-zfs`, and DMA-safe
+  device stacks.
+- **Part IV — Networking, Security & Virtualization (Chapters 12–14):** Packet
+  filtering, WireGuard, post-quantum SSH, capability confinement, and nested
+  virtualization.
+- **Part V — Graphics, Containers & Assurance (Chapters 15–17):** Display and
+  open GPU drivers, rootless containers, `elysian-realm`, and the full formal
+  verification pipeline.
+
+Eight companion arXiv-ready research papers (**P1–P8**) live alongside the book
+under `docs/papers/`. In particular, **P1** expands on the framekernel TCB
+separation and monotonic ratchet methodology introduced in
+[Chapter 2](ch02-kernel-organization.md).
+
+## 1.6. Conventions & Evidence Discipline
+
+Throughout this book, three disciplines apply:
+
+1. **Original engineering prose:** Structural organization follows classic
+   operating-system pedagogy {{cite:mckusick2014freebsd}}, with zero copied
+   textbook passages. Every citation resolves to an offline popover carrying
+   authorship, license metadata, and either a verified DOI or an explicit
+   pre-DOI waiver.
+2. **Honest verification boundaries:** Where a property has been verified only
+   under simulation (such as OVMF + `swtpm`, QEMU, or Firecracker) rather than
+   bare-metal Zen 5 hardware, the text states that boundary plainly.
+3. **Clean Elysia naming:** Following the M10 naming plan, crate references use
+   clean prefix-free Elysia names (`elysia-core`, `elysia-ostd`, `elysia-zfs`,
+   `memory`, `proc`, `clone`, `exit-state`, `fd-table`, `futex`, `wait`). The
+   [Foreword](foreword.md) explains the narrative origin of `Elysia`, `Cyrene`,
+   `PhiLia093`, `ElyMalloc`, and `ElyLD`.

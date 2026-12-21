@@ -1,7 +1,7 @@
 \documentclass[11pt]{article}
 \usepackage{elysia-paper}
 
-\title{P1: Minimizing the Unsafe Trusted Computing Base in a Multi-Architecture Rust Kernel}
+\title{P1: Minimizing the Unsafe Trusted Computing Base and Enforcing Monotonic Formal Verification in a Multi-Architecture Rust Kernel}
 \author{Tyler Port}
 \date{December 2026}
 
@@ -9,32 +9,277 @@
 \maketitle
 
 \begin{abstract}
-We present the intra-kernel separation architecture of \elysia{}, a
-multi-architecture Rust operating system targeting \texttt{x86\_64},
-\texttt{aarch64}, and \texttt{riscv64}. By enforcing \forbidunsafe{} across
-subsystem crates and isolating hardware register access inside a compact
-audited framework layer, \elysia{} attains 92.7\% crate coverage and 70.2\%
-line coverage in safe Rust while preserving Linux ABI compatibility.
+General-purpose monolithic kernels expose millions of lines of unchecked
+low-level code to memory-safety failures, yet full microkernel refinement
+remains costly when porting rich Linux-ABI subsystems. We present the
+intra-kernel privilege-separation architecture and monotonic verification
+ratchet methodology of \elysia{}, a multi-architecture Rust operating system
+targeting \texttt{x86\_64}, \texttt{aarch64}, and \texttt{riscv64}. By
+splitting subsystems into \forbidunsafe{} control-plane crates and a compact,
+audited hardware-abstraction layer (\texttt{elysia-ostd}, 3{,}961 lines across
+nine modules), \elysia{} reaches 92.7\% crate coverage (90 crates) and 70.2\%
+production line coverage in safe Rust while targeting an 88\% line-coverage
+goal. To prevent invariant drift across rapid iteration, \elysia{} pairs its
+crate boundary with machine-checked monotonic ratchets over 382 Verus proof
+functions, 596 Kani bounded model-checking harnesses (with 143 documented
+\texttt{kani::assume} entries totaling 156 sites), 45 Loom concurrency tests,
+and 1{,}381 Miri Tree Borrows tests plus 24 Miri doctests. We document the
+architecture, vertical system-call path, ratchet accounting rules, and threats
+to validity alongside a reproducible evaluation roadmap for Firecracker, QEMU,
+and bare-metal AMD Zen~5 hardware.
 \end{abstract}
 
 \section{Introduction}
-Traditional monolithic kernels concentrate memory-safety risk inside millions
-of lines of unchecked C. Building on the microkernel refinement tradition
-\cite{klein2009sel4,klein2014sel4tocs}, embedded Rust isolation
-\cite{levy2017tock,levy2025tock}, and framekernel decomposition
-\cite{chen2025asterinas}, \elysia{} splits every subsystem into a pure-safe
-control plane and a minimal unsafe hardware adapter.
+Operating-system kernels remain among the highest-value targets for memory
+corruption because a single unchecked pointer dereference or integer overflow
+can compromise the entire privilege domain. Traditional monolithic kernels in C
+treat device drivers, filesystem parsers, networking stacks, and low-level
+page-table management as members of one undifferentiated Trusted Computing Base
+(TCB).
 
-\section{Architecture and Safety Boundaries}
-Control planes validate bounds, arithmetic overflow, and state transitions
-without raw pointers. Automated TCB audits reject undocumented
-\texttt{unsafe} blocks and block regressions below recorded crate and line
-shares.
+Building on formally verified microkernels \cite{klein2009sel4,klein2014sel4tocs},
+type-safe embedded Rust kernels \cite{levy2017tock,levy2025tock}, and the
+framekernel design \cite{chen2025asterinas}, \elysia{} pursues a pragmatic
+synthesis: keep direct monolithic call paths for Linux ABI compatibility, but
+enforce strict privilege separation at the Rust crate boundary. Pure-safe
+subsystems compile with \forbidunsafe{}, leaving raw pointers, inline assembly,
+memory-mapped I/O, DMA descriptors, and exception-table fixups isolated inside
+an audited hardware framework layer.
 
-\section{Evaluation Outline}
-Future revisions will report per-architecture TCB ratios, compile-time checks,
-and runtime syscall overheads across Firecracker, QEMU, and bare-metal Zen~5
-hardware.
+Crucially, architectural cleanliness alone erodes over time. Under continuous
+feature development, unsafe blocks quietly reappear, proof harnesses are
+deleted or weakened, and unjustified verifier assumptions slip into CI. This
+paper makes three contributions:
+\begin{enumerate}
+  \item A concrete \textbf{two-tier framekernel decomposition} for a
+    multi-architecture Linux-ABI Rust kernel, centered on the 3{,}961-line
+    \texttt{elysia-ostd} hardware TCB and pure-safe subsystem crates.
+  \item A \textbf{vertical system-call boundary} demonstrating how syscall
+    argument decoding, flag validation, rights checking, and state-machine
+    transitions execute entirely outside \texttt{unsafe} and run unchanged on
+    developer hosts under formal verification tools.
+  \item A \textbf{monotonic ratchet framework} encoding both TCB shares and
+    verification-artifact counts—including explicit per-site accounting of
+    every \texttt{kani::assume} escape hatch—as hard CI gates.
+\end{enumerate}
+
+\section{Related Work}
+\paragraph{Verified Microkernels and Distributed Systems.}
+seL4 demonstrated machine-checked functional correctness from abstract
+specification to C implementation \cite{klein2009sel4} and extended those
+guarantees to binary refinement, integrity, and non-interference
+\cite{klein2014sel4tocs}. IronFleet combined TLA-style state-machine
+refinement with Hoare-logic verification for practical distributed systems
+\cite{hawblitzel2015ironfleet}. \elysia{} adapts the principle of small,
+explicitly delimited trust boundaries without requiring every subsystem to run
+as a separate user-space server.
+
+\paragraph{Memory-Safe Rust Kernels.}
+Tock demonstrated that Rust ownership and trait boundaries can safely isolate
+untrusted capsules on resource-constrained microcontrollers
+\cite{levy2017tock} and later reported lessons from production deployment at
+scale \cite{levy2025tock}. Asterinas introduced the framekernel architecture,
+pairing a minimal unsafe framework layer (\texttt{OSTD}) with safe Linux-ABI
+kernel services \cite{chen2025asterinas}. \elysia{} applies this separation
+across roughly one hundred focused crates targeting three CPU architectures and
+enforces monotonic regression gates over both TCB size and formal proof counts.
+
+\paragraph{Rust Verification and Aliasing Semantics.}
+Proof-Carrying Code established the value of mechanically checkable safety
+artifacts validated by a compact checker \cite{necula1997pcc}. For Rust,
+Verus provides SMT-backed linear-ghost-type verification \cite{lattuada2023verus},
+Kani lowers Rust MIR to CBMC \cite{kroening2014cbmc} for bit-precise bounded
+model checking, and Miri checks undefined behavior under Stacked Borrows
+\cite{jung2020stackedborrows} and Tree Borrows \cite{villani2025treeborrows}.
+\elysia{} combines all three tools in a unified CI ratchet.
+
+\section{Intra-Kernel Privilege Separation}
+\elysia{} partitions kernel code into two tiers enforced by the Rust compiler
+and repository audit scripts:
+
+\begin{itemize}
+  \item \textbf{Tier 1 — Audited Hardware TCB.} A small collection of crates
+    allowed to perform hardware register reads/writes, page-table mutations,
+    interrupt-frame transitions, and exception-guarded user copies. Every such
+    crate enables \texttt{\#![deny(unsafe\_op\_in\_unsafe\_fn)]} and
+    \texttt{\#![deny(clippy::undocumented\_unsafe\_blocks)]}, requiring an
+    explicit \texttt{SAFETY:} justification per unsafe operation.
+  \item \textbf{Tier 2 — Pure-Safe Control Planes.} Subsystem crates compiled
+    with \forbidunsafe{} and typically \texttt{\#![no\_std]}. Because these
+    crates contain zero raw pointers or inline assembly, they execute directly
+    on host targets under unit tests, property tests, Miri, Loom, and Kani.
+\end{itemize}
+
+\subsection{Anatomy of \texttt{elysia-ostd}}
+The audited hardware-abstraction layer \texttt{elysia-ostd} mediates every
+common hardware interaction required by safe drivers and services. Table~\ref{tab:ostd}
+reports the module-by-module source-line breakdown at the inspected snapshot
+(3{,}961 total lines including inline documentation and comments).
+
+\begin{table}[h]
+\centering
+\caption{Module breakdown of the \texttt{elysia-ostd} hardware TCB (raw source lines).}
+\label{tab:ostd}
+\begin{tabular}{lrl}
+\toprule
+Module & Lines & Primary Abstraction \\
+\midrule
+\texttt{lib.rs}         &    48 & Crate-level lint gates and re-exports \\
+\texttt{extable.rs}     &   138 & Fault-tolerant Ring-0 loads via exception fixup table \\
+\texttt{mmio.rs}        &   217 & Bounds- and alignment-checked MMIO windows \\
+\texttt{typed\_frame.rs}&   252 & Page-aligned zeroed single \texttt{Pod} physical frames \\
+\texttt{dma.rs}         &   316 & Contiguous zeroed buddy-backed DMA buffers \\
+\texttt{dma\_typed.rs}  &   507 & Typestate DMA ownership and descriptor-ring tracking \\
+\texttt{uaccess.rs}     &   803 & Pure-safe user-range checks and mockable copy backends \\
+\texttt{typed\_io.rs}   &   823 & Permission-checked register, MSR, port I/O, and counters \\
+\texttt{fpu\_simd.rs}   &   857 & Non-\texttt{Send}/\texttt{!Sync} FPU guard and \texttt{simd\_dispatch!} \\
+\midrule
+\textbf{Total}          & \textbf{3{,}961} & \textbf{Audited hardware-abstraction framework} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two design patterns keep \texttt{elysia-ostd} auditable. First,
+\texttt{uaccess.rs} separates range checking and sequential decoding from
+low-level copying through a trait backend, so malformed userspace buffers can
+be tested in pure-safe host runs without supervisor privileges. Second,
+\texttt{fpu\_simd.rs} enforces that every SIMD fast path registered with
+\texttt{simd\_dispatch!} ships a scalar reference twin, enabling direct
+differential verification against host Miri execution.
+
+\subsection{Vertical System-Call Slice}
+Consider a descriptor- or lifecycle-sensitive system call such as
+\texttt{wait4(2)} or \texttt{futex(2)}:
+\begin{enumerate}
+  \item Architectural trap entry saves the user register frame and dispatches
+    the syscall number (TCB).
+  \item \texttt{elysia-ostd::uaccess} validates canonical user address bounds
+    and copies fixed-size argument structures via exception-table-guarded loads,
+    converting \texttt{\#PF}/\texttt{\#GP} faults into \texttt{EFAULT} (TCB).
+  \item A \forbidunsafe{} ABI crate (e.g., \texttt{wait}, \texttt{futex}, or
+    \texttt{clone}) decodes bitflags, rejects unknown bits, checks deadline
+    overflow, and produces a typed transition plan or Linux \texttt{errno}
+    (Pure-Safe).
+  \item Pure-safe policy crates (\texttt{fd-table}, \texttt{exit-state}, and
+    Capsicum rights checks) verify generation-tagged descriptor reservations
+    and compute single-shot exit/wait transitions (Pure-Safe).
+  \item The kernel facade commits the validated transition beneath an
+    interrupt-safe lock parameterized over \texttt{CpuOps}, wakes waiters, and
+    copies outputs back via \texttt{uaccess} (Facade + TCB).
+\end{enumerate}
+
+By confining parsing, arithmetic, flag matrices, and state transitions to
+Steps~3--4, the majority of historical kernel defect classes cannot invoke
+\texttt{unsafe} at all.
+
+\section{Monotonic Verification and TCB Ratchets}
+To ensure safety guarantees strengthen monotonically as the kernel grows,
+\elysia{} records two JSON baseline manifests enforced in CI:
+\texttt{formal/tcb-ratchet.json} and \texttt{formal/proof-ratchet.json}.
+
+\subsection{TCB Ratchet Invariants}
+The TCB audit enforces three invariants on every change:
+\begin{enumerate}
+  \item \textbf{Set monotonicity:} Let $F_t$ be the set of crates listed in
+    \texttt{forbid\_crates} at revision $t$. Revisions must satisfy
+    $F_t \supseteq F_{t-1}$; no crate may silently leave the
+    \forbidunsafe{} tier.
+  \item \textbf{Share monotonicity:} Both the \forbidunsafe{} crate share
+    ($C_t$) and production line share ($L_t$, excluding tests, benchmarks,
+    fuzzers, and \texttt{target/}) must satisfy $C_t \ge C_{t-1}$ and
+    $L_t \ge L_{t-1}$.
+  \item \textbf{Documentation hygiene:} Every \texttt{unsafe} block inside
+    audited TCB crates must carry a non-empty \texttt{SAFETY:} comment.
+\end{enumerate}
+
+At the recorded baseline (kernel commit
+\texttt{3f879828aa84377562c2f2ff35d461444bc1404b}), 90 crates reside in
+\texttt{forbid\_crates} (87 of 98 workspace members plus 3 standalone
+\texttt{elysia-zfs*} crates), yielding a recorded crate share of
+\textbf{92.7\%} and a production line share of \textbf{70.2\%} toward an
+\textbf{88\%} target.
+
+\subsection{Proof-Hygiene Ratchet and Escape-Hatch Accounting}
+Verification counts can be gamed if contributors add trivial assumptions to
+silence failing solvers. The proof-hygiene ratchet tracks both artifact counts
+and an explicit allowlist of verifier escape hatches, summarized in
+Table~\ref{tab:ratchet}.
+
+\begin{table}[h]
+\centering
+\caption{Recorded verification baseline (\texttt{formal/proof-ratchet.json} and \texttt{formal/tcb-ratchet.json}).}
+\label{tab:ratchet}
+\begin{tabular}{lrl}
+\toprule
+Metric & Recorded Value & Verification Engine / Rule \\
+\midrule
+\forbidunsafe{} crates     &     90 & Monotonic set (87 workspace + 3 standalone) \\
+Crate share                & 92.7\% & Monotonic floor in \texttt{tcb-ratchet.json} \\
+Production LOC share       & 70.2\% & Progress toward 88\% LOC target \\
+Verus proof functions      &    382 & SMT linear-ghost proofs \cite{lattuada2023verus} \\
+Kani harnesses             &    596 & Bounded model checking via CBMC \cite{kroening2014cbmc} \\
+Loom concurrency tests     &     45 & Exhaustive thread-interleaving checks \\
+Miri Tree Borrows tests    & 1{,}381 & Aliasing \& UB checks \cite{villani2025treeborrows} \\
+Miri doctests              &     24 & Executable documentation invariants \\
+Approved \texttt{kani::assume} entries & 143 & 156 total sites; written justification required \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every \texttt{kani::assume} entry in \texttt{formal/proof-ratchet.json} must
+identify its source file, exact predicate, count, and category justification
+(e.g., hardware invariant such as disjoint \texttt{XCR0}/\texttt{IA32\_XSS}
+masks, sorted-table precondition, bit-width input domain, or bounded loop
+unrolling for CBMC tractability). Unregistered assumptions fail CI immediately.
+
+\section{Threats to Validity and Current Limitations}
+We highlight four explicit limitations of the current baseline:
+\begin{enumerate}
+  \item \textbf{Soundness of TCB abstractions:} \forbidunsafe{} guarantees
+    memory safety only modulo the soundness of the audited \texttt{elysia-ostd},
+    \texttt{arch}, \texttt{memory}, and \texttt{sync} crates. A bug in a
+    \texttt{SAFETY:} invariant can invalidate downstream safe-code assumptions.
+  \item \textbf{Crate share versus LOC share gap:} The 22.5 percentage-point
+    gap between crate share (92.7\%) and production LOC share (70.2\%) reflects
+    substantial safe code that still resides inside TCB crates and the monolithic
+    kernel facade (\texttt{src/}). Reaching the 88\% LOC target requires
+    continued extraction of pure-safe logic crates.
+  \item \textbf{Boundedness and assumption exposure:} Kani harnesses discharge
+    bounded properties modulo 156 documented \texttt{kani::assume} sites; they
+    do not replace unbounded inductive proofs (Verus) or hardware-level model
+    checking.
+  \item \textbf{Hardware evaluation status:} While unit tests, Miri, Loom,
+    Kani, and virtualized smoke tests run reproducibly on hosts, bare-metal
+    AMD Zen~5 syscall-overhead and TCB-boundary performance numbers remain
+    unmeasured in this initial draft and are deferred to the evaluation phase
+    below.
+\end{enumerate}
+
+\section{Evaluation Roadmap}
+Subsequent revisions of this paper will report reproducible measurements
+covering:
+\begin{itemize}
+  \item \textbf{Per-architecture TCB breakdown:} Separate safe/unsafe line and
+    binary-symbol ratios for \texttt{x86\_64}, \texttt{aarch64}, and
+    \texttt{riscv64}, distinguishing \texttt{crate\_forbid\_pct} from
+    \texttt{file\_safe\_pct}.
+  \item \textbf{Verification cost profile:} Cold and warm wall-clock times,
+    solver backends, and peak memory across Verus, Kani, Loom, and Miri.
+  \item \textbf{Runtime overhead:} Differential Linux-versus-\elysia{}
+    microbenchmarks (syscall entry, \texttt{futex}, \texttt{mmap}, descriptor
+    operations, and DMA-backed I/O) executed under Firecracker, QEMU, and
+    bare-metal Zen~5 hardware using pinned Nix assurance oracles.
+\end{itemize}
+
+\section{Conclusion}
+We presented the intra-kernel privilege-separation architecture and monotonic
+verification ratchet methodology of \elysia{}. By isolating hardware primitives
+inside the 3{,}961-line \texttt{elysia-ostd} framework while compiling 90
+subsystem crates with \forbidunsafe{}, \elysia{} attains 92.7\% crate coverage
+and 70.2\% production LOC coverage without forfeiting direct Linux-ABI call
+paths. Tracking TCB shares, proof counts, and every \texttt{kani::assume}
+escape hatch as monotonic CI ratchets turns safety invariants into durable
+engineering artifacts that endure across iterations.
 
 \bibliographystyle{plain}
 \bibliography{references}
