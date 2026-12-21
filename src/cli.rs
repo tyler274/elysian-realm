@@ -122,6 +122,29 @@ enum Commands {
         #[command(subcommand)]
         command: CtrCommand,
     },
+    /// Offline LiveUSB AI option indexer (`elysian-mcp-nixos-offline`) and accessibility hooks.
+    LiveAi {
+        #[command(subcommand)]
+        command: LiveAiCommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum LiveAiCommand {
+    /// Handle a single JSON-RPC 2.0 MCP request offline against the built-in Elysian option index.
+    Mcp {
+        #[arg(long)]
+        request: String,
+    },
+    /// Search the offline Elysian/NixOS option index.
+    Search {
+        #[arg(long, default_value = "")]
+        query: String,
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -537,6 +560,51 @@ pub fn dispatch(args: &[String], out: &mut dyn Write, _err: &mut dyn Write) -> R
         Commands::Cpu { command } => cmd_cpu(command, out),
         Commands::GuestAgent { command } => cmd_guest_agent(command, out),
         Commands::Ctr { command } => cmd_ctr(command, out),
+        Commands::LiveAi { command } => cmd_live_ai(command, out),
+    }
+}
+
+fn cmd_live_ai(command: LiveAiCommand, out: &mut dyn Write) -> Result<(), String> {
+    use crate::live_ai::{OptionIndex, handle_mcp_request};
+    let index = OptionIndex::builtin_elysian();
+    match command {
+        LiveAiCommand::Mcp { request } => {
+            let resp = handle_mcp_request(&index, &request);
+            writeln!(out, "{}", resp.to_pretty_string()).map_err(|e| e.to_string())
+        }
+        LiveAiCommand::Search {
+            query,
+            limit,
+            json: as_json,
+        } => {
+            let hits = index.search(&query, limit);
+            if as_json {
+                let arr = json::Value::Array(
+                    hits.iter()
+                        .map(|e| {
+                            json::Value::obj([
+                                ("name", json::Value::str(&e.name)),
+                                ("type", json::Value::str(&e.option_type)),
+                                ("default", json::Value::str(&e.default_value)),
+                                ("description", json::Value::str(&e.description)),
+                            ])
+                        })
+                        .collect(),
+                );
+                writeln!(
+                    out,
+                    "{}",
+                    json::Value::obj([("options", arr)]).to_pretty_string()
+                )
+                .map_err(|e| e.to_string())
+            } else {
+                for e in hits {
+                    writeln!(out, "{} ({}) = {}", e.name, e.option_type, e.default_value)
+                        .map_err(|err| err.to_string())?;
+                }
+                Ok(())
+            }
+        }
     }
 }
 
@@ -1775,5 +1843,18 @@ mod tests {
         let (res, out) = run(&["live-usb", "plan", "--moss-efi", "/tmp/m.efi", "--json"]);
         assert!(res.is_ok(), "{res:?}");
         assert!(out.contains("/tmp/m.efi"));
+
+        let (res, out) = run(&["live-ai", "search", "--query", "useSprout", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("cyrene.boot.useSprout"));
+
+        let (res, out) = run(&[
+            "live-ai",
+            "mcp",
+            "--request",
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}"#,
+        ]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("elysian-mcp-nixos-offline"));
     }
 }

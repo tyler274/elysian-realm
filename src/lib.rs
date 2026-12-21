@@ -17,6 +17,7 @@ pub mod ctr;
 pub mod guest_agent;
 pub mod install;
 pub mod json;
+pub mod live_ai;
 pub mod live_usb;
 pub mod oci;
 pub mod oracle;
