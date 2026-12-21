@@ -32,6 +32,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -54,12 +55,15 @@ DEFAULT_NVME_SIZE = "8G"
 DEFAULT_MEMORY_MIB = 4096
 DEFAULT_CPUS = 4
 
-FORBIDDEN_HOST_PREFIXES = (
+FORBIDDEN_HOST_DEV_PREFIXES = (
     "/dev/nvme",
     "/dev/sd",
     "/dev/vd",
     "/dev/hd",
-    "/dev/disk/",
+)
+
+FORBIDDEN_HOST_DIR_PREFIXES = (
+    "/dev/disk",
     "/var/lib/sbctl",
     "/etc/secureboot",
     "/boot",
@@ -149,9 +153,12 @@ def _assert_safe_sandbox_path(path: str, *, label: str) -> Path:
     parts = path.split("/")
     if ".." in parts:
         raise ValueError(f"refusing traversal in {label} path: {path}")
-    resolved = os.path.normpath(os.path.abspath(path))
-    for prefix in FORBIDDEN_HOST_PREFIXES:
-        if resolved == prefix.rstrip("/") or resolved.startswith(prefix):
+    resolved = os.path.realpath(path)
+    for prefix in FORBIDDEN_HOST_DEV_PREFIXES:
+        if resolved.startswith(prefix):
+            raise ValueError(f"refusing forbidden host device for {label}: {resolved}")
+    for prefix in FORBIDDEN_HOST_DIR_PREFIXES:
+        if resolved == prefix or resolved.startswith(prefix + "/"):
             raise ValueError(f"refusing forbidden host path for {label}: {resolved}")
     return Path(resolved)
 
@@ -362,7 +369,7 @@ def verify_iso_ejected(reboot_argv: Sequence[str]) -> None:
             or "media=cdrom" in low
             or "ide-cd" in low
             or "id=liveiso" in low
-            or low.endswith(".iso")
+            or re.search(r"\.iso(?:[,:\s]|$)", low)
         ):
             raise ValueError(f"iso_eject invariant violated: reboot argv retains `{token}`")
 
@@ -443,8 +450,10 @@ def build_report(
     }
 
 
-def validate_report(report: Mapping[str, Any]) -> tuple[bool, list[str]]:
+def validate_report(report: Any) -> tuple[bool, list[str]]:
     errors: list[str] = []
+    if not isinstance(report, Mapping):
+        return False, ["report must be object"]
     if report.get("schema") != SCHEMA:
         errors.append(f"unexpected schema: {report.get('schema')!r}")
     if not isinstance(report.get("accounting_ok"), bool) or not report["accounting_ok"]:
@@ -456,6 +465,7 @@ def validate_report(report: Mapping[str, Any]) -> tuple[bool, list[str]]:
         return False, errors
     if len(stages) != len(STAGE_CHAIN):
         errors.append(f"expected {len(STAGE_CHAIN)} stages, got {len(stages)}")
+    expected_ids = {s.id for s in STAGE_CHAIN}
     seen_ids: set[str] = set()
     recounted = {b: 0 for b in VALID_BUCKETS}
     for row in stages:
@@ -472,12 +482,21 @@ def validate_report(report: Mapping[str, Any]) -> tuple[bool, list[str]]:
             errors.append(f"invalid stage status for {sid}: {st!r}")
         else:
             recounted[st] += 1
+    if seen_ids != expected_ids:
+        unknown = sorted(seen_ids - expected_ids)
+        missing = sorted(expected_ids - seen_ids)
+        errors.append(f"stage id mismatch (unknown={unknown}, missing={missing})")
     for b in VALID_BUCKETS:
         if summary.get(b) != recounted[b]:
             errors.append(f"summary[{b}]={summary.get(b)!r} != recounted {recounted[b]}")
-    if report.get("overall") == "pass" and recounted["pass"] != len(STAGE_CHAIN):
+    overall = report.get("overall")
+    if overall not in ("pass", "fail", "incomplete", "planned"):
+        errors.append(f"invalid overall value: {overall!r}")
+    if overall == "pass" and recounted["pass"] != len(STAGE_CHAIN):
         errors.append("overall=='pass' requires all stages to pass")
-    if report.get("overall") == "fail" and recounted["fail"] == 0 and report.get("accounting_ok"):
+    if recounted["fail"] > 0 and overall != "fail":
+        errors.append("overall must be 'fail' when any stage failed")
+    if overall == "fail" and recounted["fail"] == 0 and report.get("accounting_ok"):
         errors.append("overall=='fail' without failed stages or broken accounting")
     return not errors, errors
 
@@ -648,17 +667,29 @@ def _run_oracle(args: argparse.Namespace) -> dict[str, Any]:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        swtpm_ready = False
+        p1_rc = -1
+        p2_rc = -1
+        p1_timeout = False
+        p2_timeout = False
+        p1_stages: dict[str, dict[str, Any]] = {}
+        p2_stages: dict[str, dict[str, Any]] = {}
         try:
             deadline = time.monotonic() + 5.0
             while not tpm_sock.exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
-            p1_rc = subprocess.run(install_argv, timeout=args.timeout_secs).returncode
+            swtpm_ready = tpm_sock.exists()
+            try:
+                p1_rc = subprocess.run(install_argv, timeout=args.timeout_secs).returncode
+            except subprocess.TimeoutExpired:
+                p1_timeout = True
             p1_text = p1_log.read_text(errors="replace") if p1_log.exists() else ""
             p1_stages = parse_guest_json_lines(p1_text)
-            p2_rc = -1
-            p2_stages: dict[str, dict[str, Any]] = {}
-            if p1_rc == 0:
-                p2_rc = subprocess.run(reboot_argv, timeout=args.timeout_secs).returncode
+            if p1_rc == 0 and not p1_timeout:
+                try:
+                    p2_rc = subprocess.run(reboot_argv, timeout=args.timeout_secs).returncode
+                except subprocess.TimeoutExpired:
+                    p2_timeout = True
                 p2_text = p2_log.read_text(errors="replace") if p2_log.exists() else ""
                 p2_stages = parse_guest_json_lines(p2_text)
         finally:
@@ -672,16 +703,29 @@ def _run_oracle(args: argparse.Namespace) -> dict[str, Any]:
         rows = []
         for s in STAGE_CHAIN:
             if s.id == "ovmf_swtpm_secureboot":
-                status = "pass" if tpm_sock.exists() else "fail"
-                reason = None if status == "pass" else "swtpm-socket-missing"
+                status = "pass" if swtpm_ready else "fail"
+                reason = None if swtpm_ready else "swtpm-socket-missing"
             elif s.id == "iso_eject":
                 verify_iso_ejected(reboot_argv)
-                status = "pass" if p1_rc == 0 else "skipped"
-                reason = "reboot-argv-no-iso" if p1_rc == 0 else "phase1-did-not-complete"
+                if p1_timeout:
+                    status = "fail"
+                    reason = "phase1-timeout"
+                elif p1_rc == 0:
+                    status = "pass"
+                    reason = "reboot-argv-no-iso"
+                else:
+                    status = "skipped"
+                    reason = "phase1-did-not-complete"
             elif s.id in all_guest:
                 gs = all_guest[s.id].get("status", "fail")
                 status = gs if gs in VALID_BUCKETS else "fail"
                 reason = all_guest[s.id].get("reason")
+            elif p1_timeout:
+                status = "fail"
+                reason = "phase1-timeout"
+            elif p2_timeout and s.id == "installed_nvme_reboot":
+                status = "fail"
+                reason = "phase2-timeout"
             else:
                 status = "skipped"
                 reason = f"guest-marker-missing (p1_rc={p1_rc}, p2_rc={p2_rc})"

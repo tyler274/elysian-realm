@@ -56,11 +56,28 @@ class CyreneVmE2eTests(unittest.TestCase):
         self.assertNotIn(".iso", joined_p2)
         with self.assertRaises(ValueError):
             mod.verify_iso_ejected(p1)
+        with self.assertRaises(ValueError):
+            mod.verify_iso_ejected(["qemu", "-drive", "file=/tmp/live.iso,readonly=on"])
 
     def test_refuses_host_block_devices_sbctl_and_secrets(self) -> None:
         for bad in ("/dev/nvme0n1", "/dev/sda", "/var/lib/sbctl/keys", "/tmp/../etc/passwd"):
             with self.assertRaises(ValueError):
                 mod._assert_safe_sandbox_path(bad, label="nvme_a")
+        # Sibling directory name must not false-match /boot prefix.
+        self.assertEqual(
+            str(mod._assert_safe_sandbox_path("/bootstrapping/ok.qcow2", label="nvme_a")),
+            "/bootstrapping/ok.qcow2",
+        )
+        # Symlink pointing to forbidden host device or directory must be rejected.
+        with tempfile.TemporaryDirectory() as td:
+            link_dev = Path(td) / "sneaky-nvme"
+            link_dev.symlink_to("/dev/nvme0n1")
+            with self.assertRaises(ValueError):
+                mod._assert_safe_sandbox_path(str(link_dev), label="nvme_a")
+            link_sbctl = Path(td) / "sneaky-sbctl"
+            link_sbctl.symlink_to("/var/lib/sbctl")
+            with self.assertRaises(ValueError):
+                mod._assert_safe_sandbox_path(str(link_sbctl), label="nvme_a")
         with self.assertRaises(ValueError):
             mod.build_reboot_qemu_argv(
                 qemu_bin="qemu",
@@ -88,6 +105,28 @@ class CyreneVmE2eTests(unittest.TestCase):
         ok, errs = mod.validate_report(forged)
         self.assertFalse(ok)
         self.assertTrue(any("overall=='pass'" in e for e in errs))
+
+        # Non-mapping report must fail cleanly without crashing.
+        ok, errs = mod.validate_report(["not", "an", "object"])
+        self.assertFalse(ok)
+        self.assertTrue(any("object" in e for e in errs))
+
+        # Unknown stage id must be rejected even when count == 6.
+        unknown = mod._plan_report()
+        unknown["stages"][0]["id"] = "bogus_stage"
+        ok, errs = mod.validate_report(unknown)
+        self.assertFalse(ok)
+        self.assertTrue(any("stage id mismatch" in e for e in errs))
+
+        # overall='incomplete' with fail > 0 must be rejected.
+        bad_overall = mod._plan_report()
+        bad_overall["stages"][0]["status"] = "fail"
+        bad_overall["summary"]["planned"] = 5
+        bad_overall["summary"]["fail"] = 1
+        bad_overall["overall"] = "incomplete"
+        ok, errs = mod.validate_report(bad_overall)
+        self.assertFalse(ok)
+        self.assertTrue(any("must be 'fail'" in e for e in errs))
 
     def test_run_without_iso_reports_honest_incomplete(self) -> None:
         with tempfile.TemporaryDirectory() as td:
