@@ -566,6 +566,17 @@ mod tests {
                     .write_all(&encode_message(OBJ_KEYBOARD, WL_KEYBOARD_EVENT_KEY, &kp).unwrap())
                     .unwrap();
             }
+
+            // Keep the server read end open until the client finishes handling
+            // all 6 keys (including any intermediate redraw commits when keys
+            // arrive in separate reads) and drops its socket.
+            let _ = server_sock.shutdown(std::net::Shutdown::Write);
+            let mut sink = [0u8; 256];
+            while let Ok(n) = server_sock.read(&mut sink) {
+                if n == 0 {
+                    break;
+                }
+            }
         });
 
         let mut client = WaylandClient::new(client_sock);
@@ -574,13 +585,19 @@ mod tests {
         client
             .run_event_loop(&mut state, &mut cfg, false)
             .expect("event loop");
+        let pointer_bound = client.session.pointer_bound;
+        let keyboard_bound = client.session.keyboard_bound;
+        let frames_committed = client.session.frames_committed;
+        let last_configure_serial = client.session.last_configure_serial;
+        let last_ping_serial = client.session.last_ping_serial;
+        drop(client);
         server.join().expect("mock compositor thread");
 
         assert_eq!((cfg.width, cfg.height), (1024, 640));
-        assert!(client.session.pointer_bound && client.session.keyboard_bound);
-        assert!(client.session.frames_committed >= 2);
-        assert_eq!(client.session.last_configure_serial, Some(42));
-        assert_eq!(client.session.last_ping_serial, Some(99));
+        assert!(pointer_bound && keyboard_bound);
+        assert!(frames_committed >= 2);
+        assert_eq!(last_configure_serial, Some(42));
+        assert_eq!(last_ping_serial, Some(99));
         assert_eq!(state.snapshot.containers[2].state, ContainerState::Deleted);
         assert!(state.should_quit);
     }
