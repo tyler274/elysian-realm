@@ -20,6 +20,7 @@ pub const POLKIT_LIVEUSB_FLASH: &str = "moe.dabney.elysian.liveusb.flash";
 pub const POLKIT_ZFS_PROVISION: &str = "moe.dabney.elysian.zfs.provision";
 pub const POLKIT_BOOT_INSTALL: &str = "moe.dabney.elysian.boot.install";
 pub const POLKIT_NET_APPLY: &str = "moe.dabney.elysian.net.apply";
+pub const POLKIT_CPU_TUNE: &str = "moe.dabney.elysian.cpu.tune";
 
 /// Shell and wrapper basenames forbidden as elevated executables.
 const FORBIDDEN_EXECUTABLES: &[&str] = &[
@@ -67,6 +68,7 @@ pub enum Action {
     ZfsProvision,
     BootInstall,
     NetApply,
+    CpuTune,
 }
 
 impl Action {
@@ -74,7 +76,11 @@ impl Action {
     pub const fn is_privileged(self) -> bool {
         matches!(
             self,
-            Self::LiveUsbFlash | Self::ZfsProvision | Self::BootInstall | Self::NetApply
+            Self::LiveUsbFlash
+                | Self::ZfsProvision
+                | Self::BootInstall
+                | Self::NetApply
+                | Self::CpuTune
         )
     }
 
@@ -86,6 +92,7 @@ impl Action {
             Self::ZfsProvision => Some(POLKIT_ZFS_PROVISION),
             Self::BootInstall => Some(POLKIT_BOOT_INSTALL),
             Self::NetApply => Some(POLKIT_NET_APPLY),
+            Self::CpuTune => Some(POLKIT_CPU_TUNE),
             Self::Plan
             | Self::Info
             | Self::Oracle
@@ -108,6 +115,7 @@ impl Action {
             Self::ZfsProvision => "zfs-provision",
             Self::BootInstall => "boot-install",
             Self::NetApply => "net-apply",
+            Self::CpuTune => "cpu-tune",
         }
     }
 }
@@ -153,6 +161,7 @@ pub fn parse_action_slug(slug: &str) -> Option<Action> {
         "zfs-provision" => Some(Action::ZfsProvision),
         "boot-install" => Some(Action::BootInstall),
         "net-apply" => Some(Action::NetApply),
+        "cpu-tune" => Some(Action::CpuTune),
         _ => None,
     }
 }
@@ -983,7 +992,7 @@ mod tests {
 mod kani_proofs {
     use super::*;
 
-    const ALL_ACTIONS: [Action; 10] = [
+    const ALL_ACTIONS: [Action; 11] = [
         Action::Plan,
         Action::Info,
         Action::Oracle,
@@ -994,6 +1003,7 @@ mod kani_proofs {
         Action::ZfsProvision,
         Action::BootInstall,
         Action::NetApply,
+        Action::CpuTune,
     ];
 
     fn any_action() -> Action {
