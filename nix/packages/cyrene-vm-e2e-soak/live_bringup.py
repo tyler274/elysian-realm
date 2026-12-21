@@ -1,0 +1,859 @@
+#!/usr/bin/env python3
+"""Repeatable N-cycle LiveUSB -> Encrypted ZFS Mirror Install -> ISO Eject ->
+Cold Reboot -> Emulated Cyrene Hardware Probe orchestrator (DAB-457 / DAB-632).
+
+Strictly ephemeral and fail-closed:
+  - Uses only file-backed virtual disks under a validated `/tmp` workspace.
+  - Never touches host block devices, live ZFS pools, `/boot`, `/var/lib/sbctl`,
+    SSH keys, or protected source checkouts.
+  - Pre-seeds a real synthetic OpenZFS `agents` decoy NVMe image inside an
+    ephemeral KVM guest (zero host `/dev/zfs` interaction) and asserts
+    bit-for-bit SHA-256 invariance before and after every install+reboot cycle.
+  - Uses an ephemeral random per-cycle passphrase (never logged, redacted from
+    captured serial transcripts, never written to ESP or disk).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from elysian_cyrene_vm_e2e_soak import (  # noqa: E402
+    SafetyError,
+    validate_ephemeral_path,
+)
+from guest_hw_probe import validate_probe_report  # noqa: E402
+from qmp_helper import QmpClient, QmpError, ppm_to_png, validate_ppm_file  # noqa: E402
+
+SCHEMA_VERSION = "elysian-cyrene-live-bringup/v1"
+STEP_DONE_MARKER = "__ELYSIAN_STEP_DONE__"
+DECOY_SERIAL = "ELYSIAN-DECOY-AGENTS"
+TGT0_SERIAL = "ELYSIAN-TGT-0"
+TGT1_SERIAL = "ELYSIAN-TGT-1"
+SEED_SERIAL = "ELYSIAN-SEED"
+ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\r")
+LIVE_PROMPT_RE = r"(?:nixos|root)@elysian-live[^\n]*[\$#]"
+ROOT_LIVE_PROMPT_RE = r"root@elysian-live[^\n]*#"
+INSTALLED_PROMPT_RE = r"root@elysian-cyrene-vm[^\n]*#"
+RPOOL_PASSPHRASE_RE = r"(?:[Pp]assphrase|[Pp]assword|[Kk]ey)\s+for\s+['\"]?rpool|Enter\s+(?:key|passphrase|password)"
+
+
+class BringupError(RuntimeError):
+    """Raised when a live VM bring-up phase fails."""
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def redact(text: str, secrets_list: list[str]) -> str:
+    out = text
+    for sec in secrets_list:
+        if sec:
+            out = out.replace(sec, "<REDACTED>")
+    return out
+
+
+class SwtpmProc:
+    """Managed ephemeral swtpm TPM2 socket emulator."""
+
+    def __init__(self, swtpm_bin: str, state_dir: Path) -> None:
+        self.swtpm_bin = swtpm_bin
+        self.state_dir = state_dir
+        self.sock_path = state_dir / "swtpm-sock"
+        self.log_path = state_dir / "swtpm.log"
+        self.proc: subprocess.Popen[bytes] | None = None
+
+    def start(self, timeout_s: float = 15.0) -> None:
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        if self.sock_path.exists():
+            self.sock_path.unlink()
+        log_fh = self.log_path.open("wb")
+        self.proc = subprocess.Popen(
+            [
+                self.swtpm_bin,
+                "socket",
+                "--tpm2",
+                "--tpmstate",
+                f"dir={self.state_dir}",
+                "--ctrl",
+                f"type=unixio,path={self.sock_path}",
+                "--log",
+                "level=0",
+            ],
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+        )
+        log_fh.close()
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self.sock_path.exists():
+                return
+            if self.proc.poll() is not None:
+                err = self.log_path.read_text(encoding="utf-8", errors="replace")
+                raise BringupError(f"swtpm exited early (rc={self.proc.returncode}): {err}")
+            time.sleep(0.05)
+        self.stop()
+        raise BringupError(f"timed out waiting for swtpm socket {self.sock_path}")
+
+    def stop(self) -> None:
+        if self.proc is None:
+            return
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(timeout=5.0)
+        self.proc = None
+
+
+class QemuConsole:
+    """Interactive QEMU process wrapper reading serial over a background pipe."""
+
+    def __init__(self, argv: list[str], serial_log: Path, secrets_to_redact: list[str]) -> None:
+        self.argv = argv
+        self.serial_log = serial_log
+        self.secrets = secrets_to_redact
+        self.proc: subprocess.Popen[bytes] | None = None
+        self._buf = bytearray()
+        self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
+        self._reader: threading.Thread | None = None
+        self._closed = False
+
+    def start(self) -> None:
+        self.serial_log.parent.mkdir(parents=True, exist_ok=True)
+        self.proc = subprocess.Popen(
+            self.argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=0,
+        )
+        self._reader = threading.Thread(target=self._read_loop, daemon=True)
+        self._reader.start()
+
+    def _read_loop(self) -> None:
+        assert self.proc is not None and self.proc.stdout is not None
+        with self.serial_log.open("wb") as log_fh:
+            while True:
+                chunk = self.proc.stdout.read(4096)
+                if not chunk:
+                    break
+                safe_text = redact(chunk.decode("utf-8", errors="replace"), self.secrets)
+                log_fh.write(safe_text.encode("utf-8", errors="replace"))
+                log_fh.flush()
+                with self._cond:
+                    self._buf.extend(chunk)
+                    self._cond.notify_all()
+        with self._cond:
+            self._closed = True
+            self._cond.notify_all()
+
+    def mark(self) -> int:
+        with self._lock:
+            return len(self._buf)
+
+    def text_since(self, offset: int) -> str:
+        with self._lock:
+            raw = bytes(self._buf[offset:])
+        return ANSI_RE.sub("", raw.decode("utf-8", errors="replace"))
+
+    def wait_for(self, pattern: str, *, offset: int = 0, timeout_s: float = 180.0, label: str = "wait") -> str:
+        rx = re.compile(pattern, re.MULTILINE)
+        deadline = time.monotonic() + timeout_s
+        while True:
+            with self._cond:
+                text = ANSI_RE.sub("", bytes(self._buf[offset:]).decode("utf-8", errors="replace"))
+                if rx.search(text):
+                    return text
+                if self._closed:
+                    tail = redact(text[-1500:], self.secrets)
+                    rc = self.proc.poll() if self.proc else None
+                    raise BringupError(
+                        f"{label}: QEMU exited (rc={rc}) before matching {pattern!r}. Tail:\n{tail}"
+                    )
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    tail = redact(text[-1500:], self.secrets)
+                    raise BringupError(
+                        f"{label}: timed out after {timeout_s:.1f}s waiting for {pattern!r}. Tail:\n{tail}"
+                    )
+                self._cond.wait(timeout=min(rem, 0.5))
+
+    def send_line(self, line: str) -> None:
+        if self.proc is None or self.proc.stdin is None:
+            raise BringupError("QEMU stdin is not open")
+        self.proc.stdin.write((line + "\n").encode("utf-8"))
+        self.proc.stdin.flush()
+
+    def run_cmd(self, script: str, *, timeout_s: float = 180.0, label: str = "cmd") -> str:
+        """Send a shell block ending with an unambiguous status marker."""
+        start = self.mark()
+        tag = f"{STEP_DONE_MARKER}_{secrets.token_hex(4)}"
+        payload = f"(\n{script}\n); __rc=$?; printf '\\n%s%s=%s\\n' '__ELYSIAN_' 'STEP_DONE_{tag.rsplit('_', 1)[1]}__' \"$__rc\""
+        actual_tag = f"__ELYSIAN_STEP_DONE_{tag.rsplit('_', 1)[1]}__"
+        self.send_line(payload)
+        out = self.wait_for(rf"^{re.escape(actual_tag)}=(\d+)$", offset=start, timeout_s=timeout_s, label=label)
+        m = re.search(rf"^{re.escape(actual_tag)}=(\d+)$", out, re.MULTILINE)
+        assert m is not None
+        rc = int(m.group(1))
+        if rc != 0:
+            raise BringupError(
+                f"{label}: guest command exited rc={rc}. Output:\n{redact(out[-2500:], self.secrets)}"
+            )
+        return out
+
+    def poweroff_and_wait(self, timeout_s: float = 60.0) -> None:
+        if self.proc is None:
+            return
+        if self.proc.poll() is None:
+            try:
+                self.send_line("sync; poweroff -f || poweroff")
+            except OSError:
+                pass
+            try:
+                self.proc.wait(timeout=timeout_s)
+            except subprocess.TimeoutExpired:
+                self.proc.terminate()
+                try:
+                    self.proc.wait(timeout=5.0)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+                    self.proc.wait(timeout=5.0)
+        if self._reader is not None:
+            self._reader.join(timeout=3.0)
+
+
+def build_cyrene_qemu_argv(
+    *,
+    qemu_bin: str,
+    ovmf_code: Path,
+    ovmf_vars: Path,
+    tpm_sock: Path,
+    qmp_sock: Path,
+    tgt0: Path | None,
+    tgt1: Path | None,
+    decoy_agents: Path | None,
+    iso_path: Path | None,
+    seed_squashfs: Path | None,
+    mem_mib: int = 4096,
+    vcpus: int = 4,
+    enable_iommu: bool = True,
+) -> list[str]:
+    """Construct QEMU q35 + KVM + OVMF + swtpm + Cyrene-profile device argv."""
+    machine = "q35,accel=kvm,smm=on" + (",kernel-irqchip=split" if enable_iommu else "")
+    argv = [
+        qemu_bin,
+        "-machine",
+        machine,
+        "-cpu",
+        "host",
+        "-m",
+        str(mem_mib),
+        "-smp",
+        str(vcpus),
+        "-display",
+        "none",
+        "-no-reboot",
+        "-serial",
+        "stdio",
+        "-qmp",
+        f"unix:{qmp_sock},server=on,wait=off",
+        "-chardev",
+        f"socket,id=chrtpm,path={tpm_sock}",
+        "-tpmdev",
+        "emulator,id=tpm0,chardev=chrtpm",
+        "-device",
+        "tpm-tis,tpmdev=tpm0",
+        "-drive",
+        f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
+        "-drive",
+        f"if=pflash,format=raw,file={ovmf_vars}",
+        "-device",
+        "virtio-gpu-pci",
+        "-device",
+        "qemu-xhci,id=xhci",
+        "-device",
+        "usb-kbd,bus=xhci.0",
+        "-device",
+        "usb-tablet,bus=xhci.0",
+        "-netdev",
+        "user,id=net0,restrict=on",
+        "-device",
+        "virtio-net-pci,netdev=net0",
+        "-device",
+        "ich9-intel-hda",
+        "-device",
+        "hda-duplex",
+    ]
+    if enable_iommu:
+        argv.extend(["-device", "intel-iommu,intremap=on,device-iotlb=on"])
+    if tgt0 is not None:
+        argv.extend(
+            [
+                "-drive",
+                f"id=nvme0,if=none,format=raw,file={tgt0}",
+                "-device",
+                f"nvme,serial={TGT0_SERIAL},drive=nvme0",
+            ]
+        )
+    if tgt1 is not None:
+        argv.extend(
+            [
+                "-drive",
+                f"id=nvme1,if=none,format=raw,file={tgt1}",
+                "-device",
+                f"nvme,serial={TGT1_SERIAL},drive=nvme1",
+            ]
+        )
+    if decoy_agents is not None:
+        argv.extend(
+            [
+                "-drive",
+                f"id=nvme2,if=none,format=raw,file={decoy_agents}",
+                "-device",
+                f"nvme,serial={DECOY_SERIAL},drive=nvme2",
+            ]
+        )
+    if seed_squashfs is not None:
+        argv.extend(
+            [
+                "-drive",
+                f"id=seed0,if=none,format=raw,readonly=on,file={seed_squashfs}",
+                "-device",
+                f"virtio-blk-pci,serial={SEED_SERIAL},drive=seed0",
+            ]
+        )
+    if iso_path is not None:
+        argv.extend(["-cdrom", str(iso_path), "-boot", "order=d,menu=off"])
+    else:
+        argv.extend(["-boot", "order=c,menu=off"])
+    return argv
+
+
+def capture_screenshot(qmp_sock: Path, out_dir: Path, stem: str) -> dict[str, Any]:
+    ppm_path = out_dir / f"{stem}.ppm"
+    png_path = out_dir / f"{stem}.png"
+    with QmpClient(str(qmp_sock), timeout_sec=15.0) as qmp:
+        qmp.screendump(str(ppm_path))
+    ppm_info = validate_ppm_file(ppm_path)
+    png_info = ppm_to_png(ppm_path, png_path)
+    ppm_path.unlink(missing_ok=True)
+    return {
+        "png": str(png_path),
+        "width": ppm_info["width"],
+        "height": ppm_info["height"],
+        "non_blank": ppm_info["non_blank"],
+        "sha256": png_info["sha256"],
+        "bytes": png_info["bytes"],
+    }
+
+
+def _create_sparse_raw(qemu_img_bin: str, path: Path, size: str) -> None:
+    subprocess.run([qemu_img_bin, "create", "-f", "raw", str(path), size], check=True, capture_output=True)
+
+
+def _wait_for_live_root(console: QemuConsole, *, label: str, timeout_s: float = 240.0) -> None:
+    """Wait for the LiveUSB shell prompt and escalate to root if auto-logged in as nixos."""
+    start = console.mark()
+    matched = console.wait_for(LIVE_PROMPT_RE, offset=start, timeout_s=timeout_s, label=label)
+    if re.search(ROOT_LIVE_PROMPT_RE, matched, re.MULTILINE):
+        return
+    # NixOS live ISOs auto-login as passwordless-sudo `nixos`.
+    sudo_mark = console.mark()
+    console.send_line("sudo -i")
+    console.wait_for(ROOT_LIVE_PROMPT_RE, offset=sudo_mark, timeout_s=30.0, label=f"{label}-sudo")
+
+
+def _extract_marked_json(text: str, begin: str, end: str) -> dict[str, Any]:
+    """Extract JSON enclosed between dedicated begin/end marker lines."""
+    pat = re.compile(rf"^{re.escape(begin)}\n([\s\S]*?)\n{re.escape(end)}$", re.MULTILINE)
+    m = pat.search(text)
+    if not m:
+        raise BringupError(f"could not locate JSON between {begin} and {end} in serial output")
+    return json.loads(m.group(1))
+
+
+def create_decoy_agents_image(
+    *,
+    qemu_bin: str,
+    qemu_img_bin: str,
+    swtpm_bin: str,
+    ovmf_code: Path,
+    ovmf_vars_template: Path,
+    iso_path: Path,
+    work_dir: Path,
+    out_img: Path,
+    enable_iommu: bool,
+) -> str:
+    """Create a real synthetic OpenZFS `agents` decoy NVMe image inside an ephemeral VM."""
+    _create_sparse_raw(qemu_img_bin, out_img, "512M")
+    ovmf_vars = work_dir / "seed-OVMF_VARS.fd"
+    shutil.copyfile(ovmf_vars_template, ovmf_vars)
+    swtpm = SwtpmProc(swtpm_bin, work_dir / "seed-swtpm")
+    swtpm.start()
+    qmp_sock = work_dir / "seed-qmp.sock"
+    argv = build_cyrene_qemu_argv(
+        qemu_bin=qemu_bin,
+        ovmf_code=ovmf_code,
+        ovmf_vars=ovmf_vars,
+        tpm_sock=swtpm.sock_path,
+        qmp_sock=qmp_sock,
+        tgt0=None,
+        tgt1=None,
+        decoy_agents=out_img,
+        iso_path=iso_path,
+        seed_squashfs=None,
+        mem_mib=2048,
+        vcpus=2,
+        enable_iommu=enable_iommu,
+    )
+    console = QemuConsole(argv, work_dir / "seed-serial.log", [])
+    try:
+        console.start()
+        _wait_for_live_root(console, timeout_s=240.0, label="decoy-boot")
+        console.run_cmd(
+            f"""set -euo pipefail
+udevadm settle || true
+sleep 2
+DECOY=$(readlink -f /dev/disk/by-id/nvme-*{DECOY_SERIAL}* | head -n 1)
+test -b "$DECOY"
+zpool create -f -o ashift=12 -O compression=lz4 -O atime=off -m none agents "$DECOY"
+zfs create -o mountpoint=/tmp/agents-canary agents/data
+echo "ELYSIAN-DECOY-AGENTS-CANARY-DO-NOT-CLOBBER" > /tmp/agents-canary/canary.txt
+zfs unmount agents/data
+zpool sync agents
+zpool export agents
+""",
+            timeout_s=120.0,
+            label="decoy-zfs-create",
+        )
+        console.poweroff_and_wait()
+    finally:
+        console.poweroff_and_wait(timeout_s=10.0)
+        swtpm.stop()
+    return sha256_file(out_img)
+
+
+def _install_script_for_cycle() -> str:
+    return f"""set -euo pipefail
+udevadm settle || true
+sleep 2
+TGT0=$(readlink -f /dev/disk/by-id/nvme-*{TGT0_SERIAL}* | grep -v -- '-part' | head -n 1)
+TGT1=$(readlink -f /dev/disk/by-id/nvme-*{TGT1_SERIAL}* | grep -v -- '-part' | head -n 1)
+DECOY=$(readlink -f /dev/disk/by-id/nvme-*{DECOY_SERIAL}* | grep -v -- '-part' | head -n 1)
+SEED=$(readlink -f /dev/disk/by-id/virtio-*{SEED_SERIAL}* | head -n 1)
+echo "DEVICES TGT0=$TGT0 TGT1=$TGT1 DECOY=$DECOY SEED=$SEED"
+test -b "$TGT0" && test -b "$TGT1" && test -b "$DECOY" && test -b "$SEED"
+test "$TGT0" != "$DECOY" && test "$TGT1" != "$DECOY" && test "$TGT0" != "$TGT1"
+
+# Verify decoy agents pool is never imported during install.
+! zpool list -H -o name | grep -qx agents
+
+# Partition both target NVMe drives with GPT: 512 MiB ESP + ZFS remainder.
+sgdisk --zap-all "$TGT0"
+sgdisk --zap-all "$TGT1"
+sgdisk -n 1:2048:+512M -t 1:EF00 -c 1:ELYSIAN_ESP "$TGT0"
+sgdisk -n 2:0:0 -t 2:BF00 -c 2:ELYSIAN_RPOOL0 "$TGT0"
+sgdisk -n 1:2048:+512M -t 1:EF00 -c 1:ELYSIAN_ESP1 "$TGT1"
+sgdisk -n 2:0:0 -t 2:BF00 -c 2:ELYSIAN_RPOOL1 "$TGT1"
+partprobe "$TGT0" "$TGT1" || true
+udevadm settle || true
+sleep 1
+
+P0_ESP="${{TGT0}}p1"; P0_ZFS="${{TGT0}}p2"
+P1_ESP="${{TGT1}}p1"; P1_ZFS="${{TGT1}}p2"
+test -b "$P0_ESP" && test -b "$P0_ZFS" && test -b "$P1_ESP" && test -b "$P1_ZFS"
+
+mkfs.vfat -F 32 -n ELYSIAN_ESP "$P0_ESP"
+mkfs.vfat -F 32 -n ELYS_ESP1 "$P1_ESP"
+
+# Create encrypted dual-NVMe OpenZFS rpool mirror (passphrase fed via stdin from /run/ephemeral-pw).
+test -s /run/ephemeral-pw
+zpool create -f -o ashift=12 -o autotrim=on \
+  -O acltype=posixacl -O xattr=sa -O compression=lz4 -O atime=off \
+  -O encryption=aes-256-gcm -O keyformat=passphrase -O keylocation=prompt \
+  -O mountpoint=none -R /mnt \
+  rpool mirror "$P0_ZFS" "$P1_ZFS" < /run/ephemeral-pw
+rm -f /run/ephemeral-pw
+
+zfs create -o mountpoint=none -o canmount=off rpool/nixos
+zfs create -o mountpoint=legacy rpool/nixos/root
+zfs create -o mountpoint=legacy rpool/nixos/nix
+zfs create -o mountpoint=legacy rpool/nixos/var
+zfs create -o mountpoint=legacy rpool/nixos/home
+
+ENC=$(zfs get -H -o value encryption rpool)
+test "$ENC" = "aes-256-gcm"
+zpool status rpool | grep -q "mirror-0"
+
+# Mount target datasets + primary ESP.
+mkdir -p /mnt
+mount -t zfs rpool/nixos/root /mnt
+mkdir -p /mnt/nix /mnt/var /mnt/home /mnt/boot /mnt/root /mnt/etc
+mount -t zfs rpool/nixos/nix /mnt/nix
+mount -t zfs rpool/nixos/var /mnt/var
+mount -t zfs rpool/nixos/home /mnt/home
+mount "$P0_ESP" /mnt/boot
+
+# Mount read-only seed squashfs and install real NixOS target closure.
+mkdir -p /run/elysian-seed
+mount -t squashfs -o ro "$SEED" /run/elysian-seed
+source /run/elysian-seed/manifest.env
+mkdir -p /mnt/nix/store /mnt/nix/var/nix/profiles
+cp -a /run/elysian-seed/store/. /mnt/nix/store/
+ln -sfn "$TOPLEVEL" /mnt/nix/var/nix/profiles/system
+cp -a /run/elysian-seed/guest_hw_probe.py /mnt/root/guest_hw_probe.py
+chmod 0755 /mnt/root/guest_hw_probe.py
+touch /mnt/etc/NIXOS
+
+# Install systemd-boot + real NixOS kernel/initrd onto BOTH ESPs.
+for esp_dir in /mnt/boot /run/esp1; do
+  if [ "$esp_dir" = "/run/esp1" ]; then
+    mkdir -p /run/esp1
+    mount "$P1_ESP" /run/esp1
+  fi
+  mkdir -p "$esp_dir/EFI/BOOT" "$esp_dir/EFI/systemd" "$esp_dir/loader/entries" "$esp_dir/EFI/nixos"
+  cp -a /run/elysian-seed/efi/systemd-bootx64.efi "$esp_dir/EFI/BOOT/BOOTX64.EFI"
+  cp -a /run/elysian-seed/efi/systemd-bootx64.efi "$esp_dir/EFI/systemd/systemd-bootx64.efi"
+  cp -a "/mnt$KERNEL" "$esp_dir/EFI/nixos/bzImage"
+  cp -a "/mnt$INITRD" "$esp_dir/EFI/nixos/initrd"
+  cat > "$esp_dir/loader/loader.conf" <<LCONF
+default elysian-installed.conf
+timeout 1
+editor no
+LCONF
+  cat > "$esp_dir/loader/entries/elysian-installed.conf" <<ECONF
+title Elysian Realm (Encrypted ZFS Mirror VM)
+linux /EFI/nixos/bzImage
+initrd /EFI/nixos/initrd
+options $KERNEL_PARAMS
+ECONF
+done
+
+sync
+umount /run/esp1
+umount /run/elysian-seed
+umount /mnt/boot /mnt/home /mnt/var /mnt/nix /mnt
+zpool sync rpool
+zpool export rpool
+! zpool list -H -o name | grep -qx agents
+echo "INSTALL_MIRROR_OK"
+"""
+
+
+def run_single_cycle(
+    *,
+    cycle: int,
+    qemu_bin: str,
+    qemu_img_bin: str,
+    swtpm_bin: str,
+    ovmf_code: Path,
+    ovmf_vars_template: Path,
+    iso_path: Path,
+    seed_squashfs: Path,
+    decoy_img: Path,
+    decoy_sha_before: str,
+    out_dir: Path,
+    work_root: Path,
+    enable_iommu: bool,
+) -> dict[str, Any]:
+    t0 = time.monotonic()
+    cycle_dir = work_root / f"cycle-{cycle}"
+    cycle_dir.mkdir(parents=True, exist_ok=True)
+    ovmf_vars = cycle_dir / "OVMF_VARS.fd"
+    shutil.copyfile(ovmf_vars_template, ovmf_vars)
+    tgt0 = cycle_dir / "target-nvme0.raw"
+    tgt1 = cycle_dir / "target-nvme1.raw"
+    _create_sparse_raw(qemu_img_bin, tgt0, "8G")
+    _create_sparse_raw(qemu_img_bin, tgt1, "8G")
+
+    passphrase = secrets.token_urlsafe(18)
+    secrets_list = [passphrase]
+
+    swtpm = SwtpmProc(swtpm_bin, cycle_dir / "swtpm")
+    phases: dict[str, Any] = {}
+    screenshots: dict[str, Any] = {}
+
+    try:
+        swtpm.start()
+
+        # Phase 1: Boot LiveUSB ISO + capture screenshot.
+        p1_t0 = time.monotonic()
+        live_qmp = cycle_dir / "live-qmp.sock"
+        live_argv = build_cyrene_qemu_argv(
+            qemu_bin=qemu_bin,
+            ovmf_code=ovmf_code,
+            ovmf_vars=ovmf_vars,
+            tpm_sock=swtpm.sock_path,
+            qmp_sock=live_qmp,
+            tgt0=tgt0,
+            tgt1=tgt1,
+            decoy_agents=decoy_img,
+            iso_path=iso_path,
+            seed_squashfs=seed_squashfs,
+            enable_iommu=enable_iommu,
+        )
+        live_con = QemuConsole(live_argv, out_dir / f"cycle-{cycle}-live-serial.log", secrets_list)
+        try:
+            live_con.start()
+            _wait_for_live_root(live_con, timeout_s=240.0, label=f"c{cycle}-live-boot")
+            screenshots["live_usb"] = capture_screenshot(live_qmp, out_dir, f"cycle-{cycle}-liveusb")
+            phases["phase1_liveusb_boot"] = {
+                "status": "pass",
+                "duration_ms": round((time.monotonic() - p1_t0) * 1000.0, 1),
+            }
+
+            # Phase 2: Automated encrypted ZFS mirror install (decoy skipped).
+            p2_t0 = time.monotonic()
+            # Write ephemeral passphrase into guest tmpfs (redacted from serial log).
+            live_con.run_cmd(
+                f"umask 077; printf '%s\\n' '{passphrase}' > /run/ephemeral-pw",
+                timeout_s=30.0,
+                label=f"c{cycle}-pw-stage",
+            )
+            live_con.run_cmd(_install_script_for_cycle(), timeout_s=300.0, label=f"c{cycle}-install")
+            phases["phase2_encrypted_zfs_install"] = {
+                "status": "pass",
+                "duration_ms": round((time.monotonic() - p2_t0) * 1000.0, 1),
+            }
+            live_con.poweroff_and_wait()
+        finally:
+            live_con.poweroff_and_wait(timeout_s=10.0)
+
+        # Phase 3: ISO ejected -> cold reboot strictly from target NVMe ESP + encrypted rpool.
+        # `swtpm socket` exits when its client disconnects, so restart it on the
+        # same persistent TPM2 state directory before the cold reboot.
+        swtpm.stop()
+        swtpm.start()
+        p3_t0 = time.monotonic()
+        boot_qmp = cycle_dir / "installed-qmp.sock"
+        boot_argv = build_cyrene_qemu_argv(
+            qemu_bin=qemu_bin,
+            ovmf_code=ovmf_code,
+            ovmf_vars=ovmf_vars,
+            tpm_sock=swtpm.sock_path,
+            qmp_sock=boot_qmp,
+            tgt0=tgt0,
+            tgt1=tgt1,
+            decoy_agents=decoy_img,
+            iso_path=None,
+            seed_squashfs=None,
+            enable_iommu=enable_iommu,
+        )
+        assert "-cdrom" not in boot_argv
+        boot_con = QemuConsole(boot_argv, out_dir / f"cycle-{cycle}-installed-serial.log", secrets_list)
+        try:
+            boot_con.start()
+            boot_con.wait_for(
+                RPOOL_PASSPHRASE_RE,
+                timeout_s=240.0,
+                label=f"c{cycle}-rpool-passphrase-prompt",
+            )
+            boot_con.send_line(passphrase)
+            boot_con.wait_for(INSTALLED_PROMPT_RE, timeout_s=240.0, label=f"c{cycle}-installed-boot")
+            phases["phase3_iso_eject_cold_reboot"] = {
+                "status": "pass",
+                "duration_ms": round((time.monotonic() - p3_t0) * 1000.0, 1),
+            }
+
+            # Phase 4: In-guest hardware/subsystem probe + post-install screenshot.
+            p4_t0 = time.monotonic()
+            jtok = secrets.token_hex(4)
+            jbegin = f"__PROBE_JSON_BEGIN_{jtok}__"
+            jend = f"__PROBE_JSON_END_{jtok}__"
+            probe_out = boot_con.run_cmd(
+                f"python3 -B /root/guest_hw_probe.py --allow-scrub > /tmp/hw_probe.json || true;"
+                f" printf '\\n%s%s\\n' '__PROBE_JSON_' 'BEGIN_{jtok}__'"
+                f" && cat /tmp/hw_probe.json"
+                f" && printf '\\n%s%s\\n' '__PROBE_JSON_' 'END_{jtok}__'",
+                timeout_s=120.0,
+                label=f"c{cycle}-hw-probe",
+            )
+            probe_report = _extract_marked_json(probe_out, jbegin, jend)
+            probe_errs = validate_probe_report(probe_report)
+            if probe_errs:
+                raise BringupError(f"c{cycle}: invalid probe report: {probe_errs}")
+
+            # Extra networking/firewall/SSH binary smoke inside installed guest.
+            net_extra = boot_con.run_cmd(
+                "nft list ruleset >/dev/null && command -v ssh >/dev/null && echo NET_FW_SSH_OK",
+                timeout_s=30.0,
+                label=f"c{cycle}-net-fw-ssh",
+            )
+            assert "NET_FW_SSH_OK" in net_extra
+
+            screenshots["installed_boot"] = capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-installed")
+            phases["phase4_guest_hw_probe"] = {
+                "status": "pass" if probe_report["overall"]["verdict"] == "pass" else "fail",
+                "duration_ms": round((time.monotonic() - p4_t0) * 1000.0, 1),
+                "probe_report": probe_report,
+            }
+            boot_con.poweroff_and_wait()
+        finally:
+            boot_con.poweroff_and_wait(timeout_s=10.0)
+    finally:
+        swtpm.stop()
+
+    # Phase 5: Anti-clobber SHA-256 check + cleanup of ephemeral target disks.
+    p5_t0 = time.monotonic()
+    decoy_sha_after = sha256_file(decoy_img)
+    anti_clobber_ok = decoy_sha_after == decoy_sha_before
+    shutil.rmtree(cycle_dir, ignore_errors=True)
+    phases["phase5_anticlobber_and_cleanup"] = {
+        "status": "pass" if anti_clobber_ok else "fail",
+        "decoy_sha256_before": decoy_sha_before,
+        "decoy_sha256_after": decoy_sha_after,
+        "anti_clobber_ok": anti_clobber_ok,
+        "duration_ms": round((time.monotonic() - p5_t0) * 1000.0, 1),
+    }
+
+    cycle_ok = all(p["status"] == "pass" for p in phases.values())
+    return {
+        "cycle": cycle,
+        "status": "pass" if cycle_ok else "fail",
+        "duration_ms": round((time.monotonic() - t0) * 1000.0, 1),
+        "phases": phases,
+        "screenshots": screenshots,
+    }
+
+
+def render_markdown(summary: dict[str, Any]) -> str:
+    lines = [
+        "# Elysian Realm Live-VM Bring-Up Soak Report (`32A-vm-bringup`)",
+        "",
+        f"- **Schema:** `{summary['schema']}`",
+        f"- **Overall:** **{summary['overall']['verdict'].upper()}** (`{summary['passed_cycles']}/{summary['total_cycles']}` cycles passed)",
+        f"- **Decoy `agents` NVMe SHA-256 (pre-install):** `{summary['decoy_agents_sha256_initial']}`",
+        f"- **IOMMU enabled:** `{summary['iommu_enabled']}`",
+        "",
+        "| Cycle | Verdict | Duration (s) | LiveUSB Shot | Installed Shot | Anti-Clobber | Probes Passed |",
+        "| --- | --- | ---: | --- | --- | --- | --- |",
+    ]
+    for c in summary["cycles"]:
+        pr = c["phases"].get("phase4_guest_hw_probe", {}).get("probe_report", {})
+        pc = pr.get("counts", {})
+        pstr = f"{pc.get('pass', 0)}/{pc.get('total', 0)}" if pc else "n/a"
+        ac = "OK" if c["phases"]["phase5_anticlobber_and_cleanup"]["anti_clobber_ok"] else "FAIL"
+        ls = Path(c["screenshots"]["live_usb"]["png"]).name if "live_usb" in c["screenshots"] else "n/a"
+        ins = Path(c["screenshots"]["installed_boot"]["png"]).name if "installed_boot" in c["screenshots"] else "n/a"
+        lines.append(
+            f"| {c['cycle']} | **{c['status'].upper()}** | {c['duration_ms'] / 1000.0:.1f} | `{ls}` | `{ins}` | {ac} | {pstr} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--iso", required=True)
+    p.add_argument("--seed-squashfs", required=True)
+    p.add_argument("--ovmf-code", required=True)
+    p.add_argument("--ovmf-vars", required=True)
+    p.add_argument("--qemu-bin", default="qemu-system-x86_64")
+    p.add_argument("--qemu-img-bin", default="qemu-img")
+    p.add_argument("--swtpm-bin", default="swtpm")
+    p.add_argument("--cycles", type=int, default=3)
+    p.add_argument("--out-dir", required=True)
+    p.add_argument("--no-iommu", action="store_true")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    if args.cycles < 1 or args.cycles > 10:
+        raise SafetyError("cycles must be in [1, 10]")
+    iso_path = Path(validate_ephemeral_path(args.iso, label="iso"))
+    seed_path = Path(validate_ephemeral_path(args.seed_squashfs, label="seed_squashfs"))
+    ovmf_code = Path(validate_ephemeral_path(args.ovmf_code, label="ovmf_code"))
+    ovmf_vars = Path(validate_ephemeral_path(args.ovmf_vars, label="ovmf_vars"))
+    out_dir = Path(validate_ephemeral_path(args.out_dir, label="out_dir"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    enable_iommu = not args.no_iommu
+
+    work_root = Path(tempfile.mkdtemp(prefix="elysian-vm-bringup-"))
+    cycles_out: list[dict[str, Any]] = []
+    try:
+        decoy_img = work_root / "agents-decoy.raw"
+        decoy_sha0 = create_decoy_agents_image(
+            qemu_bin=args.qemu_bin,
+            qemu_img_bin=args.qemu_img_bin,
+            swtpm_bin=args.swtpm_bin,
+            ovmf_code=ovmf_code,
+            ovmf_vars_template=ovmf_vars,
+            iso_path=iso_path,
+            work_dir=work_root,
+            out_img=decoy_img,
+            enable_iommu=enable_iommu,
+        )
+        print(f"Pre-seeded synthetic decoy agents pool SHA-256: {decoy_sha0}", flush=True)
+
+        for idx in range(1, args.cycles + 1):
+            print(f"=== Starting clean-slate cycle {idx}/{args.cycles} ===", flush=True)
+            res = run_single_cycle(
+                cycle=idx,
+                qemu_bin=args.qemu_bin,
+                qemu_img_bin=args.qemu_img_bin,
+                swtpm_bin=args.swtpm_bin,
+                ovmf_code=ovmf_code,
+                ovmf_vars_template=ovmf_vars,
+                iso_path=iso_path,
+                seed_squashfs=seed_path,
+                decoy_img=decoy_img,
+                decoy_sha_before=decoy_sha0,
+                out_dir=out_dir,
+                work_root=work_root,
+                enable_iommu=enable_iommu,
+            )
+            cycles_out.append(res)
+            print(
+                f"=== Cycle {idx}/{args.cycles}: {res['status'].upper()} ({res['duration_ms'] / 1000.0:.1f}s) ===",
+                flush=True,
+            )
+    finally:
+        shutil.rmtree(work_root, ignore_errors=True)
+
+    passed = sum(1 for c in cycles_out if c["status"] == "pass")
+    ok = passed == args.cycles
+    summary: dict[str, Any] = {
+        "schema": SCHEMA_VERSION,
+        "total_cycles": args.cycles,
+        "passed_cycles": passed,
+        "iommu_enabled": enable_iommu,
+        "decoy_agents_sha256_initial": decoy_sha0,
+        "read_only_host": True,
+        "host_devices_touched": [],
+        "cycles": cycles_out,
+        "overall": {"verdict": "pass" if ok else "fail", "exit_code": 0 if ok else 1},
+    }
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (out_dir / "summary.md").write_text(render_markdown(summary), encoding="utf-8")
+    print(render_markdown(summary), flush=True)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

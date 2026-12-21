@@ -97,6 +97,23 @@ in
       ];
       zfs.forceImportRoot = true;
 
+      # Enable both VGA (tty0) and serial (ttyS0) consoles so headless QEMU/OVMF
+      # bring-up and physical serial debugging reach the live prompt reliably.
+      kernelParams = [
+        "console=tty0"
+        "console=ttyS0,115200n8"
+      ];
+
+      # Ensure Cyrene-profile hardware drivers are loaded on live media.
+      kernelModules = [
+        "nvme"
+        "xhci_pci"
+        "usbhid"
+        "virtio_gpu"
+        "snd_hda_intel"
+        "tpm_tis"
+      ];
+
       # Deadlock-free high-memory-pressure swap tuning.
       # Live media intentionally has no backing swap partition by default; once
       # the operator enables an encrypted raw/RAID1 swap partition, zswap uses
@@ -129,9 +146,20 @@ in
       mdadm
       parted
       gptfdisk
+      dosfstools
+      e2fsprogs
       sbctl
       nvme-cli
       smartmontools
+      pciutils
+      usbutils
+      tpm2-tools
+      alsa-utils
+      iproute2
+      nftables
+      bubblewrap
+      jq
+      python3
       git
       curl
       tmux

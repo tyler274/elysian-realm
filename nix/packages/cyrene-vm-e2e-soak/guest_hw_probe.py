@@ -203,15 +203,20 @@ def _probe_zfs_datasets_mounted(
         return _make_probe(
             "zfs_datasets_mounted", "skipped", "skipped:proc-mounts-unavailable"
         )
-    mounted: dict[str, str] = {}
+    # A ZFS dataset can appear multiple times in /proc/mounts (e.g. NixOS
+    # bind-mounts /nix/store read-only from rpool/nixos/nix). Keep all
+    # mountpoints per dataset so later bind-mounts never mask the root mount.
+    mounted: dict[str, list[str]] = {}
     for line in mounts_txt.splitlines():
         parts = line.split()
         if len(parts) >= 3 and parts[2] == "zfs":
-            mounted[parts[0]] = parts[1]
+            mpts = mounted.setdefault(parts[0], [])
+            if parts[1] not in mpts:
+                mpts.append(parts[1])
 
     missing: list[str] = []
     for ds, mpt in required:
-        if mounted.get(ds) != mpt:
+        if mpt not in mounted.get(ds, ()):
             missing.append(f"{ds}@{mpt} (actual={mounted.get(ds)})")
 
     data = {"zfs_mounts": mounted, "missing": missing}

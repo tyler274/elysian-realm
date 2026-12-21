@@ -14,6 +14,7 @@ def _healthy_fakes():
             [
                 "rpool/nixos/root / zfs rw,relatime,xattr,posixacl 0 0",
                 "rpool/nixos/nix /nix zfs rw,relatime,xattr,posixacl 0 0",
+                "rpool/nixos/nix /nix/store zfs ro,nosuid,nodev,relatime,xattr,posixacl 0 0",
                 "rpool/nixos/var /var zfs rw,relatime,xattr,posixacl 0 0",
                 "rpool/nixos/home /home zfs rw,relatime,xattr,posixacl 0 0",
             ]
