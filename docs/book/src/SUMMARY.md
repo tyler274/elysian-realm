@@ -38,3 +38,4 @@
 ---
 
 [Verification Metrics Snapshot](metrics-snapshot.md)
+[Colophon](colophon.md)

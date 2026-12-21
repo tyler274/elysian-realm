@@ -65,6 +65,18 @@ class M12DocsTests(unittest.TestCase):
         ):
             self.assertIn(token, foreword, token)
 
+    def test_colophon_is_last_in_summary_and_credits_eliezer_ben_moshe(self) -> None:
+        book_src = ROOT / "docs" / "book" / "src"
+        summary_lines = [
+            ln.strip()
+            for ln in (book_src / "SUMMARY.md").read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.strip().startswith("#") and ln.strip() != "---"
+        ]
+        self.assertTrue(summary_lines[-1].endswith("(colophon.md)"))
+        colophon = (book_src / "colophon.md").read_text(encoding="utf-8")
+        for token in ("Tyler Port", "Eliezer ben Moshe", "Elysia", "Moss"):
+            self.assertIn(token, colophon, token)
+
     def test_eight_papers_present(self) -> None:
         papers_dir = ROOT / "docs" / "papers"
         mains = sorted(papers_dir.glob("p*/main.tex"))

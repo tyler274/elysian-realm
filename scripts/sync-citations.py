@@ -86,9 +86,12 @@ def validate_repo(root: Path) -> list[str]:
             for m in mdbook_cite.CITE_RE.finditer(text):
                 if m.group(1) not in bib:
                     errors.append(f"{rel}: unknown citation key {{{{cite:{m.group(1)}}}}}")
-            bm = LEGACY_BRAND_RE.search(text)
-            if bm:
-                errors.append(f"{rel}: legacy brand token {bm.group(0)!r} found (use Elysia)")
+            # colophon.md intentionally explains the historical lineage pun
+            # ("Eliezer ben Moshe" = "Elysia, son/heir of Moss").
+            if md.name != "colophon.md":
+                bm = LEGACY_BRAND_RE.search(text)
+                if bm:
+                    errors.append(f"{rel}: legacy brand token {bm.group(0)!r} found (use Elysia)")
 
     # Check paper LaTeX citations, shell-escape safety, and branding.
     papers_dir = root / "docs" / "papers"
