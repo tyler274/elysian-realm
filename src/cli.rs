@@ -1,12 +1,16 @@
 //! Command-line interface for `elysian-realm`.
 
+use crate::cpu::{
+    EppMode, SchedulerProfile, X3dMode, inspect_cpu_topology, parse_cpu_list, plan_apply_profile,
+    plan_set_epp, plan_set_x3d_mode,
+};
 use crate::install::{InstallPlan, execute_install};
 use crate::json;
 use crate::live_usb::{LiveUsbBuildPlan, flash_iso, run_build, verify_iso};
 use crate::oracle::{ORACLES, run_oracle};
 use crate::privilege::{
-    TargetPath, backend_slug, build_elevated_command, is_forbidden_secret_flag, parse_action_slug,
-    probe_env, select_backend,
+    ElevationBroker, TargetPath, backend_slug, build_elevated_command, is_forbidden_secret_flag,
+    parse_action_slug, probe_env, select_backend,
 };
 use crate::profiles::{CyreneProfileOptions, PROFILES, build_cyrene_spec, find_profile};
 use crate::provision::{PlanOptions, ZdbStatus, build_plan, execute_plan, verify_pool_with_zdb};
@@ -95,6 +99,74 @@ enum Commands {
         allow_sftp_write: bool,
         #[arg(long)]
         allow_classical_kex: bool,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect CPU topology/EPP/3D V-Cache mode and plan ElevationBroker-gated tuning.
+    Cpu {
+        #[command(subcommand)]
+        command: CpuCommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+enum CpuCommand {
+    /// Inspect CPU topology, governors, EPP, amd_pstate, amd_x3d_mode, and RT isolation (read-only).
+    Status {
+        #[arg(long, default_value = "/sys")]
+        sysfs_root: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect per-CPU Energy Performance Preference (EPP) hints (read-only).
+    Epp {
+        #[arg(long, default_value = "/sys")]
+        sysfs_root: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Inspect amd_x3d_mode, or build a scrubbed ElevationBroker plan with --mode.
+    X3dMode {
+        #[arg(long)]
+        mode: Option<String>,
+        #[arg(long, default_value = "/sys")]
+        sysfs_root: String,
+        #[arg(long, default_value = "/run/current-system/sw/bin/elysian-realm")]
+        exe: String,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Build an ElevationBroker-gated plan for applying an asymmetric scheduler profile.
+    Profile {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        epp: Option<String>,
+        #[arg(long)]
+        cpus: Option<String>,
+        #[arg(long, default_value = "/sys")]
+        sysfs_root: String,
+        #[arg(long, default_value = "/run/current-system/sw/bin/elysian-realm")]
+        exe: String,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Build an ElevationBroker-gated plan for setting EPP across selected CPUs.
+    SetEpp {
+        #[arg(long)]
+        value: String,
+        #[arg(long)]
+        cpus: Option<String>,
+        #[arg(long, default_value = "/sys")]
+        sysfs_root: String,
+        #[arg(long, default_value = "/run/current-system/sw/bin/elysian-realm")]
+        exe: String,
         #[arg(long)]
         dry_run: bool,
         #[arg(long)]
@@ -378,6 +450,7 @@ pub fn dispatch(args: &[String], out: &mut dyn Write, _err: &mut dyn Write) -> R
             json,
             out,
         ),
+        Commands::Cpu { command } => cmd_cpu(command, out),
     }
 }
 
@@ -1001,6 +1074,195 @@ fn cmd_sshd(
     run_sshd_blocking(cfg)
 }
 
+fn resolve_cpu_ids_or_all(
+    cpus_opt: Option<&str>,
+    sysfs_root: &Path,
+) -> Result<(Vec<u32>, Vec<u32>), String> {
+    let summary = inspect_cpu_topology(sysfs_root);
+    let rt_isolated = match summary.rt_isolated_cpus.as_deref() {
+        Some(spec) if !spec.trim().is_empty() => parse_cpu_list(spec)?,
+        _ => Vec::new(),
+    };
+    let cpu_ids = match cpus_opt {
+        Some(spec) => parse_cpu_list(spec)?,
+        None => {
+            if summary.cpus.is_empty() {
+                vec![0]
+            } else {
+                summary.cpus.iter().map(|c| c.cpu_id).collect()
+            }
+        }
+    };
+    Ok((cpu_ids, rt_isolated))
+}
+
+fn cpu_is_interactive() -> bool {
+    use std::io::IsTerminal;
+    io::stdin().is_terminal() && io::stdout().is_terminal()
+}
+
+fn cmd_cpu(command: CpuCommand, out: &mut dyn Write) -> Result<(), String> {
+    match command {
+        CpuCommand::Status {
+            sysfs_root,
+            json: as_json,
+        } => {
+            let summary = inspect_cpu_topology(Path::new(&sysfs_root));
+            if as_json {
+                let _ = write!(out, "{}", summary.to_json().to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "cpus={} amd_x3d_mode={} amd_pstate={} rt_isolated={}",
+                    summary.cpus.len(),
+                    summary.amd_x3d_mode.map_or("n/a", X3dMode::as_str),
+                    summary.amd_pstate_status.as_deref().unwrap_or("n/a"),
+                    summary.rt_isolated_cpus.as_deref().unwrap_or("none")
+                );
+                for c in &summary.cpus {
+                    let _ = writeln!(
+                        out,
+                        "  cpu{:<3} class={:<20} driver={} gov={} epp={}",
+                        c.cpu_id,
+                        c.core_type.as_str(),
+                        c.scaling_driver.as_deref().unwrap_or("-"),
+                        c.governor.as_deref().unwrap_or("-"),
+                        c.epp.as_deref().unwrap_or("-")
+                    );
+                }
+            }
+            Ok(())
+        }
+        CpuCommand::Epp {
+            sysfs_root,
+            json: as_json,
+        } => {
+            let summary = inspect_cpu_topology(Path::new(&sysfs_root));
+            if as_json {
+                let rows: Vec<json::Value> = summary
+                    .cpus
+                    .iter()
+                    .map(|c| {
+                        let avail: Vec<json::Value> =
+                            c.available_epp.iter().map(json::Value::str).collect();
+                        json::Value::obj([
+                            ("cpu_id", json::Value::Int(i64::from(c.cpu_id))),
+                            (
+                                "epp",
+                                c.epp.as_deref().map_or(json::Value::Null, json::Value::str),
+                            ),
+                            ("available", json::Value::Array(avail)),
+                        ])
+                    })
+                    .collect();
+                let doc = json::Value::obj([("cpus", json::Value::Array(rows))]);
+                let _ = write!(out, "{}", doc.to_pretty_string());
+            } else {
+                for c in &summary.cpus {
+                    let _ = writeln!(
+                        out,
+                        "cpu{}\tepp={}\tavailable={}",
+                        c.cpu_id,
+                        c.epp.as_deref().unwrap_or("-"),
+                        c.available_epp.join(",")
+                    );
+                }
+            }
+            Ok(())
+        }
+        CpuCommand::X3dMode {
+            mode,
+            sysfs_root,
+            exe,
+            dry_run,
+            json: as_json,
+        } => {
+            let Some(mode_raw) = mode else {
+                let summary = inspect_cpu_topology(Path::new(&sysfs_root));
+                let cur = summary.amd_x3d_mode.map_or("unavailable", X3dMode::as_str);
+                if as_json {
+                    let doc = json::Value::obj([(
+                        "amd_x3d_mode",
+                        summary
+                            .amd_x3d_mode
+                            .map_or(json::Value::Null, |m| json::Value::str(m.as_str())),
+                    )]);
+                    let _ = write!(out, "{}", doc.to_pretty_string());
+                } else {
+                    let _ = writeln!(out, "{cur}");
+                }
+                return Ok(());
+            };
+            let parsed_mode = X3dMode::parse(&mode_raw)?;
+            let broker = ElevationBroker::new(probe_env(cpu_is_interactive()), dry_run);
+            let plan = plan_set_x3d_mode(parsed_mode, &exe, broker)?;
+            if as_json {
+                let _ = write!(out, "{}", plan.to_json().to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "cpu x3d-mode plan ({}): {} (plan-only: no /sys writes executed)",
+                    plan.elevated
+                        .polkit_action_id
+                        .unwrap_or("moe.dabney.elysian.cpu.tune"),
+                    plan.description
+                );
+            }
+            Ok(())
+        }
+        CpuCommand::Profile {
+            name,
+            epp,
+            cpus,
+            sysfs_root,
+            exe,
+            dry_run,
+            json: as_json,
+        } => {
+            let profile = SchedulerProfile::parse(&name)?;
+            let epp_override = epp.as_deref().map(EppMode::parse).transpose()?;
+            let (cpu_ids, rt_isolated) =
+                resolve_cpu_ids_or_all(cpus.as_deref(), Path::new(&sysfs_root))?;
+            let broker = ElevationBroker::new(probe_env(cpu_is_interactive()), dry_run);
+            let plan =
+                plan_apply_profile(profile, epp_override, &cpu_ids, &rt_isolated, &exe, broker)?;
+            if as_json {
+                let _ = write!(out, "{}", plan.to_json().to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "cpu profile plan: {} (plan-only: no /sys writes executed)",
+                    plan.description
+                );
+            }
+            Ok(())
+        }
+        CpuCommand::SetEpp {
+            value,
+            cpus,
+            sysfs_root,
+            exe,
+            dry_run,
+            json: as_json,
+        } => {
+            let parsed_epp = EppMode::parse(&value)?;
+            let (cpu_ids, _) = resolve_cpu_ids_or_all(cpus.as_deref(), Path::new(&sysfs_root))?;
+            let broker = ElevationBroker::new(probe_env(cpu_is_interactive()), dry_run);
+            let plan = plan_set_epp(parsed_epp, &cpu_ids, &exe, broker)?;
+            if as_json {
+                let _ = write!(out, "{}", plan.to_json().to_pretty_string());
+            } else {
+                let _ = writeln!(
+                    out,
+                    "cpu set-epp plan: {} (plan-only: no /sys writes executed)",
+                    plan.description
+                );
+            }
+            Ok(())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1191,5 +1453,22 @@ mod tests {
             "--dry-run",
         ]);
         assert!(res.is_err(), "sshd port 0 must fail closed");
+
+        let (res, out) = run(&["cpu", "status", "--sysfs-root", "/nonexistent", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"cpu_count\": 0"));
+
+        let (res, out) = run(&["cpu", "epp", "--sysfs-root", "/nonexistent", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("\"cpus\""));
+
+        let (res, _) = run(&["cpu", "x3d-mode", "--mode", "bogus", "--dry-run"]);
+        assert!(res.is_err(), "invalid amd_x3d_mode must fail closed");
+
+        let (res, _) = run(&["cpu", "profile", "--name", "bogus", "--dry-run"]);
+        assert!(res.is_err(), "invalid scheduler profile must fail closed");
+
+        let (res, _) = run(&["cpu", "set-epp", "--value", "bogus", "--dry-run"]);
+        assert!(res.is_err(), "invalid EPP mode must fail closed");
     }
 }

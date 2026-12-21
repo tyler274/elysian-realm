@@ -13,6 +13,7 @@ EXPECTED_ACTION_IDS = {
     "moe.dabney.elysian.zfs.provision",
     "moe.dabney.elysian.boot.install",
     "moe.dabney.elysian.net.apply",
+    "moe.dabney.elysian.cpu.tune",
 }
 FORBIDDEN_SHELL_BASENAMES = {"sh", "bash", "dash", "ash", "zsh", "ksh", "env"}
 POLICY_MODULE = Path(__file__).resolve().parents[1] / "modules" / "polkit.nix"

@@ -12,6 +12,7 @@
 //! - OS stack oracle discovery and dispatch.
 
 pub mod cli;
+pub mod cpu;
 pub mod install;
 pub mod json;
 pub mod live_usb;

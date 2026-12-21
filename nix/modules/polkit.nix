@@ -41,7 +41,13 @@ let
       message = "Authentication is required to apply network configuration.";
       execPath = cfg.helpers.netApply;
     }
-  ];
+  ]
+  ++ lib.optional (cfg.helpers.cpuTune != null) {
+    id = "moe.dabney.elysian.cpu.tune";
+    description = "Apply CPU scheduler profile, EPP, or 3D V-Cache mode";
+    message = "Authentication is required to apply CPU scheduling settings.";
+    execPath = cfg.helpers.cpuTune;
+  };
 
   renderAction = a: ''
     <action id="${lib.escapeXML a.id}">
@@ -90,6 +96,11 @@ in
         type = lib.types.str;
         description = "Exact /nix/store helper path pinned for moe.dabney.elysian.net.apply.";
       };
+      cpuTune = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Optional exact /nix/store helper path pinned for moe.dabney.elysian.cpu.tune.";
+      };
     };
   };
 
@@ -98,29 +109,32 @@ in
       let
         bad = lib.filterAttrs (
           _: p:
-          !(lib.hasPrefix "/nix/store/" p)
-          || lib.hasInfix "/../" p
-          || lib.hasSuffix "/.." p
-          || lib.any (ws: lib.hasInfix ws p) [
-            " "
-            "\t"
-            "\n"
-            "\r"
-          ]
-          || lib.any (sh: lib.hasSuffix "/${sh}" p) [
-            "sh"
-            "bash"
-            "dash"
-            "ash"
-            "zsh"
-            "ksh"
-            "csh"
-            "tcsh"
-            "fish"
-            "env"
-            "eval"
-            "exec"
-          ]
+          p != null
+          && (
+            !(lib.hasPrefix "/nix/store/" p)
+            || lib.hasInfix "/../" p
+            || lib.hasSuffix "/.." p
+            || lib.any (ws: lib.hasInfix ws p) [
+              " "
+              "\t"
+              "\n"
+              "\r"
+            ]
+            || lib.any (sh: lib.hasSuffix "/${sh}" p) [
+              "sh"
+              "bash"
+              "dash"
+              "ash"
+              "zsh"
+              "ksh"
+              "csh"
+              "tcsh"
+              "fish"
+              "env"
+              "eval"
+              "exec"
+            ]
+          )
         ) cfg.helpers;
       in
       [
