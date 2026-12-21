@@ -138,7 +138,11 @@ pub enum Backend {
     Polkit,
     Run0,
     Sudo,
-    Refuse { reason: &'static str },
+    /// Zero-SUID object-capability Unix-socket elevation (`capsudo-rs` model).
+    OcapSocket,
+    Refuse {
+        reason: &'static str,
+    },
 }
 
 /// Returns `true` if `arg` carries a forbidden secret-bearing CLI flag
@@ -173,6 +177,7 @@ pub const fn backend_slug(backend: Backend) -> &'static str {
         Backend::Polkit => "polkit",
         Backend::Run0 => "run0",
         Backend::Sudo => "sudo",
+        Backend::OcapSocket => "ocap-socket",
         Backend::Refuse { .. } => "refuse",
     }
 }
@@ -562,6 +567,66 @@ impl ElevationBroker {
         };
         build_elevated_command(req, effective_probe)
     }
+
+    /// Plan a zero-SUID object-capability socket elevation (`Backend::OcapSocket`)
+    /// constrained by a scoped [`crate::ocap::CapsudoCapability`].
+    pub fn plan_ocap(
+        &self,
+        req: &CommandRequest,
+        cap: &crate::ocap::CapsudoCapability,
+    ) -> Result<ElevatedCommand, PrivilegeError> {
+        ensure_privileged(req.action)?;
+        validate_executable(&req.executable)?;
+        for arg in &req.args {
+            validate_arg(arg)?;
+        }
+        for target in &req.targets {
+            validate_target(target)?;
+            validate_arg(&target.path)?;
+        }
+        let env = build_scrubbed_env(Backend::OcapSocket, &req.extra_env)?;
+        let cap_req = crate::ocap::CapsudoRequest {
+            executable: req.executable.clone(),
+            args: req.args.clone(),
+            env: req.extra_env.clone(),
+            cwd: None,
+        };
+        crate::ocap::validate_capsudo_request(cap, &cap_req).map_err(|e| match e {
+            crate::ocap::CapsudoError::InvalidPath => {
+                PrivilegeError::InvalidExecutable(cap.socket_path.clone())
+            }
+            crate::ocap::CapsudoError::ForbiddenExecutable => {
+                PrivilegeError::ForbiddenShellExecutable(req.executable.clone())
+            }
+            crate::ocap::CapsudoError::ExecutableMismatch => {
+                PrivilegeError::InvalidExecutable(req.executable.clone())
+            }
+            crate::ocap::CapsudoError::ForbiddenArg => {
+                PrivilegeError::ForbiddenSecretFlag(req.executable.clone())
+            }
+            crate::ocap::CapsudoError::EnvNotAllowlisted => {
+                PrivilegeError::ForbiddenEnvKey("ocap-env-denied".into())
+            }
+            crate::ocap::CapsudoError::ArgLimitExceeded
+            | crate::ocap::CapsudoError::ArgNotAllowlisted
+            | crate::ocap::CapsudoError::CwdDenied
+            | crate::ocap::CapsudoError::InvalidFrame => {
+                PrivilegeError::InvalidArg("ocap-policy-denied".into())
+            }
+        })?;
+        let mut argv = Vec::with_capacity(2 + req.args.len());
+        argv.push(cap.socket_path.clone());
+        argv.push(req.executable.clone());
+        argv.extend(req.args.iter().cloned());
+        Ok(ElevatedCommand {
+            action: req.action,
+            backend: Backend::OcapSocket,
+            polkit_action_id: req.action.polkit_action_id(),
+            argv,
+            env_clear: true,
+            env,
+        })
+    }
 }
 
 /// Build a validated, least-privilege, argv-only command for `req`.
@@ -595,7 +660,7 @@ pub fn build_elevated_command(
             "--".to_string(),
         ],
         Backend::Sudo => vec!["sudo".to_string(), "--".to_string()],
-        Backend::Refuse { .. } => unreachable!(),
+        Backend::OcapSocket | Backend::Refuse { .. } => unreachable!(),
     };
     argv.push(req.executable.clone());
     argv.extend(req.args.iter().cloned());
@@ -1055,7 +1120,8 @@ mod kani_proofs {
             (Backend::AlreadyRoot, Backend::AlreadyRoot)
             | (Backend::Polkit, Backend::Polkit)
             | (Backend::Run0, Backend::Run0)
-            | (Backend::Sudo, Backend::Sudo) => true,
+            | (Backend::Sudo, Backend::Sudo)
+            | (Backend::OcapSocket, Backend::OcapSocket) => true,
             (Backend::Refuse { reason: a }, Backend::Refuse { reason: b }) => {
                 a.len() == b.len() && core::ptr::eq(a.as_ptr(), b.as_ptr())
             }
