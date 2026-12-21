@@ -24,6 +24,7 @@ pub mod live_ai;
 pub mod live_usb;
 pub mod ocap;
 pub mod oci;
+pub mod oci_edera;
 pub mod oracle;
 pub mod privilege;
 pub mod profiles;
