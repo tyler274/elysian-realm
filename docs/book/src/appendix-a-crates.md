@@ -12,14 +12,14 @@ style `elysia-paper.sty` and are packaged deterministically by
 
 | Paper | Directory | Title | Related Chapters |
 | --- | --- | --- | --- |
-| **P1** | `p1-tcb-minimization/` | Minimizing the Unsafe Trusted Computing Base and Enforcing Monotonic Formal Verification in a Multi-Architecture Rust Kernel | Ch. 1, Ch. 2 |
-| **P2** | `p2-formal-ratchets/` | Monotonic Proof-Hygiene Ratchets Across Verus, Kani, Loom, and Strict-Provenance Miri | Ch. 2, Ch. 7, Ch. 17 |
-| **P3** | `p3-elysia-zfs/` | Pure-Safe Copy-on-Write Storage with Differential OpenZFS Verification | Ch. 9, Ch. 10 |
-| **P4** | `p4-asym-sched-rt/` | Firmware-Assisted Asymmetric Scheduling Under Hard Real-Time Determinism Locks | Ch. 6, Ch. 7 |
-| **P5** | `p5-atg-pricing/` | Finite-Dimensional Convex-Hull and Cut-Rank Pricing for Heterogeneous Kernel Placement | Ch. 6, Ch. 17 |
-| **P6** | `p6-sovereign-net/` | Composable Sovereign Networking: Atomic Netfilter, `Noise_IKpsk2`, and Post-Quantum SSH | Ch. 12 |
-| **P7** | `p7-dmabuf-p2p/` | Memory-Safe DMA-BUF Peer-to-Peer Pipelines with IOMMU Quarantine | Ch. 8, Ch. 11, Ch. 15 |
-| **P8** | `p8-rootless-oci-zfs/` | Zero-SUID Container Sandboxes with Crash-Safe Delegated ZFS Leases | Ch. 13, Ch. 16 |
+| **P1** | `p1-tcb-minimization/` | Minimizing the Unsafe Trusted Computing Base and Enforcing Monotonic Formal Verification in a Multi-Architecture Rust Kernel {{cite:chen2025asterinas}} | Ch. 1, Ch. 2 |
+| **P2** | `p2-formal-ratchets/` | Monotonic Proof-Hygiene Ratchets Across Verus, Kani, Loom, and Strict-Provenance Miri {{cite:lattuada2023verus}} | Ch. 2, Ch. 7, Ch. 17 |
+| **P3** | `p3-elysia-zfs/` | Pure-Safe Copy-on-Write Storage with Differential OpenZFS Verification {{cite:bonwick2003zfs}} | Ch. 9, Ch. 10 |
+| **P4** | `p4-asym-sched-rt/` | Firmware-Assisted Asymmetric Scheduling Under Hard Real-Time Determinism Locks {{cite:abeni1998cbs}} | Ch. 6, Ch. 7 |
+| **P5** | `p5-atg-pricing/` | Finite-Dimensional Convex-Hull and Cut-Rank Pricing for Heterogeneous Kernel Placement {{cite:necula1997pcc}} | Ch. 6, Ch. 17 |
+| **P6** | `p6-sovereign-net/` | Composable Sovereign Networking: Atomic Netfilter, `Noise_IKpsk2`, and Post-Quantum SSH {{cite:donenfeld2017wireguard}} {{cite:nist2024fips203}} | Ch. 12 |
+| **P7** | `p7-dmabuf-p2p/` | Memory-Safe DMA-BUF Peer-to-Peer Pipelines with IOMMU Quarantine {{cite:villani2025treeborrows}} | Ch. 8, Ch. 11, Ch. 15 |
+| **P8** | `p8-rootless-oci-zfs/` | Zero-SUID Container Sandboxes with Crash-Safe Delegated ZFS Leases {{cite:watson2010capsicum}} | Ch. 13, Ch. 16 |
 
 ## A.2. Representative Crate Map by Architectural Layer
 

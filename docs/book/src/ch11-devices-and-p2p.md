@@ -5,7 +5,8 @@ defects in monolithic kernels. Elysia eliminates most of that risk by splitting
 every driver subsystem into two parts: a `#![no_std]` `#![forbid(unsafe_code)]`
 **protocol and state-machine crate** that runs directly on developer hosts, and
 a thin **platform adapter** built on `elysia-ostd`'s typed DMA, MMIO, and
-register wrappers (introduced in [Chapter 2](ch02-kernel-organization.md)).
+register wrappers following the framekernel model {{cite:chen2025asterinas}}
+(introduced in [Chapter 2](ch02-kernel-organization.md)).
 
 ## 11.1. Driver Crate Ecosystem
 

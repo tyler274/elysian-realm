@@ -73,7 +73,8 @@ the kernel, bootloaders, and host tooling. It defines:
 
 Because `crates/elysia` forbids `unsafe` and carries zero dependencies, any
 bootloader or verification harness can parse and check boot descriptors without
-pulling in architectural code.
+pulling in architectural code—mirroring proof-carrying contract verification
+{{cite:necula1997pcc}} at the firmware-to-kernel boundary.
 
 ## 3.4. Stages of Ignition
 

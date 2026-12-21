@@ -59,7 +59,7 @@ task, layered hardware and kernel defenses raise the exploitation bar:
 ## 13.4. Adversarial Testing
 
 Security invariants are verified continuously via unit tests, Kani bounded
-model checking (e.g., proving `PkruWord` preserves key `0` and `XOM`, and
-`DirectMapTeardownTracker` forbids restore-without-scrub), Miri strict
-provenance, and automated red-team regression suites inside isolated local
-sandboxes.
+model checking {{cite:kroening2014cbmc}} (e.g., proving `PkruWord` preserves
+key `0` and `XOM`, and `DirectMapTeardownTracker` forbids
+restore-without-scrub), Miri strict provenance {{cite:villani2025treeborrows}},
+and automated red-team regression suites inside isolated local sandboxes.

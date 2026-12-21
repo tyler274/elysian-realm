@@ -56,8 +56,8 @@ Rather than relying on self-authored unit fixtures alone, Elysia-ZFS compares
 pool images, `zdb -e -bbcc`, `zstream`, `zfs`, and `zpool` CLI behavior
 directly against **unmodified OpenZFS `2.4.5`** oracle tooling. Format
 decoders and space-map encoders inside `verify.rs` carry heavy Kani coverage
-(58 documented `kani::assume` sites accounting for fixed on-disk bit widths,
-examined in companion paper **P2**).
+{{cite:kroening2014cbmc}} (58 documented `kani::assume` sites accounting for
+fixed on-disk bit widths, examined in companion paper **P2**).
 
 Physical multi-drive NVMe pool expansion, resilvering, and fault-recovery ZTS
 runs on bare-metal Cyrene hardware remain pending dedicated hardware bring-up;

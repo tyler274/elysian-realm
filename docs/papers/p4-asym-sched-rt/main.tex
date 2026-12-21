@@ -16,7 +16,9 @@ complicate hard real-time latency guarantees. We formulate a pure-integer
 Linux-compatible \texttt{sched\_ext} performance hooks (\texttt{scx\_cpuperf})
 and an immutable hard-RT determinism lock (\texttt{rt\_asym\_lock}) ensuring
 fixed operating points, masked feedback interrupts, and zero unisolated task
-migrations onto reserved real-time cores.
+migrations onto reserved real-time cores. Across seven scheduling, power, and
+real-time crates totaling 17{,}528 raw source lines and 81 Kani harnesses,
+core invariants are checked with Verus, Kani/CBMC, and Loom.
 \end{abstract}
 
 \section{Introduction}
@@ -57,15 +59,46 @@ isolated CPUs with \texttt{-EPERM}, cross-CPU \texttt{locked\_rq} calls fail
 with \texttt{-EINVAL}, idle wakeups promote lazy reschedules eagerly, and
 proxy execution (\texttt{rq->donor}) preserves effective lock-owner priority.
 
-\section{Verification and Limitations}
-Core partition schedules (\texttt{MAX\_PARTITIONS = 32},
-\texttt{MAX\_WINDOWS = 64}) and overflow-safe CBS admission
-(\texttt{CBS\_BANDWIDTH\_SCALE = 1\_000\_000}) are checked using Verus
-\cite{lattuada2023verus}, Kani/CBMC \cite{kroening2014cbmc}, and Loom.
-At baseline \texttt{3f879828}, \texttt{rt} and \texttt{ftmr} carry 11 and 17
-documented \texttt{kani::assume} sites respectively. Worst-case Zen~5
-hardware interrupt-latency histograms remain pending physical bare-metal
-measurement.
+\section{Crate Inventory and Verification Metrics}
+Table~\ref{tab:sched-metrics} summarizes the exact observed footprint across
+the seven scheduling, governor, real-time, and redundancy crates, paired with
+the approved \texttt{kani::assume} site counts recorded in
+\texttt{formal/proof-ratchet.json} (consistent with companion paper~P2).
+
+\begin{table}[h]
+\centering
+\caption{Observed scheduling, power-governor, and real-time crate metrics (\texttt{3f879828} ratchet assumptions).}
+\label{tab:sched-metrics}
+\begin{tabular}{lrrrrr}
+\toprule
+Crate & Files & LOC & Kani & Tests & \texttt{kani::assume} \\
+\midrule
+\texttt{asym-sched}    &  6 & 1{,}576 &  5 &  6 &  0 \\
+\texttt{sched-policy}  &  2 &     713 &  4 &  5 &  0 \\
+\texttt{sched-state}   &  1 &     446 &  0 &  6 &  0 \\
+\texttt{cpufreq}       &  5 & 1{,}509 &  8 &  6 &  0 \\
+\texttt{cpufreq-arm}   &  7 & 1{,}657 &  8 &  6 &  0 \\
+\texttt{rt}            & 14 & 8{,}251 & 34 & 60 & 11 \\
+\texttt{ftmr}          & 12 & 3{,}376 & 22 & 52 & 18 \\
+\midrule
+\textbf{Total}         & \textbf{47} & \textbf{17{,}528} & \textbf{81} & \textbf{141} & \textbf{29} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Note that five of the seven crates carry zero \texttt{kani::assume} sites,
+while 17 of \texttt{ftmr}'s 18 sites reside inside
+\texttt{ftmr/src/kani\_proofs.rs}. Core partition schedules
+(\texttt{MAX\_PARTITIONS = 32}, \texttt{MAX\_WINDOWS = 64}) and overflow-safe
+CBS admission (\texttt{CBS\_BANDWIDTH\_SCALE = 1\_000\_000}) are checked using
+Verus \cite{lattuada2023verus}, Kani/CBMC \cite{kroening2014cbmc}, Loom, and
+Miri Tree Borrows \cite{villani2025treeborrows}.
+
+\section{Evaluation Roadmap and Limitations}
+Software verification establishes logical soundness of admission, arbitration,
+and locking invariants; worst-case interrupt-latency histograms, cross-CCD
+wakeup tail latencies, and hardware OPP-pinning verification on bare-metal
+AMD Zen~5 silicon remain pending physical real-time instrumentation runs.
 
 \section{Conclusion}
 Coupling deterministic integer arbitration directly to immutable real-time

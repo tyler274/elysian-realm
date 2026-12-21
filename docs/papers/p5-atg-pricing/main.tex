@@ -14,7 +14,9 @@ $\mathrm{CAT}(0)$ barycenter scoring, and $\mathrm{GF}(2)$ cut-rank isolation
 bounds as advisory inputs for heterogeneous CPU placement and power-governor
 hinting. Following proof-carrying code discipline, every geometric bound is
 treated strictly as an untrusted producer artifact verified outside the kernel
-TCB by compact \forbidunsafe{} integer checkers. Unverified preprints or
+TCB by compact \forbidunsafe{} integer checkers. The prototype
+\texttt{atg-sched} crate spans 625 raw source lines across five files with
+four zero-\texttt{kani::assume} Kani harnesses. Unverified preprints or
 heuristics are never encoded as TCB axioms, and overflow or error-budget
 exhaustion fails closed to conservative maximum-performance defaults.
 \end{abstract}
@@ -23,45 +25,60 @@ exhaustion fails closed to conservative maximum-performance defaults.
 Heterogeneous compute nodes combine asymmetric CPU clusters, cache domains,
 NVMe storage, and accelerator fabrics. Classic heuristics balance locality
 and power ad hoc, making worst-case interference bounds hard to audit.
-Inspired by proof-carrying code \cite{necula1997pcc}, we decouple geometric
-optimization (untrusted producer) from safety verification (minimal integer
-checker), ensuring placement heuristics can never violate hard real-time or
-security constraints.
+Inspired by proof-carrying code \cite{necula1997pcc} and building on the
+arbitration lattice of companion paper~P4, we decouple geometric optimization
+(untrusted producer) from safety verification (minimal integer checker),
+ensuring placement heuristics can never violate hard real-time or security
+constraints.
 
 \section{Advisory Pipeline and Fail-Closed Guards}
-The experimental \texttt{atg-sched} crate integrates three fixed-point integer
-stages strictly \emph{after} hard affinity and \texttt{rt\_isolated\_cpu\_mask}
-filtering:
-\begin{enumerate}
-  \item \textbf{Convex-hull pricing:} Checks convex-hull invariants and
-    Q16.16 mean-width bounds with checked narrowing arithmetic, emitting only
-    an advisory \texttt{EppHint}.
-  \item \textbf{Placement scoring:} Verifies $\mathrm{CAT}(0)$ barycenter and
-    $\mathrm{GF}(2)$ cut-rank bounds over bounded integer tables, layering a
-    bounded interference penalty into integer $\Delta E$.
-  \item \textbf{Error-budgeted governor:} Wraps \texttt{SchedutilGovernor}
-    with \texttt{TwoErrorBound}; any overflow or exceeded error budget fails
-    closed to maximum frequency and performance EPP.
-\end{enumerate}
+Table~\ref{tab:atg-stages} summarizes the three fixed-point integer stages
+inside \texttt{atg-sched} (\forbidunsafe{}, zero floating point), executed
+strictly \emph{after} hard affinity and \texttt{rt\_isolated\_cpu\_mask}
+filtering.
+
+\begin{table}[h]
+\centering
+\caption{Stages and fail-closed fallback contracts in \texttt{atg-sched} (5 files, 625 LOC, 4 Kani harnesses, 0 \texttt{kani::assume}).}
+\label{tab:atg-stages}
+\begin{tabular}{lll}
+\toprule
+Stage & Checked Invariant & Fail-Closed Fallback \\
+\midrule
+Convex-hull pricing & Q16.16 mean-width bounds, checked narrowing & Returns \texttt{AtgError::Overflow} \\
+Placement scoring   & $\mathrm{CAT}(0)$ barycenter \& $\mathrm{GF}(2)$ cut-rank & Excludes isolated / disallowed CPUs first \\
+Error-budgeted gov. & \texttt{TwoErrorBound} around \texttt{SchedutilGovernor} & Max frequency \& \texttt{EppHint::Performance} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Non-TCB Verification Discipline}
 All arithmetic uses deterministic fixed-point integers (zero floating point),
 eliminating cross-architecture rounding drift between \texttt{x86\_64},
 \texttt{aarch64}, and \texttt{riscv64}. Core invariants are checked using
-Verus \cite{lattuada2023verus} and zero-\texttt{kani::assume} Kani harnesses
-\cite{kroening2014cbmc}. Crucially, no speculative or unrefereed theorem is
-admitted as an unchecked axiom in the kernel TCB.
+Verus \cite{lattuada2023verus}, strict-provenance Miri Tree Borrows
+\cite{villani2025treeborrows}, and four zero-\texttt{kani::assume} Kani
+harnesses \cite{kroening2014cbmc}. Crucially, no speculative or unrefereed
+theorem is admitted as an unchecked axiom in the kernel TCB, consistent with
+the ratchet rules of companion paper~P2.
 
 \section{Limitations and Future Evaluation}
-This draft establishes the safety contract and fail-closed boundaries only;
-empirical energy-delay and tail-latency comparisons against standard
-5-layer arbitration on bare-metal Zen~5 silicon remain pending dedicated
-hardware experiments.
+This draft establishes the safety contract and fail-closed boundaries only.
+Three empirical evaluations remain open:
+\begin{enumerate}
+  \item \textbf{Overhead vs.\ 5-layer lattice:} Measuring per-wakeup cycle
+    overhead relative to baseline \texttt{asym-sched} on bare-metal Zen~5
+    CCDs.
+  \item \textbf{Energy-delay trade-off:} Evaluating workload energy-delay
+    product under mixed interactive and batch loads.
+  \item \textbf{Tail-latency safety:} Confirming zero degradation to hard-RT
+    partitions under adversarial contention.
+\end{enumerate}
 
 \section{Conclusion}
 Treating geometric placement heuristics as untrusted, fail-closed advisory
 inputs lets researchers experiment with advanced scheduling models while
-preserving hard-RT and memory-safety guarantees intact.
+keeping hard-RT and memory-safety guarantees intact.
 
 \bibliographystyle{plain}
 \bibliography{references}

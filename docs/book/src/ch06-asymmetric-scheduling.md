@@ -60,6 +60,7 @@ Elysia exposes a pure-safe `sched_ext` performance-control plane
 - **Fail-closed safety invariants:**
   1. Any CPU set in `rt_isolated_cpu_mask` rejects `scx_bpf_cpuperf_set` with
      `PermissionDenied` (`-EPERM`), preserving hard-RT fixed-OPP determinism
+     and CBS bandwidth isolation {{cite:abeni1998cbs}}
      (detailed in [Chapter 7](ch07-realtime-determinism.md)).
   2. Out-of-bounds CPU indices, targets exceeding `SCX_CPUPERF_ONE`, invalid
      HFI class indices, and cross-CPU `locked_rq` calls fail closed with

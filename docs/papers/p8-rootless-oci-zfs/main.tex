@@ -17,6 +17,9 @@ capabilities, zero-SUID per-user control sockets authenticated via
 \texttt{SO\_PEERCRED}, a fail-closed \texttt{elysian-oci} lifecycle FSM, and
 crash-safe delegated \elysia{}-ZFS \texttt{DatasetLease} handles that
 atomically reclaim ephemeral clones and snapshots upon abnormal termination.
+Across the core \elysianrealm{} control-plane modules and supporting kernel
+capability/VMM crates, the design encompasses 7{,}256 raw source lines and 19
+zero-\texttt{kani::assume} Kani harnesses.
 \end{abstract}
 
 \section{Introduction}
@@ -27,39 +30,57 @@ copy-on-write ZFS datasets \cite{bonwick2003zfs}, \elysia{} replaces
 privileged daemons and ad-hoc garbage collectors with explicit kernel-enforced
 capabilities and descriptor-bound storage leases.
 
-\section{Zero-SUID Control Plane}
-Inside \elysianrealm{}, container management avoids setuid binaries entirely:
-\begin{enumerate}
-  \item \textbf{Peer-authenticated sockets:} Per-user control sockets verify
-    caller identity via \texttt{SO\_PEERCRED} before dispatching operations.
-  \item \textbf{Fail-closed FSM (\texttt{elysian-oci}):} Models container
-    transitions cleanly in \forbidunsafe{} Rust, rejecting illegal state jumps
-    and invalid bundle paths.
-  \item \textbf{Selectable isolation tiers:} Matches workload sensitivity to
-    namespace+Capsicum confinement, microVMs (Firecracker or
-    \texttt{elysia-bhyve}), or dual-VTL (\texttt{VTL0}/\texttt{VTL1}) guests.
-  \item \textbf{Elevation brokering:} Administrative actions route through a
-    fail-closed \texttt{ElevationBroker} with explicit polkit action
-    classification rather than ambient shell wrappers.
-\end{enumerate}
+\section{Control-Plane Footprint and Verification}
+Table~\ref{tab:oci-metrics} lists the exact observed source-line, test, and
+zero-\texttt{kani::assume} Kani harness counts across the rootless container,
+elevation-brokering, provisioning, and sandbox-isolation components.
 
-\section{Crash-Safe Delegated ZFS Leases}
-Instead of tracking ephemeral root filesystems solely in a userspace state
-database that drifts after \texttt{SIGKILL}, \elysia{} binds every delegated
-dataset subtree to an open kernel \texttt{DatasetLease} descriptor:
-\begin{itemize}
-  \item While the descriptor stays open, the sandbox may clone, snapshot, and
-    mount strictly within its delegated quota.
-  \item On normal exit or abrupt crash, closing the lease descriptor triggers
-    atomic kernel-side reclamation of ephemeral snapshots and clones.
-\end{itemize}
+\begin{table}[h]
+\centering
+\caption{Observed rootless container, privilege, and sandbox component metrics (\forbidunsafe{}).}
+\label{tab:oci-metrics}
+\begin{tabular}{lrrrr}
+\toprule
+Component & Files & LOC & Kani & Tests \\
+\midrule
+\texttt{elysian-realm/src/oci.rs}       & 1 &   979 & 3 & 3 \\
+\texttt{elysian-realm/src/ctr/}         & 4 &   840 & 3 & 4 \\
+\texttt{elysian-realm/src/privilege.rs} & 1 & 1{,}148 & 5 & 6 \\
+\texttt{elysian-realm/src/provision.rs} & 1 & 1{,}792 & 0 & 6 \\
+\texttt{elysian-realm/src/live\_ai/}    & 5 &   970 & 4 & 3 \\
+\texttt{elysian-realm/src/zero\_c.rs}   & 1 &   621 & 3 & 5 \\
+\texttt{caps} (kernel crate)            & 1 &   147 & 1 & 4 \\
+\texttt{elysia-bhyve} (userspace VMM)   & 6 &   759 & 0 & 9 \\
+\midrule
+\textbf{Total}                          & \textbf{20} & \textbf{7{,}256} & \textbf{19} & \textbf{40} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\section{Verification and Limitations}
-The \texttt{elysian-oci} FSM and \texttt{elysian-ctr} TUI layout pass host
-unit tests, strict-provenance Miri Tree Borrows \cite{villani2025treeborrows},
-and zero-\texttt{kani::assume} Kani proofs \cite{kroening2014cbmc}. Live
-\texttt{pod.sock} IPC wiring and end-to-end kernel \texttt{DatasetLease}
-ioctl stress runs remain tracked follow-ups.
+\section{Zero-SUID Isolation and Crash-Safe ZFS Leases}
+\paragraph{Zero-SUID Control Plane.}
+Per-user sockets authenticate callers via \texttt{SO\_PEERCRED}, routing
+lifecycle transitions through the fail-closed \texttt{elysian-oci} FSM.
+Workloads select among namespace+Capsicum confinement, microVMs (Firecracker or
+\texttt{elysia-bhyve}), or dual-VTL (\texttt{VTL0}/\texttt{VTL1}) guests.
+Privileged host actions pass through \texttt{ElevationBroker} with explicit
+polkit action classification rather than ambient setuid wrappers.
+
+\paragraph{Crash-Safe Delegated ZFS Leases.}
+Rather than tracking ephemeral container root filesystems in a userspace state
+file that drifts after \texttt{SIGKILL}, \elysia{} binds every delegated
+dataset subtree to an open kernel \texttt{DatasetLease} descriptor. While open,
+the sandbox may clone, snapshot, and mount strictly within its delegated quota;
+on exit or abrupt crash, closing the lease descriptor triggers atomic
+kernel-side reclamation of ephemeral snapshots and clones.
+
+\section{Verification, Limitations, and Evaluation Plan}
+The \texttt{elysian-oci} FSM, \texttt{elysian-ctr} TUI layout, and
+\texttt{ElevationBroker} policies pass host unit tests, strict-provenance Miri
+Tree Borrows \cite{villani2025treeborrows}, and zero-\texttt{kani::assume} Kani
+proofs \cite{kroening2014cbmc}. Live \texttt{pod.sock} IPC wiring,
+\texttt{SIGKILL}-induced lease-reclamation stress benchmarks, and end-to-end
+kernel \texttt{DatasetLease} ioctl measurements remain tracked follow-ups.
 
 \section{Conclusion}
 Binding container privileges to Capsicum descriptors and container storage

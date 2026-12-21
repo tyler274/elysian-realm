@@ -14,27 +14,29 @@ implementation of the OpenZFS on-disk format encompassing physical vdev labels,
 XDR \texttt{nvlist} encoding, multi-level copy-on-write transactions,
 pure-Rust decompression (\texttt{lz4}, \texttt{zle}, \texttt{zstd}), native
 \texttt{aes-256-gcm} dataset encryption, dual POSIX.1e/NFSv4 ACL codecs,
-persistent bookmarks, and raw \texttt{DRR\_*} replication streams. Rather than
-relying solely on self-authored unit fixtures, \elysia{}-ZFS validates pool
-images and CLI semantics differentially against unmodified OpenZFS~2.4.5
-oracle tooling alongside Kani bounded model checking.
+persistent bookmarks, and raw \texttt{DRR\_*} replication streams. Across three
+standalone crates (\texttt{elysia-zfs}, \texttt{elysia-zfs-cli}, and
+\texttt{elysia-zfs-ioctl}), the implementation spans 67{,}324 raw source lines
+and 87 Kani bounded model-checking harnesses, validated differentially against
+unmodified OpenZFS~2.4.5 oracle tooling.
 \end{abstract}
 
 \section{Introduction}
 Persistent filesystems sit directly beneath an operating system's integrity
 claims: memory corruption or parsing panics inside on-disk decoders can corrupt
 user data or turn malformed removable media into kernel compromise. Building on
-the transactional copy-on-write design of ZFS \cite{bonwick2003zfs} and its
-end-to-end integrity architecture \cite{zhang2010zfs}, \elysia{}-ZFS places
-every layer—from label election to POSIX ZPL and ACL codecs—inside
-\forbidunsafe{} crates (\texttt{elysia-zfs}, \texttt{elysia-zfs-cli}, and
-\texttt{elysia-zfs-ioctl}).
+the transactional copy-on-write design of ZFS \cite{bonwick2003zfs}, its
+end-to-end integrity architecture \cite{zhang2010zfs}, and the intra-kernel
+separation established in companion paper~P1, \elysia{}-ZFS places every
+layer—from label election to POSIX ZPL and ACL codecs—inside \forbidunsafe{}
+crates.
 
-\section{Layered Architecture}
-Table~\ref{tab:zfs-layers} summarizes the core module boundaries inside
-\texttt{elysia-zfs}. Because the crate avoids raw pointers and inline assembly,
-entire pool transactions execute directly on developer hosts under Miri Tree
-Borrows \cite{villani2025treeborrows} and Kani/CBMC \cite{kroening2014cbmc}.
+\section{Layered Architecture and Footprint}
+Table~\ref{tab:zfs-layers} maps the module organization of \texttt{elysia-zfs},
+and Table~\ref{tab:zfs-metrics} records the exact raw source-line, test, and
+bounded model-checking counts observed at the inspected kernel snapshot
+(consistent with the locked Wave~19 baseline \texttt{3f879828} tracked in
+companion paper~P2).
 
 \begin{table}[h]
 \centering
@@ -54,6 +56,28 @@ Verification         & \texttt{verify}, \texttt{inject}, \texttt{scrub}, \texttt
 \end{tabular}
 \end{table}
 
+\begin{table}[h]
+\centering
+\caption{Observed \elysia{}-ZFS crate footprint and static verification inventory (raw lines, \texttt{3f879828} ratchet assumptions).}
+\label{tab:zfs-metrics}
+\begin{tabular}{lrrrrr}
+\toprule
+Crate (\forbidunsafe{}) & Files & LOC & Kani & Tests & \texttt{kani::assume} \\
+\midrule
+\texttt{elysia-zfs}       & 52 & 47{,}968 & 74 & 73 & 58 \\
+\texttt{elysia-zfs-cli}   & 15 & 14{,}936 &  3 & 10 &  0 \\
+\texttt{elysia-zfs-ioctl} &  5 &  4{,}420 & 10 & 10 &  0 \\
+\midrule
+\textbf{Total}            & \textbf{72} & \textbf{67{,}324} & \textbf{87} & \textbf{93} & \textbf{58} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Because all three crates forbid \texttt{unsafe} and contain zero inline
+assembly, entire pool transactions execute directly on developer hosts under
+Miri Tree Borrows \cite{villani2025treeborrows} and Kani/CBMC
+\cite{kroening2014cbmc}.
+
 \section{Integrity, Encryption, and ACL Policy}
 Every block pointer carries an end-to-end checksum (\texttt{fletcher2},
 \texttt{fletcher4}, \texttt{sha256}, or \texttt{blake3}) verified against
@@ -66,20 +90,28 @@ The standalone \texttt{acl\_xattr} engine mirrors OpenZFS~2.4.5 semantics for
 \texttt{xattr=\{off,dir,sa\}} (with inline SA spillover), POSIX.1e ACLs, and
 NFSv4 \texttt{ace\_t} evaluation with strict earlier-\texttt{DENY} precedence.
 
-\section{Differential Verification and Limitations}
+\section{Differential Evaluation Protocol and Limitations}
 Generated pools, bookmarks, and replication streams are inspected directly by
 unmodified OpenZFS~2.4.5 \texttt{zdb -e -bbcc}, \texttt{zstream}, \texttt{zfs},
-and \texttt{zpool} binaries. At the recorded verification baseline
-(\texttt{3f879828}), \texttt{elysia-zfs/src/verify.rs} accounts for 58
-justified \texttt{kani::assume} sites narrowing symbolic integers to fixed
-on-disk bit widths. Physical multi-drive NVMe expansion, resilvering, and
-fault-recovery ZTS runs on bare-metal Zen~5 hardware remain pending dedicated
-bring-up.
+and \texttt{zpool} binaries. Key threats and pending evaluations are:
+\begin{enumerate}
+  \item \textbf{Assumption concentration:} All 58 \texttt{kani::assume} sites
+    reside inside \texttt{elysia-zfs/src/verify.rs} (37.2\% of the 156 total
+    ratchet sites in P2), narrowing symbolic inputs to fixed on-disk bit widths
+    such as 24-bit vdev IDs and 50-bit space-map TXG fields.
+  \item \textbf{Hardware coverage:} Physical multi-drive NVMe expansion,
+    resilvering, and fault-recovery ZTS runs on bare-metal Zen~5 hardware remain
+    pending dedicated bring-up; current parity checks run on image files.
+  \item \textbf{Throughput benchmarks:} Sustained sequential and random IOPS
+    comparisons against OpenZFS~2.4.5 across encrypted and compressed datasets
+    are deferred to the hardware evaluation phase.
+\end{enumerate}
 
 \section{Conclusion}
-Separating pure-safe OpenZFS protocol logic from block-device I/O enables
-end-to-end differential verification against OpenZFS~2.4.5 without sacrificing
-memory safety.
+Separating pure-safe OpenZFS protocol logic across 67{,}324 lines of
+\forbidunsafe{} Rust enables both bounded formal checking and end-to-end
+differential verification against OpenZFS~2.4.5 without forfeiting memory
+safety.
 
 \bibliographystyle{plain}
 \bibliography{references}
