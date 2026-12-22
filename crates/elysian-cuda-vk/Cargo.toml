@@ -15,5 +15,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 elysian-cuda-vk-core = { path = "../elysian-cuda-vk-core" }
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
 [lints.clippy]
 all = "warn"
