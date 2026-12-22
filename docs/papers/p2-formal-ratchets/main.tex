@@ -281,6 +281,17 @@ the 156 \texttt{kani::assume} sites categorized and justified, the baseline
 provides a transparent foundation for scaling formal assurance across the
 entire kernel.
 
+In Wave~41 (\texttt{elysian-realm\#106, \#107, \#110, \#111, \#112, \#116}),
+the same monotonic discipline extended to userspace: \texttt{nix/formal-toolchain/}
+pins Lean~4.35.0, \texttt{z3}, and \texttt{cvc5} across all five stack
+repositories without \texttt{elan} shims; \texttt{elysian-proof-referee}
+verifies \texttt{lean4export} NDJSON~3.1.0 proof artifacts independently under a
+strict axiom allowlist (\texttt{propext}, \texttt{Classical.choice},
+\texttt{Quot.sound}); Loom DPOR tests cover \texttt{elynix-store},
+\texttt{elynix-cargo-cas}, and \texttt{elysian-rt-exec}; and
+\texttt{scripts/run-verus.sh} executes 17 zero-escape Verus proofs over
+userspace media, GPU, ElyNix, referee, and AI co-pilot invariants.
+
 \bibliographystyle{plain}
 \bibliography{references}
 \end{document}

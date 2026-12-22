@@ -49,6 +49,8 @@ until opted in.
   corrupted or truncated blobs, lease/GC preservation of live and pinned roots,
   `dmabuf-nvme` descriptor alignment and overflow safety, and MCP lexical
   workspace confinement with rejection witnesses.
+- **Loom DPOR (`elysian-realm#112`, `DAB-759`)**: exhaustive concurrency
+  checks in `crates/elynix-cargo-cas/elynix-cargo-cas/src/loom_tests.rs`.
 - **Miri Tree Borrows** (leak detection enabled): runs all unit tests across
   both crates.
 - **Multi-worktree E2E (`nix/packages/cargo-cas-e2e/run_e2e.py`)**: builds a
