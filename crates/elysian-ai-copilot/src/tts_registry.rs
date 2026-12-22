@@ -7,6 +7,7 @@
 //! fallback, `Apache-2.0`).
 
 use crate::markup::{NormalizedMarkup, normalize_for_engine};
+use crate::omnivoice::{OmniVoiceConfig, OmniVoiceError, OmniVoiceSynthesizer};
 use crate::qwen3_tts::{AcousticDecoder, Qwen3Error, Qwen3TtsConfig};
 use crate::tts::{PipeWireSink, Qwen3TtsAdapter, TtsError, TtsSampleRate};
 
@@ -146,6 +147,8 @@ pub enum RegistryError {
     Synthesis(TtsError),
     /// Error from the pure-Rust `Qwen3-TTS` streaming backend.
     Qwen3Backend(Qwen3Error),
+    /// Error from the pure-Rust `OmniVoice` NAR diffusion LM backend.
+    OmniVoiceBackend(OmniVoiceError),
 }
 
 /// Request handed to a [`TtsEngine`] implementation.
@@ -213,6 +216,39 @@ impl TtsEngine for Qwen3TtsStreamingEngine {
         decoder
             .synthesize_into_sink(normalized_text, sink)
             .map_err(RegistryError::Qwen3Backend)
+    }
+}
+
+/// Pure-Rust `CC-BY-NC-4.0` `k2-fsa/OmniVoice` engine wired into [`TtsEngine`].
+#[derive(Debug, Clone, Copy)]
+pub struct OmniVoiceEngine {
+    cfg: OmniVoiceConfig,
+}
+
+impl OmniVoiceEngine {
+    /// Construct an `OmniVoice` NAR diffusion engine from `cfg`.
+    #[must_use]
+    pub const fn new(cfg: OmniVoiceConfig) -> Self {
+        Self { cfg }
+    }
+}
+
+impl TtsEngine for OmniVoiceEngine {
+    fn metadata(&self) -> TtsEngineMetadata {
+        engine_metadata(TtsEngineKind::OmniVoice)
+    }
+
+    fn synthesize(
+        &self,
+        normalized_text: &str,
+        _req: &TtsSynthesisRequest<'_>,
+        sink: &mut impl PipeWireSink,
+    ) -> Result<usize, RegistryError> {
+        let synth = OmniVoiceSynthesizer::new(self.cfg).map_err(RegistryError::OmniVoiceBackend)?;
+        synth
+            .synthesize_into_sink(normalized_text, sink)
+            .map(|r| r.frames_pushed)
+            .map_err(RegistryError::OmniVoiceBackend)
     }
 }
 
@@ -437,5 +473,40 @@ mod tests {
         assert_eq!(rep.markup.tags_stripped, 1);
         assert_eq!(rep.markup.overrides_stripped, 1);
         assert!(rep.frames_pushed >= 1);
+    }
+
+    #[test]
+    fn omnivoice_engine_enforces_profile_and_preserves_markup() {
+        let req = TtsSynthesisRequest {
+            text: "Test [sigh] [B EY1 S] [ni3 hao3]",
+            voice: "default",
+            speed: 1.0,
+        };
+        let mut sink = RecordingPipeWireSink::new(true);
+
+        // NonCommercial with attribution synthesizes and preserves tags/overrides.
+        let engine = OmniVoiceEngine::new(OmniVoiceConfig {
+            hop_samples: 32,
+            ..OmniVoiceConfig::default()
+        });
+        assert_eq!(engine.metadata().kind, TtsEngineKind::OmniVoice);
+        assert_eq!(engine.metadata().license, TtsEngineLicense::CcByNc4);
+        assert!(engine.metadata().supports_nonverbal_tags);
+        assert!(engine.metadata().supports_pronunciation_override);
+        let frames = engine.synthesize(req.text, &req, &mut sink).unwrap();
+        assert!(frames >= 1);
+        assert_eq!(sink.total_samples(), frames * 32);
+
+        // Commercial profile fails closed even when bypassing TtsEngineRegistry::select_engine.
+        let blocked = OmniVoiceEngine::new(OmniVoiceConfig {
+            profile: DistributionProfile::Commercial,
+            ..OmniVoiceConfig::default()
+        });
+        assert_eq!(
+            blocked.synthesize(req.text, &req, &mut sink),
+            Err(RegistryError::OmniVoiceBackend(
+                OmniVoiceError::ExcludedByCommercialProfile
+            ))
+        );
     }
 }

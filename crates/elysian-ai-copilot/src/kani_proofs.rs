@@ -3,6 +3,10 @@
 use crate::accessibility::next_selection_index;
 use crate::inference::{BackendAvailability, InferenceBackendKind, InferenceError, select_backend};
 use crate::markup::{OMNIVOICE_NONVERBAL_TAGS, is_omnivoice_nonverbal_tag};
+use crate::omnivoice::{
+    NarDiffusionCanvas, OmniVoiceConfig, OmniVoiceError, is_valid_language_tag_bytes,
+    unmasked_target_count,
+};
 use crate::policy::{
     ConfirmationState, ToolKind, ToolPolicyEngine, ToolRequest, can_execute_mutating,
 };
@@ -363,4 +367,87 @@ fn proof_qwen3_decoder_pcm_clamp_no_overflow() {
     } else {
         assert_eq!(out as i32, acc);
     }
+}
+
+#[kani::proof]
+fn proof_omnivoice_diffusion_schedule_monotone_and_bounded() {
+    let total_raw: u8 = kani::any();
+    let total = total_raw as usize;
+    let steps_raw: u8 = kani::any();
+    let total_steps = ((steps_raw % 16) + 1) as u16;
+    let s1_raw: u8 = kani::any();
+    let s1 = (s1_raw as u16) % total_steps;
+    let s2 = s1 + 1;
+
+    assert_eq!(unmasked_target_count(total, 0, total_steps), 0);
+    assert_eq!(
+        unmasked_target_count(total, total_steps, total_steps),
+        total
+    );
+    let c1 = unmasked_target_count(total, s1, total_steps);
+    let c2 = unmasked_target_count(total, s2, total_steps);
+    assert!(c1 <= c2);
+    assert!(c2 <= total);
+}
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn proof_omnivoice_canvas_mask_distinct_and_complete() {
+    let seed: u16 = kani::any();
+    let vocab_raw: u8 = kani::any();
+    let vocab = if vocab_raw == 0 { 1 } else { vocab_raw as u16 };
+    let mut canvas = NarDiffusionCanvas::new(2, 1, vocab).unwrap();
+    assert_eq!(canvas.masked_count(), 2);
+    assert!(!canvas.is_fully_unmasked());
+
+    let unmasked = canvas.run_all_steps(seed as u64, 2, vocab).unwrap();
+    assert_eq!(unmasked, 2);
+    assert!(canvas.is_fully_unmasked());
+    assert!(canvas.validate_unmasked(vocab));
+}
+
+#[kani::proof]
+fn proof_omnivoice_config_license_gate_fail_closed() {
+    let is_commercial: bool = kani::any();
+    let has_attr: bool = kani::any();
+    let vocab: u16 = kani::any();
+    let cfg = OmniVoiceConfig {
+        codec_vocab_size: vocab,
+        profile: if is_commercial {
+            DistributionProfile::Commercial
+        } else {
+            DistributionProfile::NonCommercial
+        },
+        cc_by_nc_attribution: if has_attr {
+            OMNIVOICE_CC_BY_NC_ATTRIBUTION
+        } else {
+            ""
+        },
+        ..OmniVoiceConfig::default()
+    };
+    let res = cfg.validate();
+    if is_commercial {
+        assert_eq!(res, Err(OmniVoiceError::ExcludedByCommercialProfile));
+    } else if !has_attr {
+        assert_eq!(res, Err(OmniVoiceError::MissingAttribution));
+    } else if vocab == 0 || vocab == u16::MAX {
+        assert_eq!(res, Err(OmniVoiceError::InvalidConfig));
+    } else {
+        assert_eq!(res, Ok(()));
+        assert!(cfg.mask_token_id() == vocab);
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn proof_omnivoice_language_tag_validator_boundaries() {
+    let b0: u8 = kani::any();
+    let b1: u8 = kani::any();
+    let two = [b0, b1];
+    let ok = is_valid_language_tag_bytes(&two);
+    assert_eq!(ok, b0.is_ascii_lowercase() && b1.is_ascii_lowercase());
+    assert!(!is_valid_language_tag_bytes(&[]));
+    assert!(!is_valid_language_tag_bytes(b"a"));
+    assert!(!is_valid_language_tag_bytes(b"en-"));
+    assert!(!is_valid_language_tag_bytes(b"en--US"));
 }
