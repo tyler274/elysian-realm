@@ -1,0 +1,12 @@
+[package]
+name = "elynix-compat"
+description = "Clean-room Nix wire-format primitives: Nix-Base32, FIPS 180-4 SHA-256, Base64, and StorePath hashing"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "elynix-narinfo"
+description = "Clean-room Nix .narinfo parser, fingerprint canonicalizer, and pure-Rust Ed25519 verifier"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+elynix-compat = { path = "../elynix-compat" }
+
+[dev-dependencies]
+elynix-drv = { path = "../elynix-drv" }
+elynix-nar = { path = "../elynix-nar" }
+
+[lints]
+workspace = true
