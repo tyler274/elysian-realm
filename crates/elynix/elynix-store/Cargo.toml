@@ -1,0 +1,15 @@
+[package]
+name = "elynix-store"
+description = "Clean-room Nix store layout, ACID valid-path DB, ZFS CoW backend trait, daemon 1.35/1.37 wire codec, and verified mark-and-sweep GC"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+elynix-compat = { path = "../elynix-compat" }
+
+[lints]
+workspace = true

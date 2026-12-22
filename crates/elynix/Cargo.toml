@@ -7,6 +7,7 @@ members = [
     "elynix-narinfo",
     "elynix-lang",
     "elynix-eval",
+    "elynix-store",
 ]
 
 [workspace.package]
