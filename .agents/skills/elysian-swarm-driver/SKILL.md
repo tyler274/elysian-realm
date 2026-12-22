@@ -1,64 +1,60 @@
 ---
 name: elysian-swarm-driver
-description: Multi-repo swarm orchestration playbook for the Elysian Realm OS stack (elysian-realm, Elysia, PhiLia093, ElyLD, ElyMalloc, and downstream nixos) — dynamically discovers live GitHub PRs, worktrees, and Linear milestones, enforces linear-pr-traceability and verifier/CI merge gates, and keeps parallel workers advancing the roadmap.
+description: Multi-repo swarm orchestration playbook for the ElyOS (Elysian-Realm) stack covering all 5 standalone repos and downstream nixos, Linear DAB-NNN traceability, the 4-tool formal verification gate (Verus, Loom, Kani, Lean 4), Miri leak-free checks, and strict signing/hygiene rules.
 ---
 
-# Elysian Realm Multi-Repo Swarm Driver
+# Elysian-Realm (ElyOS) Swarm Driver
 
-Playbook for coordinating parallel engineering agents across the five standalone
-**Elysian Realm** repositories plus downstream NixOS host configuration:
+Playbook for coordinating parallel agent swarms across the **ElyOS (Elysian-Realm Operating System)** stack without duplicating PRs, dropping follow-ups, or regressing formal invariants.
 
-- `tyler274/elysian-realm` — OS stack CLI, LiveUSB/ZFS provisioning, rootless OCI, post-quantum SSH, NixOS modules, oracles, book, papers, and release tooling.
-- `tyler274/Elysia` — Multi-architecture Linux-ABI-compatible Rust kernel (`x86_64`, `aarch64`, `riscv64`).
-- `tyler274/PhiLia093` — `no_std` UEFI Secure Boot & Boot-on-ZFS bootloader.
-- `tyler274/ElyLD` — Fast Rust ELF linker.
-- `tyler274/ElyMalloc` — Hardened `no_std` Rust memory allocator.
-- `tyler274/nixos` — Slim downstream host configuration consuming `inputs.elysian-realm`.
+## 1. Stack Repository Inventory
 
-Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Elysia Kernel, PhiLia093 UEFI, ElyLD, ElyMalloc & Hardware Matrix*) and companion storage/RT projects. Always pair this skill with `linear-pr-traceability`, `elysia-formal-concurrency`, and `elysian-semver-release`.
+| Repository | Default Branch | Role |
+| --- | --- | --- |
+| `tyler274/elysian-realm` | `main` | Umbrella OS stack CLI, NixOS modules/packages, Book (`docs/book`), unified formal toolchain (`?dir=nix/formal-toolchain`), `elynix`, `elysian-cuda-vk`, `elysian-ai-copilot`, `elysian-proof-referee` |
+| `tyler274/Elysia` | `master` | Pure-Rust kernel virtual workspace (`crates/kernel`, `crates/fs/*`, `crates/net/*`, `crates/drivers/*`, `crates/zfs/elysia-zfs`, `formal/{verus,lean}`) |
+| `tyler274/PhiLia093` | `main` | `#![no_std]` UEFI bootloader (`x86_64-unknown-uefi`, `aarch64-unknown-uefi`), BLS/UKI/Secure Boot/TPM2, `memtest`, `formal/{verus,lean}` |
+| `tyler274/ElyLD` | `main` | Parallel linker derived from Wild (`elyld`, `libelyld`, `elyld-hardening`, differential linker bench) |
+| `tyler274/ElyMalloc` | `main3` | Hardened `MI_SECURE` allocator (`elymalloc-core`, `elymalloc-c`, `vma-core`, `vma-c`) |
+| `tyler274/nixos` | `main` | Thin downstream host configuration (`cyrene.boot.usePhiLia093 = false` default) |
 
-## 1. Hard Guardrails
+Always clone fresh ephemeral workspaces under `/tmp/...` over **HTTPS** (`https://github.com/tyler274/<repo>.git`). Never modify protected working copies under `/home/luluco/code/*`.
 
-1. **Mandatory `linear-pr-traceability` & DCO 1.1**: Every PR maps to both a public GitHub issue (`Refs #NN` / `Closes #NN`, tracked on [Project V2 #1](https://github.com/users/tyler274/projects/1)) and a `DAB-NNN` ticket, uses the 6 canonical PR headings (`Summary`, `Traceability`, `Verification`, `Unverified`, `Impact`, `Safety`), and prefixes every `## Unverified` bullet with `[hardware-blocked]` (`DAB-638`) or `[followup-required: DAB-NNN]`. Every commit **must** carry a DCO 1.1 trailer via `git commit -s`.
-2. **PR-only protected default branches**: All 5 standalone repositories enforce PR-only default-branch rulesets. Never push directly to `main` / `main3`.
-3. **Zero AI attribution anywhere**: Never add `Co-Authored-By:` trailers, "Generated with..." lines, or agent attribution in commits, PRs, docs, or code. Use Conventional Commits.
-4. **Strict verifier & CI merge gate**: Every PR requires independent **verifier PASS** **and** **all GitHub Actions CI checks green** before squash-merge. Report only commands actually run on the exact PR `HEAD`.
-5. **Isolated worktrees only**: Never edit primary checkouts or unrelated user worktrees. Always fetch and push via explicit HTTPS (`https://github.com/tyler274/<repo>.git`).
-6. **Zero secrets & zero live publish**: Never commit keys, certs, tokens, or dirty logs. Publish to `crates.io` strictly via tagged GitHub Releases (`release-publish.yml`), never manually from agent shells.
-7. **Clean naming**: Use **Elysia**, **`PhiLia093`**, **`ElyLD`**, **`ElyMalloc`**, and **`elysian-*`** oracle names across all new code, docs, and workflows.
+## 2. Tracking, Signing & PR Governance
 
-## 2. Turn-0 Discovery Checklist
+- **Linear**: Team `DabneyMoe` (`DAB-NNN`, project `P-DAB-15`), GitHub Project V2 `#1`. Every branch and PR maps to a real `DAB-NNN` ticket before coding begins.
+- **Branches & Titles**: Lowercase `dab-<nnn>-<slug>` branch names; `[DAB-<nnn>] <type>(<scope>): <subject>` PR titles.
+- **Signatures & DCO**: Every commit must be SSH-signed with the Bitwarden ED25519 key (`git verify-commit HEAD` -> `Good "git" signature`) and carry DCO 1.1 `Signed-off-by: Tyler Port <4147075+tyler274@users.noreply.github.com>`.
+- **Zero AI attribution**: Never add `Co-Authored-By:` AI trailers or "Generated with" lines in commits, code, or PR descriptions.
+- **6 Canonical PR Sections**: `## Traceability`, `## Summary`, `## Verification`, `## Unverified`, `## Impact`, `## Safety` (plus unchecked `## Author readiness` checkbox for the human owner).
+- **Closing Gate (`linear-pr-traceability` Section 6 - No Orphaned Follow-Ups)**: Before marking any `DAB-NNN` ticket `Done`, every gap listed under `## Unverified` must be owned by a distinct **open** Linear ticket `DAB-MMM != DAB-NNN` (no self-referential `[followup-required: DAB-NNN]` tags on closing PRs).
 
-1. Query open PRs across the active repositories with `gh pr list --repo tyler274/<repo>`.
-2. Check active worktrees (`git worktree list`) and CI health (`gh pr checks`).
-3. Map each assigned slice to a `DAB-NNN` ticket/subticket and a disjoint set of files.
-4. Confirm reference hardware boundaries (**Cyrene** Zen 5 + RTX 5090, **ThinkPad P16 Gen 2 `21FA002TUS`**, **Surface Pro 11 `X1E80100`**).
+## 3. Mandatory 4-Tool Formal Verification & Concurrency Gate
 
-## 3. Standard Track Lifecycle
+Follow `.agents/skills/elysia-formal-concurrency/SKILL.md` whenever touching concurrency, lock-free state machines, unbounded invariants, parsers, or mathematical specifications:
 
-1. Create a fresh worktree off `origin/main` fetched over HTTPS (`tp/<wave>-<slug>`).
-2. Implement the minimal, strictly scoped change with clean `SAFETY:` invariants (prefer `#![forbid(unsafe_code)]`).
-3. Run host tests, `fmt`, `clippy --all-targets -- -D warnings`, Miri (Tree Borrows + strict provenance, leak detection ON), Kani (zero `kani::assume` where feasible), `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" cargo doc --no-deps --locked`, and apply the **`elysia-formal-concurrency`** 4-tool matrix (**Loom** for any `Atomic*`/lock-free/concurrent state, **Verus** for unbounded invariants, **Lean 4** for deep math/referee certificates). Missing Loom coverage on new/modified concurrent code is a **blocking** verifier finding unless explicitly waived with `[followup-required: DAB-NNN]`.
-4. **Pre-Close Follow-Up Audit Gate** (see `linear-pr-traceability` Section 6): before transitioning any `DAB-NNN` to `Done`, confirm every `## Unverified` gap across its merged PRs is owned by an **OPEN** `DAB-MMM != DAB-NNN` ticket (no self-referential `[followup-required: DAB-NNN]` tags on closing PRs).
-5. Commit with `git commit -s` (DCO 1.1 `Signed-off-by:`), Conventional Commits, `Refs #NN`, and `Refs DAB-NNN` (or `Closes` only when 100% of acceptance criteria are verified).
-6. Push via HTTPS, open PR with all 6 canonical headings, and hand off to the assigned verifier.
-7. After verifier PASS + CI green, squash-merge and remove the temporary worktree and branch.
+1. **Verus** (unbounded `forall N` inductive invariants): `formal/verus/*.rs`, `snake_case` module names, zero `assume`/`admit`/`unsafe`. Run `./scripts/run-verus.sh` (or `./hack/run-verus.sh` in `PhiLia093`).
+2. **Loom DPOR** (required on any new/modified `Atomic*`, `Ordering::*`, lock-free queue/ring, IRQ-to-waker bridge, or concurrent refcount): `RUSTFLAGS="--cfg loom" LOOM_MAX_PREEMPTIONS=2 cargo test --release --target x86_64-unknown-linux-gnu -p <crate> --lib loom_tests`.
+3. **Kani** (bounded bit-exact Rust model checking): `--solver cadical`, **zero `kani::assume`** in harnesses.
+4. **Miri** (strict-provenance Tree Borrows **with leak detection enabled**): `MIRIFLAGS="-Zmiri-tree-borrows -Zmiri-strict-provenance" cargo +nightly miri test` (do not pass `-Zmiri-ignore-leaks`).
+5. **Lean 4 `4.35.0` + `lean4export` NDJSON `3.1.0`**: Consume the unified flake `github:tyler274/elysian-realm?dir=nix/formal-toolchain` (zero `pkgs.elan`). Core Lean 4 only (no Mathlib, no `sorry`/`admit`/`axiom`/`unsafe`/`implemented_by`/`extern`; allowed axioms: `Classical.choice`, `Quot.sound`, `propext`). Never invoke `leanexport --version` (it blocks on stdin).
 
-## 4. Standing Per-Wave Book & Papers Sync Gate
+Also run `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" cargo doc --no-deps`, TCB audit, and proof ratchet scripts wherever present.
 
-Before marking any wave complete, run a documentation parity pass across the
-companion book and papers:
+## 4. Standing Repository Rules
 
-1. Update affected chapters under `docs/book/src/`, `docs/book/src/metrics-snapshot.md`
-   (together with `docs/references/metrics.json` and `scripts/sync-metrics.py`
-   when ratcheting the recorded kernel baseline), `docs/book/src/appendix-a-crates.md`,
-   and `docs/papers/p{1..8}-*/main.tex`.
-2. Distinguish *merged* work (citing exact merge SHAs) from *open / in-review*
-   or *queued* tracks, and separate pure-safe host tests, live VM/emulated
-   results, and pending bare-metal silicon gaps honestly.
-3. Enforce zero Unicode em dashes (`U+2014`) in `README.md` and `docs/book/README.md`
-   and avoid introducing em dashes in newly added book/paper prose.
-4. Confirm `python3 -B scripts/sync-metrics.py --check`,
-   `python3 -B scripts/sync-citations.py`, `python3 -B scripts/mdbook-cite.py --check`,
-   `mdbook build docs/book`, and `./scripts/check-no-curie-refs.sh --strict docs/`
-   all exit `0`.
+- **Crates.io READMEs (`DAB-740`)**: Every publishable crate (`publish != false`) requires a crisp, accurate, zero-em-dash `README.md` and `readme = "README.md"` in its `Cargo.toml`.
+- **Clean Naming (`DAB-741`)**: Zero stale legacy project names in docs, comments, code, or book chapters (preserve explicit upstream license/origin attribution only).
+- **Formatting**: Zero Unicode em dashes (`U+2014`) in new/modified READMEs, docs, PRs, and skill files.
+- **License**: Clean-room `MIT OR Apache-2.0` unless an upstream crate explicitly preserves a compatible license.
+- **Book & Papers Sync**: Update the relevant chapter under `docs/book/src/` in `elysian-realm` (and run `mdbook build docs/book`) whenever a wave lands a major user-visible subsystem or architectural change.
+- **Protected Paths & Defaults**: Never touch `/home/luluco/code/*`, `/boot`, `/efi`, `/var/lib/sbctl`, physical block devices/pools/NVRAM, or `hosts/cyrene/default.nix`. Keep `cyrene.boot.usePhiLia093 = false` as the safe default until explicit bare-metal cutover.
+- **Model Stability**: Respect user-chosen worker models (do not unilaterally switch models unless quota/error recovery requires it) and never ping canceled workers.
+- **Merge Gate**: Independent verifier `VERIFIED PASS` + 100% green CI required before `@shepherd` squash-merges.
+
+## 5. Parallel Swarm Loop
+
+1. **Discover** open PRs, default branch SHAs, active `/tmp/` clones, and Linear milestones before assigning work.
+2. **Partition** tracks with strictly disjoint file scopes (avoid concurrent edits to root `Cargo.{toml,lock}`, `flake.{nix,lock}`, `SUMMARY.md`, and `scripts/tcb-unsafe-audit.sh` unless sequenced).
+3. **Verify** every PR through an independent verifier agent who re-runs checks on the exact PR `HEAD`.
+4. **Land** via `@shepherd` once verified and all CI checks pass, clean up ephemeral `/tmp/` workspaces, and transition Linear tickets only after the Section 6 closing gate passes.
