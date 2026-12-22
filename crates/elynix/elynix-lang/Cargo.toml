@@ -1,0 +1,12 @@
+[package]
+name = "elynix-lang"
+description = "Clean-room Nix language lexer, AST, recursive-descent parser, and flake metadata helpers"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

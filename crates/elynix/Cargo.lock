@@ -11,6 +11,17 @@ name = "elynix-drv"
 version = "0.1.0"
 
 [[package]]
+name = "elynix-eval"
+version = "0.1.0"
+dependencies = [
+ "elynix-lang",
+]
+
+[[package]]
+name = "elynix-lang"
+version = "0.1.0"
+
+[[package]]
 name = "elynix-nar"
 version = "0.1.0"
 dependencies = [

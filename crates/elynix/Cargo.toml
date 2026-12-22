@@ -5,6 +5,8 @@ members = [
     "elynix-nar",
     "elynix-drv",
     "elynix-narinfo",
+    "elynix-lang",
+    "elynix-eval",
 ]
 
 [workspace.package]

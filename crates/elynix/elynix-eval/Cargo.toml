@@ -1,0 +1,15 @@
+[package]
+name = "elynix-eval"
+description = "Clean-room Nix bytecode compiler, lazy-thunk VM with blackholing, string contexts, and core builtins"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+elynix-lang = { path = "../elynix-lang" }
+
+[lints]
+workspace = true
