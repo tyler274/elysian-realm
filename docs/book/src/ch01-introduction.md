@@ -2,7 +2,9 @@
 
 Welcome to *The Design and Implementation of the Elysian Realm Operating System - As I've Written* by Tyler Port.
 
-**Elysia** is a multi-architecture, memory-safe operating system stack
+**Elysia** (part of **ElyOS**, the **Elysian-Realm Operating System** stack;
+see [`docs/MIRRORS.md`](../../MIRRORS.md) for canonical GitHub hosting and
+multi-forge mirrors) is a multi-architecture, memory-safe operating system stack
 targeting `x86_64`, `aarch64`, and `riscv64` with Linux ABI compatibility,
 end-to-end verified storage, sovereign networking, and hard real-time
 isolation. The book follows the proven subsystem-by-subsystem progression of

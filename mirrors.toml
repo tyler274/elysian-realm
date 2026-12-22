@@ -1,0 +1,124 @@
+# Canonical multi-forge mirror manifest for the ElyOS (Elysian-Realm Operating System) stack.
+# All pull requests, issues, releases, and SSH-signed commits originate on GitHub.
+
+[stack]
+short_name = "ElyOS"
+full_name = "Elysian-Realm Operating System"
+canonical_forge = "github"
+canonical_policy = "pr-issues-releases-originate-on-github"
+workflow_path = ".github/workflows/mirror.yml"
+
+[[repos]]
+name = "elysian-realm"
+role = "CLI, LiveUSB builder, ZFS provisioner, oracles, workstation profiles, book, and papers"
+canonical_url = "https://github.com/tyler274/elysian-realm"
+default_branch = "main"
+
+[repos.mirrors.gitlab]
+enabled_via = "MIRROR_GITLAB_URL / MIRROR_GITLAB_TOKEN"
+sync_mode = "push-ci"
+
+[repos.mirrors.codeberg]
+enabled_via = "MIRROR_CODEBERG_URL / MIRROR_CODEBERG_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitea]
+enabled_via = "MIRROR_GITEA_URL / MIRROR_GITEA_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitcode]
+enabled_via = "MIRROR_GITCODE_URL / MIRROR_GITCODE_TOKEN"
+sync_mode = "pull-or-push"
+notes = "GitCode / AtomCode regional mirror"
+
+[[repos]]
+name = "Elysia"
+role = "Standalone multi-architecture Linux-compatible Rust kernel"
+canonical_url = "https://github.com/tyler274/Elysia"
+default_branch = "master"
+
+[repos.mirrors.gitlab]
+enabled_via = "MIRROR_GITLAB_URL / MIRROR_GITLAB_TOKEN"
+sync_mode = "push-ci"
+
+[repos.mirrors.codeberg]
+enabled_via = "MIRROR_CODEBERG_URL / MIRROR_CODEBERG_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitea]
+enabled_via = "MIRROR_GITEA_URL / MIRROR_GITEA_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitcode]
+enabled_via = "MIRROR_GITCODE_URL / MIRROR_GITCODE_TOKEN"
+sync_mode = "pull-or-push"
+notes = "GitCode / AtomCode regional mirror"
+
+[[repos]]
+name = "PhiLia093"
+role = "Programmable UEFI bootloader for x86_64 and aarch64 (derived from Edera Sprout)"
+canonical_url = "https://github.com/tyler274/PhiLia093"
+default_branch = "main"
+
+[repos.mirrors.gitlab]
+enabled_via = "MIRROR_GITLAB_URL / MIRROR_GITLAB_TOKEN"
+sync_mode = "push-ci"
+
+[repos.mirrors.codeberg]
+enabled_via = "MIRROR_CODEBERG_URL / MIRROR_CODEBERG_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitea]
+enabled_via = "MIRROR_GITEA_URL / MIRROR_GITEA_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitcode]
+enabled_via = "MIRROR_GITCODE_URL / MIRROR_GITCODE_TOKEN"
+sync_mode = "pull-or-push"
+notes = "GitCode / AtomCode regional mirror"
+
+[[repos]]
+name = "ElyLD"
+role = "Incremental Rust ELF linker (derived from Wild)"
+canonical_url = "https://github.com/tyler274/ElyLD"
+default_branch = "main"
+
+[repos.mirrors.gitlab]
+enabled_via = "MIRROR_GITLAB_URL / MIRROR_GITLAB_TOKEN"
+sync_mode = "push-ci"
+
+[repos.mirrors.codeberg]
+enabled_via = "MIRROR_CODEBERG_URL / MIRROR_CODEBERG_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitea]
+enabled_via = "MIRROR_GITEA_URL / MIRROR_GITEA_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitcode]
+enabled_via = "MIRROR_GITCODE_URL / MIRROR_GITCODE_TOKEN"
+sync_mode = "pull-or-push"
+notes = "GitCode / AtomCode regional mirror"
+
+[[repos]]
+name = "ElyMalloc"
+role = "Unified kernel and userspace Rust allocator with mimalloc v3 C ABI"
+canonical_url = "https://github.com/tyler274/ElyMalloc"
+default_branch = "main3"
+
+[repos.mirrors.gitlab]
+enabled_via = "MIRROR_GITLAB_URL / MIRROR_GITLAB_TOKEN"
+sync_mode = "push-ci"
+
+[repos.mirrors.codeberg]
+enabled_via = "MIRROR_CODEBERG_URL / MIRROR_CODEBERG_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitea]
+enabled_via = "MIRROR_GITEA_URL / MIRROR_GITEA_TOKEN"
+sync_mode = "pull-or-push"
+
+[repos.mirrors.gitcode]
+enabled_via = "MIRROR_GITCODE_URL / MIRROR_GITCODE_TOKEN"
+sync_mode = "pull-or-push"
+notes = "GitCode / AtomCode regional mirror"
