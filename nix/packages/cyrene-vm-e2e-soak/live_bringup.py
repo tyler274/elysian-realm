@@ -158,17 +158,27 @@ class QemuConsole:
 
     def _read_loop(self) -> None:
         assert self.proc is not None and self.proc.stdout is not None
+        pending = ""
         with self.serial_log.open("wb") as log_fh:
             while True:
                 chunk = self.proc.stdout.read(4096)
                 if not chunk:
                     break
-                safe_text = redact(chunk.decode("utf-8", errors="replace"), self.secrets)
-                log_fh.write(safe_text.encode("utf-8", errors="replace"))
+                # Buffer by line so byte-at-a-time PTY echoes of secrets are
+                # always redacted before reaching disk.
+                pending += chunk.decode("utf-8", errors="replace")
+                while "\n" in pending:
+                    line, pending = pending.split("\n", 1)
+                    safe_line = redact(line + "\n", self.secrets)
+                    log_fh.write(safe_line.encode("utf-8", errors="replace"))
                 log_fh.flush()
                 with self._cond:
                     self._buf.extend(chunk)
                     self._cond.notify_all()
+            if pending:
+                safe_tail = redact(pending, self.secrets)
+                log_fh.write(safe_tail.encode("utf-8", errors="replace"))
+                log_fh.flush()
         with self._cond:
             self._closed = True
             self._cond.notify_all()
@@ -355,6 +365,24 @@ def build_cyrene_qemu_argv(
     else:
         argv.extend(["-boot", "order=c,menu=off"])
     return argv
+
+
+def type_text_via_qmp(qmp_sock: Path, text: str, *, press_enter: bool = True, delay_s: float = 0.08) -> None:
+    """Type lowercase alphanumeric text into the guest console via QMP `send-key`."""
+    with QmpClient(str(qmp_sock), timeout_sec=15.0) as qmp:
+        for ch in text:
+            if ch.islower() or ch.isdigit():
+                qcode = ch
+            elif ch == "-":
+                qcode = "minus"
+            elif ch == " ":
+                qcode = "spc"
+            else:
+                raise BringupError(f"unsupported character for QMP send-key: {ch!r}")
+            qmp.send_key([qcode], hold_time_ms=40)
+            time.sleep(delay_s)
+        if press_enter:
+            qmp.send_key(["ret"], hold_time_ms=60)
 
 
 def capture_screenshot(qmp_sock: Path, out_dir: Path, stem: str) -> dict[str, Any]:
@@ -591,7 +619,8 @@ def run_single_cycle(
     desktop_user: str = "elysian",
     launch_app: str = "konsole",
 ) -> dict[str, Any]:
-    is_kde = profile == "kde"
+    is_branded = profile == "kde-branded-interactive"
+    is_kde = profile in ("kde", "kde-branded-interactive")
     mem_mib = 6144 if is_kde else 4096
     disk_size = "16G" if is_kde else "8G"
     install_timeout = 600.0 if is_kde else 300.0
@@ -606,7 +635,8 @@ def run_single_cycle(
     _create_sparse_raw(qemu_img_bin, tgt1, disk_size)
 
     passphrase = secrets.token_urlsafe(18)
-    secrets_list = [passphrase]
+    user_pw = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz") for _ in range(12)) if is_branded else ""
+    secrets_list = [passphrase] + ([user_pw] if user_pw else [])
 
     swtpm = SwtpmProc(swtpm_bin, cycle_dir / "swtpm")
     phases: dict[str, Any] = {}
@@ -636,6 +666,9 @@ def run_single_cycle(
             live_con.start()
             _wait_for_live_root(live_con, timeout_s=240.0, label=f"c{cycle}-live-boot")
             screenshots["live_usb"] = capture_screenshot(live_qmp, out_dir, f"cycle-{cycle}-liveusb")
+            if is_branded:
+                # Stage 1 copy: keep canonical stage-liveusb.png alongside cycle-N-liveusb.png.
+                shutil.copyfile(out_dir / f"cycle-{cycle}-liveusb.png", out_dir / "stage-liveusb.png")
             phases["phase1_liveusb_boot"] = {
                 "status": "pass",
                 "duration_ms": round((time.monotonic() - p1_t0) * 1000.0, 1),
@@ -738,6 +771,35 @@ def run_single_cycle(
                 "probe_report": probe_report,
             }
 
+            if is_branded:
+                # Stage 3: Branded SDDM Wayland login screen -> real QMP send-key login.
+                p3b_t0 = time.monotonic()
+                boot_con.run_cmd(
+                    f"""set -euo pipefail
+for i in $(seq 1 90); do
+  if pgrep -f sddm-greeter-qt6 >/dev/null; then
+    break
+  fi
+  sleep 1
+done
+sleep 6
+pgrep -f sddm-greeter-qt6 >/dev/null || (echo "ERR: sddm-greeter-qt6 not running"; journalctl -b -u display-manager.service --no-pager -n 40; exit 1)
+ps aux | grep sddm-greeter || true
+journalctl -b -u display-manager.service --no-pager -n 25 || true
+printf '%s:%s\\n' '{desktop_user}' '{user_pw}' | chpasswd
+echo "SDDM_GREETER_READY"
+""",
+                    timeout_s=150.0,
+                    label=f"c{cycle}-sddm-ready",
+                )
+                screenshots["sddm_login"] = capture_screenshot(boot_qmp, out_dir, "stage-sddm-login")
+                # Type ephemeral lowercase password via real QMP send-key + Enter.
+                type_text_via_qmp(boot_qmp, user_pw, press_enter=True)
+                phases["phase3b_interactive_sddm_login"] = {
+                    "status": "pass",
+                    "duration_ms": round((time.monotonic() - p3b_t0) * 1000.0, 1),
+                }
+
             if is_kde:
                 p4b_t0 = time.monotonic()
                 # Wait for SDDM + KWin Wayland + Plasma 6 desktop + PipeWire to settle.
@@ -780,7 +842,7 @@ if [ "$READY" -ne 1 ]; then
   echo "=== KDE_DIAG_DIAG_DONE ==="
   exit 1
 fi
-sleep 12
+sleep 14
 echo "KDE_DESKTOP_READY WSOCK=$(basename "$WSOCK")"
 """,
                         timeout_s=180.0,
@@ -789,16 +851,36 @@ echo "KDE_DESKTOP_READY WSOCK=$(basename "$WSOCK")"
                 except BringupError:
                     capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-diag")
                     raise
-                screenshots["kde_desktop"] = capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-desktop")
+                desktop_stem = "stage-kde-desktop" if is_branded else f"cycle-{cycle}-desktop"
+                screenshots["kde_desktop"] = capture_screenshot(boot_qmp, out_dir, desktop_stem)
 
                 dtok = secrets.token_hex(4)
                 dbegin = f"__KDE_JSON_BEGIN_{dtok}__"
                 dend = f"__KDE_JSON_END_{dtok}__"
-                kde_out = boot_con.run_cmd(
-                    f"""set -euo pipefail
-UID_E=$(id -u {desktop_user})
-WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
-test -n "$WSOCK"
+                if is_branded:
+                    # Stage 5: Launch Konsole (system status) + Dolphin ($HOME on rpool/nixos/home).
+                    app_launch = f"""
+KONSOLE_BIN=$(command -v konsole)
+DOLPHIN_BIN=$(command -v dolphin)
+test -x "$KONSOLE_BIN" && test -x "$DOLPHIN_BIN"
+systemd-run --user -M {desktop_user}@ \
+  --setenv=WAYLAND_DISPLAY="$WSOCK" \
+  --setenv=QT_QPA_PLATFORM=wayland \
+  --setenv=XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  --unit=elysian-konsole-smoke -- "$KONSOLE_BIN" -e sh -c 'uname -a; echo ""; zpool status rpool; echo ""; zfs list rpool/nixos; echo ""; wpctl status | head -n 16; exec bash' >/dev/null 2>&1 || true
+sleep 2
+systemd-run --user -M {desktop_user}@ \
+  --setenv=WAYLAND_DISPLAY="$WSOCK" \
+  --setenv=QT_QPA_PLATFORM=wayland \
+  --setenv=XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  --unit=elysian-dolphin-smoke -- "$DOLPHIN_BIN" "/home/{desktop_user}" >/dev/null 2>&1 || true
+sleep 8
+pgrep -u "{desktop_user}" -f dolphin >/dev/null || (echo "ERR: dolphin not alive"; exit 1)
+"""
+                else:
+                    app_launch = f"""
 APP_BIN=$(command -v {launch_app})
 test -x "$APP_BIN"
 systemd-run --user -M {desktop_user}@ \
@@ -808,25 +890,84 @@ systemd-run --user -M {desktop_user}@ \
   --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
   --unit=elysian-app-smoke -- "$APP_BIN" >/dev/null 2>&1 || true
 sleep 6
+"""
+                kde_out = boot_con.run_cmd(
+                    f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
+test -n "$WSOCK"
+{app_launch}
 python3 -B /root/kde_desktop_probe.py --user {desktop_user} --wayland-socket "$WSOCK" --launch-app {launch_app} > /tmp/kde_probe.json || true
 printf '\\n%s%s\\n' '__KDE_JSON_' 'BEGIN_{dtok}__'
 cat /tmp/kde_probe.json
 printf '\\n%s%s\\n' '__KDE_JSON_' 'END_{dtok}__'
 """,
-                    timeout_s=120.0,
+                    timeout_s=150.0,
                     label=f"c{cycle}-kde-probe",
                 )
                 kde_report = _extract_marked_json(kde_out, dbegin, dend)
                 kde_errs = validate_kde_probe_report(kde_report)
                 if kde_errs:
                     raise BringupError(f"c{cycle}: invalid KDE probe report: {kde_errs}")
-                screenshots["kde_desktop_app"] = capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-desktop-app")
+                app_stem = "stage-userspace-apps" if is_branded else f"cycle-{cycle}-desktop-app"
+                screenshots["kde_desktop_app"] = capture_screenshot(boot_qmp, out_dir, app_stem)
                 kde_ok = kde_report.get("overall", {}).get("verdict") == "pass"
                 phases["phase4b_kde_desktop_probe"] = {
                     "status": "pass" if kde_ok else "fail",
                     "duration_ms": round((time.monotonic() - p4b_t0) * 1000.0, 1),
                     "kde_report": kde_report,
                 }
+
+                if is_branded:
+                    # Stage 6: Branded KDE lockscreen + unlock.
+                    p6_t0 = time.monotonic()
+                    boot_con.run_cmd(
+                        f"""set -euo pipefail
+SID=$(loginctl list-sessions --no-legend | awk '$3 == "{desktop_user}" && $5 != "" {{print $1; exit}}')
+if [ -z "$SID" ]; then
+  SID=$(loginctl list-sessions --no-legend | awk '$3 == "{desktop_user}" {{print $1; exit}}')
+fi
+test -n "$SID"
+loginctl lock-session "$SID"
+for i in $(seq 1 30); do
+  if pgrep -u "{desktop_user}" -f kscreenlocker_greet >/dev/null; then
+    break
+  fi
+  sleep 1
+done
+sleep 5
+pgrep -u "{desktop_user}" -f kscreenlocker_greet >/dev/null || (echo "ERR: kscreenlocker_greet not running"; exit 1)
+echo "KDE_LOCKED SID=$SID"
+""",
+                        timeout_s=90.0,
+                        label=f"c{cycle}-kde-lock",
+                    )
+                    screenshots["kde_lockscreen"] = capture_screenshot(boot_qmp, out_dir, "stage-kde-lockscreen")
+                    boot_con.run_cmd(
+                        f"""set -euo pipefail
+SID=$(loginctl list-sessions --no-legend | awk '$3 == "{desktop_user}" && $5 != "" {{print $1; exit}}')
+if [ -z "$SID" ]; then
+  SID=$(loginctl list-sessions --no-legend | awk '$3 == "{desktop_user}" {{print $1; exit}}')
+fi
+loginctl unlock-session "$SID"
+for i in $(seq 1 30); do
+  if ! pgrep -u "{desktop_user}" -f kscreenlocker_greet >/dev/null; then
+    break
+  fi
+  sleep 1
+done
+sleep 4
+! pgrep -u "{desktop_user}" -f kscreenlocker_greet >/dev/null || (echo "ERR: still locked"; exit 1)
+echo "KDE_UNLOCKED"
+""",
+                        timeout_s=60.0,
+                        label=f"c{cycle}-kde-unlock",
+                    )
+                    screenshots["kde_unlocked"] = capture_screenshot(boot_qmp, out_dir, "stage-kde-unlocked")
+                    phases["phase4c_lock_unlock"] = {
+                        "status": "pass",
+                        "duration_ms": round((time.monotonic() - p6_t0) * 1000.0, 1),
+                    }
             boot_con.poweroff_and_wait()
         finally:
             boot_con.poweroff_and_wait(timeout_s=10.0)
@@ -857,26 +998,32 @@ printf '\\n%s%s\\n' '__KDE_JSON_' 'END_{dtok}__'
 
 
 def render_markdown(summary: dict[str, Any]) -> str:
+    profile = summary.get("profile", "minimal")
     lines = [
-        "# Elysian Realm Live-VM Bring-Up Soak Report (`32A-vm-bringup`)",
+        f"# Elysian Realm Live-VM Bring-Up Soak Report (`profile={profile}`)",
         "",
         f"- **Schema:** `{summary['schema']}`",
         f"- **Overall:** **{summary['overall']['verdict'].upper()}** (`{summary['passed_cycles']}/{summary['total_cycles']}` cycles passed)",
         f"- **Decoy `agents` NVMe SHA-256 (pre-install):** `{summary['decoy_agents_sha256_initial']}`",
         f"- **IOMMU enabled:** `{summary['iommu_enabled']}`",
         "",
-        "| Cycle | Verdict | Duration (s) | LiveUSB Shot | Installed Shot | Anti-Clobber | Probes Passed |",
-        "| --- | --- | ---: | --- | --- | --- | --- |",
+        "| Cycle | Verdict | Duration (s) | LiveUSB Shot | Installed Shot | Desktop Shot | App Shot | Anti-Clobber | Probes Passed | KDE Audit |",
+        "| --- | --- | ---: | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for c in summary["cycles"]:
         pr = c["phases"].get("phase4_guest_hw_probe", {}).get("probe_report", {})
         pc = pr.get("counts", {})
         pstr = f"{pc.get('pass', 0)}/{pc.get('total', 0)}" if pc else "n/a"
+        kr = c["phases"].get("phase4b_kde_desktop_probe", {}).get("kde_report", {})
+        kc = kr.get("counts", {})
+        kstr = f"{kc.get('pass', 0)}/{kc.get('total', 0)}" if kc else "n/a"
         ac = "OK" if c["phases"]["phase5_anticlobber_and_cleanup"]["anti_clobber_ok"] else "FAIL"
         ls = Path(c["screenshots"]["live_usb"]["png"]).name if "live_usb" in c["screenshots"] else "n/a"
         ins = Path(c["screenshots"]["installed_boot"]["png"]).name if "installed_boot" in c["screenshots"] else "n/a"
+        dsk = Path(c["screenshots"]["kde_desktop"]["png"]).name if "kde_desktop" in c["screenshots"] else "n/a"
+        app = Path(c["screenshots"]["kde_desktop_app"]["png"]).name if "kde_desktop_app" in c["screenshots"] else "n/a"
         lines.append(
-            f"| {c['cycle']} | **{c['status'].upper()}** | {c['duration_ms'] / 1000.0:.1f} | `{ls}` | `{ins}` | {ac} | {pstr} |"
+            f"| {c['cycle']} | **{c['status'].upper()}** | {c['duration_ms'] / 1000.0:.1f} | `{ls}` | `{ins}` | `{dsk}` | `{app}` | {ac} | {pstr} | {kstr} |"
         )
     lines.append("")
     return "\n".join(lines)
@@ -894,7 +1041,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--cycles", type=int, default=3)
     p.add_argument("--out-dir", required=True)
     p.add_argument("--no-iommu", action="store_true")
-    p.add_argument("--profile", choices=("minimal", "kde"), default="minimal")
+    p.add_argument("--profile", choices=("minimal", "kde", "kde-branded-interactive"), default="minimal")
     p.add_argument("--desktop-user", default="elysian")
     p.add_argument("--launch-app", default="konsole")
     return p.parse_args(argv)
