@@ -103,7 +103,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 [[package]]
 name = "libkernel-ftmr"
 version = "0.2.2"
-source = "git+https://github.com/tyler274/moss-kernel.git?rev=13ea47946aa58a7e64d0e598692b7dd985713b75#13ea47946aa58a7e64d0e598692b7dd985713b75"
+source = "git+https://github.com/tyler274/Elysia.git?rev=13ea47946aa58a7e64d0e598692b7dd985713b75#13ea47946aa58a7e64d0e598692b7dd985713b75"
 dependencies = [
  "blake3",
  "loom",

@@ -9,8 +9,8 @@ Playbook for coordinating parallel engineering agents across the five standalone
 **Elysian Realm** repositories plus downstream NixOS host configuration:
 
 - `tyler274/elysian-realm` — OS stack CLI, LiveUSB/ZFS provisioning, rootless OCI, post-quantum SSH, NixOS modules, oracles, book, papers, and release tooling.
-- `tyler274/Elysia` (archived predecessor: `tyler274/moss-kernel`) — Multi-architecture Linux-ABI-compatible Rust kernel (`x86_64`, `aarch64`, `riscv64`).
-- `tyler274/PhiLia093` (archived predecessor: `tyler274/sprout`) — `no_std` UEFI Secure Boot & Boot-on-ZFS bootloader.
+- `tyler274/Elysia` — Multi-architecture Linux-ABI-compatible Rust kernel (`x86_64`, `aarch64`, `riscv64`).
+- `tyler274/PhiLia093` — `no_std` UEFI Secure Boot & Boot-on-ZFS bootloader.
 - `tyler274/ElyLD` — Fast Rust ELF linker.
 - `tyler274/ElyMalloc` — Hardened `no_std` Rust memory allocator.
 - `tyler274/nixos` — Slim downstream host configuration consuming `inputs.elysian-realm`.

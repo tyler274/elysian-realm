@@ -1,6 +1,6 @@
 r"""Opt-in Firecracker integration test for offline Moss directory imports.
 
-From the repo root with a tyler274/moss-kernel checkout at $MOSS:
+From the repo root with a tyler274/Elysia checkout at $MOSS:
 
     work=$(mktemp -d)
     git -C "$MOSS" archive d83757a4ccd075d2b70f3e9c12e3f462c62efc93 \

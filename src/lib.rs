@@ -57,7 +57,7 @@ pub const STACK_COMPONENTS: &[StackComponent] = &[
         name: "elysia",
         role: "kernel",
         repository: "https://github.com/tyler274/Elysia",
-        notes: "High-assurance, Linux-compatible Rust OS kernel (Elysia; tyler274/moss-kernel archived)",
+        notes: "High-assurance, Linux-compatible Rust OS kernel (Elysia)",
     },
     StackComponent {
         name: "sprout",
