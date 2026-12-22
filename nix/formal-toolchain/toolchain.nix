@@ -3,7 +3,10 @@
 # `lake`, `leanchecker`, `leanexport`, or `cadical` in offline/sandboxed shells.
 pkgs: {
   lean4 = pkgs.lean4;
-  packages = [ pkgs.lean4 ];
+  packages = [
+    pkgs.lean4
+    pkgs.jq
+  ];
   solvers = [
     pkgs.z3
     pkgs.cvc5
