@@ -87,3 +87,42 @@ measurement chain (`tpm2.stablePcr5`, UKI sections, and boot configuration),
 `eac-lockdown` read-only cmdline and `rkmod` module-signature enforcement, and
 double-build Nix reproducibility verification via `philia-rebuild-oracle` without
 committing any private keys, serial numbers, or partner tokens.
+
+## 13.6. Application Sandboxing & Confinement (`elysian.sandboxing`)
+
+To confine desktop and third-party applications alongside kernel-level
+mitigations, `nix/modules/app-sandboxing.nix` provides an opt-in NixOS module
+(`elysian.sandboxing.enable = false` by default) unifying five runtimes with
+AppArmor:
+
+- **Flatpak:** Enables `services.flatpak.enable` and `xdg.portal`
+  (`xdg-desktop-portal-kde` primary, `xdg-desktop-portal-gtk` fallback) with a
+  declarative global override at `/var/lib/flatpak/overrides/global` denying
+  `host`, `home`, and raw `x11` while allowing Wayland and PipeWire portals.
+- **Snaps (strict declarative confinement):** Because pinned `nixpkgs` does not
+  provide `services.snap.enable`, `elysian.sandboxing.snap` installs a
+  declarative AppArmor profile (`elysian-snap-strict`), cgroupv2 `MemoryMax`
+  scoping, `programs.fuse.enable`, and `elysian-snap-exec` confining strict
+  snaps inside unprivileged `bwrap`. Classic confinement is refused unless the
+  snap name appears explicitly in `allowClassicSnaps`.
+- **AppImage:** Wires `programs.appimage` (`binfmt` enabled by default) to
+  `elysian-appimage-run`, executing every AppImage inside unprivileged
+  `bubblewrap` (`--unshare-all --die-with-parent --new-session --tmpfs
+  $XDG_RUNTIME_DIR`, explicit Wayland/PipeWire sockets, isolated per-app home)
+  or optional Firejail backend.
+- **Firejail, Bubblewrap & AppArmor:** Provides Cyrene-compatible hardened
+  `programs.firejail` wrappers and `.local` fragments (`firefox`,
+  `signal-desktop`, `thunderbird`, `fractal`, `halloy`, `microsoft-edge` with
+  `noroot`, `nogroups`, `nonewprivs`, `seccomp`, `caps.drop all`, and
+  blacklists for `~/.ssh`, `/etc/shadow`, and `/var/lib/sbctl`), the
+  `elysian-bwrap-run` unprivileged profile generator, and
+  `security.apparmor.{enable, killUnconfinedConfinables} = true`.
+
+The standalone `#![no_std]` `#![forbid(unsafe_code)]` crate
+`crates/elysian-sandbox-policy/` formalizes profile and path-grant evaluation
+with zero-`kani::assume` Kani proofs ensuring no untrusted profile can acquire
+host `/` read-write access, `~/.ssh`, `/etc/shadow`, or classic unconfined Snap
+execution without an explicit allowlist. `nix/packages/app-sandbox-oracle/`
+pairs Nix evaluation tests with a live unprivileged `bwrap` smoke test verifying
+blocked access to a canary `~/.ssh`, host `/etc/shadow`, and host runtime
+sockets.
