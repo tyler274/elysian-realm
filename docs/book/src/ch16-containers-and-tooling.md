@@ -85,3 +85,25 @@ standalone `tyler274/Elysia` URL alignment (`#54`), and Release-tied
 SemVer 2.0.0 `crates.io` publishing (`release-publish.yml` and
 `semver-check.yml`). Live `pod.sock` IPC and kernel `DatasetLease` ioctl
 bindings remain tracked follow-ups.
+
+## 16.6. Modern DRM-KMS Boot Console & Sanitized Clipboard Bridge
+
+To modernize interactive VT and recovery consoles without weakening isolation,
+Wave 39B (`DAB-732`) adds an opt-in NixOS module and companion userspace helper:
+
+- **`nix/modules/modern-console.nix` (`elysian.console.modern.enable = false`
+  by default):** Configures `services.kmscon` using modern `services.kmscon.config`
+  (never deprecated `extraConfig`) with TrueType/Nerd Font HiDPI scaling
+  (`1x`/`2x`/`3x`), 24-bit TrueColor (`COLORTERM=truecolor`), bounded scrollback
+  and search, `libseat` unprivileged seat handling, mouse selection and
+  `Ctrl+Shift+C`/`V` shortcut metadata, WCAG AAA (`>= 7:1`) high-contrast
+  palette toggling matching `PhiLia093`, and clean Plymouth handoff
+  (`after = [ "plymouth-quit-wait.service" ]`).
+- **`nix/packages/elysian-console-bridge/` (`elysian-clipboard-bridge`):**
+  Pure Python 3 standard-library utility providing a strictly bounded OSC 52
+  encoder/decoder (max-size cap up to `1 MiB`, default `64 KiB`; rejects
+  invalid selections, invalid UTF-8, and C0/C1/ESC/BEL/DEL control bytes),
+  fail-closed Wayland clipboard forwarding (`skipped:no-wayland-clipboard` when
+  headless), and a read-only single-line console status bar reporting ZFS pool
+  health, active NixOS generation, latest rollback snapshot hint, network IP,
+  and keyboard layout.
