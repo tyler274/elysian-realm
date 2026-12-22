@@ -104,6 +104,102 @@ class LiveBringupTests(unittest.TestCase):
         self.assertIn("9/9", md)
         self.assertIn("cycle-3-installed.png", md)
 
+    def test_usb_passthrough_argv_and_normalization(self) -> None:
+        self.assertEqual(lb.normalize_usb_vidpid("0xABCD:0x0042"), "abcd:0042")
+        with self.assertRaises(lb.SafetyError):
+            lb.normalize_usb_vidpid("not-a-usb-id")
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            argv = lb.build_cyrene_qemu_argv(
+                qemu_bin="qemu-system-x86_64",
+                ovmf_code=d / "OVMF_CODE.fd",
+                ovmf_vars=d / "OVMF_VARS.fd",
+                tpm_sock=d / "swtpm.sock",
+                qmp_sock=d / "qmp.sock",
+                tgt0=d / "tgt0.raw",
+                tgt1=d / "tgt1.raw",
+                decoy_agents=None,
+                iso_path=None,
+                seed_squashfs=None,
+                usb_passthrough=["0xABCD:0001", "1234:5678"],
+            )
+            self.assertIn("usb-host,bus=xhci.0,vendorid=0xabcd,productid=0x0001", argv)
+            self.assertIn("usb-host,bus=xhci.0,vendorid=0x1234,productid=0x5678", argv)
+            with self.assertRaises(lb.SafetyError):
+                lb.build_cyrene_qemu_argv(
+                    qemu_bin="qemu-system-x86_64",
+                    ovmf_code=d / "OVMF_CODE.fd",
+                    ovmf_vars=d / "OVMF_VARS.fd",
+                    tpm_sock=d / "swtpm.sock",
+                    qmp_sock=d / "qmp.sock",
+                    tgt0=d / "tgt0.raw",
+                    tgt1=d / "tgt1.raw",
+                    decoy_agents=None,
+                    iso_path=None,
+                    seed_squashfs=None,
+                    usb_passthrough=["1d6b:0002"],
+                )
+
+    def test_validate_usb_passthrough_fail_closed_guards(self) -> None:
+        # Root hub vendor and hub device class are unconditionally refused.
+        for vp in ("1d6b:0002", "1d6b:0003"):
+            with self.assertRaises(lb.SafetyError):
+                lb.validate_usb_passthrough([vp], allow_hid=True, usb_devices=[])
+        hub = [{"vidpid": "aaaa:0001", "device_class": "09", "interfaces": [], "sysfs_dir": ""}]
+        with self.assertRaises(lb.SafetyError):
+            lb.validate_usb_passthrough(["aaaa:0001"], allow_hid=True, usb_devices=hub)
+
+        # Caller-supplied blocklist rejects even when --allow-hid is set.
+        with self.assertRaises(lb.SafetyError):
+            lb.validate_usb_passthrough(
+                ["bbbb:0002"],
+                blocked_vidpids=["BBBB:0002"],
+                allow_hid=True,
+                usb_devices=[],
+            )
+
+        # USB mass-storage device backing a mounted partition or ZFS member is refused.
+        msd = [
+            {
+                "vidpid": "cccc:0003",
+                "device_class": "00",
+                "interfaces": [("08", "06", "50")],
+                "sysfs_dir": "/fake/msd",
+            }
+        ]
+        with self.assertRaises(lb.SafetyError):
+            lb.validate_usb_passthrough(
+                ["cccc:0003"],
+                usb_devices=msd,
+                mounted_devs={"/dev/sdz1"},
+                zfs_members=set(),
+                msd_backing_fn=lambda _: ["/dev/sdz", "/dev/sdz1"],
+            )
+        with self.assertRaises(lb.SafetyError):
+            lb.validate_usb_passthrough(
+                ["cccc:0003"],
+                usb_devices=msd,
+                mounted_devs=set(),
+                zfs_members={"/dev/sdz1"},
+                msd_backing_fn=lambda _: ["/dev/sdz", "/dev/sdz1"],
+            )
+
+        # HID boot keyboard/mouse blocked by default, allowed with --allow-hid.
+        kbd = [
+            {
+                "vidpid": "dddd:0004",
+                "device_class": "00",
+                "interfaces": [("03", "01", "01")],
+                "sysfs_dir": "",
+            }
+        ]
+        with self.assertRaises(lb.SafetyError):
+            lb.validate_usb_passthrough(["dddd:0004"], allow_hid=False, usb_devices=kbd)
+        self.assertEqual(
+            lb.validate_usb_passthrough(["dddd:0004", "DDDD:0004"], allow_hid=True, usb_devices=kbd),
+            ["dddd:0004"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
