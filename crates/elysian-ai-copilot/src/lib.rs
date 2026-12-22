@@ -10,6 +10,7 @@
 pub mod accessibility;
 pub mod inference;
 pub mod markup;
+pub mod omnivoice;
 pub mod policy;
 pub mod qwen3_tts;
 pub mod tts;
