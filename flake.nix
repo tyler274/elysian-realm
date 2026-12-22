@@ -195,6 +195,9 @@
       elysian-cyrene-bootnext-preflight = (pkgs.callPackage ./nix/packages/cyrene-bootnext-preflight { }).elysian-cyrene-bootnext-preflight;
       elysian-zfs-torture = (pkgs.callPackage ./nix/packages/zfs-torture { }).elysian-zfs-torture;
       elysian-scratch-hw-torture = pkgs.callPackage ./nix/packages/scratch-hw-torture { };
+      philia-rebuild-oracle = pkgs.callPackage ./nix/packages/philia-rebuild-oracle {
+        philiaNixosTool = philia093.packages.${system}.philia093-nixos-tool;
+      };
 
       live-usb-zfs-harness = pkgs.writeShellScriptBin "elysian-live-usb-zfs-harness" ''
         export PATH="${
@@ -237,6 +240,7 @@
         philia093 = ./nix/modules/sprout.nix;
         # Compatibility alias for pre-PhiLia093 consumers.
         sprout = ./nix/modules/sprout.nix;
+        elysia-dualboot = ./nix/modules/elysia-dualboot.nix;
         sshd = ./nix/modules/sshd.nix;
         workstation-cyrene = ./nix/profiles/workstations/cyrene/default.nix;
         workstation-thinkpad-p16-gen2 = ./nix/profiles/workstations/thinkpad-p16-gen2/default.nix;
@@ -299,6 +303,7 @@
           elysian-cyrene-bootnext-preflight
           elysian-zfs-torture
           elysian-scratch-hw-torture
+          philia-rebuild-oracle
           ;
       };
 
@@ -344,6 +349,7 @@
         elysian-cyrene-bootnext-preflight = mkApp elysian-cyrene-bootnext-preflight;
         elysian-zfs-torture = mkApp elysian-zfs-torture;
         elysian-scratch-hw-torture = mkApp elysian-scratch-hw-torture;
+        philia-rebuild-oracle = mkApp philia-rebuild-oracle;
       };
 
       devShells.${system}.default = pkgs.mkShell {
@@ -379,6 +385,7 @@
           elysian-cyrene-bootnext-preflight
           elysian-zfs-torture
           elysian-scratch-hw-torture
+          philia-rebuild-oracle
           ;
       };
 
