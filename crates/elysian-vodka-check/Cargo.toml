@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "elysian-vodka-check"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe GPU, Vulkan, SHA256SUMS.txt, and bubblewrap mount policy verifier for Elysia gaming stacks"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+
+[[bin]]
+name = "elysian-vodka-check"
+path = "src/main.rs"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[lints.clippy]
+all = "warn"
