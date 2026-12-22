@@ -7,7 +7,7 @@ Realtek RTL8126 5GbE, dual-NVMe encrypted ZFS `rpool`).
 
 ## Safety Invariants (Non-Negotiable)
 
-- **`cyrene.boot.useSprout = false`** remains the default in `hosts/cyrene/default.nix`.
+- **`elysian.boot.usePhiLia093 = false`** (legacy alias **`cyrene.boot.useSprout = false`**) remains the default in `hosts/cyrene/default.nix`.
 - **Never** modify or delete Lanzaboote's existing NVRAM `BootXXXX` entry or
   `/EFI/systemd/systemd-bootx64.efi`.
 - **Never** read or copy private key material under `/var/lib/sbctl/keys/*`.
@@ -77,4 +77,4 @@ The collector:
    preserved `\EFI\systemd\systemd-bootx64.efi` entry in UEFI setup.
 2. Confirm `efibootmgr -v` matches `~/pre-trial-efibootmgr.txt`.
 3. Confirm `zpool status -x rpool` reports `pool 'rpool' is healthy`.
-4. Confirm `cyrene.boot.useSprout = false` remains intact in `hosts/cyrene/default.nix`.
+4. Confirm `elysian.boot.usePhiLia093 = false` (or legacy `cyrene.boot.useSprout = false`) remains intact in `hosts/cyrene/default.nix`.

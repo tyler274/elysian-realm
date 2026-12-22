@@ -38,9 +38,20 @@ mod tests {
         let tools = handle_mcp_request(&idx, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
         assert!(tools.to_compact_string().contains("search_options"));
 
+        let search_primary = handle_mcp_request(
+            &idx,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_options","arguments":{"query":"usePhiLia093"}}}"#,
+        );
+        assert!(
+            search_primary
+                .to_compact_string()
+                .contains("elysian.boot.usePhiLia093")
+        );
+        assert!(search_primary.to_compact_string().contains("false"));
+
         let search = handle_mcp_request(
             &idx,
-            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_options","arguments":{"query":"useSprout"}}}"#,
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"search_options","arguments":{"query":"useSprout"}}}"#,
         );
         assert!(search.to_compact_string().contains("cyrene.boot.useSprout"));
         assert!(search.to_compact_string().contains("false"));

@@ -3,7 +3,7 @@
 
 Validates Stage 0 readiness without modifying host `/var/lib/sbctl`, `/boot`,
 or bare-metal UEFI NVRAM:
-  - `cyrene_use_sprout_default`: confirms `cyrene.boot.useSprout = false`.
+  - `cyrene_use_sprout_default`: confirms `elysian.boot.usePhiLia093` (and legacy `useSprout`) = `false`.
   - `cyrene_sprout_eval`: checks evaluated `sprout-nixos-static.json`
     (`arch == x86_64`, `configuration_limit == 20`, `extra_profiles.moss`).
   - `sprout_nixos_tool_elyld`: checks `.comment` artifact carries `Linker: ElyLD `.
@@ -38,11 +38,18 @@ def check_use_sprout_default(raw: str | None) -> dict:
     if raw is None or raw == "":
         return {"check": "cyrene_use_sprout_default", "status": "skipped:not-provided"}
     if raw.lower() == "false":
-        return {"check": "cyrene_use_sprout_default", "status": "pass", "detail": "cyrene.boot.useSprout == false"}
+        return {
+            "check": "cyrene_use_sprout_default",
+            "status": "pass",
+            "detail": "elysian.boot.usePhiLia093 (legacy cyrene.boot.useSprout) == false",
+        }
     return {
         "check": "cyrene_use_sprout_default",
         "status": "fail",
-        "detail": f"cyrene.boot.useSprout must stay false during Stage 0 preflight (got {raw!r})",
+        "detail": (
+            "elysian.boot.usePhiLia093 (legacy cyrene.boot.useSprout) must stay "
+            f"false during Stage 0 preflight (got {raw!r})"
+        ),
     }
 
 

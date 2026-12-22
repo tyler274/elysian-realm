@@ -72,13 +72,24 @@ def _read_cpu_flags(cpuinfo: Path = Path("/proc/cpuinfo")) -> set[str]:
 
 def check_use_sprout_default(raw: str | None) -> dict[str, Any]:
     if raw is None or raw == "":
-        return {"check": "cyrene_use_sprout_default", "status": "skipped:not-provided", "detail": "useSprout default not passed"}
+        return {
+            "check": "cyrene_use_sprout_default",
+            "status": "skipped:not-provided",
+            "detail": "usePhiLia093/useSprout default not passed",
+        }
     if raw.lower() == "false":
-        return {"check": "cyrene_use_sprout_default", "status": "pass", "detail": "cyrene.boot.useSprout == false"}
+        return {
+            "check": "cyrene_use_sprout_default",
+            "status": "pass",
+            "detail": "elysian.boot.usePhiLia093 (legacy cyrene.boot.useSprout) == false",
+        }
     return {
         "check": "cyrene_use_sprout_default",
         "status": "fail",
-        "detail": f"cyrene.boot.useSprout must stay false during Stage 1 preflight (got {raw!r})",
+        "detail": (
+            "elysian.boot.usePhiLia093 (legacy cyrene.boot.useSprout) must stay "
+            f"false during Stage 1 preflight (got {raw!r})"
+        ),
     }
 
 

@@ -14,7 +14,7 @@ pub const MCP_SERVER_NAME: &str = "elysian-mcp-nixos-offline";
 /// Indexed NixOS / Elysian configuration option entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OptionEntry {
-    /// Fully qualified attribute path (e.g. `cyrene.boot.useSprout`).
+    /// Fully qualified attribute path (e.g. `elysian.boot.usePhiLia093`).
     pub name: String,
     /// NixOS option type description.
     pub option_type: String,
@@ -46,10 +46,17 @@ impl OptionIndex {
     pub fn builtin_elysian() -> Self {
         let mut idx = Self::new();
         idx.insert(OptionEntry {
+            name: "elysian.boot.usePhiLia093".into(),
+            option_type: "bool".into(),
+            default_value: "false".into(),
+            description: "Opt-in PhiLia093 UEFI Boot-on-ZFS Stage-1 selector (derived from Edera Sprout, Apache-2.0; remains false by default; legacy alias cyrene.boot.useSprout).".into(),
+            source: "elysian-realm/nixos".into(),
+        });
+        idx.insert(OptionEntry {
             name: "cyrene.boot.useSprout".into(),
             option_type: "bool".into(),
             default_value: "false".into(),
-            description: "Opt-in PhiLia093 UEFI Boot-on-ZFS Stage-1 selector (derived from Edera Sprout, Apache-2.0; remains false by default).".into(),
+            description: "Legacy compatibility alias for elysian.boot.usePhiLia093 (remains false by default).".into(),
             source: "elysian-realm/nixos".into(),
         });
         idx.insert(OptionEntry {

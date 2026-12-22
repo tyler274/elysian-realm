@@ -7,7 +7,7 @@ primary ESP, `rpool`, `agents`, `/var/lib/sbctl`, or `hosts/cyrene/default.nix`.
 
 ## Hard Safety Invariants
 
-- **`cyrene.boot.useSprout = false`** remains unchanged in `hosts/cyrene/default.nix`.
+- **`elysian.boot.usePhiLia093 = false`** (legacy alias **`cyrene.boot.useSprout = false`**) remains unchanged in `hosts/cyrene/default.nix`.
 - Primary Lanzaboote (`\EFI\systemd\systemd-bootx64.efi`) stays untouched and
   remains the permanent default in `BootOrder`.
 - Never run `efibootmgr --bootnext`, `--create`, `--delete-bootnum`, or

@@ -63,13 +63,13 @@ pub const STACK_COMPONENTS: &[StackComponent] = &[
         name: "sprout",
         role: "bootloader",
         repository: "https://github.com/tyler274/PhiLia093",
-        notes: "PhiLia093 UEFI Secure Boot + Boot-on-ZFS bootloader (derived from Edera Sprout, Apache-2.0; opt-in, useSprout = false default; compatibility alias)",
+        notes: "PhiLia093 UEFI Secure Boot + Boot-on-ZFS bootloader (derived from Edera Sprout, Apache-2.0; opt-in, usePhiLia093 = false default; compatibility alias)",
     },
     StackComponent {
         name: "philia093",
         role: "bootloader-crate",
         repository: "https://github.com/tyler274/PhiLia093",
-        notes: "PhiLia093 UEFI bootloader (derived from Edera Sprout, Apache-2.0; useSprout = false default)",
+        notes: "PhiLia093 UEFI bootloader (derived from Edera Sprout, Apache-2.0; usePhiLia093 = false default)",
     },
     StackComponent {
         name: "elymalloc",

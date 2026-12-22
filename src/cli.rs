@@ -2242,6 +2242,10 @@ mod tests {
         assert!(res.is_ok(), "{res:?}");
         assert!(out.contains("/tmp/m.efi"));
 
+        let (res, out) = run(&["live-ai", "search", "--query", "usePhiLia093", "--json"]);
+        assert!(res.is_ok(), "{res:?}");
+        assert!(out.contains("elysian.boot.usePhiLia093"));
+
         let (res, out) = run(&["live-ai", "search", "--query", "useSprout", "--json"]);
         assert!(res.is_ok(), "{res:?}");
         assert!(out.contains("cyrene.boot.useSprout"));

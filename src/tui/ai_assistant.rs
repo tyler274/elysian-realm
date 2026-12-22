@@ -340,7 +340,7 @@ mod tests {
     fn mock_weights_rmcp_chat_tts_and_tui_overlay_e2e() {
         let mut ai = AiAssistantState::new();
         assert_eq!(
-            ai.ask_offline(WizardStep::Bootloader, "useSprout"),
+            ai.ask_offline(WizardStep::Bootloader, "usePhiLia093"),
             Err(BackendError::Unavailable)
         );
         assert_eq!(
@@ -350,9 +350,15 @@ mod tests {
         ai.load_mock_weights(DEFAULT_MOCK_WEIGHTS_ID, 256 * 1024 * 1024)
             .unwrap();
         ai.toggle_visible();
-        let reply = ai.ask_offline(WizardStep::Bootloader, "useSprout").unwrap();
-        assert!(reply.contains("cyrene.boot.useSprout"));
+        let reply = ai
+            .ask_offline(WizardStep::Bootloader, "usePhiLia093")
+            .unwrap();
+        assert!(reply.contains("elysian.boot.usePhiLia093"));
         assert!(ai.last_wav_bytes > 44);
+        assert_eq!(
+            ai.query_option("elysian.boot.usePhiLia093").as_deref(),
+            Some("elysian.boot.usePhiLia093=false")
+        );
         assert_eq!(
             ai.query_option("cyrene.boot.useSprout").as_deref(),
             Some("cyrene.boot.useSprout=false")
@@ -373,7 +379,7 @@ mod tests {
         let buf = terminal.backend().buffer();
         let screen: String = buf.content().iter().map(|c| c.symbol()).collect();
         assert!(screen.contains("Offline AI Assistant"));
-        assert!(screen.contains("useSprout"));
+        assert!(screen.contains("usePhiLia093"));
         assert!(!screen.chars().any(char::is_control));
 
         // Disabling TTS zeroes wav output cleanly.

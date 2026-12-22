@@ -204,7 +204,7 @@ def run_plan_suite(
         }
     )
 
-    # 3. Install plan keeps useSprout=false by default and includes zdb check when requested.
+    # 3. Install plan keeps usePhiLia093 (legacy useSprout) = false by default and includes zdb check when requested.
     install_plan = _check_json_plan(
         elysian_bin,
         ["install", "plan", "--profile", "cyrene", "--verify-zdb", "--json"],

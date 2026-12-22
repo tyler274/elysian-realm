@@ -9,7 +9,7 @@ parity checks.
 
 - **`rpool` stays strictly read-only** (`readonly=on`, `sectors_written_delta == 0`).
 - **NixOS fallback remains the primary default boot target** (`nixos_default_boot: true`,
-  `bootnext_only: true`, `cyrene.boot.useSprout = false`).
+  `bootnext_only: true`, `elysian.boot.usePhiLia093 = false` / legacy `cyrene.boot.useSprout = false`).
 - **Never** modify `BootOrder`, delete existing Lanzaboote NVRAM entries, or read
   private key material under `/var/lib/sbctl/keys/*`.
 - **Both** a **Tier D scratch soak** certificate (`RPOOL_19_FEATURES` parity) and

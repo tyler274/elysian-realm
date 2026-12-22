@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="assets/elysian-realm-emblem.png" alt="Elysian-Realm — Hi♪ Love Elf♥ emblem" width="240" />
+<img src="assets/elysian-realm-emblem.png" alt="Elysian-Realm - Hi♪ Love Elf♥ emblem" width="240" />
 
 # Elysian-Realm
 
-**Hi♪ Love Elf♥ — Sovereign OS Stack CLI, Oracles, LiveUSB & Workstation Profiles**
+**Hi♪ Love Elf♥: Sovereign OS Stack CLI, Oracles, LiveUSB & Workstation Profiles**
 
 [![Language](https://img.shields.io/badge/Rust-forbid(unsafe__code)-f4a6c6?style=for-the-badge&labelColor=2e1e48)](src/lib.rs)
 [![Book](https://img.shields.io/badge/Book-As%20I've%20Written-c98cff?style=for-the-badge&labelColor=2e1e48)](docs/book/src/SUMMARY.md)
@@ -27,7 +27,7 @@ for the interactive LiveUSB installer TUI).
 ## Stack Components
 
 - **Kernel**: [Elysia](https://github.com/tyler274/Elysia) *(Miss Pink Elf♪; standalone repository derived from `hexagonal-sun/moss-kernel`)*
-- **Bootloader**: [PhiLia093](https://github.com/tyler274/PhiLia093) *(Hi♪ Love Elf♥; opt-in Boot-on-ZFS derived from Edera Sprout, Apache-2.0; `useSprout = false` by default)*
+- **Bootloader**: [PhiLia093](https://github.com/tyler274/PhiLia093) *(Hi♪ Love Elf♥; opt-in Boot-on-ZFS derived from Edera Sprout, Apache-2.0; `usePhiLia093 = false` by default, legacy `useSprout` alias preserved)*
 - **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc) *(Hi♪ Love Elf♥; standalone repo)*
 - **Linker**: [ElyLD](https://github.com/tyler274/ElyLD) *(Miss Pink Elf♪; standalone repo)*
 - **OS Stack & Tooling**: `elysian-realm` (this repository)
@@ -42,8 +42,8 @@ for the interactive LiveUSB installer TUI).
 
 ## Companion Book & Papers
 
-- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port — [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (17 chapters, Foreword, Preface, Appendix A, Glossary, Citation Index, Colophon)
-- **Companion arXiv-ready paper drafts (P1–P8)** — [`docs/papers/`](docs/papers/)
+- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (17 chapters, Foreword, Preface, Appendix A, Glossary, Citation Index, Colophon)
+- **Companion arXiv-ready paper drafts (P1–P8)**: [`docs/papers/`](docs/papers/)
 
 ## CLI Overview
 
@@ -101,12 +101,13 @@ elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
 - **Deadlock-free swap**: ZVOL swap is refused by default; profiles default to
   Tier-0 `zswap` (`zstd`/`zsmalloc`) + Tier-1 encrypted raw/RAID1 swap.
 - **PhiLia093 opt-in gate**: `nix/modules/sprout.nix` defaults
-  `elysian.boot.useSprout` (and its `cyrene.boot.useSprout` alias) to `false`.
+  `elysian.boot.usePhiLia093` (and its legacy `elysian.boot.useSprout`,
+  `cyrene.boot.usePhiLia093`, and `cyrene.boot.useSprout` aliases) to `false`.
 
 ## Migrated Nix Definitions
 
 - `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias)
-- `nix/modules/sprout.nix`: portable PhiLia093 Boot-on-ZFS module (`elysian.boot` + `cyrene.boot` alias; option keys kept for backward compatibility)
+- `nix/modules/sprout.nix`: portable PhiLia093 Boot-on-ZFS module (`elysian.boot.usePhiLia093` / `elysian.boot.philia093` + `cyrene.boot` and legacy `useSprout`/`sprout` aliases)
 - `nix/packages/live-usb-oracle/`: QEMU + OVMF Live-USB and installer oracle
 - `nix/packages/zfs-provision/`: reference Python ZFS provisioner & unit tests
 - `nix/packages/sandbox/`: Firecracker/QEMU/ZTS/hardware oracle tooling
@@ -123,4 +124,4 @@ cargo publish --dry-run
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
