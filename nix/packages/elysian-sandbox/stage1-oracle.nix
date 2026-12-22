@@ -4,10 +4,13 @@
   lib,
   pkgs,
   stage0Preflight ? null,
+  usePhiLia093Default ? false,
   useSproutDefault ? false,
 }:
 
 let
+  # Fail closed if either primary `usePhiLia093` or legacy `useSprout` is true.
+  effectiveUsePhiLia093 = usePhiLia093Default || useSproutDefault;
   pyLib = pkgs.runCommand "elysian-stage1-oracle-pylib" { } ''
     mkdir -p $out
     cp ${./elysian_stage1_oracle.py} $out/elysian_stage1_oracle.py
@@ -19,7 +22,9 @@ let
   '';
 
   runner = pkgs.writeShellScriptBin "elysian-stage1-oracle" ''
-    ${stage0Export}export CYRENE_USE_SPROUT_DEFAULT="''${CYRENE_USE_SPROUT_DEFAULT:-${if useSproutDefault then "true" else "false"}}"
+    ${stage0Export}export CYRENE_USE_SPROUT_DEFAULT="''${CYRENE_USE_SPROUT_DEFAULT:-${
+      if effectiveUsePhiLia093 then "true" else "false"
+    }}"
     exec ${pkgs.python3}/bin/python3 -B ${pyLib}/elysian_stage1_oracle.py "$@"
   '';
 in

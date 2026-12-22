@@ -78,7 +78,7 @@ impl InstallPlan {
                 phase: "bootloader".into(),
                 argv: vec!["true".into()],
                 note: Some(
-                    "Default bootloader retained (useSprout = false); pass --enable-sprout to opt in"
+                    "Default bootloader retained (usePhiLia093 = false); pass --enable-philia093 (alias --enable-sprout) to opt in"
                         .into(),
                 ),
             });

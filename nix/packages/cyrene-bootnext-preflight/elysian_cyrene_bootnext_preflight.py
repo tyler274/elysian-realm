@@ -357,7 +357,7 @@ def run_self_test() -> dict[str, Any]:
     )
     stages.append({"name": "trial_boot_auto_rollback_path", "status": "pass" if ok_rb else "fail"})
 
-    # 6. Refusal of primary ESP, host config, and useSprout=true
+    # 6. Refusal of primary ESP, host config, and usePhiLia093/useSprout=true
     ref_ok = True
     for bad_path in (
         "/boot/EFI/Linux",

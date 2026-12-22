@@ -9,8 +9,9 @@
 #
 # Safety gate:
 #   `elysian.dualboot.enable` defaults to `false` so existing Lanzaboote and
-#   `cyrene.boot.useSprout = false` configurations remain completely untouched
-#   until explicitly opted in by the operator.
+#   `elysian.boot.usePhiLia093 = false` (and legacy `useSprout = false`)
+#   configurations remain completely untouched until explicitly opted in by the
+#   operator.
 let
   cfg = config.elysian.dualboot;
 

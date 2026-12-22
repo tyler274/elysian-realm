@@ -1,10 +1,11 @@
-# Automated verification derivations for Cyrene's opt-in Sprout switchover (TYL-155):
+# Automated verification derivations for Cyrene's opt-in PhiLia093 switchover (TYL-155 / DAB-709):
 #
-#   - `evalCheck`: evaluates Cyrene-shaped NixOS configurations with
-#     `cyrene.boot.useSprout = false` (default Lanzaboote) and `= true`
-#     (Sprout + ZFS rpool encryption + configurationLimit=20 + extraProfiles.moss),
+#   - `evalCheck`: evaluates Cyrene-shaped NixOS configurations with default
+#     `false` (Lanzaboote), `elysian.boot.usePhiLia093 = true`, legacy
+#     `elysian.boot.useSprout = true`, and legacy `cyrene.boot.useSprout = true`
+#     (PhiLia093 + ZFS rpool encryption + configurationLimit=20 + extraProfiles.moss),
 #     asserting module contracts and exporting the evaluated `sprout-nixos-static.json`.
-#   - `elyldToolCheck`: builds `sprout-nixos-tool` from `inputs.sprout` with
+#   - `elyldToolCheck`: builds `sprout-nixos-tool` from `inputs.philia093` with
 #     Cyrene's `elyld-ld` stdenv linker overlay and verifies `Linker: ElyLD ` in `.comment`.
 #   - `ovmfTest`: wrapped `cyrene-sprout-ovmf-test` runner that exercises
 #     `sprout-nixos-tool` + headless OVMF enforcing Secure Boot + `swtpm` using
@@ -22,6 +23,8 @@ let
   dummySproutEfi = pkgs.writeText "dummy-sprout-x86_64.efi" "placeholder-sprout";
   dummyMossEfi = pkgs.writeText "dummy-moss-x86_64.efi" "placeholder-moss";
 
+  philiaInput = inputs.philia093 or inputs.sprout;
+
   mkCyreneBootConfig =
     extraModule:
     nixpkgs.lib.nixosSystem {
@@ -29,7 +32,7 @@ let
       specialArgs = { inherit inputs; };
       modules = [
         inputs.lanzaboote.nixosModules.lanzaboote
-        inputs.sprout.nixosModules.sprout
+        philiaInput.nixosModules.sprout
         ../modules/sprout.nix
         (
           { config, lib, ... }:
@@ -59,7 +62,7 @@ let
               };
             };
             boot.lanzaboote = {
-              enable = lib.mkDefault (!config.cyrene.boot.useSprout);
+              enable = lib.mkDefault (!config.elysian.boot.usePhiLia093);
               pkiBundle = "/var/lib/sbctl";
             };
             system.stateVersion = "25.11";
@@ -70,6 +73,42 @@ let
     };
 
   defaultOffSystem = mkCyreneBootConfig { };
+
+  philiaEnabledSystem = mkCyreneBootConfig {
+    elysian.boot = {
+      usePhiLia093 = true;
+      philia093 = {
+        efiBinaryPath = dummySproutEfi;
+        pkiBundle = "/var/lib/sbctl";
+        configurationLimit = 20;
+        menuStyle = "simple";
+        extraProfiles.moss = {
+          title = "Moss Kernel (x86_64)";
+          efiBinary = dummyMossEfi;
+          sortKey = "moss";
+          options = [ "console=ttyS0" ];
+        };
+      };
+    };
+  };
+
+  legacyElysianEnabledSystem = mkCyreneBootConfig {
+    elysian.boot = {
+      useSprout = true;
+      sprout = {
+        efiBinaryPath = dummySproutEfi;
+        pkiBundle = "/var/lib/sbctl";
+        configurationLimit = 20;
+        menuStyle = "simple";
+        extraProfiles.moss = {
+          title = "Moss Kernel (x86_64)";
+          efiBinary = dummyMossEfi;
+          sortKey = "moss";
+          options = [ "console=ttyS0" ];
+        };
+      };
+    };
+  };
 
   sproutEnabledSystem = mkCyreneBootConfig {
     cyrene.boot = {
@@ -90,9 +129,24 @@ let
   };
 
   evalCheck =
+    assert defaultOffSystem.config.elysian.boot.usePhiLia093 == false;
+    assert defaultOffSystem.config.elysian.boot.useSprout == false;
+    assert defaultOffSystem.config.cyrene.boot.usePhiLia093 == false;
     assert defaultOffSystem.config.cyrene.boot.useSprout == false;
     assert defaultOffSystem.config.boot.lanzaboote.enable == true;
     assert defaultOffSystem.config.boot.sprout.enable == false;
+    assert philiaEnabledSystem.config.elysian.boot.usePhiLia093 == true;
+    assert philiaEnabledSystem.config.boot.lanzaboote.enable == false;
+    assert philiaEnabledSystem.config.boot.sprout.enable == true;
+    assert philiaEnabledSystem.config.boot.sprout.pkiBundle == "/var/lib/sbctl";
+    assert philiaEnabledSystem.config.boot.sprout.configurationLimit == 20;
+    assert philiaEnabledSystem.config.boot.sprout.menuStyle == "simple";
+    assert philiaEnabledSystem.config.boot.sprout.extraProfiles ? moss;
+    assert legacyElysianEnabledSystem.config.elysian.boot.usePhiLia093 == true;
+    assert legacyElysianEnabledSystem.config.boot.lanzaboote.enable == false;
+    assert legacyElysianEnabledSystem.config.boot.sprout.enable == true;
+    assert legacyElysianEnabledSystem.config.boot.sprout.extraProfiles ? moss;
+    assert sproutEnabledSystem.config.elysian.boot.usePhiLia093 == true;
     assert sproutEnabledSystem.config.cyrene.boot.useSprout == true;
     assert sproutEnabledSystem.config.boot.lanzaboote.enable == false;
     assert sproutEnabledSystem.config.boot.sprout.enable == true;
@@ -148,8 +202,8 @@ let
   sproutNixosToolElyld = pkgsWithElyld.rustPlatform.buildRustPackage {
     pname = "sprout-nixos-tool-elyld";
     version = "0.0.31";
-    src = "${inputs.sprout}/crates/nixos-tool";
-    cargoLock.lockFile = "${inputs.sprout}/crates/nixos-tool/Cargo.lock";
+    src = "${philiaInput}/crates/nixos-tool";
+    cargoLock.lockFile = "${philiaInput}/crates/nixos-tool/Cargo.lock";
     nativeBuildInputs = [ pkgsWithElyld.elyld-ld ];
     # Matches Cyrene's modules/nixos/wild.nix collect2 `-B` linker injection.
     NIX_CFLAGS_LINK = "-B${pkgsWithElyld.elyld-ld}/ld-prefix";
@@ -172,7 +226,7 @@ let
   ovmfTest = pkgs.writeShellScriptBin "cyrene-sprout-ovmf-test" ''
     export PATH="${
       lib.makeBinPath [
-        inputs.sprout.packages.${system}.sprout-nixos-tool
+        philiaInput.packages.${system}.sprout-nixos-tool
         pkgs.python3
         pkgs.python3Packages.virt-firmware
         pkgs.qemu_kvm

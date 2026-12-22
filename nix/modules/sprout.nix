@@ -5,35 +5,40 @@
 }:
 
 # Portable opt-in PhiLia093 (`crates/philia093`, derived from Edera Sprout, Apache-2.0)
-# Boot-on-ZFS switchover module. Option keys (`useSprout`, `sprout`, `boot.sprout`)
-# remain unchanged for backward compatibility.
+# Boot-on-ZFS switchover module. Legacy option paths (`elysian.boot.useSprout`,
+# `elysian.boot.sprout`, and `cyrene.boot.*`) remain supported via compatibility
+# aliases.
 #
 # Safety gate:
-#   `elysian.boot.useSprout` (and its `cyrene.boot.useSprout` alias) defaults to
+#   `elysian.boot.usePhiLia093` (and its legacy `elysian.boot.useSprout` /
+#   `cyrene.boot.usePhiLia093` / `cyrene.boot.useSprout` aliases) defaults to
 #   `false` so existing Lanzaboote deployments remain untouched until explicitly
 #   enabled by the operator.
 let
   cfg = config.elysian.boot;
-  sproutCfg = cfg.sprout;
+  philiaCfg = cfg.philia093;
 in
 {
   imports = [
     (lib.mkAliasOptionModule [ "cyrene" "boot" ] [ "elysian" "boot" ])
+    (lib.mkRenamedOptionModule [ "elysian" "boot" "useSprout" ] [ "elysian" "boot" "usePhiLia093" ])
+    (lib.mkRenamedOptionModule [ "elysian" "boot" "sprout" ] [ "elysian" "boot" "philia093" ])
   ];
 
   options.elysian.boot = {
-    useSprout = lib.mkEnableOption ''
+    usePhiLia093 = lib.mkEnableOption ''
       PhiLia093 UEFI bootloader in place of Lanzaboote (opt-in; keep false until
       bare-metal switchover is explicitly approved by the owner)
     '';
 
-    sprout = {
+    philia093 = {
       package = lib.mkOption {
         type = lib.types.nullOr lib.types.package;
         default = null;
         description = ''
-          Package providing `share/sprout/sprout-x86_64.efi` (ignored when
-          `elysian.boot.sprout.efiBinaryPath` is set).
+          Package providing `share/philia093/philia093-x86_64.efi` or
+          `share/sprout/sprout-x86_64.efi` (ignored when
+          `elysian.boot.philia093.efiBinaryPath` is set).
         '';
       };
 
@@ -154,21 +159,27 @@ in
     };
   };
 
-  config = lib.mkIf cfg.useSprout {
+  config = lib.mkIf cfg.usePhiLia093 {
     # Explicitly disable Lanzaboote so only PhiLia093 owns `system.build.installBootLoader`.
     boot.lanzaboote.enable = lib.mkForce false;
 
     boot.sprout = {
       enable = true;
-      pkiBundle = sproutCfg.pkiBundle;
-      configurationLimit = sproutCfg.configurationLimit;
-      menuStyle = sproutCfg.menuStyle;
-      blsStrictMode = sproutCfg.blsStrictMode;
-      package = lib.mkIf (sproutCfg.package != null) sproutCfg.package;
-      efiBinaryPath = lib.mkIf (sproutCfg.efiBinaryPath != null) sproutCfg.efiBinaryPath;
-      drivers = sproutCfg.drivers;
-      extraProfiles = sproutCfg.extraProfiles;
-      settings = sproutCfg.settings;
+      pkiBundle = philiaCfg.pkiBundle;
+      configurationLimit = philiaCfg.configurationLimit;
+      menuStyle = philiaCfg.menuStyle;
+      blsStrictMode = philiaCfg.blsStrictMode;
+      drivers = philiaCfg.drivers;
+      extraProfiles = philiaCfg.extraProfiles;
+      settings = philiaCfg.settings;
+    }
+    # Avoid nested `lib.mkIf` inside `boot.sprout` (which `PhiLia093` defines via
+    # `mkAliasOptionModule`), so raw `_type = "if"` values never reach option checks.
+    // lib.optionalAttrs (philiaCfg.package != null) {
+      package = philiaCfg.package;
+    }
+    // lib.optionalAttrs (philiaCfg.efiBinaryPath != null) {
+      efiBinaryPath = philiaCfg.efiBinaryPath;
     };
   };
 }

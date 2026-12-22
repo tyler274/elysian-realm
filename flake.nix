@@ -134,10 +134,10 @@
       secprofile-on-off-bench =
         pkgs.callPackage ./nix/packages/elysian-sandbox/secprofile-on-off-bench.nix { };
       stage1-preflight = pkgs.callPackage ./nix/packages/elysian-sandbox/stage1-preflight.nix {
-        useSproutDefault = false;
+        usePhiLia093Default = false;
       };
       stage1-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/stage1-oracle.nix {
-        useSproutDefault = false;
+        usePhiLia093Default = false;
       };
       stage2-oracle = pkgs.callPackage ./nix/packages/elysian-sandbox/stage2-oracle.nix { };
       cyrene-vm-e2e = pkgs.callPackage ./nix/packages/elysian-sandbox/cyrene-vm-e2e.nix { };

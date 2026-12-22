@@ -71,11 +71,11 @@ mod tests {
         let cfg = Qwen4Config::default();
         let mut session = ChatSession::new(cfg);
         session
-            .push_message(ChatRole::User, "useSprout")
+            .push_message(ChatRole::User, "usePhiLia093")
             .expect("message fits");
         let resp = session.respond(&mut cpu, &idx).expect("chat responds");
         assert_eq!(resp.backend_used, InferenceBackendKind::DeterministicCpu);
-        assert!(resp.text.contains("cyrene.boot.useSprout"));
+        assert!(resp.text.contains("elysian.boot.usePhiLia093"));
         assert!(resp.tokens_generated > 0);
 
         let list = handle_ai_mcp_request(
@@ -92,15 +92,15 @@ mod tests {
         let call = handle_ai_mcp_request(
             &mut cpu,
             &idx,
-            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ai_chat","arguments":{"prompt":"useSprout"}}}"#,
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ai_chat","arguments":{"prompt":"usePhiLia093"}}}"#,
         )
         .to_compact_string();
-        assert!(call.contains("cyrene.boot.useSprout"));
+        assert!(call.contains("elysian.boot.usePhiLia093"));
 
         let delegated = handle_ai_mcp_request(
             &mut cpu,
             &idx,
-            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_option","arguments":{"name":"cyrene.boot.useSprout"}}}"#,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_option","arguments":{"name":"elysian.boot.usePhiLia093"}}}"#,
         )
         .to_compact_string();
         assert!(delegated.contains("false"));
