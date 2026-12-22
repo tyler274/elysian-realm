@@ -77,10 +77,11 @@ class PhiliaRebuildOracleTests(unittest.TestCase):
         self.assertFalse(manifest["auto_enroll_keys"])
         self.assertFalse(manifest["can_touch_efi_variables"])
         self.assertEqual(manifest["menu_style"], "graphical")
-        self.assertEqual(manifest["menu_theme"], "elysia-crystalline")
-        self.assertTrue(manifest["boot_counting"])
-        names = {p["name"] for p in manifest["extra_profiles"]}
-        self.assertEqual(names, {"elysia", "rescue"})
+        self.assertTrue(manifest["boot_counting"]["enable"])
+        self.assertEqual(manifest["boot_counting"]["tries"], 3)
+        self.assertTrue(manifest["tpm2"]["stable_pcr5"])
+        ids = {p["id"] for p in manifest["extra_profiles"]}
+        self.assertEqual(ids, {"elysia", "rescue"})
 
     def test_missing_efi_skips_honestly_and_require_live_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory(prefix="philia-run-") as tmp:
@@ -122,6 +123,19 @@ class PhiliaRebuildOracleTests(unittest.TestCase):
             "TCG2_EVENT pcr=5 alg=sha256 digest=abcd desc=sprout: configuration file\n"
         )
         self.assertTrue(pos_ok, f"unexpected missing: {missing}")
+
+        pos_real_ok, missing_real = oracle.check_positive_enforcing_serial(
+            "security posture: secure_boot=user (enforcing), shim=absent, tpm2_pcr_banks=0x0000000f\n"
+            "philia093 handoff table installed: guid=a393b963-0957-4bc2-a214-a0fd4489ebad\n"
+            "[elysia-uefi] ExitBootServices OK (24 E820 regions)\n"
+        )
+        self.assertTrue(pos_real_ok, f"unexpected missing: {missing_real}")
+
+        pos_bad_ok, missing_bad = oracle.check_positive_enforcing_serial(
+            "security posture: secure_boot=user (enforcing), shim=absent, tpm2_pcr_banks=0x0000000f\n"
+        )
+        self.assertFalse(pos_bad_ok)
+        self.assertTrue(missing_bad)
 
         with tempfile.TemporaryDirectory(prefix="philia-val-") as tmp:
             static_p = Path(tmp) / "static.json"

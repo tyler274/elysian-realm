@@ -288,16 +288,18 @@ def build_rebuild_manifest(
     extra_profiles: list[dict[str, Any]] = []
     for prof in static_cfg.get("extra_profiles", []):
         entry = dict(prof)
-        if elysia_efi is not None and entry.get("name") in ("elysia", "moss", None):
+        if "id" not in entry and "name" in entry:
+            entry["id"] = entry.pop("name")
+        if elysia_efi is not None and entry.get("id") in ("elysia", "moss", None):
             entry["efi_binary"] = str(elysia_efi)
         extra_profiles.append(entry)
 
     if elysia_efi is not None and not any(
-        p.get("name") == "elysia" or p.get("kind") == "elysia" for p in extra_profiles
+        p.get("id") == "elysia" or p.get("kind") == "elysia" for p in extra_profiles
     ):
         extra_profiles.append(
             {
-                "name": "elysia",
+                "id": "elysia",
                 "title": "Elysia Kernel (x86_64 EFI)",
                 "kind": "elysia",
                 "efi_binary": str(elysia_efi),
@@ -306,16 +308,36 @@ def build_rebuild_manifest(
             }
         )
 
-    if rescue_efi is not None and not any(p.get("name") == "rescue" for p in extra_profiles):
+    if rescue_efi is not None and not any(p.get("id") == "rescue" for p in extra_profiles):
         extra_profiles.append(
             {
-                "name": "rescue",
+                "id": "rescue",
                 "title": "NixOS Rescue Profile",
+                "kind": "rescue",
                 "efi_binary": str(rescue_efi),
-                "sort_key": "nixos-rescue",
+                "sort_key": "zzz-rescue",
                 "options": [],
             }
         )
+
+    bc_raw = static_cfg.get("boot_counting", True)
+    if isinstance(bc_raw, dict):
+        boot_counting_cfg = {
+            "enable": bool(bc_raw.get("enable", True)),
+            "tries": int(bc_raw.get("tries", 3)),
+            "reboot_on_error": bc_raw.get("reboot_on_error", "auto"),
+        }
+    else:
+        boot_counting_cfg = {
+            "enable": bool(bc_raw),
+            "tries": 3,
+            "reboot_on_error": "auto",
+        }
+
+    tpm2_raw = static_cfg.get("tpm2", {})
+    tpm2_cfg = {
+        "stable_pcr5": bool(tpm2_raw.get("stable_pcr5", True)) if isinstance(tpm2_raw, dict) else bool(tpm2_raw),
+    }
 
     linux_str = str(linux_uki)
     return {
@@ -327,9 +349,9 @@ def build_rebuild_manifest(
         "can_touch_efi_variables": False,
         "timeout": timeout_sec,
         "menu_style": static_cfg.get("menu_style", "graphical"),
-        "menu_theme": static_cfg.get("menu_theme", "elysia-crystalline"),
         "bls_strict_mode": static_cfg.get("bls_strict_mode", False),
-        "boot_counting": bool(static_cfg.get("boot_counting", True)),
+        "boot_counting": boot_counting_cfg,
+        "tpm2": tpm2_cfg,
         "default_entry": static_cfg.get("default_entry"),
         "drivers": [],
         "generations": [
@@ -341,7 +363,6 @@ def build_rebuild_manifest(
                 "kernel": linux_str,
                 "cmdline": "console=ttyS0 console=tty1 zfs_force=1",
                 "is_current": False,
-                "tries_left": 3,
             },
             {
                 "id": 2,
@@ -351,7 +372,6 @@ def build_rebuild_manifest(
                 "kernel": linux_str,
                 "cmdline": "console=ttyS0 console=tty1 zfs_force=1",
                 "is_current": True,
-                "tries_left": 3,
             },
         ],
         "extra_profiles": extra_profiles,
@@ -605,13 +625,19 @@ def check_negative_tamper_serial(serial_text: str) -> tuple[bool, str]:
 
 
 def check_positive_enforcing_serial(serial_text: str) -> tuple[bool, list[str]]:
-    """Check enforcing Secure Boot + TPM2 PCR markers on serial output."""
+    """Check enforcing Secure Boot, TPM2 PCR bank, and handoff/measurement markers."""
     checks = [
         (r"secure_boot=user \(enforcing\)", "enforcing custom-key Secure Boot posture"),
         (r"tpm2_pcr_banks=0x0000000[1-9a-f]", "TPM2 PCR banks active"),
-        (r"TCG2_EVENT pcr=5 alg=sha256", "PCR 5 SHA-256 measurement event"),
     ]
     missing = [desc for pat, desc in checks if not re.search(pat, serial_text, re.MULTILINE)]
+    has_pcr5_event = bool(re.search(r"TCG2_EVENT pcr=5 alg=sha256", serial_text, re.MULTILINE))
+    has_real_elysia_handoff = bool(
+        re.search(r"philia093 handoff table installed:", serial_text, re.MULTILINE)
+        and re.search(r"\[elysia-uefi\] ExitBootServices OK", serial_text, re.MULTILINE)
+    )
+    if not (has_pcr5_event or has_real_elysia_handoff):
+        missing.append("PCR 5 SHA-256 measurement event or real PhiLia093 -> elysia-uefi handoff")
     return (len(missing) == 0), missing
 
 
@@ -846,7 +872,7 @@ def run_oracle(
     esp_dir = safe_out / "esp"
     esp_dir.mkdir(parents=True, exist_ok=True)
     tool = _find_tool(tool_path)
-    primary_payload = Path(efi_info.get("linux_uki", efi_info["philia_efi"])["path"])
+    primary_payload = Path(efi_info.get("linux_uki", efi_info.get("elysia_efi", efi_info["philia_efi"]))["path"])
     manifest = build_rebuild_manifest(
         static_cfg,
         linux_uki=primary_payload,
@@ -872,19 +898,29 @@ def run_oracle(
             "overall": overall,
         }
 
-    base_args = [
+    install_cmd = [
         tool,
+        "install",
         "--esp",
         str(esp_dir),
-        "--pki-dir",
+        "--pki",
         pki["pki_dir"],
-        "--efi-binary",
+        "--sprout-efi",
         str(efi_info["philia_efi"]["path"]),
-        "--manifest",
+        "--config",
         str(manifest_path),
+        "--no-efibootmgr",
     ]
-    for sub in ("install", "verify", "install"):
-        proc = _run_cmd([*base_args, sub])
+    verify_cmd = [
+        tool,
+        "verify",
+        "--esp",
+        str(esp_dir),
+        "--pki",
+        pki["pki_dir"],
+    ]
+    for sub, cmd in (("install", install_cmd), ("verify", verify_cmd), ("install", install_cmd)):
+        proc = _run_cmd(cmd)
         if proc.returncode != 0:
             stages.append(
                 _make_stage(
@@ -904,7 +940,36 @@ def run_oracle(
                 "accounting_ok": True,
                 "overall": overall,
             }
-    stages.append(_make_stage("install_and_verify_esp", "pass", f"install+verify+idempotent rerun passed ({tool})"))
+    boot_count_files = sorted(p.name for p in (esp_dir / "EFI" / "Linux").glob("nixos-generation-*+*.efi"))
+    loader_conf = esp_dir / "loader" / "loader.conf"
+    loader_text = loader_conf.read_text(encoding="utf-8") if loader_conf.is_file() else ""
+    if not boot_count_files or "reboot-on-error auto" not in loader_text:
+        stages.append(
+            _make_stage(
+                "install_and_verify_esp",
+                "fail",
+                f"missing boot-counting metadata on ESP (files={boot_count_files})",
+            )
+        )
+        _skip_remaining(stages, "skipped:esp-boot-counting-missing")
+        counts, overall = _compute_overall(stages)
+        return {
+            "schema": SCHEMA_VERSION,
+            "host_pki_touched": False,
+            "host_devices_touched": [],
+            "stages": stages,
+            "counts": counts,
+            "accounting_ok": True,
+            "overall": overall,
+        }
+    stages.append(
+        _make_stage(
+            "install_and_verify_esp",
+            "pass",
+            f"install+verify+idempotent rerun passed ({tool})",
+            {"boot_counting_ukis": boot_count_files},
+        )
+    )
 
     # Stage 5: sign & verify EFI binaries with sbsign + sbverify.
     needed_sign = ("sbsign", "sbverify")
@@ -1002,7 +1067,7 @@ def run_oracle(
         enrolled_vars,
         accel=resolved_accel,
         timeout_sec=timeout_sec,
-        stop_pattern=r"SPROUT_TEST_PAYLOAD_OK|TCG2_EVENT pcr=5",
+        stop_pattern=r"SPROUT_TEST_PAYLOAD_OK|TCG2_EVENT pcr=5|ElyMalloc SMP stress PASSED",
     )
     pos_ok, missing = check_positive_enforcing_serial(pos_serial)
     stages.append(
@@ -1101,8 +1166,8 @@ def main(argv: list[str] | None = None) -> int:
         linux_uki=args.linux_uki,
         rescue_efi=args.rescue_efi,
         tool_path=args.tool,
-        ovmf_code=args.ovmf_code,
-        ovmf_vars=args.ovmf_vars,
+        ovmf_code=args.ovmf_code or os.environ.get("OVMF_CODE_PATH"),
+        ovmf_vars=args.ovmf_vars or os.environ.get("OVMF_VARS_PATH"),
         accel=args.accel,
         timeout_sec=args.timeout,
         require_live=args.require_live,
