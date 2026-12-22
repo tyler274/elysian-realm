@@ -88,3 +88,40 @@ To guard existing host pools during dual-boot and Stage 4 bring-up,
   (`plan`/`--dry-run`) scratch-device torture and read-only `agents` probe
   harness. No personal device serial numbers are committed in version control;
   operators supply target and protected serials strictly at runtime.
+
+## 10.6. Pre-Rebuild Snapshots & Safe Rollback (`elysian.zfs.rebuildSnapshots`)
+
+To protect live encrypted OpenZFS workstations across `nixos-rebuild` upgrades,
+`elysian-realm` exports the opt-in NixOS module
+`nixosModules.zfsRebuildSnapshots` (`nix/modules/zfs-rebuild-snapshots.nix`,
+default `enable = false`) and the pure-Python stdlib CLI
+`elysian-zfs-rollback` (`nix/packages/zfs-rebuild-snapshots/`):
+
+- **Generation-tagged checkpoints:** On activation
+  (`system.activationScripts.elysian-zfs-rebuild-snapshot`), non-excluded
+  descendants of `datasets` receive `@<prefix>-gen-<N>-<YYYYMMDD-HHMMSS>`
+  snapshots tagged with ZFS user properties `org.elysian:gen`,
+  `org.elysian:system`, `org.elysian:kernel`, and `org.elysian:phase=switch`.
+  Datasets matching `excludeDatasets` (and their children, such as caches and
+  temporary trees) are skipped.
+- **Explicit pre-rebuild wrapper:** When `enablePreRebuildWrapper` is `true`
+  (default), `elysian-rebuild` records an explicit
+  `org.elysian:phase=pre-rebuild` checkpoint before invoking
+  `nixos-rebuild "$@"`.
+- **Bounded retention:** Pruning removes managed `<prefix>-gen-*` snapshots
+  older than `retentionDays` (default `14`) while guaranteeing that at least
+  `minKeep` (default `5`) newest rebuild snapshots per dataset remain intact.
+  Safety `@pre-rollback-*`, legacy `@nixos-*`, and manual snapshots are never
+  pruned automatically.
+- **Safe rollback & boot-environment recovery (`elysian-zfs-rollback`):**
+  - `list` shows generation-tagged checkpoints (`@<prefix>-*` and legacy
+    `@nixos-*`) with generation, system store path, kernel, timestamp, and
+    referenced bytes.
+  - `diff <snapshot>` previews filesystem changes via `zfs diff`.
+  - `rollback <snapshot>` and `clone-boot <snapshot> --target <dataset>` are
+    **dry-run by default** and require `--apply`. Both create a safety
+    `@pre-rollback-<YYYYMMDD-HHMMSS>` snapshot before mutating state. Direct
+    `rollback` refuses to proceed when newer non-excluded snapshots exist
+    unless `--recursive` or `--force-newer` is explicitly passed; for live-safe
+    recovery that leaves newer snapshots and `@pre-rollback-*` untouched, use
+    `clone-boot`.

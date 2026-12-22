@@ -189,3 +189,12 @@ enforcing-OVMF verification landed across three repositories:
   `lib.mkAliasOptionModule`. Track `34D` (`DAB-713`, queued) adds `#![no_std]`
   `#![forbid(unsafe_code)]` `philia` and `demiurge` crates.io re-export facades
   for `PhiLia093`.
+
+For rollback beyond bootloader generation selection, the opt-in
+`elysian.zfs.rebuildSnapshots` module (`nix/modules/zfs-rebuild-snapshots.nix`)
+pairs `PhiLia093` boot-counting fallback with recursive ZFS checkpoints taken
+via `elysian-rebuild` (`phase=pre-rebuild`) and NixOS activation
+(`phase=switch`), inspected and recovered with `elysian-zfs-rollback`
+(`list`, `diff`, dry-run-by-default `rollback`, and live-safe `clone-boot`).
+See [Chapter 10, Section 10.6](ch10-elysia-zfs.md#106-pre-rebuild-snapshots--safe-rollback-elysianzfsrebuildsnapshots)
+for options and retention guarantees.
