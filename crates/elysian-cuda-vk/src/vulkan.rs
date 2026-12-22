@@ -11,6 +11,12 @@ use std::collections::BTreeMap;
 use std::env;
 use std::ffi::CString;
 
+use crate::hw_policy::{
+    BackendMode, CandidateDevice, DEFAULT_STAGING_CHUNK_BYTES, MemoryTier,
+    choose_compute_queue_family, choose_transfer_queue_family, negotiate_vulkan_api_version,
+    plan_chunked_staging, select_device, select_memory_type,
+};
+
 // POSIX dlopen constants (glibc x86_64/aarch64 Linux).
 const RTLD_NOW: i32 = 2;
 const RTLD_LOCAL: i32 = 0;
@@ -37,6 +43,7 @@ pub type VkPipeline = u64;
 pub type VkDescriptorPool = u64;
 pub type VkDescriptorSet = u64;
 pub type VkFence = u64;
+pub type VkPipelineCache = u64;
 pub type VkResult = i32;
 pub type VkFlags = u32;
 pub type VkBool32 = u32;
@@ -46,6 +53,9 @@ pub const VK_SUCCESS: VkResult = 0;
 pub const VK_WHOLE_SIZE: VkDeviceSize = u64::MAX;
 
 const VK_API_VERSION_1_2: u32 = (1 << 22) | (2 << 12);
+const VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO: u32 = 17;
+const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2: u32 = 1000059001;
+const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES: u32 = 1000094000;
 
 const VK_STRUCTURE_TYPE_APPLICATION_INFO: u32 = 0;
 const VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO: u32 = 1;
@@ -68,12 +78,12 @@ const VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO: u32 = 40;
 const VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO: u32 = 42;
 const VK_STRUCTURE_TYPE_MEMORY_BARRIER: u32 = 46;
 
-const VK_QUEUE_COMPUTE_BIT: VkFlags = 0x2;
 const VK_BUFFER_USAGE_TRANSFER_SRC_BIT: VkFlags = 0x1;
 const VK_BUFFER_USAGE_TRANSFER_DST_BIT: VkFlags = 0x2;
 const VK_BUFFER_USAGE_STORAGE_BUFFER_BIT: VkFlags = 0x20;
 const VK_SHARING_MODE_EXCLUSIVE: u32 = 0;
 
+const VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT: VkFlags = 0x1;
 const VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT: VkFlags = 0x2;
 const VK_MEMORY_PROPERTY_HOST_COHERENT_BIT: VkFlags = 0x4;
 
@@ -86,14 +96,16 @@ const VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT: VkFlags = 0x2;
 const VK_COMMAND_BUFFER_LEVEL_PRIMARY: u32 = 0;
 const VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT: VkFlags = 0x1;
 
+const VK_ACCESS_SHADER_READ_BIT: VkFlags = 0x20;
 const VK_ACCESS_SHADER_WRITE_BIT: VkFlags = 0x40;
+const VK_ACCESS_TRANSFER_READ_BIT: VkFlags = 0x800;
+const VK_ACCESS_TRANSFER_WRITE_BIT: VkFlags = 0x1000;
 const VK_ACCESS_HOST_READ_BIT: VkFlags = 0x2000;
+const VK_ACCESS_HOST_WRITE_BIT: VkFlags = 0x4000;
 const VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT: VkFlags = 0x800;
+const VK_PIPELINE_STAGE_TRANSFER_BIT: VkFlags = 0x1000;
 const VK_PIPELINE_STAGE_HOST_BIT: VkFlags = 0x4000;
 
-pub const VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: u32 = 2;
-pub const VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: u32 = 1;
-pub const VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: u32 = 3;
 pub const VK_PHYSICAL_DEVICE_TYPE_CPU: u32 = 4;
 
 #[repr(C)]
@@ -372,6 +384,47 @@ struct VkFenceCreateInfo {
     flags: VkFlags,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct VkBufferCopy {
+    src_offset: VkDeviceSize,
+    dst_offset: VkDeviceSize,
+    size: VkDeviceSize,
+}
+
+#[repr(C)]
+struct VkPipelineCacheCreateInfo {
+    s_type: u32,
+    p_next: *const c_void,
+    flags: VkFlags,
+    initial_data_size: usize,
+    p_initial_data: *const c_void,
+}
+
+#[repr(C)]
+#[derive(Clone)]
+struct VkExtensionProperties {
+    extension_name: [c_char; 256],
+    spec_version: u32,
+}
+
+#[repr(C)]
+struct VkPhysicalDeviceSubgroupProperties {
+    s_type: u32,
+    p_next: *mut c_void,
+    subgroup_size: u32,
+    supported_stages: VkFlags,
+    supported_operations: VkFlags,
+    quad_operations_in_all_stages: VkBool32,
+}
+
+#[repr(C, align(8))]
+struct VkPhysicalDeviceProperties2 {
+    s_type: u32,
+    p_next: *mut c_void,
+    properties: VkPhysicalDevicePropertiesBuf,
+}
+
 // Vulkan function pointer types.
 type FnGetInstanceProcAddr = unsafe extern "C" fn(VkInstance, *const c_char) -> *mut c_void;
 type FnCreateInstance =
@@ -524,26 +577,74 @@ type FnDestroyFence = unsafe extern "C" fn(VkDevice, VkFence, *const c_void);
 type FnWaitForFences =
     unsafe extern "C" fn(VkDevice, u32, *const VkFence, VkBool32, u64) -> VkResult;
 type FnResetFences = unsafe extern "C" fn(VkDevice, u32, *const VkFence) -> VkResult;
+type FnEnumerateInstanceVersion = unsafe extern "C" fn(*mut u32) -> VkResult;
+type FnEnumerateDeviceExtensionProperties = unsafe extern "C" fn(
+    VkPhysicalDevice,
+    *const c_char,
+    *mut u32,
+    *mut VkExtensionProperties,
+) -> VkResult;
+type FnGetPhysicalDeviceProperties2 =
+    unsafe extern "C" fn(VkPhysicalDevice, *mut VkPhysicalDeviceProperties2);
+type FnCmdCopyBuffer =
+    unsafe extern "C" fn(VkCommandBuffer, VkBuffer, VkBuffer, u32, *const VkBufferCopy);
+type FnCreatePipelineCache = unsafe extern "C" fn(
+    VkDevice,
+    *const VkPipelineCacheCreateInfo,
+    *const c_void,
+    *mut VkPipelineCache,
+) -> VkResult;
+type FnDestroyPipelineCache = unsafe extern "C" fn(VkDevice, VkPipelineCache, *const c_void);
+type FnGetPipelineCacheData =
+    unsafe extern "C" fn(VkDevice, VkPipelineCache, *mut usize, *mut c_void) -> VkResult;
 
 /// Metadata for an enumerated Vulkan physical device.
 #[derive(Clone, Debug)]
 pub struct VulkanDeviceInfo {
     /// Human-readable Vulkan `deviceName`.
     pub name: String,
+    /// PCI / Vulkan `vendorID`.
+    pub vendor_id: u32,
+    /// Vulkan `apiVersion` reported by the physical device.
+    pub api_version: u32,
     /// Vulkan `VkPhysicalDeviceType`.
     pub device_type: u32,
     /// Total device-local (or host-visible fallback) memory in bytes.
     pub total_mem_bytes: u64,
+    /// Whether device exposes `DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT` (ReBAR).
+    pub is_rebar: bool,
+    /// Whether device exposes a `DEVICE_LOCAL` heap.
+    pub has_device_local: bool,
+    /// Subgroup / warp size reported by Vulkan (`VkPhysicalDeviceSubgroupProperties`).
+    pub subgroup_size: u32,
+    /// Whether `VK_KHR_shader_float16_int8` is advertised.
+    pub has_fp16: bool,
+    /// Whether `VK_KHR_cooperative_matrix` is advertised.
+    pub has_cooperative_matrix: bool,
+    /// Whether `VK_KHR_external_memory_fd` + `VK_EXT_external_memory_dma_buf` are advertised.
+    pub has_dmabuf_interop: bool,
     /// Selected compute queue family index.
     pub compute_queue_family: u32,
+    /// Whether `compute_queue_family` is a dedicated async compute queue (`!graphics`).
+    pub has_dedicated_compute_queue: bool,
+    /// Selected transfer queue family index (falls back to compute queue family).
+    pub transfer_queue_family: u32,
 }
 
-/// Allocated host-visible coherent Vulkan buffer backing a CUDA `CUdeviceptr`.
+/// Allocated Vulkan buffer backing a CUDA `CUdeviceptr`.
+///
+/// Uses direct mapped ReBAR (`DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT`) when
+/// available, pure `DEVICE_LOCAL` VRAM with chunked DMA staging when not, or
+/// `HOST_VISIBLE | HOST_COHERENT` on UMA / Lavapipe.
 pub struct VulkanBuffer {
     pub buffer: VkBuffer,
     pub memory: VkDeviceMemory,
     pub size: u64,
+    /// Non-null when persistently mapped; null on pure `DEVICE_LOCAL` VRAM.
     pub mapped: *mut u8,
+    pub tier: MemoryTier,
+    pub is_device_local: bool,
+    pub is_rebar: bool,
 }
 
 // SAFETY: Access to VulkanBuffer is serialized by the runtime Mutex; Vulkan
@@ -608,6 +709,10 @@ struct VkFns {
     destroy_fence: FnDestroyFence,
     wait_for_fences: FnWaitForFences,
     reset_fences: FnResetFences,
+    cmd_copy_buffer: Option<FnCmdCopyBuffer>,
+    create_pipeline_cache: Option<FnCreatePipelineCache>,
+    destroy_pipeline_cache: Option<FnDestroyPipelineCache>,
+    get_pipeline_cache_data: Option<FnGetPipelineCacheData>,
 }
 
 unsafe fn load_sym<T: Copy>(
@@ -627,19 +732,31 @@ unsafe fn load_sym<T: Copy>(
     Ok(unsafe { core::mem::transmute_copy(&ptr) })
 }
 
+unsafe fn load_opt_sym<T: Copy>(
+    get_proc: FnGetInstanceProcAddr,
+    instance: VkInstance,
+    name: &CStr,
+) -> Option<T> {
+    // SAFETY: Same contract as `load_sym`, returning `None` when absent.
+    unsafe { load_sym(get_proc, instance, name) }.ok()
+}
+
 /// Active Vulkan compute context owning the loader handle, device, queue, and
 /// live allocations.
 pub struct VulkanBackend {
     lib_handle: *mut c_void,
     instance: VkInstance,
-    phys_devices: Vec<VkPhysicalDevice>,
+    pub phys_devices: Vec<VkPhysicalDevice>,
     pub device_infos: Vec<VulkanDeviceInfo>,
+    active_device_idx: usize,
     device: VkDevice,
     queue: VkQueue,
     mem_props: VkPhysicalDeviceMemoryProperties,
     cmd_pool: VkCommandPool,
     cmd_buf: VkCommandBuffer,
     desc_pool: VkDescriptorPool,
+    pipeline_cache: VkPipelineCache,
+    pipeline_cache_path: Option<std::path::PathBuf>,
     fence: VkFence,
     fns: VkFns,
     pub buffers: BTreeMap<u64, VulkanBuffer>,
@@ -686,6 +803,20 @@ impl VulkanBackend {
 
         let create_instance: FnCreateInstance =
             unsafe { load_sym(get_proc, ptr::null_mut(), c"vkCreateInstance") }?;
+        let mut instance_ver = VK_API_VERSION_1_2;
+        if let Some(enum_ver) = unsafe {
+            load_opt_sym::<FnEnumerateInstanceVersion>(
+                get_proc,
+                ptr::null_mut(),
+                c"vkEnumerateInstanceVersion",
+            )
+        } {
+            let mut queried = VK_API_VERSION_1_2;
+            // SAFETY: Valid writable u32 pointer passed to vkEnumerateInstanceVersion.
+            if unsafe { enum_ver(&mut queried) } == VK_SUCCESS {
+                instance_ver = negotiate_vulkan_api_version(queried);
+            }
+        }
         let app_name = c"elysian-cuda-vk";
         let app_info = VkApplicationInfo {
             s_type: VK_STRUCTURE_TYPE_APPLICATION_INFO,
@@ -694,7 +825,7 @@ impl VulkanBackend {
             application_version: 1,
             p_engine_name: app_name.as_ptr(),
             engine_version: 1,
-            api_version: VK_API_VERSION_1_2,
+            api_version: instance_ver,
         };
         let inst_info = VkInstanceCreateInfo {
             s_type: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
@@ -791,7 +922,21 @@ impl VulkanBackend {
             destroy_fence: unsafe { load_sym(get_proc, instance, c"vkDestroyFence") }?,
             wait_for_fences: unsafe { load_sym(get_proc, instance, c"vkWaitForFences") }?,
             reset_fences: unsafe { load_sym(get_proc, instance, c"vkResetFences") }?,
+            cmd_copy_buffer: unsafe { load_opt_sym(get_proc, instance, c"vkCmdCopyBuffer") },
+            create_pipeline_cache: unsafe {
+                load_opt_sym(get_proc, instance, c"vkCreatePipelineCache")
+            },
+            destroy_pipeline_cache: unsafe {
+                load_opt_sym(get_proc, instance, c"vkDestroyPipelineCache")
+            },
+            get_pipeline_cache_data: unsafe {
+                load_opt_sym(get_proc, instance, c"vkGetPipelineCacheData")
+            },
         };
+        let enum_dev_exts: Option<FnEnumerateDeviceExtensionProperties> =
+            unsafe { load_opt_sym(get_proc, instance, c"vkEnumerateDeviceExtensionProperties") };
+        let get_phys_props2: Option<FnGetPhysicalDeviceProperties2> =
+            unsafe { load_opt_sym(get_proc, instance, c"vkGetPhysicalDeviceProperties2") };
 
         let mut phys_count = 0u32;
         // SAFETY: Querying physical device count with null output pointer per Vulkan spec.
@@ -820,6 +965,18 @@ impl VulkanBackend {
             let mut props = VkPhysicalDevicePropertiesBuf { bytes: [0; 1024] };
             // SAFETY: `props` is 8-byte aligned and larger than VkPhysicalDeviceProperties.
             unsafe { (fns.get_phys_props)(pd, &mut props) };
+            let api_version = u32::from_ne_bytes([
+                props.bytes[0],
+                props.bytes[1],
+                props.bytes[2],
+                props.bytes[3],
+            ]);
+            let vendor_id = u32::from_ne_bytes([
+                props.bytes[8],
+                props.bytes[9],
+                props.bytes[10],
+                props.bytes[11],
+            ]);
             let device_type = u32::from_ne_bytes([
                 props.bytes[16],
                 props.bytes[17],
@@ -830,6 +987,66 @@ impl VulkanBackend {
             let name = unsafe { CStr::from_ptr(props.bytes.as_ptr().add(20).cast::<c_char>()) }
                 .to_string_lossy()
                 .into_owned();
+
+            let mut subgroup_size = 32u32;
+            if let Some(gp2) = get_phys_props2 {
+                let mut sg = VkPhysicalDeviceSubgroupProperties {
+                    s_type: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
+                    p_next: ptr::null_mut(),
+                    subgroup_size: 32,
+                    supported_stages: 0,
+                    supported_operations: 0,
+                    quad_operations_in_all_stages: 0,
+                };
+                let mut p2 = VkPhysicalDeviceProperties2 {
+                    s_type: VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+                    p_next: (&raw mut sg).cast::<c_void>(),
+                    properties: VkPhysicalDevicePropertiesBuf { bytes: [0; 1024] },
+                };
+                // SAFETY: Valid physical device and properly chained VkPhysicalDeviceSubgroupProperties.
+                unsafe { gp2(pd, &mut p2) };
+                if sg.subgroup_size > 0 {
+                    subgroup_size = sg.subgroup_size;
+                }
+            }
+
+            let mut has_fp16 = false;
+            let mut has_cooperative_matrix = false;
+            let mut has_ext_mem_fd = false;
+            let mut has_dmabuf = false;
+            if let Some(enum_exts) = enum_dev_exts {
+                let mut ext_count = 0u32;
+                // SAFETY: Querying device extension count with null buffer.
+                if unsafe { enum_exts(pd, ptr::null(), &mut ext_count, ptr::null_mut()) }
+                    == VK_SUCCESS
+                    && ext_count > 0
+                {
+                    let mut exts = vec![
+                        VkExtensionProperties {
+                            extension_name: [0; 256],
+                            spec_version: 0,
+                        };
+                        ext_count as usize
+                    ];
+                    // SAFETY: `exts` has length `ext_count`.
+                    if unsafe { enum_exts(pd, ptr::null(), &mut ext_count, exts.as_mut_ptr()) }
+                        == VK_SUCCESS
+                    {
+                        for ext in exts.iter().take(ext_count as usize) {
+                            // SAFETY: Vulkan guarantees NUL-terminated ASCII extension name.
+                            let ename = unsafe { CStr::from_ptr(ext.extension_name.as_ptr()) }
+                                .to_string_lossy();
+                            match ename.as_ref() {
+                                "VK_KHR_shader_float16_int8" => has_fp16 = true,
+                                "VK_KHR_cooperative_matrix" => has_cooperative_matrix = true,
+                                "VK_KHR_external_memory_fd" => has_ext_mem_fd = true,
+                                "VK_EXT_external_memory_dma_buf" => has_dmabuf = true,
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
 
             let mut mem_props = MaybeUninit::<VkPhysicalDeviceMemoryProperties>::zeroed();
             // SAFETY: Output buffer has exact layout of VkPhysicalDeviceMemoryProperties.
@@ -842,6 +1059,16 @@ impl VulkanBackend {
             for h in &mem_props.memory_heaps[..heap_count] {
                 total_mem_bytes = total_mem_bytes.max(h.size);
             }
+            let type_count = (mem_props.memory_type_count as usize).min(32);
+            let rebar_mask = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+                | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
+                | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+            let is_rebar = mem_props.memory_types[..type_count]
+                .iter()
+                .any(|t| (t.property_flags & rebar_mask) == rebar_mask);
+            let has_device_local = mem_props.memory_types[..type_count]
+                .iter()
+                .any(|t| (t.property_flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0);
 
             let mut qf_count = 0u32;
             // SAFETY: Query queue family count per Vulkan spec.
@@ -857,20 +1084,42 @@ impl VulkanBackend {
                 // SAFETY: `qfs` holds `qf_count` elements.
                 unsafe { (fns.get_queue_families)(pd, &mut qf_count, qfs.as_mut_ptr()) };
             }
-            let compute_qf = qfs
-                .iter()
-                .position(|q| (q.queue_flags & VK_QUEUE_COMPUTE_BIT) != 0 && q.queue_count > 0)
-                .unwrap_or(0) as u32;
+            let q_flags: Vec<u32> = qfs.iter().map(|q| q.queue_flags).collect();
+            let q_counts: Vec<u32> = qfs.iter().map(|q| q.queue_count).collect();
+            let (compute_qf, has_dedicated_compute_queue) =
+                choose_compute_queue_family(&q_flags, &q_counts);
+            let transfer_queue_family =
+                choose_transfer_queue_family(&q_flags, &q_counts, compute_qf);
 
             device_infos.push(VulkanDeviceInfo {
                 name,
+                vendor_id,
+                api_version,
                 device_type,
                 total_mem_bytes,
+                is_rebar,
+                has_device_local,
+                subgroup_size,
+                has_fp16,
+                has_cooperative_matrix,
+                has_dmabuf_interop: has_ext_mem_fd && has_dmabuf,
                 compute_queue_family: compute_qf,
+                has_dedicated_compute_queue,
+                transfer_queue_family,
             });
         }
 
-        let active_device_idx = select_device_index(&device_infos);
+        let active_device_idx = match select_device_index(&device_infos) {
+            Ok(idx) => idx,
+            Err(err) => {
+                // SAFETY: Clean up instance and loader handle on fail-closed selection error.
+                unsafe {
+                    (fns.destroy_instance)(instance, ptr::null());
+                    dlclose(handle);
+                }
+                return Err(err.to_owned());
+            }
+        };
         let chosen_pd = phys_devices[active_device_idx];
         let chosen_qf = device_infos[active_device_idx].compute_queue_family;
 
@@ -1007,23 +1256,134 @@ impl VulkanBackend {
             return Err(format!("vkCreateFence failed: {f_res}"));
         }
 
+        let pipeline_cache_path = env::var("ELYSIAN_CUDA_VK_PIPELINE_CACHE")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from);
+        let initial_cache_bytes = pipeline_cache_path
+            .as_ref()
+            .and_then(|p| std::fs::read(p).ok())
+            .unwrap_or_default();
+        let mut pipeline_cache: VkPipelineCache = 0;
+        if let Some(create_pc) = fns.create_pipeline_cache {
+            let pc_info = VkPipelineCacheCreateInfo {
+                s_type: VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+                p_next: ptr::null(),
+                flags: 0,
+                initial_data_size: initial_cache_bytes.len(),
+                p_initial_data: if initial_cache_bytes.is_empty() {
+                    ptr::null()
+                } else {
+                    initial_cache_bytes.as_ptr().cast::<c_void>()
+                },
+            };
+            // SAFETY: Valid device and cache create info; if initial data is incompatible,
+            // fall back cleanly to an empty pipeline cache.
+            if unsafe { create_pc(device, &pc_info, ptr::null(), &mut pipeline_cache) }
+                != VK_SUCCESS
+            {
+                let empty_pc = VkPipelineCacheCreateInfo {
+                    s_type: VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+                    p_next: ptr::null(),
+                    flags: 0,
+                    initial_data_size: 0,
+                    p_initial_data: ptr::null(),
+                };
+                if unsafe { create_pc(device, &empty_pc, ptr::null(), &mut pipeline_cache) }
+                    != VK_SUCCESS
+                {
+                    pipeline_cache = 0;
+                }
+            }
+        }
+
         Ok(Self {
             lib_handle: handle,
             instance,
             phys_devices,
             device_infos,
+            active_device_idx,
             device,
             queue,
             mem_props,
             cmd_pool,
             cmd_buf,
             desc_pool,
+            pipeline_cache,
+            pipeline_cache_path,
             fence,
             fns,
             buffers: BTreeMap::new(),
             pipelines: BTreeMap::new(),
             next_pipeline_id: 1,
         })
+    }
+
+    pub fn active_device_info(&self) -> &VulkanDeviceInfo {
+        &self.device_infos[self.active_device_idx]
+    }
+
+    /// Returns `(rebar_buffers, device_local_staged_buffers, host_visible_buffers)`.
+    pub fn memory_tier_stats(&self) -> (usize, usize, usize) {
+        let mut rebar = 0usize;
+        let mut staged = 0usize;
+        let mut host = 0usize;
+        for b in self.buffers.values() {
+            match b.tier {
+                MemoryTier::RebarDeviceLocalHostVisible => {
+                    debug_assert!(b.is_rebar && b.is_device_local);
+                    rebar += 1;
+                }
+                MemoryTier::DeviceLocalStaged => {
+                    debug_assert!(!b.is_rebar && b.is_device_local);
+                    staged += 1;
+                }
+                MemoryTier::HostVisibleCoherent => {
+                    host += 1;
+                }
+            }
+        }
+        (rebar, staged, host)
+    }
+
+    /// Writes `VkPipelineCache` bytes to `ELYSIAN_CUDA_VK_PIPELINE_CACHE` if configured.
+    pub fn flush_pipeline_cache(&self) -> Option<usize> {
+        if self.pipeline_cache == 0 {
+            return None;
+        }
+        let (path, get_data) = (
+            self.pipeline_cache_path.as_ref()?,
+            self.fns.get_pipeline_cache_data?,
+        );
+        let mut size = 0usize;
+        // SAFETY: Querying pipeline cache data size with null buffer.
+        if unsafe { get_data(self.device, self.pipeline_cache, &mut size, ptr::null_mut()) }
+            != VK_SUCCESS
+            || size == 0
+        {
+            return None;
+        }
+        let mut data = vec![0u8; size];
+        // SAFETY: `data` has capacity `size`.
+        if unsafe {
+            get_data(
+                self.device,
+                self.pipeline_cache,
+                &mut size,
+                data.as_mut_ptr().cast::<c_void>(),
+            )
+        } != VK_SUCCESS
+        {
+            return None;
+        }
+        data.truncate(size);
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        std::fs::write(path, &data).ok()?;
+        Some(data.len())
     }
 
     pub fn device_count(&self) -> usize {
@@ -1040,8 +1400,20 @@ impl VulkanBackend {
         None
     }
 
-    /// Allocates a host-visible, host-coherent storage buffer keyed by `id`.
-    pub fn alloc_buffer(&mut self, id: u64, size: u64) -> Result<(), String> {
+    fn select_mem_tier(&self, type_bits: u32) -> Option<crate::hw_policy::MemorySelection> {
+        let count = (self.mem_props.memory_type_count as usize).min(32);
+        let flags: Vec<u32> = self.mem_props.memory_types[..count]
+            .iter()
+            .map(|t| t.property_flags)
+            .collect();
+        select_memory_type(&flags, type_bits)
+    }
+
+    fn alloc_raw_buffer(
+        &self,
+        size: u64,
+        required_host: bool,
+    ) -> Result<(VkBuffer, VkDeviceMemory, *mut u8, MemoryTier, u32), String> {
         let alloc_bytes = size.max(16);
         let b_info = VkBufferCreateInfo {
             s_type: VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
@@ -1069,12 +1441,25 @@ impl VulkanBackend {
         };
         // SAFETY: Valid device and buffer.
         unsafe { (self.fns.get_buf_mem_reqs)(self.device, buffer, &mut reqs) };
-        let Some(mem_type) = self.find_memory_type(
-            reqs.memory_type_bits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-        ) else {
-            unsafe { (self.fns.destroy_buffer)(self.device, buffer, ptr::null()) };
-            return Err("no HOST_VISIBLE|HOST_COHERENT Vulkan memory type".to_owned());
+        let (mem_type, tier, mem_flags) = if required_host {
+            let Some(idx) = self.find_memory_type(
+                reqs.memory_type_bits,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            ) else {
+                unsafe { (self.fns.destroy_buffer)(self.device, buffer, ptr::null()) };
+                return Err("no HOST_VISIBLE|HOST_COHERENT staging memory type".to_owned());
+            };
+            (
+                idx,
+                MemoryTier::HostVisibleCoherent,
+                self.mem_props.memory_types[idx as usize].property_flags,
+            )
+        } else {
+            let Some(sel) = self.select_mem_tier(reqs.memory_type_bits) else {
+                unsafe { (self.fns.destroy_buffer)(self.device, buffer, ptr::null()) };
+                return Err("no compatible Vulkan memory type".to_owned());
+            };
+            (sel.index, sel.tier, sel.flags)
         };
 
         let a_info = VkMemoryAllocateInfo {
@@ -1102,17 +1487,127 @@ impl VulkanBackend {
             return Err(format!("vkBindBufferMemory failed: {br}"));
         }
 
-        let mut mapped: *mut c_void = ptr::null_mut();
-        // SAFETY: Memory is HOST_VISIBLE and not yet mapped.
-        let mr =
-            unsafe { (self.fns.map_memory)(self.device, memory, 0, VK_WHOLE_SIZE, 0, &mut mapped) };
-        if mr != VK_SUCCESS || mapped.is_null() {
-            unsafe {
-                (self.fns.free_memory)(self.device, memory, ptr::null());
-                (self.fns.destroy_buffer)(self.device, buffer, ptr::null());
+        let mapped_ptr = if tier == MemoryTier::DeviceLocalStaged {
+            ptr::null_mut()
+        } else {
+            let mut mapped: *mut c_void = ptr::null_mut();
+            // SAFETY: Memory is HOST_VISIBLE and not yet mapped.
+            let mr = unsafe {
+                (self.fns.map_memory)(self.device, memory, 0, VK_WHOLE_SIZE, 0, &mut mapped)
+            };
+            if mr != VK_SUCCESS || mapped.is_null() {
+                unsafe {
+                    (self.fns.free_memory)(self.device, memory, ptr::null());
+                    (self.fns.destroy_buffer)(self.device, buffer, ptr::null());
+                }
+                return Err(format!("vkMapMemory failed: {mr}"));
             }
-            return Err(format!("vkMapMemory failed: {mr}"));
+            mapped.cast::<u8>()
+        };
+        Ok((buffer, memory, mapped_ptr, tier, mem_flags))
+    }
+
+    fn submit_buffer_copy(
+        &self,
+        src_buf: VkBuffer,
+        src_off: u64,
+        dst_buf: VkBuffer,
+        dst_off: u64,
+        len: u64,
+    ) -> Result<(), String> {
+        let Some(cmd_copy) = self.fns.cmd_copy_buffer else {
+            return Err("vkCmdCopyBuffer unavailable for DEVICE_LOCAL DMA transfer".to_owned());
+        };
+        let begin = VkCommandBufferBeginInfo {
+            s_type: VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+            p_next: ptr::null(),
+            flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+            p_inheritance_info: ptr::null(),
+        };
+        let pre_barrier = VkMemoryBarrier {
+            s_type: VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            p_next: ptr::null(),
+            src_access_mask: VK_ACCESS_HOST_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+            dst_access_mask: VK_ACCESS_TRANSFER_READ_BIT,
+        };
+        let post_barrier = VkMemoryBarrier {
+            s_type: VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            p_next: ptr::null(),
+            src_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
+            dst_access_mask: VK_ACCESS_HOST_READ_BIT | VK_ACCESS_SHADER_READ_BIT,
+        };
+        let region = VkBufferCopy {
+            src_offset: src_off,
+            dst_offset: dst_off,
+            size: len,
+        };
+        let submit = VkSubmitInfo {
+            s_type: VK_STRUCTURE_TYPE_SUBMIT_INFO,
+            p_next: ptr::null(),
+            wait_semaphore_count: 0,
+            p_wait_semaphores: ptr::null(),
+            p_wait_dst_stage_mask: ptr::null(),
+            command_buffer_count: 1,
+            p_command_buffers: &self.cmd_buf,
+            signal_semaphore_count: 0,
+            p_signal_semaphores: ptr::null(),
+        };
+        // SAFETY: Runtime Mutex serializes single command buffer and fence reuse.
+        unsafe {
+            let _ = (self.fns.reset_cmd_buf)(self.cmd_buf, 0);
+            let _ = (self.fns.reset_fences)(self.device, 1, &self.fence);
+            let r_beg = (self.fns.begin_cmd_buf)(self.cmd_buf, &begin);
+            if r_beg != VK_SUCCESS {
+                return Err(format!("vkBeginCommandBuffer (copy) failed: {r_beg}"));
+            }
+            (self.fns.cmd_pipeline_barrier)(
+                self.cmd_buf,
+                VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,
+                0,
+                1,
+                &pre_barrier,
+                0,
+                ptr::null(),
+                0,
+                ptr::null(),
+            );
+            cmd_copy(self.cmd_buf, src_buf, dst_buf, 1, &region);
+            (self.fns.cmd_pipeline_barrier)(
+                self.cmd_buf,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                0,
+                1,
+                &post_barrier,
+                0,
+                ptr::null(),
+                0,
+                ptr::null(),
+            );
+            let r_end = (self.fns.end_cmd_buf)(self.cmd_buf);
+            if r_end != VK_SUCCESS {
+                return Err(format!("vkEndCommandBuffer (copy) failed: {r_end}"));
+            }
+            let r_sub = (self.fns.queue_submit)(self.queue, 1, &submit, self.fence);
+            if r_sub != VK_SUCCESS {
+                return Err(format!("vkQueueSubmit (copy) failed: {r_sub}"));
+            }
+            let r_wait = (self.fns.wait_for_fences)(self.device, 1, &self.fence, 1, u64::MAX);
+            if r_wait != VK_SUCCESS {
+                return Err(format!("vkWaitForFences (copy) failed: {r_wait}"));
+            }
         }
+        Ok(())
+    }
+
+    /// Allocates a storage buffer prioritizing ReBAR -> pure DEVICE_LOCAL -> HOST_VISIBLE.
+    pub fn alloc_buffer(&mut self, id: u64, size: u64) -> Result<(), String> {
+        let alloc_bytes = size.max(16);
+        let (buffer, memory, mapped, tier, mem_flags) =
+            self.alloc_raw_buffer(alloc_bytes, false)?;
+        let is_device_local = (mem_flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) != 0;
+        let is_rebar = tier == MemoryTier::RebarDeviceLocalHostVisible;
 
         self.buffers.insert(
             id,
@@ -1120,7 +1615,10 @@ impl VulkanBackend {
                 buffer,
                 memory,
                 size: alloc_bytes,
-                mapped: mapped.cast::<u8>(),
+                mapped,
+                tier,
+                is_device_local,
+                is_rebar,
             },
         );
         Ok(())
@@ -1131,7 +1629,9 @@ impl VulkanBackend {
             // SAFETY: Buffer is idle (or wait idle) and exclusively owned here.
             unsafe {
                 let _ = (self.fns.device_wait_idle)(self.device);
-                (self.fns.unmap_memory)(self.device, buf.memory);
+                if !buf.mapped.is_null() {
+                    (self.fns.unmap_memory)(self.device, buf.memory);
+                }
                 (self.fns.destroy_buffer)(self.device, buf.buffer, ptr::null());
                 (self.fns.free_memory)(self.device, buf.memory, ptr::null());
             }
@@ -1144,10 +1644,35 @@ impl VulkanBackend {
         if end > buf.size as usize {
             return Err("HtoD copy out of bounds".to_owned());
         }
-        // SAFETY: `buf.mapped` is valid host-coherent mapping of `buf.size` bytes;
-        // bounds checked above and `src` cannot alias a freshly mapped Vulkan buffer.
-        unsafe { ptr::copy_nonoverlapping(src.as_ptr(), buf.mapped.add(offset), src.len()) };
-        Ok(())
+        if !buf.mapped.is_null() {
+            // SAFETY: `buf.mapped` is valid host-coherent mapping of `buf.size` bytes;
+            // bounds checked above and `src` cannot alias a freshly mapped Vulkan buffer.
+            unsafe { ptr::copy_nonoverlapping(src.as_ptr(), buf.mapped.add(offset), src.len()) };
+            return Ok(());
+        }
+        let chunks = plan_chunked_staging(src.len() as u64, DEFAULT_STAGING_CHUNK_BYTES)?;
+        let stage_size = chunks.iter().map(|c| c.len).max().unwrap_or(16);
+        let (st_buf, st_mem, st_map, _, _) = self.alloc_raw_buffer(stage_size, true)?;
+        let mut res = Ok(());
+        for c in chunks {
+            let co = c.offset as usize;
+            let cl = c.len as usize;
+            // SAFETY: `st_map` is mapped host-coherent staging buffer of size >= `cl`.
+            unsafe { ptr::copy_nonoverlapping(src.as_ptr().add(co), st_map, cl) };
+            if let Err(e) =
+                self.submit_buffer_copy(st_buf, 0, buf.buffer, (offset + co) as u64, c.len)
+            {
+                res = Err(e);
+                break;
+            }
+        }
+        // SAFETY: Staging transfer completed or failed; release transient staging resources.
+        unsafe {
+            (self.fns.unmap_memory)(self.device, st_mem);
+            (self.fns.destroy_buffer)(self.device, st_buf, ptr::null());
+            (self.fns.free_memory)(self.device, st_mem, ptr::null());
+        }
+        res
     }
 
     pub fn copy_dtoh(&self, id: u64, offset: usize, dst: &mut [u8]) -> Result<(), String> {
@@ -1156,9 +1681,36 @@ impl VulkanBackend {
         if end > buf.size as usize {
             return Err("DtoH copy out of bounds".to_owned());
         }
-        // SAFETY: `buf.mapped` is valid host-coherent mapping of `buf.size` bytes.
-        unsafe { ptr::copy_nonoverlapping(buf.mapped.add(offset), dst.as_mut_ptr(), dst.len()) };
-        Ok(())
+        if !buf.mapped.is_null() {
+            // SAFETY: `buf.mapped` is valid host-coherent mapping of `buf.size` bytes.
+            unsafe {
+                ptr::copy_nonoverlapping(buf.mapped.add(offset), dst.as_mut_ptr(), dst.len())
+            };
+            return Ok(());
+        }
+        let chunks = plan_chunked_staging(dst.len() as u64, DEFAULT_STAGING_CHUNK_BYTES)?;
+        let stage_size = chunks.iter().map(|c| c.len).max().unwrap_or(16);
+        let (st_buf, st_mem, st_map, _, _) = self.alloc_raw_buffer(stage_size, true)?;
+        let mut res = Ok(());
+        for c in chunks {
+            let co = c.offset as usize;
+            let cl = c.len as usize;
+            if let Err(e) =
+                self.submit_buffer_copy(buf.buffer, (offset + co) as u64, st_buf, 0, c.len)
+            {
+                res = Err(e);
+                break;
+            }
+            // SAFETY: `st_map` is mapped host-coherent staging buffer of size >= `cl`.
+            unsafe { ptr::copy_nonoverlapping(st_map, dst.as_mut_ptr().add(co), cl) };
+        }
+        // SAFETY: Staging transfer completed or failed; release transient staging resources.
+        unsafe {
+            (self.fns.unmap_memory)(self.device, st_mem);
+            (self.fns.destroy_buffer)(self.device, st_buf, ptr::null());
+            (self.fns.free_memory)(self.device, st_mem, ptr::null());
+        }
+        res
     }
 
     pub fn copy_dtod(
@@ -1176,26 +1728,41 @@ impl VulkanBackend {
         if src_end > src.size || dst_end > dst.size {
             return Err("DtoD copy out of bounds".to_owned());
         }
-        if src_id == dst_id {
-            // SAFETY: Overlapping same-buffer copy uses ptr::copy.
-            unsafe {
-                ptr::copy(
-                    src.mapped.add(src_off as usize),
-                    dst.mapped.add(dst_off as usize),
-                    len as usize,
-                )
-            };
-        } else {
-            // SAFETY: Distinct buffers cannot alias.
-            unsafe {
-                ptr::copy_nonoverlapping(
-                    src.mapped.add(src_off as usize),
-                    dst.mapped.add(dst_off as usize),
-                    len as usize,
-                )
-            };
+        if len == 0 {
+            return Ok(());
         }
-        Ok(())
+        if src_id != dst_id
+            && (src.is_device_local || dst.is_device_local)
+            && self.fns.cmd_copy_buffer.is_some()
+        {
+            return self.submit_buffer_copy(src.buffer, src_off, dst.buffer, dst_off, len);
+        }
+        if !src.mapped.is_null() && !dst.mapped.is_null() {
+            if src_id == dst_id {
+                // SAFETY: Overlapping same-buffer copy uses ptr::copy.
+                unsafe {
+                    ptr::copy(
+                        src.mapped.add(src_off as usize),
+                        dst.mapped.add(dst_off as usize),
+                        len as usize,
+                    )
+                };
+            } else {
+                // SAFETY: Distinct buffers cannot alias.
+                unsafe {
+                    ptr::copy_nonoverlapping(
+                        src.mapped.add(src_off as usize),
+                        dst.mapped.add(dst_off as usize),
+                        len as usize,
+                    )
+                };
+            }
+            return Ok(());
+        }
+        // Fallback for overlapping pure DEVICE_LOCAL copy via host staging.
+        let mut tmp = vec![0u8; usize::try_from(len).map_err(|_| "DtoD len overflow")?];
+        self.copy_dtoh(src_id, src_off as usize, &mut tmp)?;
+        self.copy_htod(dst_id, dst_off as usize, &tmp)
     }
 
     /// Fills `[offset, offset + count)` in buffer `id` with byte `value`.
@@ -1205,10 +1772,14 @@ impl VulkanBackend {
         if end > buf.size as usize {
             return Err("memsetD8 out of bounds".to_owned());
         }
-        // SAFETY: `buf.mapped` is a valid host-coherent mapping of `buf.size` bytes;
-        // bounds checked above.
-        unsafe { ptr::write_bytes(buf.mapped.add(offset), value, count) };
-        Ok(())
+        if !buf.mapped.is_null() {
+            // SAFETY: `buf.mapped` is a valid host-coherent mapping of `buf.size` bytes;
+            // bounds checked above.
+            unsafe { ptr::write_bytes(buf.mapped.add(offset), value, count) };
+            return Ok(());
+        }
+        let pattern = vec![value; count];
+        self.copy_htod(id, offset, &pattern)
     }
 
     /// Fills `count` 32-bit words starting at `offset` in buffer `id` with `value`.
@@ -1226,17 +1797,24 @@ impl VulkanBackend {
             return Err("memsetD32 out of bounds".to_owned());
         }
         let pattern = value.to_ne_bytes();
-        // SAFETY: `buf.mapped` is a valid host-coherent mapping of `buf.size` bytes;
-        // bounds checked above and each element is written byte-wise to avoid
-        // unaligned u32 pointer UB if `offset` is not 4-byte aligned.
-        unsafe {
-            let mut dst = buf.mapped.add(offset);
-            for _ in 0..count {
-                ptr::copy_nonoverlapping(pattern.as_ptr(), dst, 4);
-                dst = dst.add(4);
+        if !buf.mapped.is_null() {
+            // SAFETY: `buf.mapped` is a valid host-coherent mapping of `buf.size` bytes;
+            // bounds checked above and each element is written byte-wise to avoid
+            // unaligned u32 pointer UB if `offset` is not 4-byte aligned.
+            unsafe {
+                let mut dst = buf.mapped.add(offset);
+                for _ in 0..count {
+                    ptr::copy_nonoverlapping(pattern.as_ptr(), dst, 4);
+                    dst = dst.add(4);
+                }
             }
+            return Ok(());
         }
-        Ok(())
+        let mut bytes = Vec::with_capacity(byte_len);
+        for _ in 0..count {
+            bytes.extend_from_slice(&pattern);
+        }
+        self.copy_htod(id, offset, &bytes)
     }
 
     /// Creates a compute pipeline from validated SPIR-V 1.5 words.
@@ -1347,7 +1925,7 @@ impl VulkanBackend {
         let r4 = unsafe {
             (self.fns.create_compute_pipelines)(
                 self.device,
-                0,
+                self.pipeline_cache,
                 1,
                 &cp_info,
                 ptr::null(),
@@ -1474,11 +2052,20 @@ impl VulkanBackend {
             flags: VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
             p_inheritance_info: ptr::null(),
         };
+        let pre_barrier = VkMemoryBarrier {
+            s_type: VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            p_next: ptr::null(),
+            src_access_mask: VK_ACCESS_HOST_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+            dst_access_mask: VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+        };
         let barrier = VkMemoryBarrier {
             s_type: VK_STRUCTURE_TYPE_MEMORY_BARRIER,
             p_next: ptr::null(),
             src_access_mask: VK_ACCESS_SHADER_WRITE_BIT,
-            dst_access_mask: VK_ACCESS_HOST_READ_BIT,
+            dst_access_mask: VK_ACCESS_HOST_READ_BIT
+                | VK_ACCESS_TRANSFER_READ_BIT
+                | VK_ACCESS_SHADER_READ_BIT
+                | VK_ACCESS_SHADER_WRITE_BIT,
         };
         let submit = VkSubmitInfo {
             s_type: VK_STRUCTURE_TYPE_SUBMIT_INFO,
@@ -1526,11 +2113,25 @@ impl VulkanBackend {
                         push_constants.as_ptr().cast::<c_void>(),
                     );
                 }
+                (self.fns.cmd_pipeline_barrier)(
+                    self.cmd_buf,
+                    VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
+                    VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                    0,
+                    1,
+                    &pre_barrier,
+                    0,
+                    ptr::null(),
+                    0,
+                    ptr::null(),
+                );
                 (self.fns.cmd_dispatch)(self.cmd_buf, grid[0], grid[1], grid[2]);
                 (self.fns.cmd_pipeline_barrier)(
                     self.cmd_buf,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                    VK_PIPELINE_STAGE_HOST_BIT,
+                    VK_PIPELINE_STAGE_HOST_BIT
+                        | VK_PIPELINE_STAGE_TRANSFER_BIT
+                        | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                     0,
                     1,
                     &barrier,
@@ -1594,9 +2195,17 @@ impl Drop for VulkanBackend {
             let buf_ids: Vec<u64> = self.buffers.keys().copied().collect();
             for id in buf_ids {
                 if let Some(b) = self.buffers.remove(&id) {
-                    (self.fns.unmap_memory)(self.device, b.memory);
+                    if !b.mapped.is_null() {
+                        (self.fns.unmap_memory)(self.device, b.memory);
+                    }
                     (self.fns.destroy_buffer)(self.device, b.buffer, ptr::null());
                     (self.fns.free_memory)(self.device, b.memory, ptr::null());
+                }
+            }
+            if self.pipeline_cache != 0 {
+                let _ = self.flush_pipeline_cache();
+                if let Some(destroy_pc) = self.fns.destroy_pipeline_cache {
+                    destroy_pc(self.device, self.pipeline_cache, ptr::null());
                 }
             }
             (self.fns.destroy_fence)(self.device, self.fence, ptr::null());
@@ -1610,12 +2219,12 @@ impl Drop for VulkanBackend {
     }
 }
 
-fn select_device_index(devices: &[VulkanDeviceInfo]) -> usize {
+fn select_device_index(devices: &[VulkanDeviceInfo]) -> Result<usize, &'static str> {
     if let Ok(sel) = env::var("ELYSIAN_CUDA_VK_DEVICE") {
         if let Ok(idx) = sel.parse::<usize>()
             && idx < devices.len()
         {
-            return idx;
+            return Ok(idx);
         }
         let needle = sel.to_ascii_lowercase();
         if needle == "lavapipe" || needle == "cpu" {
@@ -1623,25 +2232,22 @@ fn select_device_index(devices: &[VulkanDeviceInfo]) -> usize {
                 .iter()
                 .position(|d| d.device_type == VK_PHYSICAL_DEVICE_TYPE_CPU)
             {
-                return i;
+                return Ok(i);
             }
         } else if let Some(i) = devices
             .iter()
             .position(|d| d.name.to_ascii_lowercase().contains(&needle))
         {
-            return i;
+            return Ok(i);
         }
     }
-    // Prefer discrete GPU -> integrated GPU -> virtual GPU -> CPU (Lavapipe).
-    for pref in [
-        VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU,
-        VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU,
-        VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU,
-        VK_PHYSICAL_DEVICE_TYPE_CPU,
-    ] {
-        if let Some(i) = devices.iter().position(|d| d.device_type == pref) {
-            return i;
-        }
-    }
-    0
+    let mode = BackendMode::from_env_str(env::var("ELYSIAN_CUDA_VK_BACKEND").ok().as_deref())?;
+    let candidates: Vec<CandidateDevice> = devices
+        .iter()
+        .map(|d| CandidateDevice {
+            vendor_id: d.vendor_id,
+            device_type: d.device_type,
+        })
+        .collect();
+    select_device(&candidates, mode)
 }

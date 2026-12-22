@@ -210,3 +210,66 @@ backend (with Mesa Lavapipe CPU fallback):
   `spirv-val`-clean; fixing `and.pred` / `or.pred` / `xor.pred` in
   `elysian-cuda-vk-core` is tracked under `DAB-735`. Bare-metal
   `GB202`/Blackwell execution remains pending hardware bring-up (`DAB-638`).
+
+## 15.7. Cross-Vendor Hardware GPU Acceleration
+
+Wave 41 Track `41H.1-cuda-vk-hw-gpu` (`Part of DAB-749`, `Refs DAB-735`,
+`Refs DAB-719`, `Refs DAB-741`) promotes `crates/elysian-cuda-vk/` from
+Lavapipe-only verification to cross-vendor hardware Vulkan GPU execution with
+fail-closed backend policy, `DEVICE_LOCAL` VRAM backing, and persistent
+`VkPipelineCache`:
+
+- **Safe hardware selection policy (`hw_policy.rs`, `#![forbid(unsafe_code)]`):**
+  Ranks physical devices strictly as `Discrete > Integrated > Virtual > CPU`,
+  parses `ELYSIAN_CUDA_VK_BACKEND` (`auto`, `hardware-only`, `nvidia`, `amd`,
+  `intel`, `lavapipe`), and fails closed on `hardware-only` or vendor-pinned
+  modes when no matching non-CPU device is available.
+- **VRAM memory tiers and chunked DMA staging:**
+  Selects `ReBAR` (`DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT`) first, then
+  pure `DEVICE_LOCAL` VRAM backed by overflow-checked chunked DMA staging
+  (`vkCmdCopyBuffer` for `HtoD`, `DtoH`, and `DtoD`), and finally
+  `HOST_VISIBLE | HOST_COHERENT`. `vulkan_memory_tier_stats()` reports live
+  allocation counts across all three tiers.
+- **Vulkan capability discovery and API negotiation:**
+  Negotiates Vulkan `1.3 -> 1.2`, queries `VkPhysicalDeviceSubgroupProperties`
+  (wired directly into `CU_DEVICE_ATTRIBUTE_WARP_SIZE`), enumerates
+  `VK_KHR_shader_float16_int8`, `VK_KHR_cooperative_matrix`,
+  `VK_KHR_external_memory_fd`, and `VK_EXT_external_memory_dma_buf`, and
+  discovers dedicated async compute and transfer queue families.
+- **Persistent `VkPipelineCache`:**
+  Loads and saves driver pipeline caches via `ELYSIAN_CUDA_VK_PIPELINE_CACHE`,
+  falling back cleanly to an empty cache if existing cache bytes are
+  incompatible. `flush_vulkan_pipeline_cache()` writes updated bytes on demand
+  and during backend teardown.
+- **Queue synchronization:**
+  Compute dispatches emit a pre-dispatch `HOST_WRITE | TRANSFER_WRITE ->
+  SHADER_READ | SHADER_WRITE` barrier and a post-dispatch `SHADER_WRITE ->
+  HOST_READ | TRANSFER_READ | SHADER_READ | SHADER_WRITE` barrier matching the
+  corresponding pipeline stage masks.
+
+### Live 3-Driver Verification on Cyrene (`nix/packages/cuda-vk-hw-bench`)
+
+Measured in isolated subprocesses using release integration test binaries
+(`hw_gpu_cross_vendor` and `fail_closed_cpu`) via
+`nix/packages/cuda-vk-hw-bench/run_bench.py`:
+
+| Backend | Device (Vendor ID) | Vulkan API | Type / Subgroup | Queue Families | `VkPipelineCache` | `256x256` GEMM | `512x512` GEMM | `16 MiB` `DtoD` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `nvidia` | NVIDIA GeForce RTX 4090 (`0x10de`) | `1.4.357` | Discrete / `32` | compute `2` (dedicated), transfer `1` | `79015 B` | `0.225 ms` (`148.888 GFLOPS`) | `0.299 ms` (`898.306 GFLOPS`) | `0.239 ms` (`65.474 GiB/s`) |
+| `amd` | AMD Ryzen 9 9950X3D iGPU, RADV RAPHAEL_MENDOCINO (`0x1002`) | `1.4.363` | Integrated / `64` | compute `1` (dedicated), transfer `1` | `8124 B` | `0.448 ms` (`74.831 GFLOPS`) | `4.020 ms` (`66.782 GFLOPS`) | `0.635 ms` (`24.614 GiB/s`) |
+| `lavapipe` | llvmpipe, LLVM 21.1.8 (`0x10005`) | `1.4.363` | CPU / `8` | compute `0` (shared), transfer `0` | `32 B` | `1.863 ms` (`18.015 GFLOPS`) | `11.525 ms` (`23.293 GFLOPS`) | `0.568 ms` (`27.501 GiB/s`) |
+
+All three backends passed **8/8** kernels (`cublasSgemm_v2`,
+`cublasSgemmStridedBatched`, `cudnnConvolutionForwardF32`,
+`cudnnLayerNormForwardF32`, `sdpa_attention_f32`, `cuda_oxide_saxpy`,
+`cutile_gemm_f32`, and `cutile_flash_attn_f32`) with `max_err <= 4.77e-7`
+(threshold `1e-5`), passed byte-exact `1 MiB` `HtoD -> DtoD -> DtoH` VRAM
+roundtrips, and reported `fp16=true` and `dmabuf_interop=true` (`cooperative_matrix=true`
+on RTX 4090 and Lavapipe, `false` on RADV Raphael Mendocino). Negative
+fail-closed checks confirmed `ELYSIAN_CUDA_VK_BACKEND=hardware-only` and
+`ELYSIAN_CUDA_VK_BACKEND=nvidia` both reject `lvp_icd.x86_64.json`.
+
+All three Cyrene ICDs expose ReBAR (`DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT`),
+so live allocations landed in `RebarDeviceLocalHostVisible` (`rebar=2,
+device_local_staged=0, host_visible=0`). The non-ReBAR `DeviceLocalStaged`
+chunked DMA staging planner is covered by unit tests, Miri, and Kani proofs.
