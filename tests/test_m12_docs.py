@@ -30,14 +30,13 @@ sync_metrics = _load_script("sync_metrics", "scripts/sync-metrics.py")
 
 
 class M12DocsTests(unittest.TestCase):
-    def test_eighteen_indexed_chapters_present(self) -> None:
+    def test_twenty_three_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 18 numbered chapters are indexed in SUMMARY.md (ch01..ch18 after #91
-        # added ch18-ai-copilot.md). Unlinked addendum chapters on disk (such as
-        # ch14-hardware-matrix.md from #89) are tracked separately.
+        # 23 numbered chapters are indexed in SUMMARY.md (ch01..ch22 plus
+        # ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 18)
+        self.assertEqual(len(indexed_chapters), 23)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
 
