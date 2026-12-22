@@ -194,6 +194,7 @@
       elysian-rpool-dualboot-gate = pkgs.callPackage ./nix/packages/rpool-dualboot-gate { };
       elysian-cyrene-bootnext-preflight = (pkgs.callPackage ./nix/packages/cyrene-bootnext-preflight { }).elysian-cyrene-bootnext-preflight;
       elysian-zfs-torture = (pkgs.callPackage ./nix/packages/zfs-torture { }).elysian-zfs-torture;
+      elysian-zfs-rollback = pkgs.callPackage ./nix/packages/zfs-rebuild-snapshots { };
       elysian-scratch-hw-torture = pkgs.callPackage ./nix/packages/scratch-hw-torture { };
       philia-rebuild-oracle = pkgs.callPackage ./nix/packages/philia-rebuild-oracle {
         philiaNixosTool = philia093.packages.${system}.philia093-nixos-tool;
@@ -241,6 +242,7 @@
         # Compatibility alias for pre-PhiLia093 consumers.
         sprout = ./nix/modules/sprout.nix;
         elysia-dualboot = ./nix/modules/elysia-dualboot.nix;
+        zfsRebuildSnapshots = ./nix/modules/zfs-rebuild-snapshots.nix;
         sshd = ./nix/modules/sshd.nix;
         workstation-cyrene = ./nix/profiles/workstations/cyrene/default.nix;
         workstation-thinkpad-p16-gen2 = ./nix/profiles/workstations/thinkpad-p16-gen2/default.nix;
@@ -302,6 +304,7 @@
           elysian-rpool-dualboot-gate
           elysian-cyrene-bootnext-preflight
           elysian-zfs-torture
+          elysian-zfs-rollback
           elysian-scratch-hw-torture
           philia-rebuild-oracle
           ;
@@ -348,6 +351,7 @@
         elysian-rpool-dualboot-gate = mkApp elysian-rpool-dualboot-gate;
         elysian-cyrene-bootnext-preflight = mkApp elysian-cyrene-bootnext-preflight;
         elysian-zfs-torture = mkApp elysian-zfs-torture;
+        elysian-zfs-rollback = mkApp elysian-zfs-rollback;
         elysian-scratch-hw-torture = mkApp elysian-scratch-hw-torture;
         philia-rebuild-oracle = mkApp philia-rebuild-oracle;
       };
@@ -384,6 +388,7 @@
           elysian-rpool-dualboot-gate
           elysian-cyrene-bootnext-preflight
           elysian-zfs-torture
+          elysian-zfs-rollback
           elysian-scratch-hw-torture
           philia-rebuild-oracle
           ;
