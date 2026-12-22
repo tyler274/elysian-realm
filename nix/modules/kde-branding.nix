@@ -46,6 +46,7 @@ let
     ConfigFile=theme.conf
     Theme-Id=elysian
     Theme-API=2.0
+    QtVersion=6
     EOF
 
     cat > "$out/share/sddm/themes/elysian/theme.conf" <<EOF
@@ -90,7 +91,7 @@ let
 
         Image {
             anchors.fill: parent
-            source: config.background
+            source: Qt.resolvedUrl(config.background)
             fillMode: Image.PreserveAspectCrop
             asynchronous: false
         }
@@ -128,7 +129,7 @@ let
                     Image {
                         anchors.fill: parent
                         anchors.margins: 2
-                        source: config.avatar
+                        source: Qt.resolvedUrl(config.avatar)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: false
                     }
@@ -294,15 +295,15 @@ in
     ];
 
     services.displayManager.sddm = {
-      theme = lib.mkDefault "elysian";
+      theme = lib.mkOverride 900 "elysian";
       extraPackages = [
         sddmThemePkg
         wallpaperShare
       ];
       settings = {
         Theme = {
-          Current = lib.mkDefault "elysian";
-          ThemeDir = lib.mkDefault "${sddmThemePkg}/share/sddm/themes";
+          Current = lib.mkOverride 900 "elysian";
+          ThemeDir = lib.mkOverride 900 "${sddmThemePkg}/share/sddm/themes";
           FacesDir = "/var/lib/AccountsService/icons";
           EnableAvatars = true;
         };
