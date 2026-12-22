@@ -165,3 +165,27 @@ In Wave 32, two live-emulated milestones advanced this boot path further:
   `69.3s`, `66.8s`; `9/9` probes/cycle; `10` VT-d IOMMU groups; decoy `agents`
   SHA-256 `86143bb484476f1b483c1ccc2d9b455db9886254468b50b750ac92e06833d48a`
   unchanged across all cycles, `anti_clobber_ok: true`).
+
+In Wave 33G, declarative `nixos-rebuild` Secure Boot packaging and end-to-end
+enforcing-OVMF verification landed across three repositories:
+
+- **`PhiLia093#9` (`22ca856c`, `DAB-700`, merged):** Added declarative
+  `philia093-efi` flake packages (`x86_64` `1,859,584` B, `aarch64`
+  `1,539,072` B, plus `sprout-efi` alias) and auto-wired
+  `boot.philia093.package` via `lib.mkDefault` in
+  `nixosModules.{philia093,sprout}` so hosts need no manual `efiBinaryPath`.
+- **`Elysia#35` (`0cf68851`, `DAB-701`, merged):** Added declarative
+  `elysia-uefi` (`6,596,608` B PE32+) and `elysia-kernel-x86_64` flake packages
+  using pinned `nightly-2026-12-15` and offline `importCargoLock`.
+- **`elysian-realm#73` (`ce29f11f`, `DAB-702`, merged):** Added the portable
+  opt-in `nix/modules/elysia-dualboot.nix` (`elysian.dualboot.enable = false`
+  by default) and `philia-rebuild-oracle` (`7/7` live enforcing-OVMF + `swtpm`
+  pass with ephemeral PK/KEK/db keys, unsigned `'Access Denied'` tamper refusal,
+  boot-counting UKIs `+3`, `reboot-on-error auto`, `philia093 handoff table`,
+  and real `elysia-x86_64.efi` handoff into 2-CPU SMP Elysia).
+- **Opt-in naming & alias facades (in flight):** `elysian-realm#78` (`DAB-709`,
+  open) introduces `elysian.boot.usePhiLia093` (default `false`) while keeping
+  `useSprout`/`sprout` compatibility via `lib.mkRenamedOptionModule` and
+  `lib.mkAliasOptionModule`. Track `34D` (`DAB-713`, queued) adds `#![no_std]`
+  `#![forbid(unsafe_code)]` `philia` and `demiurge` crates.io re-export facades
+  for `PhiLia093`.

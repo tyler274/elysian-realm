@@ -61,3 +61,27 @@ on bare-metal Cyrene Radeon 610M silicon remain pending hardware bring-up;
 the standalone CUDA/`dma-buf` P2P differential-oracle crate is merged in
 `tyler274/elysian-realm#60` (`DAB-548`, `crates/elysian-cuda-p2p-oracle/`,
 bare-metal throughput still unmeasured).
+
+## 15.4. Pure-Rust CUDA-to-Vulkan/SPIR-V 1.5 Layer & Multi-Head Plasma 6 VM
+
+Wave 33 added vendor-agnostic compute translation and live Wayland desktop
+validation across headless and multi-display KVM topologies:
+
+- **CUDA-to-Vulkan/SPIR-V 1.5 (`33H`, `DAB-704`, merged `8e4b3709`):**
+  `crates/elysian-cuda-vk-core/` (`#![forbid(unsafe_code)]`, zero deps) compiles
+  PTX kernels directly to SPIR-V 1.5 with Kani `5/5` and Miri `6/6`, while
+  `crates/elysian-cuda-vk/` dynamically loads `libvulkan.so.1` (automatic Mesa
+  Lavapipe CPU fallback) and exports `55/55` CUDA Driver/Runtime symbols. Seven
+  real PTX kernels (`7/7`) executed live on Lavapipe with zero NVIDIA GPU
+  attached; bare-metal `GB202`/Blackwell execution remains pending.
+- **Multi-CRTC Atomic KMS (`33I.1`, `DAB-705`, `Elysia#38` open):** Adds a
+  const-generic pure-safe `KmsTable<NC, NCONN, NP, NFB>` atomic commit/rollback
+  state machine (`9/9` host tests, `9/9` Miri, `3/3` zero-`kani::assume` Kani
+  harnesses; currently open in review, not yet merged).
+- **KDE Plasma 6.8.4 Wayland KVM bring-up (`33E` `#71` `4d94b17e`, `33F` `#72`
+  `12a76043`, `33I.2` `#77` `caddf176`, all merged):** Progressed from `2/2`
+  single-head encrypted-ZFS Plasma 6.8.4 Wayland boots and 7-stage branded
+  interactive desktop runs (canon Hi Love Elf v8.5 / Miss Pink Elf artwork,
+  left-shifted Qt6 SDDM card with circular avatar, `0` failed units, `0`
+  coredumps) to dual-head extended displays, mixed `1.25` fractional scaling,
+  live hotplug survival, and dual-head lockscreen verification.

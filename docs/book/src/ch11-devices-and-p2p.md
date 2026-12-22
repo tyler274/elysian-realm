@@ -69,5 +69,25 @@ Bare-metal NVMe switch topologies, physical ACS routing, and live Zen 5 GPU/NVMe
 P2P throughput measurements remain pending physical Cyrene hardware bring-up.
 A companion standalone CUDA/`dma-buf` P2P differential-oracle crate and
 Qwen3-TTS WAV harness are merged in `tyler274/elysian-realm#60` (`DAB-548`,
-`crates/elysian-cuda-p2p-oracle/`, `nix/packages/cuda-p2p-oracle/`); bare-metal
-Cyrene throughput and latency measurements remain pending hardware execution.
+`crates/elysian-cuda-p2p-oracle/`, `nix/packages/cuda-p2p-oracle/`); Wave 32C
+(`elysian-realm#67`, `84f6a033`) aligned the oracle constants with upstream
+Linux `v7.4` `io_uring.h` (`IORING_RSRC_UPDATE_EXTENDED = 1 << 1`,
+`IO_REGBUF_TYPE_DMABUF = 2`, 80-byte `IoUringRegbufDesc`), and Wave 31B
+(`Elysia#32`, `c647b029`) wired `io_uring` `dma-buf <-> nvme-pci` dispatch.
+
+## 11.5. Hardware Validation Tiering & Opt-In USB Passthrough
+
+To separate proven logic from unverified silicon, driver evidence is grouped
+into three explicit tiers:
+
+| Tier | Environment | Current Coverage |
+| --- | --- | --- |
+| Tier A | Pure-safe host unit, Miri, Loom, Kani | Protocol/state machines (`nvme-core`, `pci`, `iommu::amd_vi`, `rtl8126`, `dmabuf-nvme`) |
+| Tier B | Live CI, KVM, Firecracker, Mesa Lavapipe | Virtual NVMe/ZFS mirror, xHCI/HID, HDA audio, `virtio-gpu`, `elysian-cuda-vk` PTX kernels |
+| Tier C | Bare-metal silicon (pending) | Zero bare-metal Elysia kernel boots yet; `rtl8126` not yet BAR-wired; `GB202`/Blackwell not yet run on real GPU |
+
+For staged hardware bring-up inside local KVM guests (`34C`, `DAB-712`), USB
+passthrough is strictly opt-in and fail-closed via repeatable `--usb-pass
+VID:PID` selectors (for example, Focusrite Scarlett 4i4 USB audio
+`1235:821a`), refusing storage/hub/HID classes by default and recording zero
+personal bus paths or device serials in repository artifacts.
