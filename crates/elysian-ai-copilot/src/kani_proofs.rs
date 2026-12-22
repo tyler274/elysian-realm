@@ -6,6 +6,10 @@ use crate::markup::{OMNIVOICE_NONVERBAL_TAGS, is_omnivoice_nonverbal_tag};
 use crate::policy::{
     ConfirmationState, ToolKind, ToolPolicyEngine, ToolRequest, can_execute_mutating,
 };
+use crate::qwen3_tts::{
+    KvEntry, MAX_CODEBOOKS, Qwen3Error, StreamingAudioRing, StreamingKvCache, TokenFrame,
+    clamp_pcm_i16,
+};
 use crate::tts::{TtsSampleRate, duration_ms_checked};
 use crate::tts_registry::{
     DistributionProfile, EngineAvailability, OMNIVOICE_CC_BY_NC_ATTRIBUTION, RegistryError,
@@ -264,4 +268,99 @@ fn proof_markup_nonverbal_tag_policy_and_resampler() {
     assert_eq!(out[1], (((s0 as i32) + (s1 as i32)) / 2) as i16);
     assert_eq!(out[2], s1);
     assert_eq!(out[3], s1);
+}
+
+#[kani::proof]
+fn proof_qwen3_kv_cache_sliding_bounds() {
+    let sliding: bool = kani::any();
+    let mut cache = StreamingKvCache::new(2, sliding).unwrap();
+    assert!(cache.is_empty());
+
+    let e0 = KvEntry {
+        key: kani::any(),
+        value: kani::any(),
+        frame_idx: 0,
+    };
+    let e1 = KvEntry {
+        key: kani::any(),
+        value: kani::any(),
+        frame_idx: 1,
+    };
+    let e2 = KvEntry {
+        key: kani::any(),
+        value: kani::any(),
+        frame_idx: 2,
+    };
+
+    assert_eq!(cache.append(e0), Ok(false));
+    assert_eq!(cache.append(e1), Ok(false));
+    assert!(cache.is_full());
+    assert_eq!(cache.len(), 2);
+
+    let r = cache.append(e2);
+    if sliding {
+        assert_eq!(r, Ok(true));
+        assert_eq!(cache.len(), 2);
+        assert_eq!(cache.latest(), Some(e2));
+    } else {
+        assert_eq!(r, Err(Qwen3Error::KvCacheFull));
+        assert_eq!(cache.len(), 2);
+    }
+
+    cache.reset();
+    assert_eq!(cache.len(), 0);
+}
+
+#[kani::proof]
+fn proof_qwen3_token_frame_vocab_bounds() {
+    let tok: u16 = kani::any();
+    let vocab_raw: u16 = kani::any();
+    let vocab = if vocab_raw == 0 { 1 } else { vocab_raw };
+    let mut codebooks = [0u16; MAX_CODEBOOKS];
+    codebooks[0] = tok;
+    let frame = TokenFrame {
+        codebooks,
+        active_codebooks: 1,
+        frame_idx: 0,
+    };
+    assert_eq!(frame.validate(vocab), tok < vocab);
+    assert!(!frame.validate(0));
+}
+
+#[kani::proof]
+fn proof_qwen3_audio_ring_spsc_bounds() {
+    let ring = StreamingAudioRing::<4>::new();
+    let s0: i16 = kani::any();
+    let s1: i16 = kani::any();
+    let s2: i16 = kani::any();
+    let extra: i16 = kani::any();
+
+    assert_eq!(ring.usable_capacity(), 3);
+    assert_eq!(ring.try_pop(), None);
+    assert!(ring.try_push(s0));
+    assert!(ring.try_push(s1));
+    assert!(ring.try_push(s2));
+    assert_eq!(ring.len(), 3);
+    assert!(!ring.try_push(extra));
+
+    assert_eq!(ring.try_pop(), Some(s0));
+    assert_eq!(ring.try_pop(), Some(s1));
+    assert_eq!(ring.try_pop(), Some(s2));
+    assert_eq!(ring.try_pop(), None);
+    assert_eq!(ring.len(), 0);
+}
+
+#[kani::proof]
+fn proof_qwen3_decoder_pcm_clamp_no_overflow() {
+    let acc: i32 = kani::any();
+    let out = clamp_pcm_i16(acc);
+    assert!((out as i32) >= i16::MIN as i32);
+    assert!((out as i32) <= i16::MAX as i32);
+    if acc > i16::MAX as i32 {
+        assert_eq!(out, i16::MAX);
+    } else if acc < i16::MIN as i32 {
+        assert_eq!(out, i16::MIN);
+    } else {
+        assert_eq!(out as i32, acc);
+    }
 }
