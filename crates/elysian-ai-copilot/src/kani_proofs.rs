@@ -15,6 +15,7 @@ use crate::qwen3_tts::{
     clamp_pcm_i16,
 };
 use crate::tts::{TtsSampleRate, duration_ms_checked};
+use crate::tts_bench::{build_policy_matrix, compute_rtf_ppm, select_policy_engine};
 use crate::tts_registry::{
     DistributionProfile, EngineAvailability, OMNIVOICE_CC_BY_NC_ATTRIBUTION, RegistryError,
     TtsEngineKind, TtsEngineRegistry, check_engine_distribution_allowed,
@@ -450,4 +451,78 @@ fn proof_omnivoice_language_tag_validator_boundaries() {
     assert!(!is_valid_language_tag_bytes(b"a"));
     assert!(!is_valid_language_tag_bytes(b"en-"));
     assert!(!is_valid_language_tag_bytes(b"en--US"));
+}
+
+#[kani::proof]
+fn proof_tts_bench_rtf_ppm_overflow_and_zero_guard() {
+    let elapsed_any: u64 = kani::any();
+    assert_eq!(compute_rtf_ppm(elapsed_any, 0), None);
+    assert_eq!(compute_rtf_ppm(u64::MAX, 1), Some(u64::MAX));
+    assert_eq!(compute_rtf_ppm(1_000_000_000, 1_000), Some(1_000_000));
+
+    // Verify exact Euclidean quotient bounds with zero second divider.
+    let elapsed_s: u16 = kani::any();
+    let audio_s: u8 = kani::any();
+    let res = compute_rtf_ppm(elapsed_s as u64, audio_s as u64);
+    if audio_s == 0 {
+        assert_eq!(res, None);
+    } else {
+        let ppm = res.expect("non-zero audio duration must succeed");
+        let n = elapsed_s as u64;
+        let d = audio_s as u64;
+        assert!(ppm * d <= n);
+        assert!(n < (ppm + 1) * d);
+    }
+}
+
+#[kani::proof]
+fn proof_tts_bench_select_policy_commercial_never_returns_omnivoice() {
+    let wants_expr: bool = kani::any();
+    let wants_ml: bool = kani::any();
+    let is_comm: bool = kani::any();
+    let has_attr: bool = kani::any();
+    let avail = EngineAvailability {
+        qwen3_tts: kani::any(),
+        omnivoice: kani::any(),
+        kokoro_82m: kani::any(),
+    };
+    let profile = if is_comm {
+        DistributionProfile::Commercial
+    } else {
+        DistributionProfile::NonCommercial
+    };
+    let res = select_policy_engine(wants_expr, wants_ml, profile, has_attr, avail);
+    if is_comm || !has_attr {
+        assert_ne!(res, Ok(TtsEngineKind::OmniVoice));
+    }
+    if !wants_expr && !wants_ml {
+        assert_ne!(res, Ok(TtsEngineKind::OmniVoice));
+    }
+    if res == Ok(TtsEngineKind::OmniVoice) {
+        assert!(!is_comm && has_attr && avail.omnivoice && (wants_expr || wants_ml));
+    }
+}
+
+#[kani::proof]
+fn proof_tts_bench_policy_matrix_matches_registry_gate() {
+    let is_comm: bool = kani::any();
+    let has_attr: bool = kani::any();
+    let profile = if is_comm {
+        DistributionProfile::Commercial
+    } else {
+        DistributionProfile::NonCommercial
+    };
+    let attr = if has_attr {
+        OMNIVOICE_CC_BY_NC_ATTRIBUTION
+    } else {
+        ""
+    };
+    let matrix = build_policy_matrix(profile, attr);
+    assert!(matrix[0].permitted);
+    assert!(matrix[2].permitted);
+    assert_eq!(matrix[1].permitted, !is_comm && has_attr);
+    assert_eq!(
+        matrix[1].permitted,
+        check_engine_distribution_allowed(TtsEngineKind::OmniVoice, profile, attr)
+    );
 }
