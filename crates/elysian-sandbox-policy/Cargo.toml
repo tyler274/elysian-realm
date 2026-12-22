@@ -1,0 +1,21 @@
+[workspace]
+members = ["."]
+resolver = "2"
+
+[package]
+name = "elysian-sandbox-policy"
+version = "0.1.0"
+edition = "2024"
+description = "Pure-safe no_std application sandboxing policy evaluator for Flatpak, Snap, AppImage, Firejail, and Bubblewrap"
+license = "MIT"
+readme = "README.md"
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[lints.clippy]
+all = "warn"
