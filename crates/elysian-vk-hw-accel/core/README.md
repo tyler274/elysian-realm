@@ -7,7 +7,7 @@ Intel XMX, AMD WMMA, and Ray Tracing Core (`VK_KHR_acceleration_structure`,
 
 ## Features
 
-- Complete extension dependency closure across 28 Tensor/Matrix Core and Ray
+- Complete extension dependency closure across 29 Tensor/Matrix Core and Ray
   Tracing Core Vulkan extensions with fail-closed validation.
 - Overflow-safe cooperative matrix tile validation, FP16 codec, CPU reference
   GEMM, and pure-safe SPIR-V 1.6 `SPV_KHR_cooperative_matrix` bytecode emitter.

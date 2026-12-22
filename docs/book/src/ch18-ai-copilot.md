@@ -77,10 +77,26 @@ that:
 - `elysian.aiCopilot.accessibility.scaleFactor` lies in `[100, 300]`, and
 - `elysian.aiCopilot.weightsPath` is either `null` or an absolute local path.
 
-## 18.6. Live Integration Scope
+## 18.6. Multi-Engine TTS Registry & Local Voice Daemon (Wave 41)
+
+`elysian-realm#113` (`DAB-757`, merged `676a07e`) extends
+`crates/elysian-ai-copilot` with three pure-safe modules:
+
+- **`markup.rs`**: deterministic text/markup normalizer before speech synthesis.
+- **`tts_registry.rs`**: multi-engine registry enforcing `DistributionProfile`
+  licensing gates (excluding non-commercial assets in commercial profiles) and
+  explicit voice-clone consent checks.
+- **`voice_daemon.rs`**: local offline daemon wire codec framing requests and
+  audio responses without network access.
+
+In Wave 41 (`41R.6`, `elysian-realm#116`), `formal/verus/elysian_realm_invariants.rs`
+adds an unbounded Verus proof (`lemma_copilot_license_and_consent_fail_closed`)
+verifying fail-closed licensing and voice-consent enforcement.
+
+## 18.7. Live Integration Scope
 
 This crate and NixOS module establish the pure-Rust contracts, state machines,
 and formal proofs. Live multi-gigabyte Qwen4 and Qwen3-TTS weight loading,
 end-to-end `elysian-cuda-vk` Vulkan dispatch, PipeWire audio playback,
 Wayland Layer-Shell compositor wiring, live AT-SPI2 DBus transport, and
-`flake.nix` module export remain follow-up work under `DAB-721`.
+`flake.nix` module export remain follow-up work under `DAB-721` and `DAB-757`.

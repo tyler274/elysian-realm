@@ -75,3 +75,8 @@ across both `x86_64-linux` and `aarch64-linux`.
 - **Zero personal identifiers**: Committed profiles contain only public SKU
   constants and standard PCI/DTS identifiers, with zero serial numbers, MAC
   addresses, or host-specific disk IDs.
+- **Wave 41 companion modules**: Optional `nix/modules/media-drm-hdcp.nix`
+  (`DAB-756`, `enable = false` default) and `nix/modules/ai-copilot.nix`
+  (`DAB-721`, `enable = false` default) layer cleanly on top of all three
+  profiles, and `nix/formal-toolchain/` pins `Lean 4.35.0`, `z3`, and `cvc5`
+  across `x86_64-linux` and `aarch64-linux` (`DAB-758`, `#110`).

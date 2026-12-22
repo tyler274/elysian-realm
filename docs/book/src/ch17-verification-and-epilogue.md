@@ -106,6 +106,17 @@ until physical runs complete.
   (`33L`, `usePhiLia093`), `34D` (`DAB-713`, `philia`/`demiurge` alias facades),
   `33M` (`moss-zfs -> elysia-zfs` rename), and `34A` (virtual workspace).
 
+### Wave 41-42 Four-Tool Formal, Proof Referee & Unified Lean `4.35.0` Addendum
+
+| Track / PR | Merge / Scope | Recorded Assurance Summary |
+| --- | --- | --- |
+| `41G.1` (`elysian-realm#106`) | Merged `3b940ec` | Added `lean4` to default devShell and recorded 4-tier Rust-to-Lean ADR (`docs/adr/formal-rust-to-lean-hax-aeneas.md`) |
+| `41H.1` (`elysian-realm#107`, `DAB-752`) | Merged `ef420bd` | Standalone `elysian-proof-referee` (`lean4export` NDJSON `3.1.0` Challenge-vs-Solution verifier, strict axiom allowlist, Proof Atlas; see [Ch. 23](ch23-proof-refereeing.md)) |
+| `41Q.1` (`elysian-realm#110`, `DAB-758`) | Merged `735c557` | Unified `nix/formal-toolchain/` sub-flake pinning `Lean 4.35.0`, `z3`, and `cvc5` across all 5 repos (excludes `elan` shims for offline determinism) |
+| `41R.1`/`41R.2` (`#111`, `#112`, `DAB-759`) | Merged `793c335`, `1236b10` | `elysia-formal-concurrency` skill plus Loom DPOR tests across `elynix-store`, `elynix-cargo-cas`, and `elysian-rt-exec` |
+| `41R.5` (`elysian-realm#115`, `DAB-759`) | Merged `9dcb81b` | Replaced legacy swarm-driver skill with canonical `elysian-swarm-driver` |
+| `41R.6` (`elysian-realm#116`, `DAB-759`) | Merged `51edb1f` | Added `scripts/run-verus.sh` and `formal/verus/elysian_realm_invariants.rs` (**17 verified, 0 errors**, zero `assume`/`admit`/`external_body`/`unsafe`) across `elysian-media-drm`, `elysian-cuda-vk-core`/`vk-hw-accel`, `elynix`, `elysian-proof-referee`, and `elysian-ai-copilot` |
+
 ## 17.4. Epilogue — As I've Written
 
 This book opened with a reflection on *remembrance* inside iterative systems

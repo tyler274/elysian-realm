@@ -107,7 +107,11 @@ run on real GPU hardware).
 \section{Conclusion}
 Modeling DMA-BUF pinning, wound-wait locking, timeline fences, and IOMMU
 domains as pure-safe Rust state machines catches P2P lifetime and isolation
-defects long before touching physical hardware.
+defects long before touching physical hardware. Wave~41 userspace additions
+(\texttt{elysian-vk-hw-accel} 29-extension registry, \texttt{elysian-cuda-vk}
+cross-vendor compute, and \texttt{elysian-media-drm} HDCP/Widevine gating,
+\texttt{elysian-realm\#101/\#102/\#108}) build on the same fail-closed
+capability boundaries.
 
 \bibliographystyle{plain}
 \bibliography{references}

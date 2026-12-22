@@ -133,7 +133,10 @@ and \texttt{zpool} binaries. Key threats and pending evaluations are:
 Separating pure-safe OpenZFS protocol logic across 67{,}324 lines of
 \forbidunsafe{} Rust enables both bounded formal checking and end-to-end
 differential verification against OpenZFS~2.4.5 without forfeiting memory
-safety.
+safety. Wave~41 extends the same pure-safe CoW model to userspace package
+storage (\texttt{elynix-store}, \texttt{elysian-realm\#109/\#111}) and
+zero-allocation Swap-on-ZFS bypass design (\texttt{DAB-754},
+\texttt{SwapDeadlockFreedom.lean}).
 
 \bibliographystyle{plain}
 \bibliography{references}

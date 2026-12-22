@@ -101,7 +101,10 @@ pure-safe security crates into \texttt{crates/security/security-wire} behind
 \section{Conclusion}
 Binding container privileges to Capsicum descriptors and container storage
 lifetimes to kernel \texttt{DatasetLease} handles eliminates both setuid
-escalation paths and crash-induced snapshot leaks.
+escalation paths and crash-induced snapshot leaks. Wave~41 applies the same
+least-privilege build and runtime isolation to \texttt{elynix-build}
+(\texttt{elysian-realm\#114}, \texttt{DAB-745}) and declarative sandboxing
+policies (\texttt{app-sandboxing.nix}, \texttt{DAB-736}).
 
 \bibliographystyle{plain}
 \bibliography{references}

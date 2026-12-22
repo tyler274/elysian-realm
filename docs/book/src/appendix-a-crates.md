@@ -13,13 +13,13 @@ style `elysia-paper.sty` and are packaged deterministically by
 | Paper | Directory | Title | Related Chapters |
 | --- | --- | --- | --- |
 | **P1** | `p1-tcb-minimization/` | Minimizing the Unsafe Trusted Computing Base and Enforcing Monotonic Formal Verification in a Multi-Architecture Rust Kernel {{cite:chen2025asterinas}} | Ch. 1, Ch. 2 |
-| **P2** | `p2-formal-ratchets/` | Monotonic Proof-Hygiene Ratchets Across Verus, Kani, Loom, and Strict-Provenance Miri {{cite:lattuada2023verus}} | Ch. 2, Ch. 7, Ch. 17 |
-| **P3** | `p3-elysia-zfs/` | Pure-Safe Copy-on-Write Storage with Differential OpenZFS Verification {{cite:bonwick2003zfs}} | Ch. 9, Ch. 10 |
+| **P2** | `p2-formal-ratchets/` | Monotonic Proof-Hygiene Ratchets Across Verus, Kani, Loom, and Strict-Provenance Miri {{cite:lattuada2023verus}} | Ch. 2, Ch. 7, Ch. 17, Ch. 23 |
+| **P3** | `p3-elysia-zfs/` | Pure-Safe Copy-on-Write Storage with Differential OpenZFS Verification {{cite:bonwick2003zfs}} | Ch. 9, Ch. 10, Ch. 20, Ch. 24 |
 | **P4** | `p4-asym-sched-rt/` | Firmware-Assisted Asymmetric Scheduling Under Hard Real-Time Determinism Locks {{cite:abeni1998cbs}} | Ch. 6, Ch. 7 |
 | **P5** | `p5-atg-pricing/` | Finite-Dimensional Convex-Hull and Cut-Rank Pricing for Heterogeneous Kernel Placement {{cite:necula1997pcc}} | Ch. 6, Ch. 17 |
 | **P6** | `p6-sovereign-net/` | Composable Sovereign Networking: Atomic Netfilter, `Noise_IKpsk2`, and Post-Quantum SSH {{cite:donenfeld2017wireguard}} {{cite:nist2024fips203}} | Ch. 12 |
-| **P7** | `p7-dmabuf-p2p/` | Memory-Safe DMA-BUF Peer-to-Peer Pipelines with IOMMU Quarantine {{cite:villani2025treeborrows}} | Ch. 8, Ch. 11, Ch. 15 |
-| **P8** | `p8-rootless-oci-zfs/` | Zero-SUID Container Sandboxes with Crash-Safe Delegated ZFS Leases {{cite:watson2010capsicum}} | Ch. 13, Ch. 16 |
+| **P7** | `p7-dmabuf-p2p/` | Memory-Safe DMA-BUF Peer-to-Peer Pipelines with IOMMU Quarantine {{cite:villani2025treeborrows}} | Ch. 8, Ch. 11, Ch. 15, Ch. 22, Ch. 24 |
+| **P8** | `p8-rootless-oci-zfs/` | Zero-SUID Container Sandboxes with Crash-Safe Delegated ZFS Leases {{cite:watson2010capsicum}} | Ch. 13, Ch. 16, Ch. 19 |
 
 ## A.2. Five Standalone Repositories & Reference Hardware Matrix
 
@@ -29,7 +29,7 @@ publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
 
 | Repository | Role | Domain Layout / Scope |
 | --- | --- | --- |
-| `tyler274/elysian-realm` | Control plane & tooling | `src/{oci,oci_edera,ctr,ctr_gui,ssh,privilege,ocap,rkmod,isolation_audit,live_ai,elysian_ai,tui,zero_c,oracle}`, `crates/{elysian-book-citations,elysian-cuda-p2p-oracle,elysian-install-gui,elysian-relibc,elysian-stage4-bench,elysian-zpool-compat}`, `nix/`, `docs/{book,papers,runbooks}`; live 3-cycle KVM soak merged (`#68`, `f0b111ac`) |
+| `tyler274/elysian-realm` | Control plane & tooling | `src/{oci,oci_edera,ctr,ctr_gui,ssh,privilege,ocap,rkmod,isolation_audit,live_ai,elysian_ai,tui,zero_c,oracle}`, `crates/{elynix,elynix-cargo-cas,elysian-ai-copilot,elysian-book-citations,elysian-cuda-p2p-oracle,elysian-cuda-vk,elysian-cuda-vk-core,elysian-install-gui,elysian-media-drm,elysian-proof-referee,elysian-recovery-ctl,elysian-relibc,elysian-rt-exec,elysian-sandbox-policy,elysian-stage4-bench,elysian-vk-hw-accel,elysian-vodka-check,elysian-zpool-compat}`, `formal/verus/`, `nix/formal-toolchain/` (unified `Lean 4.35.0`), `docs/{book,papers,adr,runbooks}` |
 | `tyler274/Elysia` | Multi-arch Rust kernel | Virtual root `Cargo.toml`, `kernel/`, 117 modular crates across `crates/{core,sched,fs,zfs,net,drivers,security,virt}/` + `crates/elysia` + `crates/zfs/elysia-zfs` (renamed from `moss-zfs` in `Elysia#39`, `aee6af77`), `tools/`, `formal/`, `scripts/` |
 | `tyler274/PhiLia093` | UEFI bootloader | `boot`, `bls`, `config`, `eficore`, `parsing`, `menu-core`, `build`, `nixos-tool`; live OVMF/TPM2 PCR `5`/`11`/`12` verified (`#8`, `8d84b9c4`) |
 | `tyler274/ElyLD` | Fast Rust ELF linker | Standalone linker workspace; E2E reproducible Linux + dual-arch UEFI PE32+ CI (`#8`, `d2460faa`) |
@@ -57,7 +57,7 @@ publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
 | Devices & GPU | `#![forbid(unsafe_code)]` | `nvme-core`, `nvme`, `dm-crypt`, `pci`, `iommu`, `usb`, `input`, `tty`, `wireless`, `rtl8126`, `rdma`, `media`, `drm`, `drm-amd`, `drm-intel`, `drm-msm` |
 | Networking & Security | `#![forbid(unsafe_code)]` | `net-fw`, `net-msg`, `net-sockopt`, `net-unix`, `net-wg`, `security`, `caps`, `macho`, `recover` |
 | Virtualization | `#![forbid(unsafe_code)]` | `vmm`, `nested-svm`, `vbs`, `elysia-bhyve` |
-| Control Plane | Pure Rust | `elysian-realm` (`oci`, `oci_edera`, `ctr`, `ctr_gui`, `ssh`, `privilege`, `ocap`, `rkmod`, `isolation_audit`, `provision`, `install`, `tui`, `live_ai`, `elysian_ai`, `cpu`, `guest_agent`, `zero_c`, `oracle`, `elysian-book-citations`, `elysian-cuda-p2p-oracle`, `elysian-install-gui`, `elysian-relibc`, `elysian-stage4-bench`, `elysian-zpool-compat`) |
+| Control Plane | Pure Rust | `elysian-realm` (`oci`, `oci_edera`, `ctr`, `ctr_gui`, `ssh`, `privilege`, `ocap`, `rkmod`, `isolation_audit`, `provision`, `install`, `tui`, `live_ai`, `elysian_ai`, `cpu`, `guest_agent`, `zero_c`, `oracle`, `elynix-*`, `elynix-cargo-cas`, `elysian-ai-copilot`, `elysian-book-citations`, `elysian-cuda-p2p-oracle`, `elysian-cuda-vk-core`, `elysian-install-gui`, `elysian-media-drm`, `elysian-proof-referee`, `elysian-recovery-ctl`, `elysian-relibc`, `elysian-rt-exec`, `elysian-sandbox-policy`, `elysian-stage4-bench`, `elysian-vk-hw-accel-core`, `elysian-vodka-check`, `elysian-zpool-compat`) |
 
 ## A.4. Reproducible Verification Commands
 

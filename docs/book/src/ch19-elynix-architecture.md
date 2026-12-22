@@ -21,8 +21,9 @@ permissive kernel, bootloader, and tooling crates alongside formal verification.
 
 ## 19.2. Workspace Architecture (`crates/elynix/`)
 
-The standalone virtual workspace under `crates/elynix/` contains four
-zero-dependency `#![forbid(unsafe_code)]` crates:
+The standalone virtual workspace under `crates/elynix/` contains zero-dependency
+`#![forbid(unsafe_code)]` crates spanning wire formats, evaluation, storage, and
+sandboxed builds:
 
 | Crate | Responsibility |
 | --- | --- |
@@ -30,6 +31,13 @@ zero-dependency `#![forbid(unsafe_code)]` crates:
 | `elynix-nar` | Streaming canonical `nix-archive-1` encoder, strict decoder, and SHA-256 hasher enforcing 8-byte zero padding, sorted unique directory entries, traversal rejection, and trailing-byte rejection |
 | `elynix-drv` | Lossless ATerm `.drv` parser, serializer, FOD/`__structuredAttrs` helpers, and acyclic sorted DAG validator |
 | `elynix-narinfo` | `.narinfo` parser, canonical fingerprint builder, pure-Rust SHA-512, and RFC 8032 Ed25519 verifier enforcing canonical `S < L` scalars and fail-closed trust checks |
+| `elynix-lang` / `elynix-eval` (`#105`, `DAB-743`) | Clean-room Nix lexer, parser, bytecode VM, builtins, JSON serializer, and evaluation differential oracle |
+| `elynix-store` (`#109`, `DAB-744`) | Store database, ZFS CoW trait, Nix daemon `1.35`/`1.37` wire codec, verified GC, and Loom DPOR checks (`#111`, `DAB-759`) |
+| `elynix-build` / `elynix-cache` (`#114`, `DAB-745`) | Sandboxed derivation builder, FOD/planner/queue state machines, binary cache client/server, and Loom checks |
+
+Wave `41R.6` (`elysian-realm#116`) adds unbounded Verus proofs for refcount
+bounds, GC root/mark preservation, and evaluator step-budget monotonicity in
+`formal/verus/elysian_realm_invariants.rs`.
 
 ## 19.3. Formal Verification & Black-Box Differential Oracle
 

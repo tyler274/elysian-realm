@@ -112,7 +112,10 @@ under \texttt{crates/sched/}.
 \section{Conclusion}
 Coupling deterministic integer arbitration directly to immutable real-time
 isolation locks allows heterogeneous scheduling and \texttt{sched\_ext}
-extensibility without weakening hard-RT temporal boundaries.
+extensibility without weakening hard-RT temporal boundaries. In userspace,
+\texttt{elysian-rt-exec} (\texttt{elysian-realm\#103/\#112}, \texttt{DAB-751})
+mirrors this discipline with a zero-allocation EDF/CBS/PIP async executor
+checked under Loom DPOR.
 
 \bibliographystyle{plain}
 \bibliography{references}
