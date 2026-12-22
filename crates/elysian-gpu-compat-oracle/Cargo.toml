@@ -1,0 +1,21 @@
+[workspace]
+members = []
+
+[package]
+name = "elysian-gpu-compat-oracle"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe multi-vendor GPU driver selector (NVIDIA/AMD/Intel/Qualcomm), /dev/nvidia* ABI probe suite, and Vulkan/wgpu cooperative-matrix fallback ladder oracle"
+repository = "https://github.com/tyler274/elysian-realm"
+documentation = "https://docs.rs/elysian-gpu-compat-oracle"
+readme = "README.md"
+keywords = ["gpu", "nvidia", "vulkan", "iommu", "verification"]
+categories = ["no-std", "development-tools::testing"]
+
+[features]
+default = []
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
