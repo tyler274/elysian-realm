@@ -279,6 +279,7 @@ let
       attr = "microsoft-edge";
       bin = "microsoft-edge";
       profile = "microsoft-edge.profile";
+      unfree = true;
     }
   ];
 
@@ -300,24 +301,30 @@ let
   firejailWrappedAttrs = lib.listToAttrs (
     lib.concatMap (
       app:
-      lib.optional (builtins.elem app.name cfg.firejail.enabledApps && (pkgs ? ${app.attr})) {
-        name = app.name;
-        value = {
-          executable = "${lib.getBin pkgs.${app.attr}}/bin/${app.bin}";
-          profile = "${pkgs.firejail}/etc/firejail/${app.profile}";
-          extraArgs = [
-            "--noroot"
-            "--nonewprivs"
-            "--seccomp"
-            "--caps.drop=all"
-            "--private-tmp"
-            "--blacklist=\${HOME}/.ssh"
-            "--blacklist=/etc/shadow"
-            "--blacklist=/var/lib/sbctl"
-          ]
-          ++ lib.optional (!cfg.firejail.allowX11) "--nox11";
-        };
-      }
+      lib.optional
+        (
+          builtins.elem app.name cfg.firejail.enabledApps
+          && (pkgs ? ${app.attr})
+          && (!(app.unfree or false) || (pkgs.config.allowUnfree or false))
+        )
+        {
+          name = app.name;
+          value = {
+            executable = "${lib.getBin pkgs.${app.attr}}/bin/${app.bin}";
+            profile = "${pkgs.firejail}/etc/firejail/${app.profile}";
+            extraArgs = [
+              "--noroot"
+              "--nonewprivs"
+              "--seccomp"
+              "--caps.drop=all"
+              "--private-tmp"
+              "--blacklist=\${HOME}/.ssh"
+              "--blacklist=/etc/shadow"
+              "--blacklist=/var/lib/sbctl"
+            ]
+            ++ lib.optional (!cfg.firejail.allowX11) "--nox11";
+          };
+        }
     ) cyreneFirejailApps
   );
 
@@ -387,10 +394,10 @@ in
       portalBackends = lib.mkOption {
         type = lib.types.listOf lib.types.package;
         default = [
-          pkgs.xdg-desktop-portal-kde
+          pkgs.kdePackages.xdg-desktop-portal-kde
           pkgs.xdg-desktop-portal-gtk
         ];
-        defaultText = lib.literalExpression "[ pkgs.xdg-desktop-portal-kde pkgs.xdg-desktop-portal-gtk ]";
+        defaultText = lib.literalExpression "[ pkgs.kdePackages.xdg-desktop-portal-kde pkgs.xdg-desktop-portal-gtk ]";
         description = "XDG Desktop Portal backends (KDE primary, GTK fallback).";
       };
     };

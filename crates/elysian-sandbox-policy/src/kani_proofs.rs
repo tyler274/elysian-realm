@@ -72,7 +72,9 @@ fn kani_no_host_root_rw_without_allowlist() {
     let verdict = evaluate_profile(&profile, &allowlist);
     if profile.host_root_access.is_rw() && !allowlist.allow_host_root_rw {
         match verdict {
-            PolicyVerdict::Deny(v) => assert!(v.contains(PolicyViolations::HOST_ROOT_RW)),
+            PolicyVerdict::Deny(v) => {
+                assert!(v.contains(PolicyViolations::HOST_ROOT_RW));
+            }
             PolicyVerdict::Allow => panic!("host root RW allowed without allowlist"),
         }
     }
@@ -85,13 +87,17 @@ fn kani_no_ssh_or_etc_shadow_without_allowlist() {
     let verdict = evaluate_profile(&profile, &allowlist);
     if profile.ssh_access.is_granted() && !allowlist.allow_ssh {
         match verdict {
-            PolicyVerdict::Deny(v) => assert!(v.contains(PolicyViolations::SSH_ACCESS)),
+            PolicyVerdict::Deny(v) => {
+                assert!(v.contains(PolicyViolations::SSH_ACCESS));
+            }
             PolicyVerdict::Allow => panic!("ssh access allowed without allowlist"),
         }
     }
     if profile.etc_shadow_access.is_granted() && !allowlist.allow_etc_shadow {
         match verdict {
-            PolicyVerdict::Deny(v) => assert!(v.contains(PolicyViolations::ETC_SHADOW)),
+            PolicyVerdict::Deny(v) => {
+                assert!(v.contains(PolicyViolations::ETC_SHADOW));
+            }
             PolicyVerdict::Allow => panic!("etc/shadow access allowed without allowlist"),
         }
     }
@@ -107,7 +113,9 @@ fn kani_no_classic_snap_without_allowlist() {
         && !allowlist.allow_classic_snap
     {
         match verdict {
-            PolicyVerdict::Deny(v) => assert!(v.contains(PolicyViolations::CLASSIC_SNAP)),
+            PolicyVerdict::Deny(v) => {
+                assert!(v.contains(PolicyViolations::CLASSIC_SNAP));
+            }
             PolicyVerdict::Allow => panic!("classic snap allowed without allowlist"),
         }
     }
