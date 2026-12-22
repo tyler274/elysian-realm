@@ -64,10 +64,26 @@ key `0` and `XOM`, and `DirectMapTeardownTracker` forbids
 restore-without-scrub), Miri strict provenance {{cite:villani2025treeborrows}},
 and automated red-team regression suites inside isolated local sandboxes.
 
-Pending Wave 31 kernel PRs (verified and awaiting merge on `tyler274/Elysia`):
+Wave 31 and Wave 33 security merges on `tyler274/Elysia` consolidated these
+defenses into live kernel verification:
 `Elysia#30` (`DAB-600`) wires the Wave 21/22 pure-safe security crates into
 `crates/security/security-wire` behind `PR_ELYSIA_*` `prctl(2)` calls with
-exit-time lease reaping (Firecracker `1.18.0` smoke green), and `Elysia#32`
+exit-time lease reaping (Firecracker `1.18.0` smoke green), `Elysia#32`
 (`DAB-546`/`DAB-548`) aligns `io_uring` DMA-BUF UAPI flag positions with Linux
 `v7.4` alongside pure-safe `dmabuf-nvme::dispatch` (Kani `5/5`, Miri `9/9`,
-Loom `2/2`).
+Loom `2/2`), and `Elysia#34` (`DAB-696`) adds Rust `kcfi` + Zen 5 `CET`
+shadow-stack verification (`kcfi_cet.rs`) and the monotonic `VTL1`
+`KeyGuardBridge` (`key_guard_bridge.rs`).
+
+## 13.5. Anti-Cheat Attestation & EAC v2 Signing Packet
+
+For partner anti-cheat attestation under the opt-in `elysian-eac` profile,
+Elysian Realm OS publishes a reproducible Epic Games Easy Anti-Cheat v2 Linux
+distribution signing and attestation specification in
+`docs/security/eac-v2-signing-packet.md` (alongside the HSM ceremony template
+in `docs/eac-v2-distro-dossier.md`). The packet documents the offline
+`PK`/`KEK`/`db`/`kmod` key hierarchy, the `PhiLia093` TPM 2.0 PCR `5`/`11`/`12`
+measurement chain (`tpm2.stablePcr5`, UKI sections, and boot configuration),
+`eac-lockdown` read-only cmdline and `rkmod` module-signature enforcement, and
+double-build Nix reproducibility verification via `philia-rebuild-oracle` without
+committing any private keys, serial numbers, or partner tokens.
