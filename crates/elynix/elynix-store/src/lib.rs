@@ -15,6 +15,9 @@ pub mod zfs;
 #[cfg(kani)]
 mod kani_proofs;
 
+#[cfg(all(test, loom))]
+mod loom_tests;
+
 pub use daemon::{
     DaemonError, DaemonRequest, DaemonResponse, MAX_FRAME_LEN, PROTOCOL_VERSION_1_35,
     PROTOCOL_VERSION_1_37, STDERR_ERROR, STDERR_LAST, STDERR_NEXT, StoreDaemon,
