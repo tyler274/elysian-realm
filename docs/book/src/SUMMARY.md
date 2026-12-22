@@ -45,7 +45,9 @@
 
 ---
 
-[Appendix A — Crate & Paper Index](appendix-a-crates.md)
+[Appendix A - Crate & Paper Index](appendix-a-crates.md)
+[Appendix B - Verification Playbook & Hardware Gates](appendix-b-verification.md)
+[Subject & Subsystem Index](index.md)
 [Glossary](glossary.md)
 [Citation Index](citation-index.md)
 [Verification Metrics Snapshot](metrics-snapshot.md)
