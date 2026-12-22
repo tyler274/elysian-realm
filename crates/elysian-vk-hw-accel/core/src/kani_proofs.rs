@@ -98,3 +98,66 @@ fn kani_extension_dependency_closure_sound() {
         assert!(closure.is_dependency_closed());
     }
 }
+
+#[kani::proof]
+fn kani_sbt_layout_aligned_and_non_overlapping() {
+    use crate::rt_pipeline::{SbtProperties, compute_sbt_layout};
+
+    let handle_size: u16 = kani::any();
+    let h_pow: u8 = kani::any();
+    let b_pow: u8 = kani::any();
+    let miss_cnt: u16 = kani::any();
+    let hit_cnt: u16 = kani::any();
+    let call_cnt: u16 = kani::any();
+
+    let h_align = 1u64 << (h_pow % 8);
+    let b_align = 1u64 << (b_pow % 8);
+    let hs = u64::from(handle_size);
+    let props = SbtProperties {
+        shader_group_handle_size: hs,
+        shader_group_handle_alignment: h_align,
+        shader_group_base_alignment: b_align,
+        max_ray_dispatch_invocation_count: 1 << 30,
+        max_ray_recursion_depth: 4,
+    };
+    if let Ok(layout) = compute_sbt_layout(
+        props,
+        1,
+        u64::from(miss_cnt),
+        u64::from(hit_cnt),
+        u64::from(call_cnt),
+    ) {
+        assert!(hs > 0);
+        assert_eq!(layout.raygen.size, layout.raygen.stride);
+        assert_eq!(layout.raygen.stride % h_align, 0);
+        assert!(layout.raygen.stride >= hs);
+        assert_eq!(layout.raygen.offset % b_align, 0);
+        assert_eq!(layout.miss.offset % b_align, 0);
+        assert_eq!(layout.hit.offset % b_align, 0);
+        assert_eq!(layout.callable.offset % b_align, 0);
+        assert!(layout.miss.offset >= layout.raygen.offset + layout.raygen.size);
+        assert!(layout.hit.offset >= layout.miss.offset + layout.miss.size);
+        assert!(layout.callable.offset >= layout.hit.offset + layout.hit.size);
+        assert!(layout.total_bytes >= layout.callable.offset + layout.callable.size);
+    }
+}
+
+#[kani::proof]
+fn kani_vendor_tile_selection_always_valid() {
+    use crate::coop_matrix::select_vendor_tile;
+    use crate::extensions::ExtVendor;
+
+    let vendor_tag: u8 = kani::any();
+    let arch_gen: u8 = kani::any();
+    let avail: u64 = kani::any();
+    let vendor = match vendor_tag % 5 {
+        0 => ExtVendor::Khr,
+        1 => ExtVendor::Ext,
+        2 => ExtVendor::Nvidia,
+        3 => ExtVendor::Intel,
+        _ => ExtVendor::Amd,
+    };
+    if let Some(tile) = select_vendor_tile(vendor, arch_gen, avail) {
+        assert!(tile.validate().is_ok());
+    }
+}

@@ -204,3 +204,37 @@ fn kani_address_table_capacity_and_non_overlap_3alloc() {
     // Negative overlap check: shifting b2 back inside [b1, b1 + z1) must collide.
     assert!(ranges_overlap(b1, z1, b1 + (z1 - 1), z2));
 }
+
+/// Zero-assume proof for non-ReBAR `DeviceLocalStaged` selection and exact chunk coverage.
+/// Unbounded `nat` version is proved in `formal/verus/gpu_compute_rt_invariants.rs`.
+#[kani::proof]
+fn kani_staged_transfer_non_rebar_and_chunks() {
+    use crate::state::{MemoryPlacement, plan_staged_transfer};
+
+    let req: u8 = kani::any();
+    let chunk: u8 = kani::any();
+    let rebar: bool = kani::any();
+    let dev_local: u8 = kani::any();
+    let host_vis: u8 = kani::any();
+
+    if let Ok(plan) = plan_staged_transfer(
+        u64::from(req),
+        u64::from(chunk),
+        rebar,
+        u64::from(dev_local),
+        u64::from(host_vis),
+    ) {
+        assert!(req > 0 && chunk > 0);
+        assert!(plan.chunk_count >= 1);
+        assert!(plan.staging_bytes >= 1);
+        if !rebar && dev_local > 0 && req <= dev_local {
+            assert_eq!(plan.placement, MemoryPlacement::DeviceLocalStaged);
+        }
+        if plan.placement == MemoryPlacement::DeviceLocalStaged {
+            assert!(plan.staging_bytes <= u64::from(chunk) && plan.staging_bytes <= u64::from(req));
+            let covered = plan.chunk_count * plan.staging_bytes;
+            assert!(covered >= u64::from(req));
+            assert!(covered - plan.staging_bytes < u64::from(req));
+        }
+    }
+}
