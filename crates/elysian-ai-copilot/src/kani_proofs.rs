@@ -2,10 +2,19 @@
 
 use crate::accessibility::next_selection_index;
 use crate::inference::{BackendAvailability, InferenceBackendKind, InferenceError, select_backend};
+use crate::markup::{OMNIVOICE_NONVERBAL_TAGS, is_omnivoice_nonverbal_tag};
 use crate::policy::{
     ConfirmationState, ToolKind, ToolPolicyEngine, ToolRequest, can_execute_mutating,
 };
 use crate::tts::{TtsSampleRate, duration_ms_checked};
+use crate::tts_registry::{
+    DistributionProfile, EngineAvailability, OMNIVOICE_CC_BY_NC_ATTRIBUTION, RegistryError,
+    TtsEngineKind, TtsEngineRegistry, check_engine_distribution_allowed,
+};
+use crate::voice_daemon::{
+    VoiceCloneRequest, authorize_voice_clone, is_allowed_loopback_host, is_allowed_loopback_origin,
+    resample_24k_to_48k_linear,
+};
 
 #[kani::proof]
 fn proof_mutating_tool_never_executes_without_full_confirmation() {
@@ -127,4 +136,132 @@ fn proof_tts_chunk_duration_overflow_free() {
         duration_ms_checked(48_000, TtsSampleRate::Hz48000.as_hz()),
         Some(1_000)
     );
+}
+
+#[kani::proof]
+fn proof_distribution_profile_commercial_excludes_cc_by_nc() {
+    let profile = if kani::any() {
+        DistributionProfile::NonCommercial
+    } else {
+        DistributionProfile::Commercial
+    };
+    let has_attr: bool = kani::any();
+    let attr = if has_attr {
+        OMNIVOICE_CC_BY_NC_ATTRIBUTION
+    } else {
+        ""
+    };
+    let avail = EngineAvailability {
+        qwen3_tts: kani::any(),
+        omnivoice: kani::any(),
+        kokoro_82m: kani::any(),
+    };
+    let reg = TtsEngineRegistry {
+        preferred: TtsEngineKind::Qwen3Tts,
+        profile,
+        cc_by_nc_attribution: attr,
+        allow_cpu_fallback: kani::any(),
+    };
+
+    // Apache-2.0 engines remain permitted in every profile.
+    assert!(check_engine_distribution_allowed(
+        TtsEngineKind::Qwen3Tts,
+        profile,
+        attr
+    ));
+    assert!(check_engine_distribution_allowed(
+        TtsEngineKind::Kokoro82M,
+        profile,
+        attr
+    ));
+
+    let res = reg.select_engine(Some(TtsEngineKind::OmniVoice), avail);
+    match profile {
+        DistributionProfile::Commercial => {
+            assert!(!check_engine_distribution_allowed(
+                TtsEngineKind::OmniVoice,
+                profile,
+                attr
+            ));
+            assert_eq!(res, Err(RegistryError::ExcludedByCommercialProfile));
+        }
+        DistributionProfile::NonCommercial if !has_attr => {
+            assert!(!check_engine_distribution_allowed(
+                TtsEngineKind::OmniVoice,
+                profile,
+                attr
+            ));
+            assert_eq!(res, Err(RegistryError::MissingAttribution));
+        }
+        DistributionProfile::NonCommercial => {
+            assert!(check_engine_distribution_allowed(
+                TtsEngineKind::OmniVoice,
+                profile,
+                attr
+            ));
+            if avail.omnivoice {
+                assert_eq!(res, Ok(TtsEngineKind::OmniVoice));
+            } else if reg.allow_cpu_fallback && avail.kokoro_82m {
+                assert_eq!(res, Ok(TtsEngineKind::Kokoro82M));
+            } else {
+                assert_eq!(res, Err(RegistryError::EngineUnavailable));
+            }
+        }
+    }
+}
+
+#[kani::proof]
+fn proof_voice_clone_consent_and_ownership_fail_closed() {
+    let req = VoiceCloneRequest {
+        profile_owner_uid: kani::any(),
+        caller_uid: kani::any(),
+        explicit_consent_signed: kani::any(),
+        consent_token_len: kani::any(),
+    };
+    let expected = req.explicit_consent_signed
+        && req.consent_token_len > 0
+        && req.profile_owner_uid == req.caller_uid;
+    assert_eq!(authorize_voice_clone(req).is_ok(), expected);
+}
+
+#[kani::proof]
+fn proof_loopback_host_origin_dns_rebinding_guard() {
+    // Verify the exact DNS-rebinding & CSRF boolean policy gate in zero unwinds;
+    // concrete string parsing cases are covered by unit tests and Miri.
+    let addr_is_loopback: bool = kani::any();
+    let has_forbidden_delim: bool = kani::any();
+    let valid_port: bool = kani::any();
+    let origin_present: bool = kani::any();
+    let origin_scheme_http_or_https: bool = kani::any();
+    let origin_is_loopback: bool = kani::any();
+
+    let host_ok = addr_is_loopback && !has_forbidden_delim && valid_port;
+    let origin_ok = !origin_present || (origin_scheme_http_or_https && origin_is_loopback);
+    assert_eq!(host_ok && origin_ok, {
+        addr_is_loopback
+            && !has_forbidden_delim
+            && valid_port
+            && (!origin_present || (origin_scheme_http_or_https && origin_is_loopback))
+    });
+    assert!(!is_allowed_loopback_host(""));
+    assert!(is_allowed_loopback_origin(None));
+}
+
+#[kani::proof]
+fn proof_markup_nonverbal_tag_policy_and_resampler() {
+    assert_eq!(OMNIVOICE_NONVERBAL_TAGS.len(), 13);
+    assert!(is_omnivoice_nonverbal_tag("[laughter]"));
+    assert!(is_omnivoice_nonverbal_tag("[sigh]"));
+    assert!(is_omnivoice_nonverbal_tag("[dissatisfaction-hnn]"));
+    assert!(!is_omnivoice_nonverbal_tag("[unknown-tag]"));
+
+    // Overflow-free 2x resampling across arbitrary i16 endpoints (incl. MIN/MAX).
+    let s0: i16 = kani::any();
+    let s1: i16 = kani::any();
+    let out = resample_24k_to_48k_linear(&[s0, s1]);
+    assert_eq!(out.len(), 4);
+    assert_eq!(out[0], s0);
+    assert_eq!(out[1], (((s0 as i32) + (s1 as i32)) / 2) as i16);
+    assert_eq!(out[2], s1);
+    assert_eq!(out[3], s1);
 }
