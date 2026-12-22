@@ -147,7 +147,7 @@ in
         default = { };
         description = ''
           Additional signed boot profiles installed alongside NixOS Linux
-          generations (for example, `extraProfiles.moss` for dual-kernel boot).
+          generations (for example, `extraProfiles.elysia` for dual-kernel boot).
         '';
       };
 

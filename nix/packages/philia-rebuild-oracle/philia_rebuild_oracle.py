@@ -70,7 +70,7 @@ FORBIDDEN_EXACT_OR_PREFIXES: tuple[str, ...] = (
 )
 
 PROTECTED_CHECKOUT_NAMES: tuple[str, ...] = (
-    "moss-kernel",
+    "elysia",
     "sprout",
     "nixos",
     "elysian-realm",
@@ -290,7 +290,7 @@ def build_rebuild_manifest(
         entry = dict(prof)
         if "id" not in entry and "name" in entry:
             entry["id"] = entry.pop("name")
-        if elysia_efi is not None and entry.get("id") in ("elysia", "moss", None):
+        if elysia_efi is not None and entry.get("id") in ("elysia", "elysia", None):
             entry["efi_binary"] = str(elysia_efi)
         extra_profiles.append(entry)
 

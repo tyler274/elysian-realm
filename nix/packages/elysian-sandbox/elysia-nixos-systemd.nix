@@ -1,25 +1,25 @@
 # Minimal NixOS x86_64 systemd (PID 1) guest closure and Firecracker runner for
-# moss-kernel TYL-163 bring-up.
+# elysia TYL-163 bring-up.
 #
 # Builds:
-#   - `moss-nixos-systemd-squashfs`: uncompressed SquashFS 4.0 (`/nix/store`)
+#   - `elysia-nixos-systemd-squashfs`: uncompressed SquashFS 4.0 (`/nix/store`)
 #     carrying `systemdMinimal` (PID 1 + systemctl + journald), glibc, bash,
 #     coreutils, gnugrep, util-linux, `elymalloc` (`libmimalloc.so`), and the
-#     `ElyLD`-linked `moss-elyld-probe`.
-#   - `moss-nixos-systemd-rootfs`: minimal ext4 rootfs (`vda`) with declarative
-#     `/etc/systemd/system/{moss-smoke.target,moss-stage2-smoke.service}`,
+#     `ElyLD`-linked `elysia-elyld-probe`.
+#   - `elysia-nixos-systemd-rootfs`: minimal ext4 rootfs (`vda`) with declarative
+#     `/etc/systemd/system/{elysia-smoke.target,elysia-stage2-smoke.service}`,
 #     `/sbin/stage1-init` (stage-1 mount + progress banner -> exec systemd PID 1),
 #     and `/sbin/init` -> direct `systemd` symlink.
-#   - `moss-nixos-systemd-manifest`: JSON metadata of exact store paths and layout.
-#   - `moss-nixos-systemd-runner`: Firecracker runner supporting both Moss
-#     (`--kernel <moss.elf>`) and `--linux-oracle` (boots the exact same dual-disk
+#   - `elysia-nixos-systemd-manifest`: JSON metadata of exact store paths and layout.
+#   - `elysia-nixos-systemd-runner`: Firecracker runner supporting both Elysia
+#     (`--kernel <elysia.elf>`) and `--linux-oracle` (boots the exact same dual-disk
 #     ext4 + SquashFS images under nixpkgs Linux to validate the systemd closure).
 {
   pkgs,
   nixpkgs,
   inputs,
   elysianFirecracker,
-  mossElyldProbe,
+  elysiaElyldProbe,
   system ? "x86_64-linux",
 }:
 
@@ -38,25 +38,25 @@ let
   });
 
   guestTools = guestPkgs.buildEnv {
-    name = "moss-nixos-systemd-tools";
+    name = "elysia-nixos-systemd-tools";
     paths = [
       systemdPkg
       guestPkgs.bash
       guestPkgs.coreutils
       guestPkgs.gnugrep
       guestPkgs.util-linux
-      mossElyldProbe
+      elysiaElyldProbe
     ];
     ignoreCollisions = true;
   };
 
-  stage2Script = guestPkgs.writeShellScriptBin "moss-systemd-stage2" ''
+  stage2Script = guestPkgs.writeShellScriptBin "elysia-systemd-stage2" ''
     set -euo pipefail
     export PATH="${guestTools}/bin:${systemdPkg}/bin:/bin:/sbin"
     export HOME=/tmp
     export TMPDIR=/tmp
 
-    echo "MOSS_SYSTEMD_STAGE2_START pid=$$ ppid=$PPID"
+    echo "ELYSIA_SYSTEMD_STAGE2_START pid=$$ ppid=$PPID"
     pid1_comm="$(cat /proc/1/comm 2>/dev/null || echo unknown)"
     echo "==> PID 1 comm=$pid1_comm"
     if [ "$pid1_comm" != "systemd" ]; then
@@ -70,16 +70,16 @@ let
     echo "==> /nix/store entries: $(ls -1 /nix/store | wc -l)"
 
     echo "==> running ElyLD-linked probe (glibc malloc)"
-    moss-elyld-probe
+    elysia-elyld-probe
 
     elymalloc_so="${elymallocPkg}/lib/libmimalloc.so"
     echo "==> running ElyLD-linked probe with LD_PRELOAD=$elymalloc_so"
-    LD_PRELOAD="$elymalloc_so" moss-elyld-probe --require-elymalloc
+    LD_PRELOAD="$elymalloc_so" elysia-elyld-probe --require-elymalloc
 
-    echo "MOSS_NIXOS_SYSTEMD_PASS"
+    echo "ELYSIA_NIXOS_SYSTEMD_PASS"
     echo "ELYSIAN_FC_EXIT=0"
     sync || true
-    # Cleanly terminate Firecracker (reboot=k) across both Linux and Moss.
+    # Cleanly terminate Firecracker (reboot=k) across both Linux and Elysia.
     systemctl --force --force reboot 2>/dev/null || reboot -f 2>/dev/null || true
     if [ -w /proc/sysrq-trigger ]; then
       echo b > /proc/sysrq-trigger 2>/dev/null || true
@@ -87,7 +87,7 @@ let
     exit 0
   '';
 
-  stage1Script = guestPkgs.writeShellScriptBin "moss-systemd-stage1" ''
+  stage1Script = guestPkgs.writeShellScriptBin "elysia-systemd-stage1" ''
     set -eu
     export PATH="${guestTools}/bin:${systemdPkg}/bin:/bin:/sbin"
 
@@ -99,9 +99,9 @@ let
     mountpoint -q /tmp 2>/dev/null || mount -t tmpfs tmpfs /tmp 2>/dev/null || true
     mountpoint -q /sys/fs/cgroup 2>/dev/null || mount -t cgroup2 none /sys/fs/cgroup 2>/dev/null || true
 
-    echo "MOSS_SYSTEMD_STAGE1_OK pid=$$ systemd=${systemdPkg}/lib/systemd/systemd"
+    echo "ELYSIA_SYSTEMD_STAGE1_OK pid=$$ systemd=${systemdPkg}/lib/systemd/systemd"
     exec "${systemdPkg}/lib/systemd/systemd" \
-      --unit=moss-smoke.target \
+      --unit=elysia-smoke.target \
       --log-target=console \
       --log-level=info \
       --show-status=yes \
@@ -115,15 +115,15 @@ let
     guestTools
     systemdPkg
     elymallocPkg
-    mossElyldProbe
+    elysiaElyldProbe
   ];
 
   closureInfo = guestPkgs.closureInfo { rootPaths = storeContents; };
 
-  # Uncompressed SquashFS 4.0 (128 KiB blocks) matching Moss's pure no_std
+  # Uncompressed SquashFS 4.0 (128 KiB blocks) matching Elysia's pure no_std
   # SquashFS v4 reader.
   systemdSquashfs =
-    guestPkgs.runCommand "moss-nixos-systemd-store.squashfs"
+    guestPkgs.runCommand "elysia-nixos-systemd-store.squashfs"
       {
         nativeBuildInputs = [
           guestPkgs.squashfsTools
@@ -163,7 +163,7 @@ let
 
   # Minimal ext4 rootfs with declarative systemd units and empty /nix/store mountpoint.
   systemdRootfs =
-    guestPkgs.runCommand "moss-nixos-systemd-rootfs.ext4"
+    guestPkgs.runCommand "elysia-nixos-systemd-rootfs.ext4"
       {
         nativeBuildInputs = [ guestPkgs.e2fsprogs ];
       }
@@ -171,22 +171,22 @@ let
         mkdir -p \
           rootfs/bin rootfs/sbin rootfs/dev rootfs/tmp rootfs/proc rootfs/sys \
           rootfs/sys/fs/cgroup rootfs/run rootfs/var/log rootfs/var/lib/systemd \
-          rootfs/etc/systemd/system/moss-smoke.target.wants rootfs/lib64 rootfs/nix/store
+          rootfs/etc/systemd/system/elysia-smoke.target.wants rootfs/lib64 rootfs/nix/store
         chmod 1777 rootfs/tmp
 
         ln -s ${guestPkgs.bash}/bin/bash rootfs/bin/sh
         ln -s ${guestPkgs.bash}/bin/bash rootfs/bin/bash
         ln -s ${guestPkgs.glibc}/lib/ld-linux-x86-64.so.2 rootfs/lib64/ld-linux-x86-64.so.2
         ln -s ${systemdPkg}/lib/systemd/systemd rootfs/sbin/init
-        ln -s ${stage1Script}/bin/moss-systemd-stage1 rootfs/sbin/stage1-init
+        ln -s ${stage1Script}/bin/elysia-systemd-stage1 rootfs/sbin/stage1-init
         ln -s /sbin/stage1-init rootfs/bin/init
         ln -s /proc/mounts rootfs/etc/mtab
 
         cat > rootfs/etc/os-release <<'EOF'
-        NAME="NixOS (Moss systemd Guest)"
+        NAME="NixOS (Elysia systemd Guest)"
         ID=nixos
         VERSION_ID="27.05"
-        PRETTY_NAME="NixOS x86_64 minimal systemd closure for Moss"
+        PRETTY_NAME="NixOS x86_64 minimal systemd closure for Elysia"
         EOF
 
         cat > rootfs/etc/machine-id <<'EOF'
@@ -194,7 +194,7 @@ let
         EOF
 
         cat > rootfs/etc/hostname <<'EOF'
-        moss-systemd
+        elysia-systemd
         EOF
 
         : > rootfs/etc/fstab
@@ -221,31 +221,31 @@ let
         DefaultTimeoutStopSec=5s
         EOF
 
-        cat > rootfs/etc/systemd/system/moss-stage2-smoke.service <<'EOF'
+        cat > rootfs/etc/systemd/system/elysia-stage2-smoke.service <<'EOF'
         [Unit]
-        Description=Moss NixOS systemd Stage-2 Smoke Verification
+        Description=Elysia NixOS systemd Stage-2 Smoke Verification
         DefaultDependencies=no
 
         [Service]
         Type=oneshot
-        ExecStart=${stage2Script}/bin/moss-systemd-stage2
+        ExecStart=${stage2Script}/bin/elysia-systemd-stage2
         StandardOutput=tty
         StandardError=inherit
         TTYPath=/dev/console
         RemainAfterExit=yes
         EOF
 
-        cat > rootfs/etc/systemd/system/moss-smoke.target <<'EOF'
+        cat > rootfs/etc/systemd/system/elysia-smoke.target <<'EOF'
         [Unit]
-        Description=Moss NixOS systemd Smoke Target
+        Description=Elysia NixOS systemd Smoke Target
         DefaultDependencies=no
         AllowIsolate=yes
-        Requires=moss-stage2-smoke.service
-        After=moss-stage2-smoke.service
+        Requires=elysia-stage2-smoke.service
+        After=elysia-stage2-smoke.service
         EOF
 
-        ln -s moss-smoke.target rootfs/etc/systemd/system/default.target
-        ln -s ../moss-stage2-smoke.service rootfs/etc/systemd/system/moss-smoke.target.wants/moss-stage2-smoke.service
+        ln -s elysia-smoke.target rootfs/etc/systemd/system/default.target
+        ln -s ../elysia-stage2-smoke.service rootfs/etc/systemd/system/elysia-smoke.target.wants/elysia-stage2-smoke.service
 
         mkfs.ext4 -F -q -d rootfs "$out" 24M
       '';
@@ -254,7 +254,7 @@ let
   # + RO SquashFS `vdb` image and calls `switch_root /newroot /sbin/stage1-init`.
   kernel = pkgs.linuxPackages.kernel;
   kver = kernel.modDirVersion;
-  oracleInit = pkgs.writeScript "moss-systemd-oracle-init" ''
+  oracleInit = pkgs.writeScript "elysia-systemd-oracle-init" ''
     #!/bin/busybox sh
     /bin/busybox --install -s /bin
     export PATH=/bin
@@ -292,7 +292,7 @@ let
   '';
 
   oracleInitrd =
-    pkgs.runCommand "moss-systemd-oracle-initrd"
+    pkgs.runCommand "elysia-systemd-oracle-initrd"
       {
         nativeBuildInputs = [
           pkgs.cpio
@@ -367,7 +367,7 @@ let
         (cd root && find . | sort | cpio -o -H newc --quiet -R 0:0) | gzip -9 > "$out"
       '';
 
-  systemdManifest = guestPkgs.writeText "moss-nixos-systemd-manifest.json" (
+  systemdManifest = guestPkgs.writeText "elysia-nixos-systemd-manifest.json" (
     builtins.toJSON {
       squashfs = "${systemdSquashfs}";
       rootfs = "${systemdRootfs}";
@@ -375,10 +375,10 @@ let
       systemctl = "${systemdPkg}/bin/systemctl";
       stage1_init = "/sbin/stage1-init";
       direct_init = "/sbin/init";
-      stage2_smoke = "${stage2Script}/bin/moss-systemd-stage2";
+      stage2_smoke = "${stage2Script}/bin/elysia-systemd-stage2";
       elymalloc_so = "${elymallocPkg}/lib/libmimalloc.so";
-      elyld_probe = "${mossElyldProbe}/bin/moss-elyld-probe";
-      target = "moss-smoke.target";
+      elyld_probe = "${elysiaElyldProbe}/bin/elysia-elyld-probe";
+      target = "elysia-smoke.target";
       squashfs_format = {
         version = "4.0";
         compression = "uncompressed";
@@ -388,7 +388,7 @@ let
     }
   );
 
-  systemdRunner = pkgs.writeShellScriptBin "moss-nixos-systemd-runner" ''
+  systemdRunner = pkgs.writeShellScriptBin "elysia-nixos-systemd-runner" ''
     set -euo pipefail
     kernel=""
     linux_oracle=0
@@ -411,11 +411,11 @@ let
     done
 
     if [ "$linux_oracle" -eq 0 ] && [ -z "$kernel" ]; then
-      echo "Usage: moss-nixos-systemd-runner (--kernel <moss.elf> [--direct-pid1] | --linux-oracle) [--vcpus N] [--mem-mib N] [--timeout S] [elysian-firecracker args...]" >&2
+      echo "Usage: elysia-nixos-systemd-runner (--kernel <elysia.elf> [--direct-pid1] | --linux-oracle) [--vcpus N] [--mem-mib N] [--timeout S] [elysian-firecracker args...]" >&2
       exit 2
     fi
 
-    work="$(mktemp -d "''${TMPDIR:-/tmp}/moss-systemd-run.XXXXXX")"
+    work="$(mktemp -d "''${TMPDIR:-/tmp}/elysia-systemd-run.XXXXXX")"
     trap 'rm -rf "$work"' EXIT
     cp "${systemdRootfs}" "$work/rootfs.ext4"
     chmod u+w "$work/rootfs.ext4"
@@ -430,7 +430,7 @@ let
         --vcpus "$vcpus" \
         --mem-mib "$mem_mib" \
         --timeout "$timeout_s" \
-        --expect-pattern "MOSS_NIXOS_SYSTEMD_PASS" \
+        --expect-pattern "ELYSIA_NIXOS_SYSTEMD_PASS" \
         "''${extra_fc_args[@]}"
     else
       init_path="/sbin/stage1-init"
@@ -446,15 +446,15 @@ let
         --vcpus "$vcpus" \
         --mem-mib "$mem_mib" \
         --timeout "$timeout_s" \
-        --expect-pattern "MOSS_NIXOS_SYSTEMD_PASS" \
+        --expect-pattern "ELYSIA_NIXOS_SYSTEMD_PASS" \
         --extra-boot-args="--init=$init_path --rootfs=ext4fs --automount=/dev,devfs --automount=/tmp,tmpfs --automount=/proc,procfs --automount=/sys,sysfs --automount=/nix/store,squashfs" \
         "''${extra_fc_args[@]}"
     fi
   '';
 in
 {
-  moss-nixos-systemd-squashfs = systemdSquashfs;
-  moss-nixos-systemd-rootfs = systemdRootfs;
-  moss-nixos-systemd-manifest = systemdManifest;
-  moss-nixos-systemd-runner = systemdRunner;
+  elysia-nixos-systemd-squashfs = systemdSquashfs;
+  elysia-nixos-systemd-rootfs = systemdRootfs;
+  elysia-nixos-systemd-manifest = systemdManifest;
+  elysia-nixos-systemd-runner = systemdRunner;
 }

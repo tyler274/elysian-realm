@@ -49,10 +49,10 @@ class DiffFuzzTests(unittest.TestCase):
                     [
                         "--guest-dir",
                         str(guest),
-                        "--moss-rootfs",
+                        "--elysia-rootfs",
                         str(Path(td) / "rootfs.ext4"),
                         "--kernel",
-                        str(Path(td) / "moss.elf"),
+                        str(Path(td) / "elysia.elf"),
                         "--diff",
                         "--shrink",
                         "--seed",
@@ -68,7 +68,7 @@ class DiffFuzzTests(unittest.TestCase):
             self.assertEqual(plan["seed"], 42)
             self.assertEqual(plan["ops"], 24)
             self.assertIn("linux_cmd", plan)
-            self.assertIn("moss_cmd", plan)
+            self.assertIn("elysia_cmd", plan)
 
             zfs_guest = Path(td) / "zfs-guest"
             zfs_guest.mkdir()
@@ -82,10 +82,10 @@ class DiffFuzzTests(unittest.TestCase):
                         str(zfs_guest),
                         "--zfs-oracle-rootfs",
                         str(Path(td) / "rootfs.squashfs"),
-                        "--moss-rootfs",
-                        str(Path(td) / "moss.ext4"),
+                        "--elysia-rootfs",
+                        str(Path(td) / "elysia.ext4"),
                         "--kernel",
-                        str(Path(td) / "moss.elf"),
+                        str(Path(td) / "elysia.elf"),
                         "--dry-run",
                     ]
                 )
@@ -93,7 +93,7 @@ class DiffFuzzTests(unittest.TestCase):
             zplan = json.loads(buf_z.getvalue())
             self.assertEqual(zplan["mode"], "zfs")
             self.assertIn("linux_zfs_cmd", zplan)
-            self.assertIn("moss_zfs_cmd", zplan)
+            self.assertIn("elysia_zfs_cmd", zplan)
             self.assertIn("verify_image_cmd", zplan)
 
 
@@ -115,7 +115,7 @@ class ChaosMonkeyTests(unittest.TestCase):
             victim = ccm.inject_raidz1_disk_loss(disks, seed=9)
             self.assertEqual(victim.read_bytes()[:16], b"\x00" * 16)
 
-        rt_sample = 'ELYSIAN_CHAOS_RT_JSON={"mode":"rt-faults","seed":5,"moss_fault_policy_supported":false,"rounds_completed":8,"rounds_failed":0,"max_jitter_us":120,"status":"pass"}\n'
+        rt_sample = 'ELYSIAN_CHAOS_RT_JSON={"mode":"rt-faults","seed":5,"elysia_fault_policy_supported":false,"rounds_completed":8,"rounds_failed":0,"max_jitter_us":120,"status":"pass"}\n'
         parsed = ccm.parse_chaos_rt_json(rt_sample)
         self.assertIsNotNone(parsed)
         assert parsed is not None
@@ -172,17 +172,17 @@ class ChaosMonkeyTests(unittest.TestCase):
                         str(zfs_guest),
                         "--zfs-oracle-rootfs",
                         str(Path(td) / "rootfs.squashfs"),
-                        "--moss-rootfs",
-                        str(Path(td) / "moss.ext4"),
+                        "--elysia-rootfs",
+                        str(Path(td) / "elysia.ext4"),
                         "--kernel",
-                        str(Path(td) / "moss.elf"),
+                        str(Path(td) / "elysia.elf"),
                         "--dry-run",
                     ]
                 )
             self.assertEqual(rc_zo, 0)
             zo_plan = json.loads(buf_zo.getvalue())
             self.assertIn("elysian_fuzz_only=0,2", " ".join(zo_plan["linux_zfs_cmd"]))
-            self.assertIn("elysian_fuzz_only=0,2", " ".join(zo_plan["moss_zfs_cmd"]))
+            self.assertIn("elysian_fuzz_only=0,2", " ".join(zo_plan["elysia_zfs_cmd"]))
 
             bundle_cm = Path(td) / "repro-cm"
             ns_cm = ccm.build_parser().parse_args(["--mode", "storage", "--target", "raidz1", "--seed", "5", "--repro-bundle", str(bundle_cm), "--archive-always"])

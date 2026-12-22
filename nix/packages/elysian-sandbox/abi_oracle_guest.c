@@ -2,7 +2,7 @@
  * Elysian Differential Userspace ABI Oracle Guest Battery (M7.1 / P-TYL-15).
  *
  * Compiled as a 100% static x86_64 ELF so the exact same binary executes inside
- * BOTH the pinned Linux Firecracker oracle (`--linux-oracle`) and a Moss
+ * BOTH the pinned Linux Firecracker oracle (`--linux-oracle`) and a Elysia
  * kernel ext4 rootfs (`/sbin/init`). Each test case runs inside an isolated
  * forked child with a watchdog timeout so an ENOSYS or unexpected signal on
  * one case never aborts the rest of the battery.
@@ -4490,7 +4490,7 @@ int main(int argc, char **argv) {
     long ps = sysconf(_SC_PAGESIZE);
     g_pagesz = (ps > 0) ? (size_t)ps : 4096;
 
-    /* Ensure /tmp exists and is writable when running directly as PID 1 on Moss. */
+    /* Ensure /tmp exists and is writable when running directly as PID 1 on Elysia. */
     (void)mkdir("/tmp", 01777);
     if (getpid() == 1) {
         (void)mkdir("/proc", 0755);

@@ -433,16 +433,16 @@ class AssuranceGateTests(unittest.TestCase):
         )
         self.assertEqual(v_vk_bad, "fail")
 
-    def test_zts_runner_skips_without_moss_zfs_cli_and_emits_artifact_when_set(self):
+    def test_zts_runner_skips_without_elysia_zfs_cli_and_emits_artifact_when_set(self):
         by_name = {o.name: o for o in gate.ORACLES}
         oracle = by_name["elysian-zts-runner"]
         self.assertEqual(oracle.env, "ELYSIAN_ASSURANCE_ZTS_RUNNER_BIN")
         self.assertFalse(oracle.kvm)
         self.assertFalse(oracle.scaffold)
-        self.assertEqual(oracle.requires_env, "ELYSIAN_MOSS_ZFS_CLI")
+        self.assertEqual(oracle.requires_env, "ELYSIAN_ELYSIA_ZFS_CLI")
 
         old = dict(os.environ)
-        os.environ.pop("ELYSIAN_MOSS_ZFS_CLI", None)
+        os.environ.pop("ELYSIAN_ELYSIA_ZFS_CLI", None)
         buf = io.StringIO()
         try:
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
@@ -453,7 +453,7 @@ class AssuranceGateTests(unittest.TestCase):
         self.assertEqual(rc, 2)
         rep = json.loads(buf.getvalue())
         zts = next(r for r in rep["oracles"] if r["oracle"] == "elysian-zts-runner")
-        self.assertEqual(zts["verdict"], "skipped:no-moss-zfs-cli")
+        self.assertEqual(zts["verdict"], "skipped:no-elysia-zfs-cli")
 
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
@@ -476,7 +476,7 @@ exit 0
             gate_out = td_path / "gate.json"
             old = dict(os.environ)
             os.environ["ELYSIAN_ASSURANCE_ZTS_RUNNER_BIN"] = fake_zts
-            os.environ["ELYSIAN_MOSS_ZFS_CLI"] = "/tmp/moss-zfs"
+            os.environ["ELYSIAN_ELYSIA_ZFS_CLI"] = "/tmp/elysia-zfs"
             try:
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     rc = gate.main(["--only", "elysian-zts-runner", "--out", str(gate_out)])
@@ -484,7 +484,7 @@ exit 0
                 os.environ.clear()
                 os.environ.update(old)
             self.assertEqual(rc, 2)
-            self.assertIn("--moss-zfs-cli /tmp/moss-zfs", args_log.read_text(encoding="utf-8"))
+            self.assertIn("--elysia-zfs-cli /tmp/elysia-zfs", args_log.read_text(encoding="utf-8"))
             rep = json.loads(gate_out.read_text(encoding="utf-8"))
             zts = next(r for r in rep["oracles"] if r["oracle"] == "elysian-zts-runner")
             self.assertEqual(zts["verdict"], "pass")
@@ -520,7 +520,7 @@ exit 0
         self.assertEqual((ttd["verdict"], ttd["rc"]), ("fail", 3))
         self.assertTrue(all(r["verdict"] == "skipped:excluded" for r in rep["oracles"] if r is not ttd))
 
-    def test_hw_oracle_incomplete_without_moss_kernel_and_emits_artifact(self):
+    def test_hw_oracle_incomplete_without_elysia_kernel_and_emits_artifact(self):
         with tempfile.TemporaryDirectory() as td:
             td_path = Path(td)
             fake_hw = _script(
@@ -540,7 +540,7 @@ exit 2
             )
             gate_out = td_path / "gate.json"
             old = dict(os.environ)
-            os.environ.pop("ELYSIAN_MOSS_KERNEL_DIR", None)
+            os.environ.pop("ELYSIAN_ELYSIA_KERNEL_DIR", None)
             os.environ.pop("ELYSIAN_COMPARE_SYSFS", None)
             os.environ["ELYSIAN_ASSURANCE_CYRENE_HW_ORACLE_BIN"] = fake_hw
             buf = io.StringIO()
@@ -553,7 +553,7 @@ exit 2
             self.assertEqual(rc, 2)
             rep = json.loads(gate_out.read_text(encoding="utf-8"))
             hw = next(r for r in rep["oracles"] if r["oracle"] == "elysian-cyrene-hw-oracle")
-            self.assertEqual(hw["verdict"], "skipped:no-moss-kernel")
+            self.assertEqual(hw["verdict"], "skipped:no-elysia")
             self.assertEqual(hw["artifact"]["name"], "cyrene-hw-oracle.json")
             self.assertTrue((td_path / "cyrene-hw-oracle.json").is_file())
 
@@ -580,8 +580,8 @@ exit 0
             gate_out = td_path / "gate.json"
             old = dict(os.environ)
             os.environ["ELYSIAN_ASSURANCE_CYRENE_HW_ORACLE_BIN"] = fake_hw
-            os.environ["ELYSIAN_MOSS_KERNEL_DIR"] = "/tmp/moss-src"
-            os.environ["ELYSIAN_MOSS_KERNEL_BIN"] = "/tmp/moss-elf"
+            os.environ["ELYSIAN_ELYSIA_KERNEL_DIR"] = "/tmp/elysia-src"
+            os.environ["ELYSIAN_ELYSIA_KERNEL_BIN"] = "/tmp/elysia-elf"
             os.environ["ELYSIAN_COMPARE_SYSFS"] = "/tmp/fake-sysfs"
             try:
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -592,8 +592,8 @@ exit 0
             # Other oracles were skipped via --only, so overall gate is incomplete (exit 2) while hw passed.
             self.assertEqual(rc, 2)
             recorded = args_log.read_text(encoding="utf-8")
-            self.assertIn("--check-matrix --moss-kernel /tmp/moss-src", recorded)
-            self.assertIn("--qemu-boot-kernel /tmp/moss-elf", recorded)
+            self.assertIn("--check-matrix --elysia /tmp/elysia-src", recorded)
+            self.assertIn("--qemu-boot-kernel /tmp/elysia-elf", recorded)
             self.assertIn("--compare-sysfs /tmp/fake-sysfs", recorded)
             rep = json.loads(gate_out.read_text(encoding="utf-8"))
             hw = next(r for r in rep["oracles"] if r["oracle"] == "elysian-cyrene-hw-oracle")

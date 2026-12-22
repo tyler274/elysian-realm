@@ -5,7 +5,7 @@ Modes:
   --dry-run            Validate ratchet config and emit schema skeleton (exit 0)
   --host-probe         Run the static musl probe directly on the host kernel
   --linux-oracle       Boot pinned Linux Firecracker oracle with the probe
-  --kernel <moss.elf>  Boot Moss ELF in Firecracker against the probe rootfs
+  --kernel <elysia.elf>  Boot Elysia ELF in Firecracker against the probe rootfs
 """
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--host-probe", action="store_true")
     mode.add_argument("--linux-oracle", action="store_true")
-    mode.add_argument("--kernel", type=str, help="Path to Moss ELF kernel image")
+    mode.add_argument("--kernel", type=str, help="Path to Elysia ELF kernel image")
     parser.add_argument("--ratchet", type=str, default=os.environ.get("ELYSIAN_BPF_ORACLE_RATCHET", ""))
     parser.add_argument("--out", type=str, default="")
     args = parser.parse_args(argv)
@@ -109,13 +109,13 @@ def main(argv: list[str] | None = None) -> int:
         mode_name = "linux-oracle"
     else:
         fc_runner = os.environ["ELYSIAN_FC_RUNNER"]
-        moss_rootfs = os.environ["ELYSIAN_BPF_ORACLE_MOSS_ROOTFS"]
+        elysia_rootfs = os.environ["ELYSIAN_BPF_ORACLE_ELYSIA_ROOTFS"]
         rc, report = run_firecracker(
             fc_runner,
             args.kernel,
-            ["--rw-rootfs", moss_rootfs],
+            ["--rw-rootfs", elysia_rootfs],
         )
-        mode_name = "moss-kernel"
+        mode_name = "elysia"
 
     ok, reasons = evaluate_ratchet(report, ratchet)
     payload = {

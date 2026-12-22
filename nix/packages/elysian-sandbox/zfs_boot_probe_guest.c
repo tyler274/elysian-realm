@@ -1,7 +1,7 @@
 /*
  * Elysian ZFS-M3b Guest Boot Probe (`elysian-zfs-boot-probe-guest`).
  *
- * 100% static musl /sbin/init for `--elysia-zfs-boot-test` (alias `--moss-zfs-boot-test`): verifies that
+ * 100% static musl /sbin/init for `--elysia-zfs-boot-test` (alias `--elysia-zfs-boot-test`): verifies that
  * `--automount=/zfs,zfs` mounted a real OpenZFS pool at `/zfs`
  * (`ZFS_SUPER_MAGIC = 0x2fc12fc1`), lists `/zfs`, and reads `/zfs/hello.txt`.
  */
@@ -22,13 +22,13 @@ int main(void) {
     struct statfs sfs;
     memset(&sfs, 0, sizeof(sfs));
     if (statfs("/zfs", &sfs) != 0) {
-        fprintf(stderr, "MOSS_ZFS_VFS_FAIL statfs(/zfs) errno=%d\n", errno);
+        fprintf(stderr, "ELYSIA_ZFS_VFS_FAIL statfs(/zfs) errno=%d\n", errno);
         printf("ELYSIAN_FC_EXIT=1\n");
         fflush(stdout);
         return 1;
     }
     if ((long)sfs.f_type != ZFS_SUPER_MAGIC) {
-        fprintf(stderr, "MOSS_ZFS_VFS_FAIL bad f_type=0x%lx (expected 0x%lx)\n",
+        fprintf(stderr, "ELYSIA_ZFS_VFS_FAIL bad f_type=0x%lx (expected 0x%lx)\n",
                 (unsigned long)sfs.f_type, (unsigned long)ZFS_SUPER_MAGIC);
         printf("ELYSIAN_FC_EXIT=1\n");
         fflush(stdout);
@@ -56,7 +56,7 @@ int main(void) {
         close(fd);
     }
 
-    printf("MOSS_ZFS_VFS_PASS magic=0x%lx entries=%d hello=%s\n",
+    printf("ELYSIA_ZFS_VFS_PASS magic=0x%lx entries=%d hello=%s\n",
            (unsigned long)sfs.f_type, count, buf[0] ? buf : "(missing)");
 
     int rw_mode = 0;
@@ -73,22 +73,22 @@ int main(void) {
     if (rw_mode) {
         int wfd = open("/zfs/elysian_rw_probe.txt", O_CREAT | O_WRONLY | O_TRUNC, 0644);
         if (wfd < 0) {
-            fprintf(stderr, "MOSS_ZFS_RW_FAIL open errno=%d\n", errno);
+            fprintf(stderr, "ELYSIA_ZFS_RW_FAIL open errno=%d\n", errno);
             printf("ELYSIAN_FC_EXIT=1\n");
             fflush(stdout);
             return 1;
         }
-        const char *msg = "MOSS_ZFS_RW_OK\n";
+        const char *msg = "ELYSIA_ZFS_RW_OK\n";
         ssize_t wn = write(wfd, msg, strlen(msg));
         int fs_rc = fsync(wfd);
         close(wfd);
         if (wn != (ssize_t)strlen(msg) || fs_rc != 0) {
-            fprintf(stderr, "MOSS_ZFS_RW_FAIL write/fsync errno=%d\n", errno);
+            fprintf(stderr, "ELYSIA_ZFS_RW_FAIL write/fsync errno=%d\n", errno);
             printf("ELYSIAN_FC_EXIT=1\n");
             fflush(stdout);
             return 1;
         }
-        printf("MOSS_ZFS_RW_PASS\n");
+        printf("ELYSIA_ZFS_RW_PASS\n");
     }
 
     printf("ELYSIAN_FC_EXIT=0\n");

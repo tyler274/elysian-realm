@@ -4,7 +4,7 @@
 # priority inheritance + CLOCK_MONOTONIC cyclictest jitter + SCHED_DEADLINE
 # EDF periodic task) and packages a fast Firecracker KVM Linux oracle microVM
 # plus the `elysian-rt-bench` host CLI (supporting both `--linux-oracle` and
-# `--kernel <moss.elf>`).
+# `--kernel <elysia.elf>`).
 {
   lib,
   pkgs,
@@ -207,8 +207,8 @@ let
     '';
   };
 
-  mossRootfs =
-    pkgs.runCommand "elysian-rt-bench-moss-rootfs.ext4"
+  elysiaRootfs =
+    pkgs.runCommand "elysian-rt-bench-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -237,7 +237,7 @@ let
       ]
     }:$PATH"
     export ELYSIAN_RT_BENCH_GUEST="''${ELYSIAN_RT_BENCH_GUEST:-${guest}}"
-    export ELYSIAN_RT_BENCH_MOSS_ROOTFS="''${ELYSIAN_RT_BENCH_MOSS_ROOTFS:-${mossRootfs}}"
+    export ELYSIAN_RT_BENCH_ELYSIA_ROOTFS="''${ELYSIAN_RT_BENCH_ELYSIA_ROOTFS:-${elysiaRootfs}}"
     export ELYSIAN_FC_RUNNER="''${ELYSIAN_FC_RUNNER:-${elysianFirecracker}/bin/elysian-firecracker}"
     exec ${pkgs.python3}/bin/python3 -B ${./elysian_rt_bench.py} "$@"
   '';

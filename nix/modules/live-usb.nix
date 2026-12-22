@@ -24,26 +24,26 @@ in
   ];
 
   options.elysian.liveUsb = {
-    mossDemoEfi = lib.mkOption {
+    elysiaDemoEfi = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
       default = null;
       description = ''
         Optional path to a built Elysia + PhiLia093 demo `.efi` binary to
-        stage on the live ISO at `/EFI/moss/moss-demo.efi`.
+        stage on the live ISO at `/EFI/elysia/elysia-demo.efi`.
 
         Note: nixpkgs' `iso-image.nix` keeps the El Torito FAT image (`efi.img`)
-        internal, so this option stages the binary under the ISO9660 `/EFI/moss/`
-        directory (alongside a metadata note in `/EFI/moss/README.txt`) for
+        internal, so this option stages the binary under the ISO9660 `/EFI/elysia/`
+        directory (alongside a metadata note in `/EFI/elysia/README.txt`) for
         UEFI Shell / GRUB `chainloader` invocation or copying onto a FAT32 ESP.
       '';
     };
 
-    mossDemoTitle = lib.mkOption {
+    elysiaDemoTitle = lib.mkOption {
       type = lib.types.str;
       default = "Elysia Kernel Demo (x86_64 EFI)";
       description = ''
-        Display title recorded in `/EFI/moss/README.txt` when
-        `elysian.liveUsb.mossDemoEfi` (or `cyrene.liveUsb.mossDemoEfi`) is set.
+        Display title recorded in `/EFI/elysia/README.txt` when
+        `elysian.liveUsb.elysiaDemoEfi` (or `cyrene.liveUsb.elysiaDemoEfi`) is set.
       '';
     };
   };
@@ -67,22 +67,22 @@ in
       volumeID = lib.mkDefault "ELYSIAN_LIVE";
       makeEfiBootable = true;
       makeUsbBootable = true;
-      contents = lib.optionals (cfg.mossDemoEfi != null) [
+      contents = lib.optionals (cfg.elysiaDemoEfi != null) [
         {
-          source = cfg.mossDemoEfi;
-          target = "/EFI/moss/moss-demo.efi";
+          source = cfg.elysiaDemoEfi;
+          target = "/EFI/elysia/elysia-demo.efi";
         }
         {
-          source = pkgs.writeText "moss-demo-readme.txt" ''
-            ${cfg.mossDemoTitle}
+          source = pkgs.writeText "elysia-demo-readme.txt" ''
+            ${cfg.elysiaDemoTitle}
 
-            Staged path on this ISO: /EFI/moss/moss-demo.efi
+            Staged path on this ISO: /EFI/elysia/elysia-demo.efi
 
             From a UEFI Shell or GRUB command line, chainload this binary to
             trial the Elysia + PhiLia093 demo profile without touching local
             disks. Alternatively, copy it onto a FAT32 EFI System Partition.
           '';
-          target = "/EFI/moss/README.txt";
+          target = "/EFI/elysia/README.txt";
         }
       ];
     };

@@ -40,7 +40,7 @@ class ElysianRtBenchTests(unittest.TestCase):
             self.assertIn(phase, errors[0])
 
     def test_cpu_load_boot_args_and_bounds(self):
-        for guest in (["--guest-dir", "/guest"], ["--kernel", "/moss"]):
+        for guest in (["--guest-dir", "/guest"], ["--kernel", "/elysia"]):
             buf = io.StringIO()
             with redirect_stdout(buf):
                 self.assertEqual(rt.main([*guest, "--cpu-load", "--dry-run"]), 0)
@@ -82,7 +82,7 @@ class ElysianRtBenchTests(unittest.TestCase):
         self.assertEqual(rt.evaluate_thresholds(unsupported_dl, require_deadline=False), [])
         self.assertEqual(len(rt.evaluate_thresholds(unsupported_dl, require_deadline=True)), 1)
 
-    def test_cli_dry_run_linux_oracle_and_moss_kernel(self):
+    def test_cli_dry_run_linux_oracle_and_elysia_kernel(self):
         with tempfile.TemporaryDirectory() as td:
             guest = Path(td) / "guest"
             guest.mkdir()
@@ -111,14 +111,14 @@ class ElysianRtBenchTests(unittest.TestCase):
             self.assertIn("elysian_rt_interval_us=500", cmd_str)
             self.assertTrue(plan["thresholds"]["require_pi"])
 
-            moss = Path(td) / "moss.elf"
+            elysia = Path(td) / "elysia.elf"
             buf2 = io.StringIO()
             with redirect_stdout(buf2):
-                rc = rt.main(["--kernel", str(moss), "--dry-run"])
+                rc = rt.main(["--kernel", str(elysia), "--dry-run"])
             self.assertEqual(rc, 0)
             plan2 = json.loads(buf2.getvalue())
             self.assertEqual(plan2["mode"], "custom-kernel")
-            self.assertIn(str(moss.resolve()), plan2["command"])
+            self.assertIn(str(elysia.resolve()), plan2["command"])
 
     def test_segv_recovery_evaluation_and_cli_dry_run(self):
         sample_segv = (

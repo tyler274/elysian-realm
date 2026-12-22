@@ -26,7 +26,7 @@ class CyreneSproutOvmfTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     cso.validate_ephemeral_workspace(Path(bad))
 
-    def test_manifest_preserves_cyrene_static_config_and_moss_profile(self):
+    def test_manifest_preserves_cyrene_static_config_and_elysia_profile(self):
         static_cfg = {
             "arch": "x86_64",
             "configuration_limit": 20,
@@ -35,10 +35,10 @@ class CyreneSproutOvmfTests(unittest.TestCase):
             "sort_key": "nixos",
             "extra_profiles": [
                 {
-                    "id": "moss",
-                    "title": "Moss Kernel (x86_64)",
-                    "sort_key": "moss",
-                    "efi_binary": "/nix/store/dummy-moss",
+                    "id": "elysia",
+                    "title": "Elysia Kernel (x86_64)",
+                    "sort_key": "elysia",
+                    "efi_binary": "/nix/store/dummy-elysia",
                     "options": ["console=ttyS0"],
                 }
             ],
@@ -52,7 +52,7 @@ class CyreneSproutOvmfTests(unittest.TestCase):
             self.assertEqual(manifest["menu_style"], "simple")
             self.assertEqual(len(manifest["generations"]), 2)
             self.assertTrue(manifest["generations"][1]["is_current"])
-            self.assertEqual(manifest["extra_profiles"][0]["id"], "moss")
+            self.assertEqual(manifest["extra_profiles"][0]["id"], "elysia")
             self.assertEqual(manifest["extra_profiles"][0]["efi_binary"], str(payload.resolve()))
 
     def test_verify_positive_serial(self):

@@ -2,8 +2,8 @@
 """Differential Userspace ABI Oracle (`.#elysian-abi-oracle`, M7.1 / P-TYL-15).
 
 Runs the exact same static POSIX/Linux ABI conformance battery (`abi_oracle_guest`)
-against the pinned Linux Firecracker oracle (`--linux-oracle`) and/or a Moss
-kernel ELF (`--kernel <moss.elf>`), diffs per-case pass/fail status, and
+against the pinned Linux Firecracker oracle (`--linux-oracle`) and/or a Elysia
+kernel ELF (`--kernel <elysia.elf>`), diffs per-case pass/fail status, and
 enforces a monotonic pass ratchet against `oracle-ratchet.json` (hard-failing
 on any regression of a previously passing test).
 """
@@ -86,7 +86,7 @@ def compare_with_ratchet(
     ratchet: dict,
     linux_report: dict | None = None,
 ) -> dict:
-    """Compare target (Moss) results against Linux oracle and monotonic ratchet."""
+    """Compare target (Elysia) results against Linux oracle and monotonic ratchet."""
     capability = ratchet.get("suite") == "capability-sandbox"
     index = capability_cases if capability else index_cases
     target_cases = index(target_report)
@@ -215,9 +215,9 @@ def build_linux_fc_cmd(args: argparse.Namespace, log_path: Path) -> list[str]:
     return cmd
 
 
-def build_moss_fc_cmd(args: argparse.Namespace, rw_rootfs: Path, log_path: Path) -> list[str]:
+def build_elysia_fc_cmd(args: argparse.Namespace, rw_rootfs: Path, log_path: Path) -> list[str]:
     if not args.kernel:
-        raise ValueError("--kernel is required for Moss ABI oracle runs")
+        raise ValueError("--kernel is required for Elysia ABI oracle runs")
     boot_args = "console=ttyS0 init=/sbin/init"
     if getattr(args, "desktop_runtime_test", False):
         boot_args = "console=ttyS0 init=/sbin/init elysian_desktop_runtime=1"
@@ -260,7 +260,7 @@ def run_firecracker_and_parse(cmd: Sequence[str], log_path: Path) -> tuple[int, 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--linux-oracle", action="store_true", help="Run battery on pinned Linux Firecracker oracle")
-    ap.add_argument("--kernel", default=None, help="Run battery on a Moss kernel ELF")
+    ap.add_argument("--kernel", default=None, help="Run battery on a Elysia kernel ELF")
     ap.add_argument(
         "--diff",
         action="store_true",
@@ -277,7 +277,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run M7.3/M7.4 Wayland IPC, Pressure Vessel container, ntsync, DRM/uinput desktop runtime probe",
     )
     ap.add_argument("--guest-dir", default=os.environ.get("ELYSIAN_ABI_ORACLE_GUEST"))
-    ap.add_argument("--moss-rootfs", default=os.environ.get("ELYSIAN_ABI_ORACLE_MOSS_ROOTFS"))
+    ap.add_argument("--elysia-rootfs", default=os.environ.get("ELYSIAN_ABI_ORACLE_ELYSIA_ROOTFS"))
     ap.add_argument("--ratchet", default=os.environ.get("ELYSIAN_ABI_ORACLE_RATCHET"))
     ap.add_argument("--desktop-ratchet", default=os.environ.get("ELYSIAN_ABI_ORACLE_DESKTOP_RATCHET"))
     ap.add_argument("--update-ratchet", default=None, help="Write updated oracle-ratchet.json if no regressions")
@@ -298,9 +298,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.capability_sandbox and args.desktop_runtime_test:
         ap.error("--capability-sandbox and --desktop-runtime-test are mutually exclusive")
     run_linux = args.linux_oracle or args.diff or (not args.kernel)
-    run_moss = bool(args.kernel) or args.diff
+    run_elysia = bool(args.kernel) or args.diff
     if args.diff and not args.kernel:
-        ap.error("--diff requires --kernel <moss.elf>")
+        ap.error("--diff requires --kernel <elysia.elf>")
 
     ratchet_data: dict = {"cases": {}}
     if args.capability_sandbox:
@@ -315,17 +315,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="elysian-abi-oracle.") as td:
         work = Path(td)
         linux_log = work / "linux-serial.log"
-        moss_log = work / "moss-serial.log"
-        moss_rw = work / "moss-rootfs.ext4"
+        elysia_log = work / "elysia-serial.log"
+        elysia_rw = work / "elysia-rootfs.ext4"
 
         try:
             linux_cmd = build_linux_fc_cmd(args, linux_log) if run_linux else None
-            if run_moss:
-                if not args.moss_rootfs:
-                    raise ValueError("--moss-rootfs (or ELYSIAN_ABI_ORACLE_MOSS_ROOTFS) is required for --kernel runs")
-                moss_cmd = build_moss_fc_cmd(args, moss_rw, moss_log)
+            if run_elysia:
+                if not args.elysia_rootfs:
+                    raise ValueError("--elysia-rootfs (or ELYSIAN_ABI_ORACLE_ELYSIA_ROOTFS) is required for --kernel runs")
+                elysia_cmd = build_elysia_fc_cmd(args, elysia_rw, elysia_log)
             else:
-                moss_cmd = None
+                elysia_cmd = None
         except ValueError as err:
             sys.stderr.write(f"elysian-abi-oracle: {err}\n")
             return 2
@@ -336,9 +336,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     {
                         "dry_run": True,
                         "run_linux": run_linux,
-                        "run_moss": run_moss,
+                        "run_elysia": run_elysia,
                         "linux_command": linux_cmd,
-                        "moss_command": moss_cmd,
+                        "elysia_command": elysia_cmd,
                         "ratchet": args.ratchet,
                     },
                     indent=2,
@@ -347,7 +347,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         linux_report: dict | None = None
-        moss_report: dict | None = None
+        elysia_report: dict | None = None
 
         if linux_cmd is not None:
             rc, linux_report = run_firecracker_and_parse(linux_cmd, linux_log)
@@ -355,37 +355,37 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sys.stderr.write(f"elysian-abi-oracle: Linux oracle failed (rc={rc})\n")
                 return 1
 
-        if moss_cmd is not None:
-            shutil.copyfile(Path(args.moss_rootfs), moss_rw)
-            rc, moss_report = run_firecracker_and_parse(moss_cmd, moss_log)
-            if rc != 0 or moss_report is None:
-                sys.stderr.write(f"elysian-abi-oracle: Moss run failed (rc={rc})\n")
+        if elysia_cmd is not None:
+            shutil.copyfile(Path(args.elysia_rootfs), elysia_rw)
+            rc, elysia_report = run_firecracker_and_parse(elysia_cmd, elysia_log)
+            if rc != 0 or elysia_report is None:
+                sys.stderr.write(f"elysian-abi-oracle: Elysia run failed (rc={rc})\n")
                 return 1
 
-        if moss_report is not None:
+        if elysia_report is not None:
             if args.desktop_runtime_test and args.desktop_ratchet and Path(args.desktop_ratchet).is_file():
                 ratchet_data = json.loads(Path(args.desktop_ratchet).read_text(encoding="utf-8"))
             elif not args.capability_sandbox and not args.desktop_runtime_test and args.ratchet and Path(args.ratchet).is_file():
                 ratchet_data = json.loads(Path(args.ratchet).read_text(encoding="utf-8"))
-            diff = compare_with_ratchet(moss_report, ratchet_data, linux_report=linux_report)
+            diff = compare_with_ratchet(elysia_report, ratchet_data, linux_report=linux_report)
             if args.desktop_runtime_test:
                 mode_str = "desktop-runtime-diff" if linux_report is not None else "desktop-runtime"
             elif args.capability_sandbox:
                 mode_str = "capability-sandbox-diff"
             else:
-                mode_str = "diff" if linux_report is not None else "moss"
+                mode_str = "diff" if linux_report is not None else "elysia"
             envelope = {
                 "mode": mode_str,
                 "passed": diff["passed"],
                 "diff": diff,
                 "linux": linux_report,
-                "moss": moss_report,
+                "elysia": elysia_report,
             }
             if args.update_ratchet and not args.capability_sandbox and diff["passed"]:
                 out_r = Path(args.update_ratchet)
                 out_r.parent.mkdir(parents=True, exist_ok=True)
                 out_r.write_text(
-                    json.dumps(build_ratchet_payload(moss_report, linux_report), indent=2) + "\n",
+                    json.dumps(build_ratchet_payload(elysia_report, linux_report), indent=2) + "\n",
                     encoding="utf-8",
                 )
         else:

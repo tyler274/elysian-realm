@@ -24,7 +24,7 @@ from typing import Any
 
 OPENZFS_VERSION_DEFAULT = "2.4.5"
 
-# Known missing/partial OpenZFS ZFS_IOC_* ioctls relative to moss-kernel d2f84949.
+# Known missing/partial OpenZFS ZFS_IOC_* ioctls relative to elysia d2f84949.
 # Implemented at d2f84949: ZFS_IOC_POOL_CONFIGS, ZFS_IOC_POOL_TRYIMPORT,
 # ZFS_IOC_POOL_GET_PROPS, ZFS_IOC_SET_PROP, ZFS_IOC_POOL_SET_PROPS,
 # ZFS_IOC_INHERIT_PROP.
@@ -2173,7 +2173,7 @@ def _probe_applet_wired(symlink: Path) -> bool:
         timeout=15,
         check=False,
     )
-    return proc.returncode == 0 and not proc.stdout.lstrip().startswith(("usage: elysia-zfs ", "usage: moss-zfs "))
+    return proc.returncode == 0 and not proc.stdout.lstrip().startswith(("usage: elysia-zfs ", "usage: elysia-zfs "))
 
 
 def _run_applet(
@@ -2895,11 +2895,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--elysia-zfs-cli",
-        "--moss-zfs-cli",
-        dest="moss_zfs_cli",
+        "--elysia-zfs-cli",
+        dest="elysia_zfs_cli",
         type=Path,
         required=True,
-        help="Path to built `elysia-zfs` CLI binary (alias: --moss-zfs-cli)",
+        help="Path to built `elysia-zfs` CLI binary (alias: --elysia-zfs-cli)",
     )
     parser.add_argument(
         "--pool-img",
@@ -2936,7 +2936,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     report = build_report(
-        cli=args.moss_zfs_cli,
+        cli=args.elysia_zfs_cli,
         zfs_src=args.zfs_src,
         pool_img=args.pool_img,
         openzfs_version=args.openzfs_version,

@@ -1,5 +1,5 @@
 /*
- * Static musl guest oracle probe for Moss / Linux v7.4 eBPF parity
+ * Static musl guest oracle probe for Elysia / Linux v7.4 eBPF parity
  * (`.#elysian-bpf-oracle`, DAB-470 / DAB-465 / DAB-468).
  *
  * Exercises:

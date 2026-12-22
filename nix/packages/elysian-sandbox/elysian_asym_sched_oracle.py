@@ -9,7 +9,7 @@ Topologies covered:
   3. intel-p-e-lpe-hfi        P + E + LP-E cores, ITMT, Thread Director HFI, thermal APIC
   4. arm64-big-little-eas     ARM64 big.LITTLE, SCMI v3.x, AMU FIE, EAS delta-E
   5. sched-ext-cpuperf        sched_ext cpuperf kfuncs + RT-mask fail-closed rejection
-  6. moss-rt-isolation        Hard-RT isolated CPU mask fixed OPP + HFI/thermal IRQ mask
+  6. elysia-rt-isolation        Hard-RT isolated CPU mask fixed OPP + HFI/thermal IRQ mask
 
 Subcommands:
   inventory          List all 6 topologies and profile schema.
@@ -139,10 +139,10 @@ TOPOLOGIES: tuple[TopologySpec, ...] = (
         recommended_profile="balanced",
     ),
     TopologySpec(
-        id="moss-rt-isolation",
+        id="elysia-rt-isolation",
         arch="x86_64",
-        driver="moss-rt-determinism",
-        description="Moss-RT hard-RT isolated CPU mask with fixed OPP lock and HFI/thermal IRQ masking outside RT cores",
+        driver="elysia-rt-determinism",
+        description="Elysia-RT hard-RT isolated CPU mask with fixed OPP lock and HFI/thermal IRQ masking outside RT cores",
         core_classes=(
             CoreClass("housekeeping", count=8, perf_cap=980, eff_cap=850),
             CoreClass("rt-isolated", count=8, perf_cap=1024, eff_cap=750, rt_isolated=True),
@@ -291,8 +291,8 @@ def run_reference_self_test() -> dict[str, dict[str, Any]]:
         "detail": "cpuperf accepts managed 512, rejects >1024 (EINVAL) and RT mask (EPERM)",
     }
 
-    # 6. Moss-RT isolation profile invariant check
-    t6 = by_id["moss-rt-isolation"]
+    # 6. Elysia-RT isolation profile invariant check
+    t6 = by_id["elysia-rt-isolation"]
     good_rt = {
         "schema": PROFILE_SCHEMA,
         "profile": "rt-isolated",

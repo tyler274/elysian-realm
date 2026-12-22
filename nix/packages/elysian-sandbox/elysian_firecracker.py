@@ -6,7 +6,7 @@ Supports two modes:
    --kernel/--initrd/--rootfs), executing a suite or base64-encoded command inside
    the guest with zero per-run rootfs duplication.
 2. Direct bare-metal / PVH x86_64 kernel ELF mode (--kernel <elf> --no-initrd --no-rootfs)
-   for sub-second edit-build-boot-assert loops (e.g. moss-kernel).
+   for sub-second edit-build-boot-assert loops (e.g. elysia).
 
 Exit codes:
 - 0..123 : Guest sentinel exit code parsed from serial console.
@@ -376,7 +376,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-rootfs", action="store_true", help="Do not attach a rootfs SquashFS drive")
     ap.add_argument(
         "--rw-rootfs",
-        help="Attach a writable rootfs image first as /dev/vda (e.g. Moss ext4 rootfs before --ro-drive SquashFS)",
+        help="Attach a writable rootfs image first as /dev/vda (e.g. Elysia ext4 rootfs before --ro-drive SquashFS)",
     )
     ap.add_argument(
         "--ro-drive",

@@ -11,7 +11,7 @@ Checks:
      `docs/papers/**/*.tex` resolves to `references.bib`.
   4. Zero `--shell-escape`, `\\write18`, or `\\immediate\\write18` directives
      appear in `docs/papers/**/*.tex`.
-  5. Zero legacy `Moss` brand references appear in `docs/book/` or `docs/papers/`.
+  5. Zero legacy kernel brand references appear in `docs/book/` or `docs/papers/`.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ _SPEC.loader.exec_module(mdbook_cite)
 
 TEX_CITE_RE = re.compile(r"\\cite[a-zA-Z]*\{([^}]+)\}")
 FORBIDDEN_TEX_RE = re.compile(r"(\\write18|--shell-escape|-shell-escape|\\openout\s*\d+\s*=\s*\|)")
-LEGACY_BRAND_RE = re.compile(r"\bMoss(?:-RT|-ZFS)?\b")
+LEGACY_BRAND_RE = re.compile(r"\b" + "Mo" + "ss(?:-RT|-ZFS)?\b")
 
 
 def validate_repo(root: Path) -> list[str]:

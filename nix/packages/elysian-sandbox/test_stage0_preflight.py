@@ -24,7 +24,7 @@ class Stage0PreflightTests(unittest.TestCase):
                     {
                         "arch": "x86_64",
                         "configuration_limit": 20,
-                        "extra_profiles": [{"id": "moss", "title": "Moss"}],
+                        "extra_profiles": [{"id": "elysia", "title": "Elysia"}],
                     }
                 ),
                 encoding="utf-8",

@@ -5,9 +5,9 @@ Supports two modes:
   - `--mode storage`: injects seeded L0..L3 VDEV label corruption, random
     sector bit-flips, or single-disk RAIDZ1 losses on real OpenZFS 2.4.5
     (`plain.img` / `m5b_raidz1`), verifying survival/detection via
-    `elysian-zfs-oracle verify-image` and optional Moss QEMU ZFS boot.
+    `elysian-zfs-oracle verify-image` and optional Elysia QEMU ZFS boot.
   - `--mode rt-faults`: drives seeded SIGSEGV / fault-policy storms alongside
-    background latency probes inside Firecracker Linux or Moss.
+    background latency probes inside Firecracker Linux or Elysia.
 """
 
 from __future__ import annotations
@@ -156,11 +156,11 @@ def _run_storage_mode(args: argparse.Namespace) -> int:
             else:
                 survived = isinstance(rep.get("zdb_bbcc"), dict) and ("zpool_status" in rep)
 
-            moss_rc = None
+            elysia_rc = None
             if args.kernel and expect_clean:
                 q_cmd = [
                     args.qemu_debug_bin,
-                    "--moss-zfs-boot-test",
+                    "--elysia-zfs-boot-test",
                     "--zfs-disk",
                     str(mutated),
                     "--kernel",
@@ -168,8 +168,8 @@ def _run_storage_mode(args: argparse.Namespace) -> int:
                 ]
                 if args.quiet:
                     q_cmd.append("--quiet")
-                moss_rc = subprocess.call(q_cmd)
-                survived = survived and (moss_rc == 0)
+                elysia_rc = subprocess.call(q_cmd)
+                survived = survived and (elysia_rc == 0)
 
             results.append(
                 {
@@ -178,7 +178,7 @@ def _run_storage_mode(args: argparse.Namespace) -> int:
                     "offset": off,
                     "verify_rc": v_rc,
                     "verified": rep.get("verified"),
-                    "moss_boot_rc": moss_rc,
+                    "elysia_boot_rc": elysia_rc,
                     "passed": survived,
                 }
             )
@@ -353,8 +353,8 @@ def _run_zfs_raidz_mode(args: argparse.Namespace) -> int:
 def _run_rt_faults_mode(args: argparse.Namespace) -> int:
     boot_args = f"console=ttyS0 reboot=k panic=1 pci=off i8042.noaux i8042.nomux i8042.dumbkbd elysian_chaos_seed={args.seed} elysian_chaos_rounds={args.rounds}"
     if args.kernel:
-        if not args.moss_rootfs:
-            sys.stderr.write("elysian-chaos-monkey: --moss-rootfs (or ELYSIAN_CHAOS_MOSS_ROOTFS) required with --kernel\n")
+        if not args.elysia_rootfs:
+            sys.stderr.write("elysian-chaos-monkey: --elysia-rootfs (or ELYSIAN_CHAOS_ELYSIA_ROOTFS) required with --kernel\n")
             return 2
         cmd = [
             args.firecracker_runner,
@@ -363,7 +363,7 @@ def _run_rt_faults_mode(args: argparse.Namespace) -> int:
             "--no-initrd",
             "--no-rootfs",
             "--rw-rootfs",
-            str(Path(args.moss_rootfs).resolve()),
+            str(Path(args.elysia_rootfs).resolve()),
             "--boot-args",
             f"console=ttyS0 init=/sbin/init elysian_chaos_seed={args.seed} elysian_chaos_rounds={args.rounds}",
             "--timeout",
@@ -395,8 +395,8 @@ def _run_rt_faults_mode(args: argparse.Namespace) -> int:
 
     with tempfile.TemporaryDirectory(prefix="elysian-chaos-rt.") as td:
         if args.kernel:
-            staged_rootfs = Path(td) / "moss-rootfs.ext4"
-            shutil.copyfile(Path(args.moss_rootfs), staged_rootfs)
+            staged_rootfs = Path(td) / "elysia-rootfs.ext4"
+            shutil.copyfile(Path(args.elysia_rootfs), staged_rootfs)
             os.chmod(staged_rootfs, 0o600)
             rw_idx = cmd.index("--rw-rootfs")
             cmd[rw_idx + 1] = str(staged_rootfs)
@@ -428,11 +428,11 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--rounds", type=int, default=8, help="Number of RT fault rounds for --mode rt-faults")
     ap.add_argument("--target", choices=("plain", "raidz1", "both"), default="plain")
     ap.add_argument("--fault", choices=("auto", "l0-corrupt", "sector-flip"), default="auto")
-    ap.add_argument("--kernel", default=None, help="Optional Moss kernel ELF")
+    ap.add_argument("--kernel", default=None, help="Optional Elysia kernel ELF")
     ap.add_argument("--zfs-oracle-bin", default=os.environ.get("ELYSIAN_ZFS_ORACLE_BIN", "elysian-zfs-oracle"))
     ap.add_argument("--qemu-debug-bin", default=os.environ.get("ELYSIAN_QEMU_DEBUG_BIN", "elysian-qemu-debug"))
     ap.add_argument("--guest-dir", default=os.environ.get("ELYSIAN_CHAOS_GUEST"))
-    ap.add_argument("--moss-rootfs", default=os.environ.get("ELYSIAN_CHAOS_MOSS_ROOTFS"))
+    ap.add_argument("--elysia-rootfs", default=os.environ.get("ELYSIAN_CHAOS_ELYSIA_ROOTFS"))
     ap.add_argument("--firecracker-runner", default=os.environ.get("ELYSIAN_FC_RUNNER", "elysian-firecracker"))
     ap.add_argument("--timeout", type=float, default=30.0)
     ap.add_argument("--quiet", action="store_true")

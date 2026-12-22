@@ -1,4 +1,4 @@
-"""Offline unit tests for moss_dev_mcp stdio JSON-RPC 2.0 server and path validation."""
+"""Offline unit tests for elysia_dev_mcp stdio JSON-RPC 2.0 server and path validation."""
 
 from contextlib import redirect_stdout
 import io
@@ -8,14 +8,14 @@ import tempfile
 import unittest
 from unittest import mock
 
-import moss_dev_mcp as mcp
+import elysia_dev_mcp as mcp
 
 
-class MossDevMcpTests(unittest.TestCase):
+class ElysiaDevMcpTests(unittest.TestCase):
     def test_initialize_tools_list_and_notification(self):
         init_resp = mcp.handle_jsonrpc_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         assert init_resp is not None
-        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "elysian-moss-dev-mcp")
+        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "elysian-elysia-dev-mcp")
         self.assertIsNone(mcp.handle_jsonrpc_request({"jsonrpc": "2.0", "method": "notifications/initialized"}))
 
         list_resp = mcp.handle_jsonrpc_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
@@ -31,7 +31,7 @@ class MossDevMcpTests(unittest.TestCase):
                 "verify_zfs_image",
                 "run_zfs_redteam_audit",
                 "inspect_repro_bundle",
-                "inspect_mosstrace",
+                "inspect_elysiatrace",
                 "inspect_perf_report",
                 "run_redteam_suite",
                 "triage_security_repro",
@@ -69,7 +69,7 @@ class MossDevMcpTests(unittest.TestCase):
         self.assertTrue(resp["result"]["isError"])
         self.assertIn("ValidationError", resp["result"]["content"][0]["text"])
 
-    def test_inspect_repro_bundle_and_mosstrace(self):
+    def test_inspect_repro_bundle_and_elysiatrace(self):
         with tempfile.TemporaryDirectory() as td:
             bdir = Path(td) / "bundle"
             bdir.mkdir()
@@ -90,14 +90,14 @@ class MossDevMcpTests(unittest.TestCase):
             payload = json.loads(r_resp["result"]["content"][0]["text"])
             self.assertEqual(payload["manifest"]["seed"], 7)
 
-            trace_p = Path(td) / "sample.mosstrace"
+            trace_p = Path(td) / "sample.elysiatrace"
             trace_p.write_bytes(b"\x01" * 80)
             t_resp = mcp.handle_jsonrpc_request(
                 {
                     "jsonrpc": "2.0",
                     "id": 5,
                     "method": "tools/call",
-                    "params": {"name": "inspect_mosstrace", "arguments": {"trace_path": str(trace_p)}},
+                    "params": {"name": "inspect_elysiatrace", "arguments": {"trace_path": str(trace_p)}},
                 }
             )
             assert t_resp is not None
@@ -169,7 +169,7 @@ class MossDevMcpTests(unittest.TestCase):
         assert bad_params is not None
         self.assertEqual(bad_params["error"]["code"], -32602)
 
-    def test_strict_arg_validation_and_mosstrace_magic(self):
+    def test_strict_arg_validation_and_elysiatrace_magic(self):
         for bad_args in (
             {"tolerance": float("nan"), "dry_run": True},
             {"tolerance": float("inf"), "dry_run": True},
@@ -190,18 +190,18 @@ class MossDevMcpTests(unittest.TestCase):
             self.assertIn("ValidationError", resp["result"]["content"][0]["text"])
 
         with tempfile.TemporaryDirectory() as td:
-            trace_p = Path(td) / "headered.mosstrace"
+            trace_p = Path(td) / "headered.elysiatrace"
             rec1 = bytearray(40)
             rec1[18] = 1  # SchedSwitch
             rec2 = bytearray(40)
             rec2[18] = 6  # ZioStage
-            trace_p.write_bytes(b"MOSSTRC1" + bytes(rec1) + bytes(rec2) + b"\x00\x01")
+            trace_p.write_bytes(b"ELYSIATRC1" + bytes(rec1) + bytes(rec2) + b"\x00\x01")
             resp = mcp.handle_jsonrpc_request(
                 {
                     "jsonrpc": "2.0",
                     "id": 13,
                     "method": "tools/call",
-                    "params": {"name": "inspect_mosstrace", "arguments": {"trace_path": str(trace_p)}},
+                    "params": {"name": "inspect_elysiatrace", "arguments": {"trace_path": str(trace_p)}},
                 }
             )
             assert resp is not None
@@ -248,7 +248,7 @@ class MossDevMcpTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             rep_p = Path(td) / "perf-report.json"
             rep_p.write_text(
-                json.dumps({"passed": False, "linux": {"getpid_ns": 100}, "moss": {"getpid_ns": 500}, "ratchet": {"passed": False, "regressions": ["getpid_ns"]}}),
+                json.dumps({"passed": False, "linux": {"getpid_ns": 100}, "elysia": {"getpid_ns": 500}, "ratchet": {"passed": False, "regressions": ["getpid_ns"]}}),
                 encoding="utf-8",
             )
             ok_resp = mcp.handle_jsonrpc_request(
@@ -264,7 +264,7 @@ class MossDevMcpTests(unittest.TestCase):
             parsed = json.loads(ok_resp["result"]["content"][0]["text"])
             self.assertFalse(parsed["passed"])
             self.assertTrue(parsed["has_linux"])
-            self.assertTrue(parsed["has_moss"])
+            self.assertTrue(parsed["has_elysia"])
             self.assertEqual(parsed["regressions"], ["getpid_ns"])
 
             bad_json = Path(td) / "bad.json"
@@ -300,8 +300,8 @@ class MossDevMcpTests(unittest.TestCase):
                 json.dumps(
                     {
                         "passed": False,
-                        "error": "Moss run failed (rc=1)",
-                        "moss": {"cases": [{"name": "uaccess", "status": "fail", "detail": "efault miss"}]},
+                        "error": "Elysia run failed (rc=1)",
+                        "elysia": {"cases": [{"name": "uaccess", "status": "fail", "detail": "efault miss"}]},
                     }
                 ),
                 encoding="utf-8",
@@ -370,7 +370,7 @@ class MossDevMcpTests(unittest.TestCase):
                 "tmpfs_io_mb_s": 1000.0,
                 "fsync_us": 5.0,
                 "cyclictest": {"p99_us": 100},
-                "segv_checkpoint": {"moss_supported": True, "latency_ns": 1000.0},
+                "segv_checkpoint": {"elysia_supported": True, "latency_ns": 1000.0},
             }
             bp.write_text(json.dumps({"linux": base_m}), encoding="utf-8")
             cp.write_text(json.dumps({"linux": base_m}), encoding="utf-8")
@@ -429,11 +429,11 @@ class MossDevMcpTests(unittest.TestCase):
             b_a.mkdir()
             b_b.mkdir()
             (b_a / "report.json").write_text(
-                json.dumps({"passed": False, "moss": {"cases": [{"name": "c1", "status": "fail"}, {"name": "c2", "status": "pass"}, {"name": "c3", "status": "fail"}]}}),
+                json.dumps({"passed": False, "elysia": {"cases": [{"name": "c1", "status": "fail"}, {"name": "c2", "status": "pass"}, {"name": "c3", "status": "fail"}]}}),
                 encoding="utf-8",
             )
             (b_b / "report.json").write_text(
-                json.dumps({"passed": False, "moss": {"cases": [{"name": "c1", "status": "pass"}, {"name": "c2", "status": "fail"}, {"name": "c3", "status": "fail"}]}}),
+                json.dumps({"passed": False, "elysia": {"cases": [{"name": "c1", "status": "pass"}, {"name": "c2", "status": "fail"}, {"name": "c3", "status": "fail"}]}}),
                 encoding="utf-8",
             )
             drb = mcp.handle_jsonrpc_request(
@@ -494,7 +494,7 @@ class MossDevMcpTests(unittest.TestCase):
             assert resp is not None
             self.assertTrue(resp["result"]["isError"], f"expected error for {args}")
 
-        with mock.patch("moss_dev_mcp._run_tool_cmd", return_value={"returncode": 0, "command": [], "json": {"dry_run": True}}) as mrun:
+        with mock.patch("elysia_dev_mcp._run_tool_cmd", return_value={"returncode": 0, "command": [], "json": {"dry_run": True}}) as mrun:
             ok_resp = mcp.handle_jsonrpc_request(
                 {
                     "jsonrpc": "2.0",
@@ -502,7 +502,7 @@ class MossDevMcpTests(unittest.TestCase):
                     "method": "tools/call",
                     "params": {
                         "name": "run_distro_matrix",
-                        "arguments": {"distro": "bazzite", "kernel": "/tmp/moss-test.elf", "dry_run": True},
+                        "arguments": {"distro": "bazzite", "kernel": "/tmp/elysia-test.elf", "dry_run": True},
                     },
                 }
             )
@@ -520,26 +520,26 @@ class MossDevMcpTests(unittest.TestCase):
                 "jsonrpc": "2.0",
                 "id": 120,
                 "method": "tools/call",
-                "params": {"name": "run_zfs_redteam_audit", "arguments": {"moss_zfs_bin": "/var/lib/sbctl/keys/db.key", "dry_run": True}},
+                "params": {"name": "run_zfs_redteam_audit", "arguments": {"elysia_zfs_bin": "/var/lib/sbctl/keys/db.key", "dry_run": True}},
             }
         )
         assert bad_resp is not None
         self.assertTrue(bad_resp["result"]["isError"])
 
-        with mock.patch("moss_dev_mcp._run_tool_cmd", return_value={"returncode": 0, "command": [], "json": {"dry_run": True}}) as mrun:
+        with mock.patch("elysia_dev_mcp._run_tool_cmd", return_value={"returncode": 0, "command": [], "json": {"dry_run": True}}) as mrun:
             ok_resp = mcp.handle_jsonrpc_request(
                 {
                     "jsonrpc": "2.0",
                     "id": 121,
                     "method": "tools/call",
-                    "params": {"name": "run_zfs_redteam_audit", "arguments": {"moss_zfs_bin": "/tmp/elysia-zfs", "dry_run": True}},
+                    "params": {"name": "run_zfs_redteam_audit", "arguments": {"elysia_zfs_bin": "/tmp/elysia-zfs", "dry_run": True}},
                 }
             )
             assert ok_resp is not None
             self.assertFalse(ok_resp["result"]["isError"])
             called_cmd = mrun.call_args[0][0]
             self.assertIn("redteam-audit", called_cmd)
-            self.assertIn("--moss-zfs-bin", called_cmd)
+            self.assertIn("--elysia-zfs-bin", called_cmd)
             self.assertIn("--dry-run", called_cmd)
 
     def test_run_cyrene_readiness_validation_and_dispatch(self):
@@ -561,7 +561,7 @@ class MossDevMcpTests(unittest.TestCase):
             assert bad_resp is not None
             self.assertTrue(bad_resp["result"]["isError"], f"expected error for {bad_args}")
 
-        with mock.patch("moss_dev_mcp._run_tool_cmd", return_value={"returncode": 0, "command": [], "json": {"dry_run": True}}) as mrun:
+        with mock.patch("elysia_dev_mcp._run_tool_cmd", return_value={"returncode": 0, "command": [], "json": {"dry_run": True}}) as mrun:
             ok_resp = mcp.handle_jsonrpc_request(
                 {
                     "jsonrpc": "2.0",
@@ -569,7 +569,7 @@ class MossDevMcpTests(unittest.TestCase):
                     "method": "tools/call",
                     "params": {
                         "name": "run_cyrene_readiness",
-                        "arguments": {"preset": "m10_gate", "kernel": "/tmp/moss.elf", "dry_run": True},
+                        "arguments": {"preset": "m10_gate", "kernel": "/tmp/elysia.elf", "dry_run": True},
                     },
                 }
             )
@@ -583,7 +583,7 @@ class MossDevMcpTests(unittest.TestCase):
     def test_redteam_readiness_preset(self):
         import elysian_cyrene_readiness as ccr
 
-        for kernel in (None, "/tmp/moss.elf"):
+        for kernel in (None, "/tmp/elysia.elf"):
             args = {"preset": "redteam", "dry_run": True}
             if kernel:
                 args["kernel"] = kernel
@@ -638,7 +638,7 @@ class MossDevMcpTests(unittest.TestCase):
             assert bad_resp is not None
             self.assertTrue(bad_resp["result"]["isError"], f"expected error for {bad_args}")
 
-        with mock.patch("moss_dev_mcp._run_tool_cmd", return_value={"returncode": 0, "command": [], "json": {"dry_run": True}}) as mrun:
+        with mock.patch("elysia_dev_mcp._run_tool_cmd", return_value={"returncode": 0, "command": [], "json": {"dry_run": True}}) as mrun:
             ok_fuzz = mcp.handle_jsonrpc_request(
                 {
                     "jsonrpc": "2.0",
@@ -646,7 +646,7 @@ class MossDevMcpTests(unittest.TestCase):
                     "method": "tools/call",
                     "params": {
                         "name": "run_diff_fuzz",
-                        "arguments": {"kernel": "/tmp/moss.elf", "zfs": True, "ops": 16, "seed": 7, "dry_run": True},
+                        "arguments": {"kernel": "/tmp/elysia.elf", "zfs": True, "ops": 16, "seed": 7, "dry_run": True},
                     },
                 }
             )

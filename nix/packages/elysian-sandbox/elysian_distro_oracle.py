@@ -4,7 +4,7 @@
 Unprivileged Firecracker KVM harness that boots arbitrary unpacked OCI/rootfs
 directories or tarballs (Debian, Ubuntu, Fedora, Bazzite, CachyOS, NixOS, or
 the built-in zero-network `--sample` glibc rootfs) on either the pinned Linux
-6.18.67 `--linux-oracle` or a Moss kernel ELF (`--kernel <moss.elf>`), emitting
+6.18.67 `--linux-oracle` or a Elysia kernel ELF (`--kernel <elysia.elf>`), emitting
 structured JSON reporting distro metadata, dynamic linker/glibc health,
 coreutils & writable `/tmp`, detected package managers, and optional `--cmd`.
 """
@@ -390,11 +390,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run zero-network synthetic distro profile matrix (debian, fedora, bazzite, cachyos, or all)",
     )
     ap.add_argument("--linux-oracle", action="store_true", help="Boot rootfs on pinned Linux 6.18.67 Firecracker oracle")
-    ap.add_argument("--kernel", default=None, help="Boot rootfs on a Moss kernel ELF instead of Linux oracle")
+    ap.add_argument("--kernel", default=None, help="Boot rootfs on a Elysia kernel ELF instead of Linux oracle")
     ap.add_argument(
         "--diff",
         action="store_true",
-        help="In --distro-matrix mode, run BOTH --linux-oracle and --kernel and report Linux pass vs Moss pass/gap",
+        help="In --distro-matrix mode, run BOTH --linux-oracle and --kernel and report Linux pass vs Elysia pass/gap",
     )
     ap.add_argument("--cmd", default=None, help="Optional shell command to run inside the distro rootfs")
     ap.add_argument("--size-mb", type=int, default=None, help="Minimum ext4 image size in MiB (auto-sized if omitted)")
@@ -418,8 +418,8 @@ def run_single_profile(
     use_linux_oracle: bool,
     work_dir: Path,
 ) -> dict:
-    ext4_img = work_dir / f"{profile_name}-{'linux' if use_linux_oracle else 'moss'}.ext4"
-    log_path = work_dir / f"{profile_name}-{'linux' if use_linux_oracle else 'moss'}.log"
+    ext4_img = work_dir / f"{profile_name}-{'linux' if use_linux_oracle else 'elysia'}.ext4"
+    log_path = work_dir / f"{profile_name}-{'linux' if use_linux_oracle else 'elysia'}.log"
     cmd = build_firecracker_cmd(args, ext4_img, log_path, use_linux_oracle=use_linux_oracle)
     profile_cmd = f"/bin/elysian-distro-profile-probe {profile_name}"
     ext4_mb = stage_rootfs_to_ext4(
@@ -458,7 +458,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.diff and not args.kernel:
-        ap.error("--diff requires --kernel <moss.elf>")
+        ap.error("--diff requires --kernel <elysia.elf>")
 
     if args.distro_matrix:
         selected = list(DISTRO_PROFILE_ORDER) if args.distro_matrix == "all" else [args.distro_matrix]
@@ -467,7 +467,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ap.error("--distro-matrix requires --sample-rootfs (or ELYSIAN_DISTRO_ORACLE_SAMPLE_ROOTFS) or --rootfs")
         source = Path(source_str)
         run_linux = args.linux_oracle or args.diff or (not args.kernel)
-        run_moss = bool(args.kernel) or args.diff
+        run_elysia = bool(args.kernel) or args.diff
 
         with tempfile.TemporaryDirectory(prefix="elysian-distro-matrix.") as td:
             work = Path(td)
@@ -480,12 +480,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if run_linux
                     else {}
                 )
-                moss_cmds = (
+                elysia_cmds = (
                     {
-                        p: build_firecracker_cmd(args, work / f"{p}-moss.ext4", work / f"{p}-moss.log", use_linux_oracle=False)
+                        p: build_firecracker_cmd(args, work / f"{p}-elysia.ext4", work / f"{p}-elysia.log", use_linux_oracle=False)
                         for p in selected
                     }
-                    if run_moss
+                    if run_elysia
                     else {}
                 )
             except ValueError as err:
@@ -497,11 +497,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                     json.dumps(
                         {
                             "dry_run": True,
-                            "mode": "distro-matrix-diff" if (run_linux and run_moss) else ("distro-matrix-linux" if run_linux else "distro-matrix-moss"),
+                            "mode": "distro-matrix-diff" if (run_linux and run_elysia) else ("distro-matrix-linux" if run_linux else "distro-matrix-elysia"),
                             "profiles": selected,
                             "source": str(source),
                             "linux_commands": linux_cmds,
-                            "moss_commands": moss_cmds,
+                            "elysia_commands": elysia_cmds,
                         },
                         indent=2,
                     )
@@ -515,13 +515,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             linux_results = (
                 [run_single_profile(args, source, p, True, work) for p in selected] if run_linux else []
             )
-            moss_results = (
-                [run_single_profile(args, source, p, False, work) for p in selected] if run_moss else []
+            elysia_results = (
+                [run_single_profile(args, source, p, False, work) for p in selected] if run_elysia else []
             )
 
             linux_ok = all(r["passed"] for r in linux_results) if run_linux else True
             envelope: dict[str, object] = {
-                "mode": "distro-matrix-diff" if (run_linux and run_moss) else ("distro-matrix-linux" if run_linux else "distro-matrix-moss"),
+                "mode": "distro-matrix-diff" if (run_linux and run_elysia) else ("distro-matrix-linux" if run_linux else "distro-matrix-elysia"),
                 "passed": linux_ok,
                 "profiles": selected,
             }
@@ -531,12 +531,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "total": len(linux_results),
                     "results": linux_results,
                 }
-            if run_moss:
-                envelope["moss"] = {
-                    "passed": sum(1 for r in moss_results if r["passed"]),
-                    "gaps": sum(1 for r in moss_results if not r["passed"]),
-                    "total": len(moss_results),
-                    "results": moss_results,
+            if run_elysia:
+                envelope["elysia"] = {
+                    "passed": sum(1 for r in elysia_results if r["passed"]),
+                    "gaps": sum(1 for r in elysia_results if not r["passed"]),
+                    "total": len(elysia_results),
+                    "results": elysia_results,
                 }
             rendered = json.dumps(envelope, indent=2) + "\n"
             if args.out:

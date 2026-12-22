@@ -1,4 +1,4 @@
-# Fail-closed MOSSTRC1 & Chrome/Perfetto JSON validator (`.#elysian-ttd-check`, M7.6/M7.7).
+# Fail-closed ELYSIATRC1 & Chrome/Perfetto JSON validator (`.#elysian-ttd-check`, M7.6/M7.7).
 { pkgs }:
 
 let

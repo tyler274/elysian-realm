@@ -1,6 +1,6 @@
-r"""Opt-in Firecracker comparison of locked OpenZFS and offline Moss metadata.
+r"""Opt-in Firecracker comparison of locked OpenZFS and offline Elysia metadata.
 
-Use the build instructions in test_zfs_import_selectors.py with Moss revision
+Use the build instructions in test_zfs_import_selectors.py with Elysia revision
 2da69d0abd980544c615b687a4b4578b6c2cbc44 and run this file instead.
 """
 
@@ -16,7 +16,7 @@ import unittest
 class LockedBoot(unittest.TestCase):
     def test_locked_boot_properties(self):
         oracle = os.environ["ELYSIAN_ZFS_ORACLE"]
-        moss = os.environ["MOSS_ZFS_BIN"]
+        elysia = os.environ["ELYSIA_ZFS_BIN"]
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             subprocess.run([oracle, "generate", "--suite", "bootfs", "--out", root], check=True)
@@ -35,7 +35,7 @@ class LockedBoot(unittest.TestCase):
 
                     def get(tool, prop, *dataset):
                         return subprocess.run(
-                            [moss, tool, "get", "-H", "-o", "value", prop, image, *dataset],
+                            [elysia, tool, "get", "-H", "-o", "value", prop, image, *dataset],
                             text=True, capture_output=True, timeout=30,
                         )
 

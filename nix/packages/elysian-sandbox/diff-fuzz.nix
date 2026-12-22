@@ -210,8 +210,8 @@ let
     ln -s ${zfsInitrd} $out/initrd
   '';
 
-  mossRootfs =
-    pkgs.runCommand "elysian-diff-fuzz-moss-rootfs.ext4"
+  elysiaRootfs =
+    pkgs.runCommand "elysian-diff-fuzz-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -235,7 +235,7 @@ let
       ]
     }:$PATH"
     export ELYSIAN_DIFF_FUZZ_GUEST="''${ELYSIAN_DIFF_FUZZ_GUEST:-${guest}}"
-    export ELYSIAN_DIFF_FUZZ_MOSS_ROOTFS="''${ELYSIAN_DIFF_FUZZ_MOSS_ROOTFS:-${mossRootfs}}"
+    export ELYSIAN_DIFF_FUZZ_ELYSIA_ROOTFS="''${ELYSIAN_DIFF_FUZZ_ELYSIA_ROOTFS:-${elysiaRootfs}}"
     export ELYSIAN_DIFF_FUZZ_ZFS_GUEST="''${ELYSIAN_DIFF_FUZZ_ZFS_GUEST:-${zfsGuest}}"
     export ELYSIAN_DIFF_FUZZ_ZFS_ROOTFS="''${ELYSIAN_DIFF_FUZZ_ZFS_ROOTFS:-${elysianZfsOracleGuest}/rootfs.squashfs}"
     export ELYSIAN_ZFS_ORACLE_BIN="''${ELYSIAN_ZFS_ORACLE_BIN:-${elysianZfsOracle}/bin/elysian-zfs-oracle}"
@@ -249,5 +249,5 @@ in
   elysian-diff-fuzz-guest = guest;
   elysian-diff-fuzz-zfs-guest = zfsGuest;
   elysian-diff-fuzz-guest-bin = diffFuzzBin;
-  elysian-diff-fuzz-moss-rootfs = mossRootfs;
+  elysian-diff-fuzz-elysia-rootfs = elysiaRootfs;
 }

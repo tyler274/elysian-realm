@@ -2,7 +2,7 @@
 """Firecracker Real-Time Benchmark Harness (`.#elysian-rt-bench`, P-TYL-17).
 
 Runs the `elysian-rt-bench-guest` workload inside Firecracker KVM (either against
-the pinned Linux `--linux-oracle` baseline or a Moss kernel `--kernel`) to
+the pinned Linux `--linux-oracle` baseline or a Elysia kernel `--kernel`) to
 measure:
   1. `cyclictest`-style CLOCK_MONOTONIC TIMER_ABSTIME wakeup jitter.
   2. Priority-Inheritance (`PTHREAD_PRIO_INHERIT`) mutex bounded inversion.
@@ -178,7 +178,7 @@ def evaluate_cpu_features(
 def build_firecracker_cmd(
     args: argparse.Namespace,
     log_path: Path,
-    staged_moss_rootfs: Path | None = None,
+    staged_elysia_rootfs: Path | None = None,
 ) -> list[str]:
     if args.cpu_load:
         extra = f"elysian_rt_mode=cpu-load elysian_rt_loops={args.loops} elysian_rt_interval_us={args.interval_us}"
@@ -237,13 +237,13 @@ def build_firecracker_cmd(
             cmd.extend(["--initrd", str(Path(args.initrd).resolve())])
         if args.rw_rootfs:
             cmd.extend(["--rw-rootfs", str(Path(args.rw_rootfs).resolve())])
-        elif staged_moss_rootfs is not None:
+        elif staged_elysia_rootfs is not None:
             cmd.extend(
                 [
                     "--no-initrd",
                     "--no-rootfs",
                     "--rw-rootfs",
-                    str(staged_moss_rootfs.resolve()),
+                    str(staged_elysia_rootfs.resolve()),
                     "--boot-args",
                     "console=ttyS0 init=/sbin/init",
                 ]
@@ -263,13 +263,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run against pinned Linux 6.18.67 Firecracker oracle guest (default if --kernel is omitted)",
     )
-    ap.add_argument("--kernel", default=None, help="Optional Moss kernel ELF to benchmark instead of Linux oracle")
+    ap.add_argument("--kernel", default=None, help="Optional Elysia kernel ELF to benchmark instead of Linux oracle")
     ap.add_argument("--initrd", default=None, help="Optional initrd when --kernel is passed")
     ap.add_argument("--rw-rootfs", default=None, help="Optional writable ext4 rootfs when --kernel is passed")
     ap.add_argument("--ro-drive", action="append", default=[], help="Optional read-only SquashFS drive (repeatable)")
     ap.add_argument("--rootfs", default=None, help="Optional single read-only SquashFS rootfs")
     ap.add_argument("--guest-dir", default=os.environ.get("ELYSIAN_RT_BENCH_GUEST"))
-    ap.add_argument("--moss-rootfs", default=os.environ.get("ELYSIAN_RT_BENCH_MOSS_ROOTFS"))
+    ap.add_argument("--elysia-rootfs", default=os.environ.get("ELYSIAN_RT_BENCH_ELYSIA_ROOTFS"))
     ap.add_argument("--firecracker-runner", default=os.environ.get("ELYSIAN_FC_RUNNER", "elysian-firecracker"))
     ap.add_argument(
         "--segv-recovery",
@@ -284,7 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--fault-policy",
         action="store_true",
-        help="RT-M6.4 mode: probe PR_MOSS_SET_FAULT_POLICY opt-in fault recovery (graceful skip on Linux)",
+        help="RT-M6.4 mode: probe PR_ELYSIA_SET_FAULT_POLICY opt-in fault recovery (graceful skip on Linux)",
     )
     ap.add_argument(
         "--pku-probe",
@@ -336,21 +336,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="elysian-rt-bench.") as td:
         work = Path(td)
         log_path = Path(args.log).resolve() if args.log else (work / "serial.log")
-        staged_moss: Path | None = None
+        staged_elysia: Path | None = None
         if (
             args.kernel
             and not args.linux_oracle
             and not args.initrd
             and not args.rw_rootfs
             and not args.rootfs
-            and args.moss_rootfs
+            and args.elysia_rootfs
         ):
-            staged_moss = work / "rt-bench-moss-rootfs.ext4"
+            staged_elysia = work / "rt-bench-elysia-rootfs.ext4"
             if not args.dry_run:
-                shutil.copyfile(Path(args.moss_rootfs), staged_moss)
-                os.chmod(staged_moss, 0o600)
+                shutil.copyfile(Path(args.elysia_rootfs), staged_elysia)
+                os.chmod(staged_elysia, 0o600)
         try:
-            cmd = build_firecracker_cmd(args, log_path, staged_moss_rootfs=staged_moss)
+            cmd = build_firecracker_cmd(args, log_path, staged_elysia_rootfs=staged_elysia)
         except ValueError as err:
             sys.stderr.write(f"elysian-rt-bench: {err}\n")
             return 2

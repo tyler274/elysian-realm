@@ -5,7 +5,7 @@ Validates Stage 0 readiness without modifying host `/var/lib/sbctl`, `/boot`,
 or bare-metal UEFI NVRAM:
   - `cyrene_use_sprout_default`: confirms `elysian.boot.usePhiLia093` (and legacy `useSprout`) = `false`.
   - `cyrene_sprout_eval`: checks evaluated `sprout-nixos-static.json`
-    (`arch == x86_64`, `configuration_limit == 20`, `extra_profiles.moss`).
+    (`arch == x86_64`, `configuration_limit == 20`, `extra_profiles.elysia`).
   - `sprout_nixos_tool_elyld`: checks `.comment` artifact carries `Linker: ElyLD `.
   - `cyrene_sprout_ovmf_test`: runs `--dry-run` manifest verification, and runs
     live enforcing OVMF + swtpm when both `CYRENE_SPROUT_EFI` and
@@ -66,8 +66,8 @@ def check_sprout_static_json(path: Path | None) -> dict:
     if data.get("configuration_limit") != 20:
         errors.append(f"configuration_limit={data.get('configuration_limit')!r}")
     profiles = {p.get("id") for p in data.get("extra_profiles", []) if isinstance(p, dict)}
-    if "moss" not in profiles:
-        errors.append("missing extra_profiles.moss")
+    if "elysia" not in profiles:
+        errors.append("missing extra_profiles.elysia")
     if errors:
         return {"check": "cyrene_sprout_eval", "status": "fail", "detail": "; ".join(errors)}
     return {

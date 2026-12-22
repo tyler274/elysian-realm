@@ -9,7 +9,7 @@ without ever touching host `/var/lib/sbctl` or bare-metal `/boot`:
   3. Runs `sprout-nixos-tool install`, `verify`, and idempotent re-run using a
      manifest derived from Cyrene's evaluated `sprout-nixos-static.json` (including
      `configuration_limit=20`, `menu_style`, ZFS `rpool` kernel params, and
-     `extra_profiles.moss`).
+     `extra_profiles.elysia`).
   4. Packs the ESP into a FAT32 GPT disk image, enrolls ephemeral keys into a
      disposable copy of `OVMF_VARS.fd` with `--sb`, and boots under headless
      QEMU (`q35,smm=on`) + `swtpm --tpm2`, asserting enforcing Secure Boot,
@@ -382,7 +382,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         manifest_path = work / "cyrene-manifest.json"
         manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
-        print("[1/5] Running sprout-nixos-tool install (Cyrene manifest + moss profile)")
+        print("[1/5] Running sprout-nixos-tool install (Cyrene manifest + elysia profile)")
         run_cmd(
             [
                 "sprout-nixos-tool",
@@ -404,7 +404,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Assert rollback safety and expected outputs.
         assert lanzaboote_stub.read_bytes() == b"lanzaboote-rollback-sentinel", "Lanzaboote fallback was modified!"
         assert (esp_dir / "EFI" / "Linux" / "nixos-generation-2.efi").is_file()
-        assert (esp_dir / "EFI" / "sprout" / "profiles" / "sprout-profile-moss.efi").is_file()
+        assert (esp_dir / "EFI" / "sprout" / "profiles" / "sprout-profile-elysia.efi").is_file()
 
         print("[2/5] Running sprout-nixos-tool verify & idempotency check")
         run_cmd(["sprout-nixos-tool", "verify", "--esp", str(esp_dir), "--pki", str(pki_dir)])

@@ -104,7 +104,7 @@ until physical runs complete.
 - **In-flight & queued follow-ups (not yet merged):** `Elysia#38` (`33I.1`,
   Atomic KMS `KmsTable`), `Elysia#37` (`33K`, link sync), `elysian-realm#78`
   (`33L`, `usePhiLia093`), `34D` (`DAB-713`, `philia`/`demiurge` alias facades),
-  `33M` (`moss-zfs -> elysia-zfs` rename), and `34A` (virtual workspace).
+  `33M` (`elysia-zfs` crate unification), and `34A` (virtual workspace).
 
 ### Wave 41-42 Four-Tool Formal, Proof Referee & Unified Lean `4.35.0` Addendum
 

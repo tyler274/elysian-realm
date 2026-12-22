@@ -1,13 +1,13 @@
-r"""Opt-in Firecracker integration test for offline Moss directory imports.
+r"""Opt-in Firecracker integration test for offline Elysia directory imports.
 
-From the repo root with a tyler274/Elysia checkout at $MOSS:
+From the repo root with a tyler274/Elysia checkout at $ELYSIA:
 
     work=$(mktemp -d)
-    git -C "$MOSS" archive d83757a4ccd075d2b70f3e9c12e3f462c62efc93 \
+    git -C "$ELYSIA" archive d83757a4ccd075d2b70f3e9c12e3f462c62efc93 \
         crates/zfs/elysia-zfs{,-cli,-ioctl,-simd} | tar -x -C "$work"
     cargo +nightly build --manifest-path "$work/crates/zfs/elysia-zfs-cli/Cargo.toml"
     ELYSIAN_ZFS_ORACLE=$(nix build --no-link --print-out-paths .#elysian-zfs-oracle)/bin/elysian-zfs-oracle \
-    MOSS_ZFS_BIN="$work/crates/zfs/elysia-zfs-cli/target/debug/elysia-zfs" \
+    ELYSIA_ZFS_BIN="$work/crates/zfs/elysia-zfs-cli/target/debug/elysia-zfs" \
     nix shell nixpkgs#python3 -c python3 packages/elysian-sandbox/test_zfs_import_selectors.py
 """
 
@@ -23,7 +23,7 @@ import unittest
 class ImportSelectors(unittest.TestCase):
     def test_directory_import(self):
         oracle = os.environ["ELYSIAN_ZFS_ORACLE"]
-        moss = os.environ["MOSS_ZFS_BIN"]
+        elysia = os.environ["ELYSIA_ZFS_BIN"]
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             images = root / "images"
@@ -46,7 +46,7 @@ class ImportSelectors(unittest.TestCase):
 
             def run(*selectors):
                 return subprocess.run(
-                    [moss, "zpool", "import", "-N", "--json", "-d", images, *selectors],
+                    [elysia, "zpool", "import", "-N", "--json", "-d", images, *selectors],
                     capture_output=True, text=True, timeout=30,
                 )
 

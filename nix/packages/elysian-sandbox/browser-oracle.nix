@@ -3,10 +3,10 @@
 # Builds a 100% static musl x86_64 sandbox probe (`browser_sandbox_probe`) and
 # packages:
 #   - `elysian-browser-oracle-guest`: pinned Linux Firecracker oracle (kernel + initrd)
-#   - `elysian-browser-oracle-moss-rootfs`: minimal 16 MiB ext4 rootfs with `/sbin/init`
-#     pointing directly to the static probe for Moss Firecracker runs
+#   - `elysian-browser-oracle-elysia-rootfs`: minimal 16 MiB ext4 rootfs with `/sbin/init`
+#     pointing directly to the static probe for Elysia Firecracker runs
 #   - `elysian-browser-oracle`: host orchestrator for `--host-probe`, `--linux-oracle`,
-#     `--kernel <moss.elf>`, and `--dry-run` emitting `browser-oracle.json`
+#     `--kernel <elysia.elf>`, and `--dry-run` emitting `browser-oracle.json`
 {
   lib,
   pkgs,
@@ -80,8 +80,8 @@ let
     ln -s ${initrd} $out/initrd
   '';
 
-  mossRootfs =
-    pkgs.runCommand "elysian-browser-oracle-moss-rootfs.ext4"
+  elysiaRootfs =
+    pkgs.runCommand "elysian-browser-oracle-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -105,7 +105,7 @@ let
     }:$PATH"
     export ELYSIAN_BROWSER_PROBE_BIN="''${ELYSIAN_BROWSER_PROBE_BIN:-${browserProbeBin}/bin/browser_sandbox_probe}"
     export ELYSIAN_BROWSER_ORACLE_GUEST="''${ELYSIAN_BROWSER_ORACLE_GUEST:-${guest}}"
-    export ELYSIAN_BROWSER_ORACLE_MOSS_ROOTFS="''${ELYSIAN_BROWSER_ORACLE_MOSS_ROOTFS:-${mossRootfs}}"
+    export ELYSIAN_BROWSER_ORACLE_ELYSIA_ROOTFS="''${ELYSIAN_BROWSER_ORACLE_ELYSIA_ROOTFS:-${elysiaRootfs}}"
     export ELYSIAN_BROWSER_ORACLE_RATCHET="''${ELYSIAN_BROWSER_ORACLE_RATCHET:-${./browser-oracle-ratchet.json}}"
     export ELYSIAN_FC_RUNNER="''${ELYSIAN_FC_RUNNER:-${elysianFirecracker}/bin/elysian-firecracker}"
     exec ${pkgs.python3}/bin/python3 -B ${./elysian_browser_oracle.py} "$@"
@@ -115,5 +115,5 @@ in
   elysian-browser-oracle = runner;
   elysian-browser-oracle-guest = guest;
   elysian-browser-oracle-guest-bin = browserProbeBin;
-  elysian-browser-oracle-moss-rootfs = mossRootfs;
+  elysian-browser-oracle-elysia-rootfs = elysiaRootfs;
 }

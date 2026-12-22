@@ -46,7 +46,7 @@ class ElysianFirecrackerTests(unittest.TestCase):
 
     def test_bare_metal_pvh_config_omits_initrd_and_drives(self):
         with tempfile.TemporaryDirectory() as td:
-            kernel = Path(td) / "moss-kernel.elf"
+            kernel = Path(td) / "elysia.elf"
             kernel.write_bytes(b"")
             cfg = cf.build_firecracker_config(
                 kernel=kernel,
@@ -57,10 +57,10 @@ class ElysianFirecrackerTests(unittest.TestCase):
             self.assertNotIn("initrd_path", cfg["boot-source"])
             self.assertEqual(cfg["drives"], [])
 
-    def test_moss_dual_disk_rw_rootfs_and_ro_squashfs_order(self):
+    def test_elysia_dual_disk_rw_rootfs_and_ro_squashfs_order(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            kernel = root / "moss.elf"
+            kernel = root / "elysia.elf"
             ext4 = root / "rootfs.ext4"
             sqfs = root / "store.squashfs"
             for p in (kernel, ext4, sqfs):

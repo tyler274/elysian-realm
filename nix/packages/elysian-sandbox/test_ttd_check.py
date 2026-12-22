@@ -1,4 +1,4 @@
-"""Offline unit tests for elysian_ttd_check MOSSTRC1 and Perfetto JSON validation."""
+"""Offline unit tests for elysian_ttd_check ELYSIATRC1 and Perfetto JSON validation."""
 
 import io
 import json
@@ -24,9 +24,9 @@ class ElysianTtdCheckTests(unittest.TestCase):
 
     def test_valid_and_invalid_files(self):
         with tempfile.TemporaryDirectory() as td:
-            tp = Path(td) / "ok.mosstrace"
+            tp = Path(td) / "ok.elysiatrace"
             pp = Path(td) / "ok.perfetto.json"
-            tp.write_bytes(ttd.build_sample_mosstrace())
+            tp.write_bytes(ttd.build_sample_elysiatrace())
             pp.write_text(json.dumps(ttd.build_sample_perfetto()), encoding="utf-8")
 
             buf = io.StringIO()
@@ -37,8 +37,8 @@ class ElysianTtdCheckTests(unittest.TestCase):
             self.assertTrue(rep["passed"])
             self.assertEqual(rep["trace"]["event_kinds"]["ZioStage"], 1)
 
-            bad_tp = Path(td) / "bad.mosstrace"
-            bad_tp.write_bytes(ttd.MOSSTRACE_MAGIC + struct.pack("<QQHBBIQQ", 2, 1_000, 0, 1, 0, 0, 0, 0) + struct.pack("<QQHBBIQQ", 1, 2_000, 0, 1, 0, 0, 0, 0))
+            bad_tp = Path(td) / "bad.elysiatrace"
+            bad_tp.write_bytes(ttd.ELYSIATRACE_MAGIC + struct.pack("<QQHBBIQQ", 2, 1_000, 0, 1, 0, 0, 0, 0) + struct.pack("<QQHBBIQQ", 1, 2_000, 0, 1, 0, 0, 0, 0))
             err_buf = io.StringIO()
             with redirect_stderr(err_buf):
                 rc_bad = ttd.main(["--trace", str(bad_tp)])

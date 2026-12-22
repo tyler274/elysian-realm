@@ -68,7 +68,7 @@ class NetOracleTests(unittest.TestCase):
             self.assertEqual(data["failed"], 0)
             self.assertGreaterEqual(data["passed"], 10)
 
-    def test_nftables_batch_matches_moss_firewall_constants(self) -> None:
+    def test_nftables_batch_matches_elysia_firewall_constants(self) -> None:
         batch = guest.build_nft_create_and_cleanup_batch("elysian_net_oracle", "input")
         types = [struct.unpack_from("<H", frame, 4)[0] for _, frame in batch]
         self.assertEqual(
@@ -139,7 +139,7 @@ class NetOracleTests(unittest.TestCase):
     def test_parse_guest_output_and_validate_rejects_tampering(self) -> None:
         sample = "\n".join(
             [
-                "booting moss kernel...",
+                "booting elysia kernel...",
                 f'{guest.JSON_PREFIX}{json.dumps({"id": "nftables-batch", "status": "pass"})}',
                 f'{guest.JSON_PREFIX}not-json',
             ]

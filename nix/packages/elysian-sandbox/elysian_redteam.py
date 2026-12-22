@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Sandboxed Exploit-Mitigation Red-Team Suite (`.#elysian-redteam`, M7.8).
 
-Runs `redteam_guest` inside Firecracker Linux (`--linux-oracle`) and/or Moss
-(`--kernel <moss.elf>`), diffs exploit-mitigation pass/fail results against
+Runs `redteam_guest` inside Firecracker Linux (`--linux-oracle`) and/or Elysia
+(`--kernel <elysia.elf>`), diffs exploit-mitigation pass/fail results against
 `security-ratchet.json`, and optionally writes a `--repro-bundle` (`--archive-always`).
 """
 
@@ -97,7 +97,7 @@ def compare_with_ratchet(
 
     suite_mismatch: list[str] = []
     if linux_cases is not None and set(target_cases.keys()) != set(linux_cases.keys()):
-        suite_mismatch.append("case set mismatch between Linux and Moss red-team runs")
+        suite_mismatch.append("case set mismatch between Linux and Elysia red-team runs")
 
     passed = (len(linux_failures) == 0) and (len(regressions) == 0) and (len(suite_mismatch) == 0)
     return {
@@ -210,9 +210,9 @@ def build_linux_fc_cmd(args: argparse.Namespace, log_path: Path) -> list[str]:
     return cmd
 
 
-def build_moss_fc_cmd(args: argparse.Namespace, rw_rootfs: Path, log_path: Path) -> list[str]:
+def build_elysia_fc_cmd(args: argparse.Namespace, rw_rootfs: Path, log_path: Path) -> list[str]:
     if not args.kernel:
-        raise ValueError("--kernel is required for Moss red-team runs")
+        raise ValueError("--kernel is required for Elysia red-team runs")
     cmd = [
         args.firecracker_runner,
         "--kernel",
@@ -248,11 +248,11 @@ def _run_fc(cmd: Sequence[str], log_path: Path) -> tuple[int, dict | None]:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="elysian-redteam", description=__doc__)
     ap.add_argument("--linux-oracle", action="store_true", help="Run red-team suite on pinned Linux Firecracker oracle")
-    ap.add_argument("--kernel", default=None, help="Run red-team suite on a Moss kernel ELF")
+    ap.add_argument("--kernel", default=None, help="Run red-team suite on a Elysia kernel ELF")
     ap.add_argument("--diff", action="store_true", help="Run BOTH --linux-oracle and --kernel and enforce security-ratchet.json")
     ap.add_argument("--race-torture", action="store_true", help="Run multi-threaded syscall/ioctl/VFS/mmap race torture suite")
     ap.add_argument("--guest-dir", default=os.environ.get("ELYSIAN_REDTEAM_GUEST"))
-    ap.add_argument("--moss-rootfs", default=os.environ.get("ELYSIAN_REDTEAM_MOSS_ROOTFS"))
+    ap.add_argument("--elysia-rootfs", default=os.environ.get("ELYSIAN_REDTEAM_ELYSIA_ROOTFS"))
     ap.add_argument("--ratchet", default=os.environ.get("ELYSIAN_REDTEAM_RATCHET"))
     ap.add_argument("--update-ratchet", default=None, help="Write updated security-ratchet.json if no regressions")
     ap.add_argument("--repro-bundle", default=None, help="Write manifest.json, report.json, and replay.sh on failure")
@@ -271,25 +271,25 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap = build_parser()
     args = ap.parse_args(argv)
     if args.diff and not args.kernel:
-        ap.error("--diff requires --kernel <moss.elf>")
+        ap.error("--diff requires --kernel <elysia.elf>")
 
     run_linux = args.linux_oracle or args.diff or (not args.kernel)
-    run_moss = bool(args.kernel) or args.diff
+    run_elysia = bool(args.kernel) or args.diff
 
     with tempfile.TemporaryDirectory(prefix="elysian-redteam.") as td:
         work = Path(td)
         linux_log = work / "linux-serial.log"
-        moss_log = work / "moss-serial.log"
-        moss_rw = work / "moss-rootfs.ext4"
+        elysia_log = work / "elysia-serial.log"
+        elysia_rw = work / "elysia-rootfs.ext4"
 
         try:
             linux_cmd = build_linux_fc_cmd(args, linux_log) if run_linux else None
-            if run_moss:
-                if not args.moss_rootfs:
-                    raise ValueError("--moss-rootfs (or ELYSIAN_REDTEAM_MOSS_ROOTFS) is required for --kernel runs")
-                moss_cmd = build_moss_fc_cmd(args, moss_rw, moss_log)
+            if run_elysia:
+                if not args.elysia_rootfs:
+                    raise ValueError("--elysia-rootfs (or ELYSIAN_REDTEAM_ELYSIA_ROOTFS) is required for --kernel runs")
+                elysia_cmd = build_elysia_fc_cmd(args, elysia_rw, elysia_log)
             else:
-                moss_cmd = None
+                elysia_cmd = None
         except ValueError as err:
             sys.stderr.write(f"elysian-redteam: {err}\n")
             return 2
@@ -300,9 +300,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     {
                         "dry_run": True,
                         "run_linux": run_linux,
-                        "run_moss": run_moss,
+                        "run_elysia": run_elysia,
                         "linux_command": linux_cmd,
-                        "moss_command": moss_cmd,
+                        "elysia_command": elysia_cmd,
                         "ratchet": args.ratchet,
                     },
                     indent=2,
@@ -311,7 +311,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         linux_report: dict | None = None
-        moss_report: dict | None = None
+        elysia_report: dict | None = None
 
         if linux_cmd is not None:
             rc, linux_report = _run_fc(linux_cmd, linux_log)
@@ -328,53 +328,53 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sys.stderr.write(f"elysian-redteam: Linux oracle failed (rc={rc})\n")
                 return 1
 
-        if moss_cmd is not None:
-            shutil.copyfile(Path(args.moss_rootfs), moss_rw)
-            rc, moss_report = _run_fc(moss_cmd, moss_log)
-            if rc != 0 or moss_report is None:
-                serial_txt = moss_log.read_text(encoding="utf-8", errors="replace") if moss_log.is_file() else ""
+        if elysia_cmd is not None:
+            shutil.copyfile(Path(args.elysia_rootfs), elysia_rw)
+            rc, elysia_report = _run_fc(elysia_cmd, elysia_log)
+            if rc != 0 or elysia_report is None:
+                serial_txt = elysia_log.read_text(encoding="utf-8", errors="replace") if elysia_log.is_file() else ""
                 if args.repro_bundle:
-                    fail_mode = ("race-torture-diff" if linux_report is not None else "race-torture") if args.race_torture else ("diff" if linux_report is not None else "moss")
+                    fail_mode = ("race-torture-diff" if linux_report is not None else "race-torture") if args.race_torture else ("diff" if linux_report is not None else "elysia")
                     _write_repro_bundle(
                         Path(args.repro_bundle),
                         args,
-                        {"mode": fail_mode, "passed": False, "rc": rc, "error": f"Moss run failed (rc={rc})"},
+                        {"mode": fail_mode, "passed": False, "rc": rc, "error": f"Elysia run failed (rc={rc})"},
                         False,
                         serial_log_text=serial_txt,
                     )
-                sys.stderr.write(f"elysian-redteam: Moss run failed (rc={rc})\n")
+                sys.stderr.write(f"elysian-redteam: Elysia run failed (rc={rc})\n")
                 return 1
 
-        if moss_report is not None:
+        if elysia_report is not None:
             ratchet_data: dict = {"cases": {}}
             if args.race_torture:
                 ratchet_data = {
                     "cases": {
                         c["name"]: "pass"
-                        for c in (moss_report.get("cases") or [])
+                        for c in (elysia_report.get("cases") or [])
                         if isinstance(c, dict) and "name" in c
                     }
                 }
             elif args.ratchet and Path(args.ratchet).is_file():
                 ratchet_data = json.loads(Path(args.ratchet).read_text(encoding="utf-8"))
-            diff = compare_with_ratchet(moss_report, ratchet_data, linux_report=linux_report, race_torture=args.race_torture)
+            diff = compare_with_ratchet(elysia_report, ratchet_data, linux_report=linux_report, race_torture=args.race_torture)
             if args.race_torture and not ratchet_data["cases"]:
                 diff["passed"] = False
             if args.race_torture:
                 mode_str = "race-torture-diff" if linux_report is not None else "race-torture"
             else:
-                mode_str = "diff" if linux_report is not None else "moss"
+                mode_str = "diff" if linux_report is not None else "elysia"
             envelope = {
                 "mode": mode_str,
                 "passed": diff["passed"],
                 "diff": diff,
                 "linux": linux_report,
-                "moss": moss_report,
+                "elysia": elysia_report,
             }
             if args.update_ratchet and not args.race_torture and diff["passed"]:
                 out_r = Path(args.update_ratchet)
                 out_r.parent.mkdir(parents=True, exist_ok=True)
-                out_r.write_text(json.dumps(build_ratchet_payload(moss_report, linux_report), indent=2) + "\n", encoding="utf-8")
+                out_r.write_text(json.dumps(build_ratchet_payload(elysia_report, linux_report), indent=2) + "\n", encoding="utf-8")
         else:
             assert linux_report is not None
             linux_cases = index_cases(linux_report)
@@ -396,7 +396,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         passed = bool(envelope["passed"])
         if args.repro_bundle and (not passed or args.archive_always):
-            active_log = moss_log if moss_log.is_file() else linux_log
+            active_log = elysia_log if elysia_log.is_file() else linux_log
             serial_txt = active_log.read_text(encoding="utf-8", errors="replace") if active_log.is_file() else ""
             _write_repro_bundle(Path(args.repro_bundle), args, envelope, passed, serial_log_text=serial_txt)
 

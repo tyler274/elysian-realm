@@ -109,7 +109,7 @@ ORACLES: tuple[Oracle, ...] = (
         ("--json-out", "{tmp}/elysian-zts-runner.json"),
         kvm=False,
         json_artifact="elysian-zts-runner.json",
-        requires_env="ELYSIAN_MOSS_ZFS_CLI",
+        requires_env="ELYSIAN_ELYSIA_ZFS_CLI",
     ),
     Oracle(
         "elysian-zts-live",
@@ -378,15 +378,15 @@ def classify(oracle: Oracle, rc: int, stdout: str) -> tuple[str, str | None]:
 
 def _extra_args_for(oracle: Oracle) -> list[str]:
     if oracle.name == "elysian-zts-runner":
-        moss_zfs_cli = os.environ.get("ELYSIAN_MOSS_ZFS_CLI")
-        return ["--moss-zfs-cli", moss_zfs_cli] if moss_zfs_cli else []
+        elysia_zfs_cli = os.environ.get("ELYSIAN_ELYSIA_ZFS_CLI")
+        return ["--elysia-zfs-cli", elysia_zfs_cli] if elysia_zfs_cli else []
     if oracle.name != "elysian-cyrene-hw-oracle":
         return []
     extra: list[str] = []
-    moss_dir = os.environ.get("ELYSIAN_MOSS_KERNEL_DIR")
-    if moss_dir:
-        extra.extend(["--check-matrix", "--moss-kernel", moss_dir])
-    kernel_bin = os.environ.get("ELYSIAN_MOSS_KERNEL_BIN")
+    elysia_dir = os.environ.get("ELYSIAN_ELYSIA_KERNEL_DIR")
+    if elysia_dir:
+        extra.extend(["--check-matrix", "--elysia", elysia_dir])
+    kernel_bin = os.environ.get("ELYSIAN_ELYSIA_KERNEL_BIN")
     if kernel_bin:
         extra.extend(["--qemu-boot-kernel", kernel_bin])
     sysfs_dir = os.environ.get("ELYSIAN_COMPARE_SYSFS")
@@ -531,7 +531,7 @@ def _classify_with_artifact(
                     "skipped:no-bpf-guest",
                     "eBPF oracle ratchet validated (dry-run); live host/guest probe not executed",
                 )
-            if mode in ("host-probe", "linux-oracle", "moss-kernel"):
+            if mode in ("host-probe", "linux-oracle", "elysia"):
                 return "pass", None
             return "fail", f"elysian-bpf-oracle exited 0 with unexpected mode {mode!r}"
         return "fail", "elysian-bpf-oracle exited 0 without valid passing ratchet artifact"
@@ -572,7 +572,7 @@ def _classify_with_artifact(
     ):
         tiers = artifact_payload.get("tiers") or {}
         if tiers.get("static_source_matrix") == "skipped:not-requested" and tiers.get("emulated_qemu_q35") == "pass":
-            return "skipped:no-moss-kernel", "QEMU q35 probe passed; set ELYSIAN_MOSS_KERNEL_DIR to run matrix check"
+            return "skipped:no-elysia", "QEMU q35 probe passed; set ELYSIAN_ELYSIA_KERNEL_DIR to run matrix check"
         if tiers.get("emulated_qemu_q35") == "skipped:no-qemu":
             return "skipped:no-qemu", "qemu-system-x86_64 not available"
     if oracle.name == "elysian-cyrene-vm-e2e-soak":
