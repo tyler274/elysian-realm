@@ -42,8 +42,7 @@ python3 -W error -B scripts/sync-citations.py
 python3 -W error -B scripts/mdbook-cite.py --check
 python3 -W error -B -m unittest -v tests/test_m12_docs.py
 mdbook build docs/book
-./scripts/check-no-moss-refs.sh
-# Also run the repository legacy-name strict guard script under scripts/ on docs/
+# Run both repository legacy-name strict guard scripts under scripts/ on docs/
 
 # Package every companion paper P1-P8 deterministically (shell-escape-free)
 for p in docs/papers/p*; do
