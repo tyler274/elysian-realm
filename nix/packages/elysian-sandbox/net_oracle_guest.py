@@ -5,11 +5,11 @@ Exercises all three DAB-522 pillars with zero third-party dependencies so the
 exact same script runs inside a Firecracker/QEMU guest or via `--backend local`:
 
   1. `nftables` (`NETLINK_NETFILTER = 12`, `NFNL_SUBSYS_NFTABLES = 10`) atomic
-     batch table/chain/rule create + cleanup matching `moss-kernel`
+     batch table/chain/rule create + cleanup matching `elysia`
      `usertest/src/firewall.rs`.
   2. `wg0` (`NETLINK_GENERIC = 16`, `CTRL_CMD_GETFAMILY` `"wireguard"`,
      `WG_CMD_GET_DEVICE`) and `Noise_IKpsk2` encrypted UDP loopback framing
-     matching `moss-kernel` `usertest/src/wireguard.rs`.
+     matching `elysia` `usertest/src/wireguard.rs`.
   3. `elysian-sshd` post-quantum hybrid KEX (`mlkem768x25519-sha256` or
      `sntrup761x25519-sha512@openssh.com` / `sntrup761x25519-sha512`) via
      RFC 4253 `SSH-2.0` banner + `SSH_MSG_KEXINIT` (msg 20).
@@ -35,14 +35,14 @@ from typing import Any, Sequence
 JSON_PREFIX = "ELYSIAN_NET_ORACLE_JSON:"
 
 # ---------------------------------------------------------------------------
-# Linux / Moss Netlink & Protocol Constants
+# Linux / Elysia Netlink & Protocol Constants
 # ---------------------------------------------------------------------------
 
 AF_NETLINK = getattr(socket, "AF_NETLINK", 16)
 SOCK_RAW = socket.SOCK_RAW
 SOCK_DGRAM = socket.SOCK_DGRAM
 
-# NETLINK_NETFILTER / nftables (matches moss-kernel/usertest/src/firewall.rs)
+# NETLINK_NETFILTER / nftables (matches elysia/usertest/src/firewall.rs)
 NETLINK_NETFILTER = 12
 NLMSG_HDR_LEN = 16
 NLMSG_ERROR = 2
@@ -74,7 +74,7 @@ NFTA_RULE_CHAIN = 2
 NFTA_RULE_HANDLE = 3
 NFTA_RULE_EXPRESSIONS = 4
 
-# NETLINK_GENERIC / WireGuard (matches moss-kernel/usertest/src/wireguard.rs)
+# NETLINK_GENERIC / WireGuard (matches elysia/usertest/src/wireguard.rs)
 NETLINK_GENERIC = 16
 GENL_HDR_LEN = 4
 GENL_ID_CTRL = 0x10

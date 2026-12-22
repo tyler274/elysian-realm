@@ -72,8 +72,8 @@ let
     ln -s ${initrd} $out/initrd
   '';
 
-  mossRootfs =
-    pkgs.runCommand "elysian-redteam-moss-rootfs.ext4"
+  elysiaRootfs =
+    pkgs.runCommand "elysian-redteam-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -95,7 +95,7 @@ let
       ]
     }:$PATH"
     export ELYSIAN_REDTEAM_GUEST="''${ELYSIAN_REDTEAM_GUEST:-${guest}}"
-    export ELYSIAN_REDTEAM_MOSS_ROOTFS="''${ELYSIAN_REDTEAM_MOSS_ROOTFS:-${mossRootfs}}"
+    export ELYSIAN_REDTEAM_ELYSIA_ROOTFS="''${ELYSIAN_REDTEAM_ELYSIA_ROOTFS:-${elysiaRootfs}}"
     export ELYSIAN_REDTEAM_RATCHET="''${ELYSIAN_REDTEAM_RATCHET:-${./security-ratchet.json}}"
     export ELYSIAN_FC_RUNNER="''${ELYSIAN_FC_RUNNER:-${elysianFirecracker}/bin/elysian-firecracker}"
     exec ${pkgs.python3}/bin/python3 -B ${./elysian_redteam.py} "$@"
@@ -105,5 +105,5 @@ in
   elysian-redteam = runner;
   elysian-redteam-guest = guest;
   elysian-redteam-guest-bin = redteamBin;
-  elysian-redteam-moss-rootfs = mossRootfs;
+  elysian-redteam-elysia-rootfs = elysiaRootfs;
 }

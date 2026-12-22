@@ -29,7 +29,7 @@ for the interactive LiveUSB installer TUI).
 
 ## Stack Components
 
-- **Kernel**: [Elysia](https://github.com/tyler274/Elysia) *(Miss Pink Elf♪; standalone repository derived from `hexagonal-sun/moss-kernel`)*
+- **Kernel**: [Elysia](https://github.com/tyler274/Elysia) *(Miss Pink Elf♪; standalone Rust kernel repository)*
 - **Bootloader**: [PhiLia093](https://github.com/tyler274/PhiLia093) *(Hi♪ Love Elf♥; opt-in Boot-on-ZFS derived from Edera Sprout, Apache-2.0; `usePhiLia093 = false` by default, legacy `useSprout` alias preserved)*
 - **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc) *(Hi♪ Love Elf♥; standalone repo)*
 - **Linker**: [ElyLD](https://github.com/tyler274/ElyLD) *(Miss Pink Elf♪; standalone repo)*
@@ -54,7 +54,7 @@ for the interactive LiveUSB installer TUI).
 # Print stack components and built-in hardware profiles
 elysian-realm info
 
-# Hybrid UEFI LiveUSB (dry-run by default; --moss-efi remains accepted as an alias)
+# Hybrid UEFI LiveUSB (dry-run by default; --elysia-efi)
 elysian-realm live-usb plan [--elysia-efi PATH] [--json]
 elysian-realm live-usb build [--elysia-efi PATH] [--apply]
 elysian-realm live-usb flash --iso PATH --target /dev/sdX [--apply --yes-erase-target]

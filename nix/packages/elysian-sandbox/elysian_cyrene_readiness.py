@@ -7,7 +7,7 @@ Aggregates:
   3. `.#elysian-distro-oracle --distro-matrix all` (Debian, Fedora, Bazzite, CachyOS)
   4. `.#elysian-rt-bench` (`pi`/`dl`, `--segv-recovery`, `--cpu-features`)
   5. Optional `.#elysian-redteam` conformance and race-torture suites
-into one structured JSON summary report for Linux oracle or `--kernel <moss.elf>`.
+into one structured JSON summary report for Linux oracle or `--kernel <elysia.elf>`.
 """
 
 from __future__ import annotations
@@ -41,17 +41,17 @@ def build_suite_commands(args: argparse.Namespace) -> dict[str, list[str]]:
     m10_gate = bool(getattr(args, "cyrene_m10_gate", False))
     if m10_gate or args.include_zfs_boot:
         if not args.kernel:
-            raise ValueError("--include-zfs-boot / --cyrene-m10-gate requires --kernel <moss.elf>")
+            raise ValueError("--include-zfs-boot / --cyrene-m10-gate requires --kernel <elysia.elf>")
         k_resolved = str(Path(args.kernel).resolve())
-        cmds["zfs_boot_virtio"] = [args.qemu_debug_bin, "--moss-zfs-boot-test", "--zfs-bus", "virtio", "--kernel", k_resolved, "--quiet"]
-        cmds["zfs_boot_nvme"] = [args.qemu_debug_bin, "--moss-zfs-boot-test", "--zfs-bus", "nvme", "--kernel", k_resolved, "--quiet"]
+        cmds["zfs_boot_virtio"] = [args.qemu_debug_bin, "--elysia-zfs-boot-test", "--zfs-bus", "virtio", "--kernel", k_resolved, "--quiet"]
+        cmds["zfs_boot_nvme"] = [args.qemu_debug_bin, "--elysia-zfs-boot-test", "--zfs-bus", "nvme", "--kernel", k_resolved, "--quiet"]
     if m10_gate or args.include_zfs_rw:
         if not args.kernel:
-            raise ValueError("--include-zfs-rw / --cyrene-m10-gate requires --kernel <moss.elf>")
+            raise ValueError("--include-zfs-rw / --cyrene-m10-gate requires --kernel <elysia.elf>")
         k_resolved = str(Path(args.kernel).resolve())
-        cmds["zfs_boot_rw"] = [args.qemu_debug_bin, "--moss-zfs-boot-test", "--zfs-rw", "--kernel", k_resolved, "--quiet"]
+        cmds["zfs_boot_rw"] = [args.qemu_debug_bin, "--elysia-zfs-boot-test", "--zfs-rw", "--kernel", k_resolved, "--quiet"]
     if m10_gate or args.include_gpu_input:
-        cmds["gpu_input"] = [args.qemu_debug_bin, "--moss-drm-uinput-test", *rt_kernel_args, "--quiet"]
+        cmds["gpu_input"] = [args.qemu_debug_bin, "--elysia-drm-uinput-test", *rt_kernel_args, "--quiet"]
     if m10_gate or args.include_nested_vmm:
         cmds["nested_vmm"] = [args.qemu_debug_bin, "--nested-vmm-test", *rt_kernel_args, "--quiet"]
     if m10_gate or args.include_perf_bench:
@@ -63,24 +63,24 @@ def build_suite_commands(args: argparse.Namespace) -> dict[str, list[str]]:
     if m10_gate or args.include_race_torture:
         cmds["race_torture"] = [args.redteam_bin, "--race-torture", *kernel_args, "--quiet"]
     if getattr(args, "include_zfs_redteam", False):
-        if not args.moss_zfs_bin:
-            raise ValueError("--include-zfs-redteam requires --elysia-zfs-bin <path> (or --moss-zfs-bin / ELYSIA_ZFS_BIN / MOSS_ZFS_BIN)")
+        if not args.elysia_zfs_bin:
+            raise ValueError("--include-zfs-redteam requires --elysia-zfs-bin <path> (or --elysia-zfs-bin / ELYSIA_ZFS_BIN / ELYSIA_ZFS_BIN)")
         cmds["zfs_redteam"] = [
             args.zfs_oracle_bin,
             "redteam-audit",
             "--elysia-zfs-bin",
-            str(Path(args.moss_zfs_bin).resolve()),
+            str(Path(args.elysia_zfs_bin).resolve()),
         ]
     return cmds
 
 
-def check_redteam_coverage(report: dict, *, is_moss: bool) -> str | None:
+def check_redteam_coverage(report: dict, *, is_elysia: bool) -> str | None:
     ratchet = Path(os.environ.get("ELYSIAN_REDTEAM_RATCHET", Path(__file__).with_name("security-ratchet.json")))
     baseline = json.loads(ratchet.read_text(encoding="utf-8"))
     expected = set(baseline["cases"])
     if len(expected) != 26:
         return "Expected 26 cases in the security ratchet"
-    targets = ("linux", "moss") if is_moss else ("linux",)
+    targets = ("linux", "elysia") if is_elysia else ("linux",)
     for target in targets:
         result = report.get(target)
         if not isinstance(result, dict) or not isinstance(result.get("cases"), list):
@@ -99,9 +99,9 @@ def check_redteam_coverage(report: dict, *, is_moss: bool) -> str | None:
             return f"Invalid {target} conformance status"
         if result.get("passed") != statuses.count("pass"):
             return f"Inconsistent {target} conformance pass count"
-    if is_moss:
+    if is_elysia:
         diff = report.get("diff")
-        comparison = compare_with_ratchet(report["moss"], baseline, report["linux"])
+        comparison = compare_with_ratchet(report["elysia"], baseline, report["linux"])
         if not isinstance(diff, dict) or diff.get("summary") != comparison["summary"]:
             return "Missing or inconsistent security ratchet comparison"
         if diff.get("passed") is not True or not comparison["passed"]:
@@ -127,7 +127,7 @@ def run_json_suite(name: str, cmd: Sequence[str], expect_json: bool = True) -> d
     stderr = proc.stderr.splitlines()
     passed = proc.returncode == 0
     if name == "redteam" and payload is not None:
-        error = check_redteam_coverage(payload, is_moss="--diff" in cmd)
+        error = check_redteam_coverage(payload, is_elysia="--diff" in cmd)
         if error:
             stderr.append(error)
         passed = passed and error is None and payload.get("passed") is True
@@ -142,15 +142,15 @@ def run_json_suite(name: str, cmd: Sequence[str], expect_json: bool = True) -> d
     }
 
 
-def capability_score(report: dict, is_moss: bool) -> dict:
-    target = report.get("moss" if is_moss else "linux") or {}
+def capability_score(report: dict, is_elysia: bool) -> dict:
+    target = report.get("elysia" if is_elysia else "linux") or {}
     diff = report.get("diff") or {}
     summary = diff.get("summary") or {}
     score = {
-        "passed": summary.get("target_passed") if is_moss else target.get("passed"),
-        "total": summary.get("target_total") if is_moss else target.get("total"),
+        "passed": summary.get("target_passed") if is_elysia else target.get("passed"),
+        "total": summary.get("target_total") if is_elysia else target.get("total"),
     }
-    if is_moss:
+    if is_elysia:
         for key in ("linux_passed", "linux_total", "ratchet_required", "known_gaps", "regressions"):
             score[key] = summary.get(key)
 
@@ -174,12 +174,12 @@ def capability_score(report: dict, is_moss: bool) -> dict:
     return score
 
 
-def summarize_results(results: dict[str, dict], is_moss: bool) -> dict:
+def summarize_results(results: dict[str, dict], is_elysia: bool) -> dict:
     score: dict[str, object] = {}
 
     if "abi_oracle" in results:
         rep = results["abi_oracle"].get("report") or {}
-        if is_moss:
+        if is_elysia:
             summ = (rep.get("diff") or {}).get("summary") or {}
             score["abi_oracle"] = {
                 "passed": summ.get("target_passed"),
@@ -193,11 +193,11 @@ def summarize_results(results: dict[str, dict], is_moss: bool) -> dict:
 
     if "capability_sandbox" in results:
         rep = results["capability_sandbox"].get("report") or {}
-        score["capability_sandbox"] = capability_score(rep, is_moss)
+        score["capability_sandbox"] = capability_score(rep, is_elysia)
 
     if "desktop_runtime" in results:
         rep = results["desktop_runtime"].get("report") or {}
-        if is_moss:
+        if is_elysia:
             summ = (rep.get("diff") or {}).get("summary") or {}
             score["desktop_runtime"] = {
                 "passed": summ.get("target_passed"),
@@ -211,13 +211,13 @@ def summarize_results(results: dict[str, dict], is_moss: bool) -> dict:
 
     if "distro_matrix" in results:
         rep = results["distro_matrix"].get("report") or {}
-        if is_moss:
-            moss_d = rep.get("moss") or {}
+        if is_elysia:
+            elysia_d = rep.get("elysia") or {}
             lin_d = rep.get("linux") or {}
             score["distro_matrix"] = {
-                "passed": moss_d.get("passed"),
-                "gaps": moss_d.get("gaps"),
-                "total": moss_d.get("total"),
+                "passed": elysia_d.get("passed"),
+                "gaps": elysia_d.get("gaps"),
+                "total": elysia_d.get("total"),
                 "linux_passed": lin_d.get("passed"),
             }
         else:
@@ -241,7 +241,7 @@ def summarize_results(results: dict[str, dict], is_moss: bool) -> dict:
 
     if "redteam" in results:
         rep = results["redteam"].get("report") or {}
-        if is_moss:
+        if is_elysia:
             diff = rep.get("diff")
             summ = diff.get("summary") if isinstance(diff, dict) else None
             if not isinstance(summ, dict):
@@ -266,7 +266,7 @@ def summarize_results(results: dict[str, dict], is_moss: bool) -> dict:
 
     if "race_torture" in results:
         rep = results["race_torture"].get("report") or {}
-        if is_moss:
+        if is_elysia:
             summ = (rep.get("diff") or {}).get("summary") or {}
             score["race_torture"] = {
                 "passed": summ.get("target_passed"),
@@ -291,7 +291,7 @@ def summarize_results(results: dict[str, dict], is_moss: bool) -> dict:
     score["suites_total"] = len(results)
     return {
         "schema_version": 1,
-        "target": "moss" if is_moss else "linux-oracle",
+        "target": "elysia" if is_elysia else "linux-oracle",
         "overall_passed": suites_passed == len(results),
         "score": score,
         "suites": results,
@@ -345,16 +345,16 @@ def render_markdown_summary(summary: dict) -> str:
             elif name == "perf_bench":
                 detail = f"passed={sc.get('passed')}, regressions={sc.get('regressions')}"
                 rep = res.get("report") or {}
-                tel = (rep.get("moss") or rep.get("linux") or {}).get("telemetry")
+                tel = (rep.get("elysia") or rep.get("linux") or {}).get("telemetry")
                 if isinstance(tel, dict):
-                    detail += f", moss_trace={tel.get('moss_trace_magic')}, perf_event={tel.get('perf_event_open_ok')}"
+                    detail += f", elysia_trace={tel.get('elysia_trace_magic')}, perf_event={tel.get('perf_event_open_ok')}"
         lines.append(f"| `{name}` | **{st}** | {detail} |")
     return "\n".join(lines) + "\n"
 
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--kernel", default=None, help="Optional Moss kernel ELF (runs differential/Moss mode)")
+    ap.add_argument("--kernel", default=None, help="Optional Elysia kernel ELF (runs differential/Elysia mode)")
     ap.add_argument("--abi-oracle-bin", default=os.environ.get("ELYSIAN_ABI_ORACLE_BIN", "elysian-abi-oracle"))
     ap.add_argument("--distro-oracle-bin", default=os.environ.get("ELYSIAN_DISTRO_ORACLE_BIN", "elysian-distro-oracle"))
     ap.add_argument("--rt-bench-bin", default=os.environ.get("ELYSIAN_RT_BENCH_BIN", "elysian-rt-bench"))
@@ -362,14 +362,14 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--perf-bench-bin", default=os.environ.get("ELYSIAN_PERF_BENCH_BIN", "elysian-perf-bench"))
     ap.add_argument("--redteam-bin", default=os.environ.get("ELYSIAN_REDTEAM_BIN", "elysian-redteam"))
     ap.add_argument("--zfs-oracle-bin", default=os.environ.get("ELYSIAN_ZFS_ORACLE_BIN", "elysian-zfs-oracle"))
-    ap.add_argument("--elysia-zfs-bin", "--moss-zfs-bin", dest="moss_zfs_bin", default=os.environ.get("ELYSIA_ZFS_BIN") or os.environ.get("MOSS_ZFS_BIN"))
+    ap.add_argument("--elysia-zfs-bin", "--elysia-zfs-bin", dest="elysia_zfs_bin", default=os.environ.get("ELYSIA_ZFS_BIN") or os.environ.get("ELYSIA_ZFS_BIN"))
     ap.add_argument("--skip-abi", action="store_true", help="Skip 68-case ABI oracle")
     ap.add_argument("--skip-cap", action="store_true", help="Skip 4-case capability sandbox oracle")
     ap.add_argument("--skip-distro", action="store_true", help="Skip 4-distro profile matrix")
     ap.add_argument("--skip-rt", action="store_true", help="Skip RT bench / SEGV / CPU features")
-    ap.add_argument("--include-zfs-boot", action="store_true", help="Include QEMU --moss-zfs-boot-test (virtio + nvme, requires --kernel)")
-    ap.add_argument("--include-zfs-rw", action="store_true", help="Include QEMU --moss-zfs-boot-test --zfs-rw (requires --kernel)")
-    ap.add_argument("--include-gpu-input", action="store_true", help="Include QEMU --moss-drm-uinput-test (virtio-gpu + uinput)")
+    ap.add_argument("--include-zfs-boot", action="store_true", help="Include QEMU --elysia-zfs-boot-test (virtio + nvme, requires --kernel)")
+    ap.add_argument("--include-zfs-rw", action="store_true", help="Include QEMU --elysia-zfs-boot-test --zfs-rw (requires --kernel)")
+    ap.add_argument("--include-gpu-input", action="store_true", help="Include QEMU --elysia-drm-uinput-test (virtio-gpu + uinput)")
     ap.add_argument("--include-nested-vmm", action="store_true", help="Include QEMU --nested-vmm-test (M8.5 nested KVM oracle)")
     ap.add_argument("--include-perf-bench", action="store_true", help="Include .#elysian-perf-bench differential benchmark")
     ap.add_argument("--include-desktop-runtime", action="store_true", help="Include .#elysian-abi-oracle --desktop-runtime-test (Wayland/Container/ntsync/DRM/uinput)")
@@ -397,7 +397,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             json.dumps(
                 {
                     "dry_run": True,
-                    "target": "moss" if args.kernel else "linux-oracle",
+                    "target": "elysia" if args.kernel else "linux-oracle",
                     "markdown_summary": args.markdown_summary,
                     "commands": cmds,
                 },
@@ -410,7 +410,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         name: run_json_suite(name, cmd, expect_json=(name not in ("zfs_boot_virtio", "zfs_boot_nvme", "zfs_boot_rw", "gpu_input", "nested_vmm")))
         for name, cmd in cmds.items()
     }
-    summary = summarize_results(results, is_moss=bool(args.kernel))
+    summary = summarize_results(results, is_elysia=bool(args.kernel))
     rendered = json.dumps(summary, indent=2) + "\n"
     if args.out:
         out_p = Path(args.out)

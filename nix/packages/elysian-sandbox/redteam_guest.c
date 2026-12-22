@@ -2,7 +2,7 @@
  * Elysian Sandboxed Exploit-Mitigation Red-Team Guest (`.#elysian-redteam`, M7.8).
  *
  * Static musl x86_64 binary executed inside BOTH Linux 6.18.67 Firecracker
- * (`--linux-oracle`) and Moss (`--kernel <moss.elf>`) to verify kernel exploit
+ * (`--linux-oracle`) and Elysia (`--kernel <elysia.elf>`) to verify kernel exploit
  * mitigations in isolated forked children.
  */
 

@@ -4,8 +4,8 @@
  * 100% static musl x86_64 binary that drives seeded fault storms
  * (`FailClosed`, `SA_SIGINFO|SA_ONSTACK` recovery, `SafeResumeCheckpoint`,
  * `RestartPartition`) alongside a background `clock_nanosleep` latency probe,
- * and reads `/proc/kdebug` Health Monitor telemetry on Moss (graceful
- * Linux fallback when `PR_MOSS_SET_FAULT_POLICY` is absent).
+ * and reads `/proc/kdebug` Health Monitor telemetry on Elysia (graceful
+ * Linux fallback when `PR_ELYSIA_SET_FAULT_POLICY` is absent).
  */
 
 #define _GNU_SOURCE
@@ -25,9 +25,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define PR_MOSS_SET_FAULT_POLICY 0x4d4f5353UL
-#define PR_MOSS_GET_FAULT_POLICY 0x4d4f5354UL
-#define PR_MOSS_SET_CHECKPOINT 0x4d4f5355UL
+#define PR_ELYSIA_SET_FAULT_POLICY 0x4d4f5353UL
+#define PR_ELYSIA_GET_FAULT_POLICY 0x4d4f5354UL
+#define PR_ELYSIA_SET_CHECKPOINT 0x4d4f5355UL
 
 static volatile int g_stop_latency = 0;
 static uint64_t g_max_jitter_us = 0;
@@ -116,14 +116,14 @@ static int run_segv_recover_child(void) {
     return 0;
 }
 
-static int run_fail_closed_child(int moss_supported) {
+static int run_fail_closed_child(int elysia_supported) {
     pid_t pid = fork();
     if (pid < 0) {
         return -1;
     }
     if (pid == 0) {
-        if (moss_supported) {
-            prctl((int)PR_MOSS_SET_FAULT_POLICY, 0UL, 0UL, 0UL, 0UL);
+        if (elysia_supported) {
+            prctl((int)PR_ELYSIA_SET_FAULT_POLICY, 0UL, 0UL, 0UL, 0UL);
         }
         void *p = mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p != MAP_FAILED) {
@@ -144,7 +144,7 @@ static int run_fail_closed_child(int moss_supported) {
     return 0;
 }
 
-static int run_moss_checkpoint_child(void) {
+static int run_elysia_checkpoint_child(void) {
     pid_t pid = fork();
     if (pid < 0) {
         return -1;
@@ -161,11 +161,11 @@ static int run_moss_checkpoint_child(void) {
         __asm__ volatile(
             "syscall"
             : "=a"(rc)
-            : "a"(157L), "D"(PR_MOSS_SET_FAULT_POLICY), "S"(3UL), "d"(0UL), "r"(r10), "r"(r8)
+            : "a"(157L), "D"(PR_ELYSIA_SET_FAULT_POLICY), "S"(3UL), "d"(0UL), "r"(r10), "r"(r8)
             : "rcx", "r11", "memory"
         );
 #else
-        rc = prctl((int)PR_MOSS_SET_FAULT_POLICY, 3UL, 0UL, 0UL, 0UL);
+        rc = prctl((int)PR_ELYSIA_SET_FAULT_POLICY, 3UL, 0UL, 0UL, 0UL);
 #endif
         if (rc == 0) {
             volatile uint8_t *vp = (volatile uint8_t *)p;
@@ -183,7 +183,7 @@ static int run_moss_checkpoint_child(void) {
         return -1;
     }
     if (!(WIFEXITED(status) && WEXITSTATUS(status) == 0)) {
-        fprintf(stderr, "moss_checkpoint_child failed status=0x%x\n", status);
+        fprintf(stderr, "elysia_checkpoint_child failed status=0x%x\n", status);
         return -1;
     }
     return 0;
@@ -232,8 +232,8 @@ int main(int argc, char **argv) {
     }
 
     errno = 0;
-    int moss_rc = prctl((int)PR_MOSS_GET_FAULT_POLICY, 0UL, 0UL, 0UL, 0UL);
-    int moss_supported = (moss_rc >= 0);
+    int elysia_rc = prctl((int)PR_ELYSIA_GET_FAULT_POLICY, 0UL, 0UL, 0UL, 0UL);
+    int elysia_supported = (elysia_rc >= 0);
 
     pthread_t th;
     int th_ok = (pthread_create(&th, NULL, latency_thread, NULL) == 0);
@@ -245,14 +245,14 @@ int main(int argc, char **argv) {
     for (int i = 0; i < rounds; i++) {
         uint64_t r = xorshift64(&rng);
         int rc = 0;
-        if (moss_supported) {
+        if (elysia_supported) {
             int mode = (int)(r % 3);
             if (mode == 0) {
                 rc = run_segv_recover_child();
             } else if (mode == 1) {
                 rc = run_fail_closed_child(1);
             } else {
-                rc = run_moss_checkpoint_child();
+                rc = run_elysia_checkpoint_child();
             }
         } else {
             rc = ((r & 1) == 0) ? run_segv_recover_child() : run_fail_closed_child(0);
@@ -282,11 +282,11 @@ int main(int argc, char **argv) {
     int overall_ok = (failed_rounds == 0);
     printf(
         "ELYSIAN_CHAOS_RT_JSON={\"mode\":\"rt-faults\",\"seed\":%llu,"
-        "\"moss_fault_policy_supported\":%s,\"kdebug_present\":%s,"
+        "\"elysia_fault_policy_supported\":%s,\"kdebug_present\":%s,"
         "\"rounds_completed\":%d,\"rounds_failed\":%d,\"max_jitter_us\":%llu,"
         "\"status\":\"%s\"}\n",
         (unsigned long long)seed,
-        moss_supported ? "true" : "false",
+        elysia_supported ? "true" : "false",
         kdebug_present ? "true" : "false",
         passed_rounds,
         failed_rounds,

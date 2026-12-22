@@ -8,7 +8,7 @@ Modes:
                           available Wayland/GPU/browser binaries.
   --linux-oracle          Boot the pinned Linux Firecracker guest and execute
                           the static `browser_sandbox_probe` battery.
-  --kernel <moss.elf>     Boot Moss via `elysian-firecracker` using the static
+  --kernel <elysia.elf>     Boot Elysia via `elysian-firecracker` using the static
                           probe ext4 rootfs and compare against Linux/ratchet.
   --dry-run               Validate policy, matrix, and ratchet and emit the
                           execution plan as `browser-oracle.json` (exit 2).
@@ -1273,7 +1273,7 @@ def run_firecracker_probe(
     stage: int,
     kernel: str | None,
     guest_dir: str | None,
-    moss_rootfs: str | None,
+    elysia_rootfs: str | None,
     fc_runner: str,
     timeout: float,
 ) -> tuple[dict[str, Any] | None, int, str]:
@@ -1305,10 +1305,10 @@ def run_firecracker_probe(
                 "--quiet",
             ]
         else:
-            if not kernel or not moss_rootfs:
-                return None, EXIT_INCOMPLETE, "moss kernel or rootfs missing"
-            rw_rootfs = td_path / "moss-rootfs.ext4"
-            shutil.copyfile(moss_rootfs, rw_rootfs)
+            if not kernel or not elysia_rootfs:
+                return None, EXIT_INCOMPLETE, "elysia kernel or rootfs missing"
+            rw_rootfs = td_path / "elysia-rootfs.ext4"
+            shutil.copyfile(elysia_rootfs, rw_rootfs)
             os.chmod(rw_rootfs, 0o644)
             cmd = [
                 fc_runner,
@@ -1364,7 +1364,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--host-probe", action="store_true", help="Run static sandbox probe directly on the host")
     mode.add_argument("--linux-oracle", action="store_true", help="Run sandbox probe inside pinned Linux Firecracker guest")
-    mode.add_argument("--kernel", default=None, help="Run sandbox probe against a Moss kernel ELF")
+    mode.add_argument("--kernel", default=None, help="Run sandbox probe against a Elysia kernel ELF")
     mode.add_argument("--dry-run", action="store_true", help="Validate policy/ratchet and emit execution plan (exit 2)")
 
     ap.add_argument("--stage", type=int, choices=(1, 2), default=2, help="Enforcement stage (default: 2)")
@@ -1427,7 +1427,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.linux_oracle:
         mode_name = "linux-oracle"
     elif args.kernel:
-        mode_name = "moss-kernel"
+        mode_name = "elysia"
 
     if policy_errors:
         probe_tier = "fail"
@@ -1460,7 +1460,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 else:
                     probe_tier = "pass"
                     probe_detail = f"host probe stage {args.stage} passed"
-    elif mode_name in ("linux-oracle", "moss-kernel"):
+    elif mode_name in ("linux-oracle", "elysia"):
         fc_runner = caps.get("firecracker_runner")
         if not caps.get("kvm"):
             probe_tier = "skipped:no-kvm"
@@ -1472,11 +1472,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             gaps.append(probe_detail)
         else:
             sandbox_report, rc, err = run_firecracker_probe(
-                mode="linux" if mode_name == "linux-oracle" else "moss",
+                mode="linux" if mode_name == "linux-oracle" else "elysia",
                 stage=args.stage,
                 kernel=args.kernel,
                 guest_dir=os.environ.get("ELYSIAN_BROWSER_ORACLE_GUEST"),
-                moss_rootfs=os.environ.get("ELYSIAN_BROWSER_ORACLE_MOSS_ROOTFS"),
+                elysia_rootfs=os.environ.get("ELYSIAN_BROWSER_ORACLE_ELYSIA_ROOTFS"),
                 fc_runner=str(fc_runner),
                 timeout=args.timeout,
             )

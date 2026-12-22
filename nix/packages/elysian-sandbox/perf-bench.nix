@@ -68,8 +68,8 @@ let
     ln -s ${initrd} $out/initrd
   '';
 
-  mossRootfs =
-    pkgs.runCommand "elysian-perf-bench-moss-rootfs.ext4"
+  elysiaRootfs =
+    pkgs.runCommand "elysian-perf-bench-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -91,7 +91,7 @@ let
       ]
     }:$PATH"
     export ELYSIAN_PERF_BENCH_GUEST="''${ELYSIAN_PERF_BENCH_GUEST:-${guest}}"
-    export ELYSIAN_PERF_BENCH_MOSS_ROOTFS="''${ELYSIAN_PERF_BENCH_MOSS_ROOTFS:-${mossRootfs}}"
+    export ELYSIAN_PERF_BENCH_ELYSIA_ROOTFS="''${ELYSIAN_PERF_BENCH_ELYSIA_ROOTFS:-${elysiaRootfs}}"
     export ELYSIAN_PERF_RATCHET="''${ELYSIAN_PERF_RATCHET:-${./perf-ratchet.json}}"
     export ELYSIAN_FC_RUNNER="''${ELYSIAN_FC_RUNNER:-${elysianFirecracker}/bin/elysian-firecracker}"
     exec ${pkgs.python3}/bin/python3 -B ${./elysian_perf_bench.py} "$@"
@@ -101,5 +101,5 @@ in
   elysian-perf-bench = runner;
   elysian-perf-bench-guest = guest;
   elysian-perf-bench-guest-bin = perfBenchBin;
-  elysian-perf-bench-moss-rootfs = mossRootfs;
+  elysian-perf-bench-elysia-rootfs = elysiaRootfs;
 }

@@ -3,8 +3,8 @@
 # Builds a 100% static musl x86_64 POSIX/Linux ABI conformance battery
 # (`elysian-abi-oracle-guest-bin`) and packages:
 #   - `elysian-abi-oracle-guest`: pinned Linux Firecracker oracle (kernel + initrd)
-#   - `elysian-abi-oracle-moss-rootfs`: minimal 16 MiB ext4 rootfs with `/sbin/init`
-#     pointing directly to the static battery for Moss Firecracker runs
+#   - `elysian-abi-oracle-elysia-rootfs`: minimal 16 MiB ext4 rootfs with `/sbin/init`
+#     pointing directly to the static battery for Elysia Firecracker runs
 #   - `elysian-abi-oracle`: host differential runner + monotonic `oracle-ratchet.json`
 {
   lib,
@@ -18,7 +18,7 @@ let
   kver = kernel.modDirVersion;
 
   # 100% static musl ELF so the exact same binary executes identically inside
-  # Linux initrd and Moss minimal ext4 rootfs with zero shared libraries.
+  # Linux initrd and Elysia minimal ext4 rootfs with zero shared libraries.
   abiOracleBin = pkgs.pkgsStatic.stdenv.mkDerivation {
     pname = "elysian-abi-oracle-guest-bin";
     version = "0.1.0";
@@ -151,8 +151,8 @@ let
     ln -s ${initrd} $out/initrd
   '';
 
-  mossRootfs =
-    pkgs.runCommand "elysian-abi-oracle-moss-rootfs.ext4"
+  elysiaRootfs =
+    pkgs.runCommand "elysian-abi-oracle-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -175,7 +175,7 @@ let
       ]
     }:$PATH"
     export ELYSIAN_ABI_ORACLE_GUEST="''${ELYSIAN_ABI_ORACLE_GUEST:-${guest}}"
-    export ELYSIAN_ABI_ORACLE_MOSS_ROOTFS="''${ELYSIAN_ABI_ORACLE_MOSS_ROOTFS:-${mossRootfs}}"
+    export ELYSIAN_ABI_ORACLE_ELYSIA_ROOTFS="''${ELYSIAN_ABI_ORACLE_ELYSIA_ROOTFS:-${elysiaRootfs}}"
     export ELYSIAN_ABI_ORACLE_RATCHET="''${ELYSIAN_ABI_ORACLE_RATCHET:-${./oracle-ratchet.json}}"
     export ELYSIAN_ABI_ORACLE_CAPABILITY_RATCHET="${./oracle-ratchet-capability.json}"
     export ELYSIAN_ABI_ORACLE_DESKTOP_RATCHET="''${ELYSIAN_ABI_ORACLE_DESKTOP_RATCHET:-${./oracle-ratchet-desktop.json}}"
@@ -187,5 +187,5 @@ in
   elysian-abi-oracle = runner;
   elysian-abi-oracle-guest = guest;
   elysian-abi-oracle-guest-bin = abiOracleBin;
-  elysian-abi-oracle-moss-rootfs = mossRootfs;
+  elysian-abi-oracle-elysia-rootfs = elysiaRootfs;
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed validator for MOSSTRC1 traces and Chrome/Perfetto JSON exports."""
+"""Fail-closed validator for ELYSIATRC1 traces and Chrome/Perfetto JSON exports."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import sys
 import tempfile
 from typing import Any, Sequence
 
-MOSSTRACE_MAGIC = b"MOSSTRC1"
+ELYSIATRACE_MAGIC = b"ELYSIATRC1"
 TRACE_RECORD_SIZE = 40
 MAX_TRACE_BYTES = 32 * 1024 * 1024
 MAX_PERFETTO_BYTES = 32 * 1024 * 1024
@@ -32,22 +32,22 @@ ALLOWED_PHASES = {"M", "i", "X", "B", "E", "C", "I"}
 
 
 class TtdCheckError(ValueError):
-    """Raised when a MOSSTRC1 trace or Perfetto JSON fails validation."""
+    """Raised when a ELYSIATRC1 trace or Perfetto JSON fails validation."""
 
 
-def validate_mosstrace_bytes(data: bytes, *, allow_empty: bool = False) -> dict[str, Any]:
+def validate_elysiatrace_bytes(data: bytes, *, allow_empty: bool = False) -> dict[str, Any]:
     if len(data) > MAX_TRACE_BYTES:
         raise TtdCheckError(f"trace exceeds {MAX_TRACE_BYTES} bytes")
-    if not data.startswith(MOSSTRACE_MAGIC):
-        raise TtdCheckError("missing MOSSTRC1 magic header")
-    payload = data[len(MOSSTRACE_MAGIC) :]
+    if not data.startswith(ELYSIATRACE_MAGIC):
+        raise TtdCheckError("missing ELYSIATRC1 magic header")
+    payload = data[len(ELYSIATRACE_MAGIC) :]
     if len(payload) % TRACE_RECORD_SIZE != 0:
         raise TtdCheckError(
             f"unaligned payload: {len(payload)} bytes is not a multiple of {TRACE_RECORD_SIZE}"
         )
     rec_count = len(payload) // TRACE_RECORD_SIZE
     if rec_count == 0 and not allow_empty:
-        raise TtdCheckError("empty MOSSTRC1 trace (0 records)")
+        raise TtdCheckError("empty ELYSIATRC1 trace (0 records)")
 
     event_kinds: dict[str, int] = {}
     prev_seq: int | None = None
@@ -111,19 +111,19 @@ def validate_perfetto_json(data: Any, *, allow_empty: bool = False) -> dict[str,
     }
 
 
-def build_sample_mosstrace() -> bytes:
+def build_sample_elysiatrace() -> bytes:
     records = [
         struct.pack("<QQHBBIQQ", 1, 1_000, 0, 1, 0, 0, 0, 1),
         struct.pack("<QQHBBIQQ", 2, 2_500, 0, 6, 0, 1, 42, 0),
         struct.pack("<QQHBBIQQ", 3, 4_000, 1, 7, 0, 1, 0xCAFE, 0),
     ]
-    return MOSSTRACE_MAGIC + b"".join(records)
+    return ELYSIATRACE_MAGIC + b"".join(records)
 
 
 def build_sample_perfetto() -> dict[str, Any]:
     return {
         "traceEvents": [
-            {"name": "process_name", "ph": "M", "pid": 0, "args": {"name": "moss-kernel"}},
+            {"name": "process_name", "ph": "M", "pid": 0, "args": {"name": "elysia"}},
             {"name": "thread_name", "ph": "M", "pid": 0, "tid": 0, "args": {"name": "cpu-0"}},
             {"name": "sched_switch", "cat": "sched", "ph": "i", "s": "t", "ts": 1.0, "pid": 0, "tid": 0, "args": {"seq": 1}},
             {"name": "zio_stage", "cat": "zfs", "ph": "i", "s": "t", "ts": 2.5, "pid": 1, "tid": 0, "args": {"seq": 2}},
@@ -132,15 +132,15 @@ def build_sample_perfetto() -> dict[str, Any]:
 
 
 def run_self_test() -> dict[str, Any]:
-    trace_res = validate_mosstrace_bytes(build_sample_mosstrace())
+    trace_res = validate_elysiatrace_bytes(build_sample_elysiatrace())
     perfetto_res = validate_perfetto_json(build_sample_perfetto())
 
     negative_cases: list[str] = []
     for label, fn in (
-        ("bad_magic", lambda: validate_mosstrace_bytes(b"BADMAGIC" + b"\x00" * 40)),
-        ("unaligned_payload", lambda: validate_mosstrace_bytes(MOSSTRACE_MAGIC + b"\x00" * 41)),
-        ("unknown_kind", lambda: validate_mosstrace_bytes(MOSSTRACE_MAGIC + struct.pack("<QQHBBIQQ", 1, 100, 0, 99, 0, 0, 0, 0))),
-        ("non_monotonic_seq", lambda: validate_mosstrace_bytes(MOSSTRACE_MAGIC + struct.pack("<QQHBBIQQ", 2, 1_000, 0, 1, 0, 0, 0, 0) + struct.pack("<QQHBBIQQ", 1, 2_000, 0, 1, 0, 0, 0, 0))),
+        ("bad_magic", lambda: validate_elysiatrace_bytes(b"BADMAGIC" + b"\x00" * 40)),
+        ("unaligned_payload", lambda: validate_elysiatrace_bytes(ELYSIATRACE_MAGIC + b"\x00" * 41)),
+        ("unknown_kind", lambda: validate_elysiatrace_bytes(ELYSIATRACE_MAGIC + struct.pack("<QQHBBIQQ", 1, 100, 0, 99, 0, 0, 0, 0))),
+        ("non_monotonic_seq", lambda: validate_elysiatrace_bytes(ELYSIATRACE_MAGIC + struct.pack("<QQHBBIQQ", 2, 1_000, 0, 1, 0, 0, 0, 0) + struct.pack("<QQHBBIQQ", 1, 2_000, 0, 1, 0, 0, 0, 0))),
         ("missing_trace_events", lambda: validate_perfetto_json({})),
         ("non_finite_ts", lambda: validate_perfetto_json({"traceEvents": [{"name": "x", "ph": "i", "pid": 0, "tid": 0, "ts": float("nan")}]})),
     ):
@@ -152,11 +152,11 @@ def run_self_test() -> dict[str, Any]:
             raise TtdCheckError(f"negative self-test {label} unexpectedly passed")
 
     with tempfile.TemporaryDirectory() as td:
-        tp = Path(td) / "sample.mosstrace"
+        tp = Path(td) / "sample.elysiatrace"
         pp = Path(td) / "sample.perfetto.json"
-        tp.write_bytes(build_sample_mosstrace())
+        tp.write_bytes(build_sample_elysiatrace())
         pp.write_text(json.dumps(build_sample_perfetto()), encoding="utf-8")
-        assert validate_mosstrace_bytes(tp.read_bytes())["record_count"] == 3
+        assert validate_elysiatrace_bytes(tp.read_bytes())["record_count"] == 3
         assert validate_perfetto_json(json.loads(pp.read_text(encoding="utf-8")))["event_count"] == 4
 
     return {
@@ -169,8 +169,8 @@ def run_self_test() -> dict[str, Any]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="elysian-ttd-check", description="Fail-closed MOSSTRC1 + Perfetto JSON validator")
-    ap.add_argument("--trace", default=None, help="Path to .mosstrace (MOSSTRC1) file")
+    ap = argparse.ArgumentParser(prog="elysian-ttd-check", description="Fail-closed ELYSIATRC1 + Perfetto JSON validator")
+    ap.add_argument("--trace", default=None, help="Path to .elysiatrace (ELYSIATRC1) file")
     ap.add_argument("--perfetto", default=None, help="Path to Chrome/Perfetto JSON file")
     ap.add_argument("--allow-empty", action="store_true", help="Allow 0-record trace / 0-event Perfetto array")
     ap.add_argument("--self-test", action="store_true", help="Run built-in positive and negative validation checks")
@@ -195,7 +195,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 raise TtdCheckError(f"trace file not found: {tp}")
             if tp.stat().st_size > MAX_TRACE_BYTES:
                 raise TtdCheckError(f"trace exceeds {MAX_TRACE_BYTES} bytes")
-            report["trace"] = validate_mosstrace_bytes(tp.read_bytes(), allow_empty=args.allow_empty)
+            report["trace"] = validate_elysiatrace_bytes(tp.read_bytes(), allow_empty=args.allow_empty)
         if args.perfetto:
             pp = Path(args.perfetto)
             if not pp.is_file():

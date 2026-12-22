@@ -3,7 +3,7 @@
 #   - `evalCheck`: evaluates Cyrene-shaped NixOS configurations with default
 #     `false` (Lanzaboote), `elysian.boot.usePhiLia093 = true`, legacy
 #     `elysian.boot.useSprout = true`, and legacy `cyrene.boot.useSprout = true`
-#     (PhiLia093 + ZFS rpool encryption + configurationLimit=20 + extraProfiles.moss),
+#     (PhiLia093 + ZFS rpool encryption + configurationLimit=20 + extraProfiles.elysia),
 #     asserting module contracts and exporting the evaluated `sprout-nixos-static.json`.
 #   - `elyldToolCheck`: builds `sprout-nixos-tool` from `inputs.philia093` with
 #     Cyrene's `elyld-ld` stdenv linker overlay and verifies `Linker: ElyLD ` in `.comment`.
@@ -21,7 +21,7 @@ let
   lib = nixpkgs.lib;
 
   dummySproutEfi = pkgs.writeText "dummy-sprout-x86_64.efi" "placeholder-sprout";
-  dummyMossEfi = pkgs.writeText "dummy-moss-x86_64.efi" "placeholder-moss";
+  dummyElysiaEfi = pkgs.writeText "dummy-elysia-x86_64.efi" "placeholder-elysia";
 
   philiaInput = inputs.philia093 or inputs.sprout;
 
@@ -82,10 +82,10 @@ let
         pkiBundle = "/var/lib/sbctl";
         configurationLimit = 20;
         menuStyle = "simple";
-        extraProfiles.moss = {
-          title = "Moss Kernel (x86_64)";
-          efiBinary = dummyMossEfi;
-          sortKey = "moss";
+        extraProfiles.elysia = {
+          title = "Elysia Kernel (x86_64)";
+          efiBinary = dummyElysiaEfi;
+          sortKey = "elysia";
           options = [ "console=ttyS0" ];
         };
       };
@@ -100,10 +100,10 @@ let
         pkiBundle = "/var/lib/sbctl";
         configurationLimit = 20;
         menuStyle = "simple";
-        extraProfiles.moss = {
-          title = "Moss Kernel (x86_64)";
-          efiBinary = dummyMossEfi;
-          sortKey = "moss";
+        extraProfiles.elysia = {
+          title = "Elysia Kernel (x86_64)";
+          efiBinary = dummyElysiaEfi;
+          sortKey = "elysia";
           options = [ "console=ttyS0" ];
         };
       };
@@ -118,10 +118,10 @@ let
         pkiBundle = "/var/lib/sbctl";
         configurationLimit = 20;
         menuStyle = "simple";
-        extraProfiles.moss = {
-          title = "Moss Kernel (x86_64)";
-          efiBinary = dummyMossEfi;
-          sortKey = "moss";
+        extraProfiles.elysia = {
+          title = "Elysia Kernel (x86_64)";
+          efiBinary = dummyElysiaEfi;
+          sortKey = "elysia";
           options = [ "console=ttyS0" ];
         };
       };
@@ -141,11 +141,11 @@ let
     assert philiaEnabledSystem.config.boot.sprout.pkiBundle == "/var/lib/sbctl";
     assert philiaEnabledSystem.config.boot.sprout.configurationLimit == 20;
     assert philiaEnabledSystem.config.boot.sprout.menuStyle == "simple";
-    assert philiaEnabledSystem.config.boot.sprout.extraProfiles ? moss;
+    assert philiaEnabledSystem.config.boot.sprout.extraProfiles ? elysia;
     assert legacyElysianEnabledSystem.config.elysian.boot.usePhiLia093 == true;
     assert legacyElysianEnabledSystem.config.boot.lanzaboote.enable == false;
     assert legacyElysianEnabledSystem.config.boot.sprout.enable == true;
-    assert legacyElysianEnabledSystem.config.boot.sprout.extraProfiles ? moss;
+    assert legacyElysianEnabledSystem.config.boot.sprout.extraProfiles ? elysia;
     assert sproutEnabledSystem.config.elysian.boot.usePhiLia093 == true;
     assert sproutEnabledSystem.config.cyrene.boot.useSprout == true;
     assert sproutEnabledSystem.config.boot.lanzaboote.enable == false;
@@ -156,7 +156,7 @@ let
     assert sproutEnabledSystem.config.boot.sprout.menuStyle == "simple";
     assert sproutEnabledSystem.config.boot.zfs.forceImportRoot == true;
     assert sproutEnabledSystem.config.boot.zfs.requestEncryptionCredentials == [ "rpool" ];
-    assert sproutEnabledSystem.config.boot.sprout.extraProfiles ? moss;
+    assert sproutEnabledSystem.config.boot.sprout.extraProfiles ? elysia;
     pkgs.runCommand "cyrene-sprout-eval-check"
       {
         nativeBuildInputs = [ pkgs.python3 ];
@@ -181,9 +181,9 @@ let
         assert data["configuration_limit"] == 20, data
         assert data["menu_style"] == "simple", data
         profiles = {p["id"]: p for p in data["extra_profiles"]}
-        assert "moss" in profiles, data
-        assert profiles["moss"]["title"] == "Moss Kernel (x86_64)", profiles["moss"]
-        assert profiles["moss"]["options"] == ["console=ttyS0"], profiles["moss"]
+        assert "elysia" in profiles, data
+        assert profiles["elysia"]["title"] == "Elysia Kernel (x86_64)", profiles["elysia"]
+        assert profiles["elysia"]["options"] == ["console=ttyS0"], profiles["elysia"]
         shutil.copyfile(static_path, sys.argv[2])
         print("PASS: Cyrene-shaped Sprout NixOS evaluation + static manifest verified")
         PY

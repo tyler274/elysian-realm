@@ -3,8 +3,8 @@
  *
  * Compiled as a 100% static musl x86_64 ELF so the exact same binary runs on
  * the Linux host (`--host-probe`), inside the pinned Linux Firecracker oracle
- * (`--linux-oracle`), and as `/sbin/init` inside a Moss kernel ext4 rootfs
- * (`--kernel <moss.elf>`).
+ * (`--linux-oracle`), and as `/sbin/init` inside a Elysia kernel ext4 rootfs
+ * (`--kernel <elysia.elf>`).
  *
  * Stages:
  *   --stage 1   Bring-up checks (core IPC/memory/trap/persistence/NNP required;

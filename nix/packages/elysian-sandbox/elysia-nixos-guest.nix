@@ -1,18 +1,18 @@
-# Reproducible NixOS x86_64 glibc userspace guest images for moss-kernel (TYL-162):
+# Reproducible NixOS x86_64 glibc userspace guest images for elysia (TYL-162):
 #
-#   - `moss-nixos-squashfs`: uncompressed SquashFS 4.0 image (`-noI -noD -noF -noX
+#   - `elysia-nixos-squashfs`: uncompressed SquashFS 4.0 image (`-noI -noD -noF -noX
 #     -no-exports -noappend`, 128 KiB blocks) containing the full `/nix/store`
 #     closure of dynamically linked NixOS glibc `bash`, `coreutils`, `gnugrep`,
 #     `elymalloc` (`libmimalloc.so`), and an `ElyLD`-linked probe binary
-#     (`moss-elyld-probe`). Mounting at `/nix/store` exposes `/nix/store/<hash>-...`.
-#   - `moss-nixos-rootfs`: minimal ext4 rootfs image (`vda`) with `/dev`, `/tmp`,
+#     (`elysia-elyld-probe`). Mounting at `/nix/store` exposes `/nix/store/<hash>-...`.
+#   - `elysia-nixos-rootfs`: minimal ext4 rootfs image (`vda`) with `/dev`, `/tmp`,
 #     `/proc`, `/sys`, `/etc`, empty `/nix/store` mountpoint, `/bin/sh`, and
 #     `/sbin/init` (`/bin/init`) running the NixOS glibc + ElyLD + ElyMalloc
-#     smoke suite and printing `MOSS_NIXOS_SMOKE_PASS`.
-#   - `moss-nixos-rootfs-combined`: single-disk ext4 variant with the same
+#     smoke suite and printing `ELYSIA_NIXOS_SMOKE_PASS`.
+#   - `elysia-nixos-rootfs-combined`: single-disk ext4 variant with the same
 #     `/nix/store` closure baked directly into `/nix/store` for fast single-disk
 #     glibc debugging.
-#   - `moss-nixos-manifest`: JSON manifest of exact store paths and image metadata.
+#   - `elysia-nixos-manifest`: JSON manifest of exact store paths and image metadata.
 {
   pkgs,
   nixpkgs,
@@ -40,7 +40,7 @@ let
   # Small dynamically linked C binary linked with ElyLD against NixOS glibc.
   # Exercises heap allocation (verifying ElyMalloc LD_PRELOAD interposition via
   # `mi_version` / `mi_usable_size`), uname(), getpid(), and clock_gettime().
-  elyldProbeSrc = guestPkgs.writeText "moss-elyld-probe.c" ''
+  elyldProbeSrc = guestPkgs.writeText "elysia-elyld-probe.c" ''
     #define _GNU_SOURCE
     #include <dlfcn.h>
     #include <stdint.h>
@@ -143,7 +143,7 @@ let
     }
   '';
 
-  elyldProbe = guestPkgs.runCommand "moss-elyld-probe"
+  elyldProbe = guestPkgs.runCommand "elysia-elyld-probe"
     {
       nativeBuildInputs = [
         guestPkgs.stdenv.cc
@@ -155,14 +155,14 @@ let
       mkdir -p "$out/bin"
       $CC -O2 -Wall -Wextra -Werror \
         -B${guestPkgs.elyld-ld}/ld-prefix \
-        ${elyldProbeSrc} -ldl -o "$out/bin/moss-elyld-probe"
-      readelf -p .comment "$out/bin/moss-elyld-probe" | grep -q "Linker: ElyLD "
+        ${elyldProbeSrc} -ldl -o "$out/bin/elysia-elyld-probe"
+      readelf -p .comment "$out/bin/elysia-elyld-probe" | grep -q "Linker: ElyLD "
       # Quick host sanity check that the dynamically linked binary executes cleanly.
-      "$out/bin/moss-elyld-probe"
+      "$out/bin/elysia-elyld-probe"
     '';
 
   guestTools = guestPkgs.buildEnv {
-    name = "moss-nixos-tools";
+    name = "elysia-nixos-tools";
     paths = [
       guestPkgs.bash
       guestPkgs.coreutils
@@ -172,13 +172,13 @@ let
     ignoreCollisions = true;
   };
 
-  smokeScript = guestPkgs.writeShellScriptBin "moss-nixos-smoke" ''
+  smokeScript = guestPkgs.writeShellScriptBin "elysia-nixos-smoke" ''
     set -euo pipefail
     export PATH="${guestTools}/bin:/bin:/sbin"
     export HOME=/tmp
     export TMPDIR=/tmp
 
-    echo "==> moss-nixos-smoke starting (pid=$$)"
+    echo "==> elysia-nixos-smoke starting (pid=$$)"
     uname -a
 
     store_count="$(ls -1 /nix/store | wc -l)"
@@ -188,13 +188,13 @@ let
       exit 10
     fi
 
-    echo "moss-nixos-glibc-ok" | grep -q '^moss-nixos-glibc-ok$'
+    echo "elysia-nixos-glibc-ok" | grep -q '^elysia-nixos-glibc-ok$'
 
-    printf 'tmp-rw-ok\n' > /tmp/moss-nixos-tmp-check
-    grep -q '^tmp-rw-ok$' /tmp/moss-nixos-tmp-check
+    printf 'tmp-rw-ok\n' > /tmp/elysia-nixos-tmp-check
+    grep -q '^tmp-rw-ok$' /tmp/elysia-nixos-tmp-check
 
     echo "==> running ElyLD-linked probe (glibc malloc)"
-    moss-elyld-probe
+    elysia-elyld-probe
 
     elymalloc_so="${elymallocPkg}/lib/libmimalloc.so"
     if [ ! -r "$elymalloc_so" ]; then
@@ -202,9 +202,9 @@ let
       exit 11
     fi
     echo "==> running ElyLD-linked probe with LD_PRELOAD=$elymalloc_so"
-    LD_PRELOAD="$elymalloc_so" moss-elyld-probe --require-elymalloc
+    LD_PRELOAD="$elymalloc_so" elysia-elyld-probe --require-elymalloc
 
-    echo "MOSS_NIXOS_SMOKE_PASS"
+    echo "ELYSIA_NIXOS_SMOKE_PASS"
     exit 0
   '';
 
@@ -217,10 +217,10 @@ let
   closureInfo = guestPkgs.closureInfo { rootPaths = storeContents; };
 
   # Uncompressed SquashFS 4.0 (`-noI -noD -noF -noX -no-exports -noappend`,
-  # 128 KiB block size) so Moss's pure no_std SquashFS v4 reader mounts `/nix/store`
+  # 128 KiB block size) so Elysia's pure no_std SquashFS v4 reader mounts `/nix/store`
   # directly without needing an in-kernel decompressor.
-  mossNixosSquashfs =
-    guestPkgs.runCommand "moss-nixos-store.squashfs"
+  elysiaNixosSquashfs =
+    guestPkgs.runCommand "elysia-nixos-store.squashfs"
       {
         nativeBuildInputs = [
           guestPkgs.squashfsTools
@@ -262,7 +262,7 @@ let
 
   initScript = ''
     #!${guestPkgs.bash}/bin/bash
-    exec ${smokeScript}/bin/moss-nixos-smoke "$@"
+    exec ${smokeScript}/bin/elysia-nixos-smoke "$@"
   '';
 
   mkExt4Rootfs =
@@ -290,9 +290,9 @@ let
         ln -s /sbin/init rootfs/bin/init
 
         cat > rootfs/etc/os-release <<'EOF'
-        NAME="NixOS (Moss Guest)"
+        NAME="NixOS (Elysia Guest)"
         ID=nixos
-        PRETTY_NAME="NixOS x86_64 minimal closure on Moss"
+        PRETTY_NAME="NixOS x86_64 minimal closure on Elysia"
         EOF
         cat > rootfs/etc/passwd <<'EOF'
         root:x:0:0:root:/root:/bin/sh
@@ -311,29 +311,29 @@ let
         mkfs.ext4 -F -q -d rootfs "$out" ${toString sizeMb}M
       '';
 
-  mossNixosRootfs = mkExt4Rootfs {
-    name = "moss-nixos-rootfs.ext4";
+  elysiaNixosRootfs = mkExt4Rootfs {
+    name = "elysia-nixos-rootfs.ext4";
     embedStore = false;
     sizeMb = 16;
   };
 
-  mossNixosRootfsCombined = mkExt4Rootfs {
-    name = "moss-nixos-rootfs-combined.ext4";
+  elysiaNixosRootfsCombined = mkExt4Rootfs {
+    name = "elysia-nixos-rootfs-combined.ext4";
     embedStore = true;
     sizeMb = 256;
   };
 
-  mossNixosManifest = guestPkgs.writeText "moss-nixos-manifest.json" (
+  elysiaNixosManifest = guestPkgs.writeText "elysia-nixos-manifest.json" (
     builtins.toJSON {
-      squashfs = "${mossNixosSquashfs}";
-      rootfs = "${mossNixosRootfs}";
-      rootfs_combined = "${mossNixosRootfsCombined}";
+      squashfs = "${elysiaNixosSquashfs}";
+      rootfs = "${elysiaNixosRootfs}";
+      rootfs_combined = "${elysiaNixosRootfsCombined}";
       init = "/sbin/init";
       bash = "${guestPkgs.bash}/bin/bash";
       glibc_ld = "${guestPkgs.glibc}/lib/ld-linux-x86-64.so.2";
       elymalloc_so = "${elymallocPkg}/lib/libmimalloc.so";
-      elyld_probe = "${elyldProbe}/bin/moss-elyld-probe";
-      smoke_script = "${smokeScript}/bin/moss-nixos-smoke";
+      elyld_probe = "${elyldProbe}/bin/elysia-elyld-probe";
+      smoke_script = "${smokeScript}/bin/elysia-nixos-smoke";
       squashfs_format = {
         version = "4.0";
         compression = "uncompressed";
@@ -342,11 +342,11 @@ let
       };
     }
   );
-  mossNixosRunner =
+  elysiaNixosRunner =
     if elysianFirecracker == null then
       null
     else
-      pkgs.writeShellScriptBin "moss-nixos-runner" ''
+      pkgs.writeShellScriptBin "elysia-nixos-runner" ''
         set -euo pipefail
         kernel=""
         combined=0
@@ -369,15 +369,15 @@ let
         done
 
         if [ -z "$kernel" ]; then
-          echo "Usage: moss-nixos-runner --kernel <moss-x86_64.elf> [--combined] [--vcpus N] [--mem-mib N] [--timeout S] [--gdb ...]" >&2
+          echo "Usage: elysia-nixos-runner --kernel <elysia-x86_64.elf> [--combined] [--vcpus N] [--mem-mib N] [--timeout S] [--gdb ...]" >&2
           exit 2
         fi
 
-        work="$(mktemp -d "''${TMPDIR:-/tmp}/moss-nixos-run.XXXXXX")"
+        work="$(mktemp -d "''${TMPDIR:-/tmp}/elysia-nixos-run.XXXXXX")"
         trap 'rm -rf "$work"' EXIT
 
         if [ "$combined" -eq 1 ]; then
-          cp "${mossNixosRootfsCombined}" "$work/rootfs.ext4"
+          cp "${elysiaNixosRootfsCombined}" "$work/rootfs.ext4"
           chmod u+w "$work/rootfs.ext4"
           "${elysianFirecracker}/bin/elysian-firecracker" \
             --kernel "$kernel" \
@@ -387,32 +387,32 @@ let
             --vcpus "$vcpus" \
             --mem-mib "$mem_mib" \
             --timeout "$timeout_s" \
-            --expect-pattern "MOSS_NIXOS_SMOKE_PASS" \
+            --expect-pattern "ELYSIA_NIXOS_SMOKE_PASS" \
             --extra-boot-args="--init=$init_path --rootfs=ext4fs --automount=/dev,devfs --automount=/tmp,tmpfs --automount=/proc,procfs --automount=/sys,sysfs" \
             "''${extra_fc_args[@]}"
         else
-          cp "${mossNixosRootfs}" "$work/rootfs.ext4"
+          cp "${elysiaNixosRootfs}" "$work/rootfs.ext4"
           chmod u+w "$work/rootfs.ext4"
           "${elysianFirecracker}/bin/elysian-firecracker" \
             --kernel "$kernel" \
             --no-initrd \
             --no-rootfs \
             --rw-rootfs "$work/rootfs.ext4" \
-            --ro-drive "${mossNixosSquashfs}" \
+            --ro-drive "${elysiaNixosSquashfs}" \
             --vcpus "$vcpus" \
             --mem-mib "$mem_mib" \
             --timeout "$timeout_s" \
-            --expect-pattern "MOSS_NIXOS_SMOKE_PASS" \
+            --expect-pattern "ELYSIA_NIXOS_SMOKE_PASS" \
             --extra-boot-args="--init=$init_path --rootfs=ext4fs --automount=/dev,devfs --automount=/tmp,tmpfs --automount=/proc,procfs --automount=/sys,sysfs --automount=/nix/store,squashfs" \
             "''${extra_fc_args[@]}"
         fi
       '';
 in
 {
-  moss-nixos-squashfs = mossNixosSquashfs;
-  moss-nixos-rootfs = mossNixosRootfs;
-  moss-nixos-rootfs-combined = mossNixosRootfsCombined;
-  moss-nixos-manifest = mossNixosManifest;
-  moss-elyld-probe = elyldProbe;
-  moss-nixos-runner = mossNixosRunner;
+  elysia-nixos-squashfs = elysiaNixosSquashfs;
+  elysia-nixos-rootfs = elysiaNixosRootfs;
+  elysia-nixos-rootfs-combined = elysiaNixosRootfsCombined;
+  elysia-nixos-manifest = elysiaNixosManifest;
+  elysia-elyld-probe = elyldProbe;
+  elysia-nixos-runner = elysiaNixosRunner;
 }

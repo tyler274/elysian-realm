@@ -70,8 +70,8 @@ let
     ln -s ${initrd} $out/initrd
   '';
 
-  mossRootfs =
-    pkgs.runCommand "elysian-chaos-monkey-moss-rootfs.ext4"
+  elysiaRootfs =
+    pkgs.runCommand "elysian-chaos-monkey-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -95,7 +95,7 @@ let
       ]
     }:$PATH"
     export ELYSIAN_CHAOS_GUEST="''${ELYSIAN_CHAOS_GUEST:-${guest}}"
-    export ELYSIAN_CHAOS_MOSS_ROOTFS="''${ELYSIAN_CHAOS_MOSS_ROOTFS:-${mossRootfs}}"
+    export ELYSIAN_CHAOS_ELYSIA_ROOTFS="''${ELYSIAN_CHAOS_ELYSIA_ROOTFS:-${elysiaRootfs}}"
     export ELYSIAN_FC_RUNNER="''${ELYSIAN_FC_RUNNER:-${elysianFirecracker}/bin/elysian-firecracker}"
     export ELYSIAN_ZFS_ORACLE_BIN="''${ELYSIAN_ZFS_ORACLE_BIN:-${elysianZfsOracle}/bin/elysian-zfs-oracle}"
     export ELYSIAN_QEMU_DEBUG_BIN="''${ELYSIAN_QEMU_DEBUG_BIN:-${elysianQemuDebug}/bin/elysian-qemu-debug}"
@@ -106,5 +106,5 @@ in
   elysian-chaos-monkey = runner;
   elysian-chaos-monkey-guest = guest;
   elysian-chaos-monkey-guest-bin = chaosGuestBin;
-  elysian-chaos-monkey-moss-rootfs = mossRootfs;
+  elysian-chaos-monkey-elysia-rootfs = elysiaRootfs;
 }

@@ -2,7 +2,7 @@
 #
 # Boots arbitrary unpacked OCI/rootfs directories or tarballs (Debian, Ubuntu,
 # Fedora, Bazzite, CachyOS, NixOS) on Firecracker KVM with either the pinned
-# Linux 6.18.67 oracle or a Moss kernel ELF, plus a built-in zero-network
+# Linux 6.18.67 oracle or a Elysia kernel ELF, plus a built-in zero-network
 # pure-Nix glibc+coreutils sample rootfs for CI and offline verification.
 {
   lib,

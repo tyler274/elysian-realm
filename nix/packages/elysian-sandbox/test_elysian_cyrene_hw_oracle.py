@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import elysian_cyrene_hw_oracle as oracle
 
 
-def _write_synthetic_moss(root: Path) -> None:
+def _write_synthetic_elysia(root: Path) -> None:
     """Writes minimal synthetic source files covering every matrix entry."""
     for entry in oracle.CYRENE_HARDWARE_MATRIX:
         for rel in entry.source_files:
@@ -42,14 +42,14 @@ class CyreneHwOracleTest(unittest.TestCase):
 
     def test_check_matrix_passes_31_of_31_with_strict_gaps_and_honest_tiers(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td) / "moss"
+            root = Path(td) / "elysia"
             out = Path(td) / "cyrene-hw-oracle.json"
-            _write_synthetic_moss(root)
+            _write_synthetic_elysia(root)
 
             rc = oracle.main(
                 [
                     "--check-matrix",
-                    "--moss-kernel",
+                    "--elysia",
                     str(root),
                     "--strict-gaps",
                     "--emit-json",
@@ -70,8 +70,8 @@ class CyreneHwOracleTest(unittest.TestCase):
 
     def test_any_source_file_accepts_extracted_or_facade_and_fails_when_both_missing(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td) / "moss"
-            _write_synthetic_moss(root)
+            root = Path(td) / "elysia"
+            _write_synthetic_elysia(root)
             extracted = root / "crates/libkernel-pci/src/switch.rs"
             facade = root / "src/drivers/pci/switch.rs"
             extracted_text = extracted.read_text(encoding="utf-8")
@@ -97,18 +97,18 @@ class CyreneHwOracleTest(unittest.TestCase):
 
     def test_missing_radeon_610m_igpu_now_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td) / "moss"
-            _write_synthetic_moss(root)
+            root = Path(td) / "elysia"
+            _write_synthetic_elysia(root)
             (root / "crates/libkernel-pci/src/amd.rs").unlink()
             self.assertEqual(
-                oracle.main(["--check-matrix", "--moss-kernel", str(root), "--quiet"]),
+                oracle.main(["--check-matrix", "--elysia", str(root), "--quiet"]),
                 oracle.EXIT_FAIL,
             )
 
     def test_missing_required_vid_pid_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td) / "moss"
-            _write_synthetic_moss(root)
+            root = Path(td) / "elysia"
+            _write_synthetic_elysia(root)
             for rel in ("crates/libkernel-rtl8126/src/lib.rs", "src/net/rtl8126.rs"):
                 rtl = root / rel
                 rtl.write_text(rtl.read_text(encoding="utf-8").replace("0x8126", "0x8125"), encoding="utf-8")
@@ -122,8 +122,8 @@ class CyreneHwOracleTest(unittest.TestCase):
 
     def test_missing_required_quirk_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td) / "moss"
-            _write_synthetic_moss(root)
+            root = Path(td) / "elysia"
+            _write_synthetic_elysia(root)
             quirks = root / "crates/libkernel-usb/src/quirks.rs"
             quirks.write_text(
                 quirks.read_text(encoding="utf-8").replace("REQUIRE_IOMMU_DMA_GUARD", "REMOVED"),
@@ -137,8 +137,8 @@ class CyreneHwOracleTest(unittest.TestCase):
 
     def test_missing_required_source_file_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            root = Path(td) / "moss"
-            _write_synthetic_moss(root)
+            root = Path(td) / "elysia"
+            _write_synthetic_elysia(root)
             (root / "crates/libkernel-wireless/src/btmtk.rs").unlink()
 
             res = oracle.check_matrix(root)
@@ -178,7 +178,7 @@ class CyreneHwOracleTest(unittest.TestCase):
             self.assertEqual(oracle.main([]), oracle.EXIT_FAIL)
             self.assertEqual(oracle.main(["--check-matrix"]), oracle.EXIT_FAIL)
             self.assertEqual(
-                oracle.main(["--check-matrix", "--moss-kernel", "/nonexistent/moss-path"]),
+                oracle.main(["--check-matrix", "--elysia", "/nonexistent/elysia-path"]),
                 oracle.EXIT_FAIL,
             )
             self.assertEqual(
@@ -304,14 +304,14 @@ class CyreneHwOracleQemuBootTest(unittest.TestCase):
             "pcie: 0000:02:00.0 1b36:000d class=0c.03.30 msi=None msix=Some(80) pcie=Some(64)",
             "pcie: 0000:04:00.0 8086:293e class=04.03.00 msi=Some(80) msix=None pcie=None",
             'nvme: attached nvme0n1 at 01:00.0 "QEMU NVMe Ctrl" nsid=1 lbas=131072 (64 MiB, lba_size=512)',
-            "MOSS_NVME_GPU_SMOKE_PASS",
+            "ELYSIA_NVME_GPU_SMOKE_PASS",
         ]
     )
 
     def test_build_qemu_boot_cmd_includes_cyrene_q35_devices(self) -> None:
         cmd = oracle.build_qemu_boot_cmd(
             "qemu-system-x86_64",
-            Path("/tmp/moss"),
+            Path("/tmp/elysia"),
             Path("/tmp/nvme.img"),
             tpm_sock=Path("/tmp/swtpm.sock"),
             use_kvm=True,
@@ -339,17 +339,17 @@ class CyreneHwOracleQemuBootTest(unittest.TestCase):
         bad_nvme = oracle.parse_qemu_boot_markers(no_nvme)
         self.assertEqual(bad_nvme["missing_markers"], ["nvme"])
 
-        no_pcie = "MOSS_NVME_GPU_SMOKE_PASS\n"
+        no_pcie = "ELYSIA_NVME_GPU_SMOKE_PASS\n"
         bad_pcie = oracle.parse_qemu_boot_markers(no_pcie)
         self.assertEqual(set(bad_pcie["missing_markers"]), {"pcie", "nvme", "xhci", "hda"})
 
     def test_probe_qemu_q35_boot_missing_kernel_and_missing_qemu(self) -> None:
-        missing_k = oracle.probe_qemu_q35_boot(Path("/nonexistent/moss-kernel"))
+        missing_k = oracle.probe_qemu_q35_boot(Path("/nonexistent/elysia"))
         self.assertEqual(missing_k["status"], "fail")
         self.assertIn("does not exist", missing_k["error"])
 
         with tempfile.TemporaryDirectory() as td:
-            k = Path(td) / "moss"
+            k = Path(td) / "elysia"
             k.write_bytes(b"ELF")
             with mock.patch("shutil.which", return_value=None):
                 skipped = oracle.probe_qemu_q35_boot(k)
@@ -393,7 +393,7 @@ class CyreneHwOracleQemuBootTest(unittest.TestCase):
                 return self.returncode
 
         with tempfile.TemporaryDirectory() as td:
-            k = Path(td) / "moss"
+            k = Path(td) / "elysia"
             k.write_bytes(b"ELF")
             ok_res = oracle.probe_qemu_q35_boot(
                 k,

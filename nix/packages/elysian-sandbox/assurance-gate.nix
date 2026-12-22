@@ -3,7 +3,7 @@
 # Runs every domain oracle in `oracles` and prints one JSON verdict per oracle
 # plus an overall verdict. Each binary can be overridden with the
 # `ELYSIAN_ASSURANCE_<NAME>_BIN` variable that `--list` reports. Optional env vars
-# `ELYSIAN_MOSS_KERNEL_DIR` and `ELYSIAN_COMPARE_SYSFS` are forwarded to
+# `ELYSIAN_ELYSIA_KERNEL_DIR` and `ELYSIAN_COMPARE_SYSFS` are forwarded to
 # `elysian-cyrene-hw-oracle`, whose `cyrene-hw-oracle.json` artifact is summarized
 # inline and copied beside `--out` when requested.
 {

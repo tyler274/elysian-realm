@@ -31,7 +31,7 @@ class AsymSchedOracleTests(unittest.TestCase):
             "intel-p-e-lpe-hfi",
             "arm64-big-little-eas",
             "sched-ext-cpuperf",
-            "moss-rt-isolation",
+            "elysia-rt-isolation",
         }
         self.assertEqual(set(inv["inventory"]["topology_ids"]), expected)
         self.assertEqual(inv["inventory"]["topology_count"], 6)
@@ -55,7 +55,7 @@ class AsymSchedOracleTests(unittest.TestCase):
     def test_validate_accounting_rejects_missing_topology(self):
         _, report = _run_cli(["plan"])
         broken = json.loads(json.dumps(report))
-        del broken["topologies"]["moss-rt-isolation"]
+        del broken["topologies"]["elysia-rt-isolation"]
         errs = oracle.validate_accounting(broken)
         self.assertTrue(any("missing topologies" in e for e in errs))
 

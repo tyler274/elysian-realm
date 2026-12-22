@@ -1,4 +1,4 @@
-# Moss Developer MCP Server (`.#elysian-moss-dev-mcp`, M7.7c).
+# Elysia Developer MCP Server (`.#elysian-elysia-dev-mcp`, M7.7c).
 {
   lib,
   pkgs,
@@ -14,7 +14,7 @@
 }:
 
 let
-  runner = pkgs.writeShellScriptBin "elysian-moss-dev-mcp" ''
+  runner = pkgs.writeShellScriptBin "elysian-elysia-dev-mcp" ''
     export PATH="${
       lib.makeBinPath [
         elysianAbiOracle
@@ -39,9 +39,9 @@ let
     export ELYSIAN_CYRENE_READINESS_BIN="''${ELYSIAN_CYRENE_READINESS_BIN:-${elysianCyreneReadiness}/bin/elysian-cyrene-readiness}"
     export ELYSIAN_DIFF_FUZZ_BIN="''${ELYSIAN_DIFF_FUZZ_BIN:-${elysianDiffFuzz}/bin/elysian-diff-fuzz}"
     export ELYSIAN_CHAOS_MONKEY_BIN="''${ELYSIAN_CHAOS_MONKEY_BIN:-${elysianChaosMonkey}/bin/elysian-chaos-monkey}"
-    exec ${pkgs.python3}/bin/python3 -B ${./moss_dev_mcp.py} "$@"
+    exec ${pkgs.python3}/bin/python3 -B ${./elysia_dev_mcp.py} "$@"
   '';
 in
 {
-  elysian-moss-dev-mcp = runner;
+  elysian-elysia-dev-mcp = runner;
 }

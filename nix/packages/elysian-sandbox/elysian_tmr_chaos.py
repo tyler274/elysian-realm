@@ -2,19 +2,19 @@
 """Multi-VM 2oo3/TMR and Byzantine fault-injection oracle (`.#elysian-tmr-chaos`, TYL-284).
 
 This is the harness scaffold. It holds the fault-injection matrix, an
-independent reference model of the voting semantics the Moss channels must
+independent reference model of the voting semantics the Elysia channels must
 reproduce (2oo3 majority with degradation to 2oo2, mid-value select, and
 Lamport OM(1) for 4-node equivocation), and the comparator that turns
 per-channel actuator logs into a verdict.
 
 `self-test` checks the reference model against hand-derived cases.
 `conform` feeds the same cases plus a seeded random corpus to `ftmr-trace`,
-a host binary built from the `libkernel-ftmr` crate merged into moss-kernel,
+a host binary built from the `libkernel-ftmr` crate merged into elysia,
 and fails on any disagreement. That exercises the real voter code, but on
-the host, not in a Moss guest.
+the host, not in a Elysia guest.
 
-The live cluster run needs Moss channel guests that run the voter and
-exchange frames, which moss-kernel does not have yet: `run` reports every
+The live cluster run needs Elysia channel guests that run the voter and
+exchange frames, which elysia does not have yet: `run` reports every
 scenario as BLOCKED and exits 2.
 """
 
@@ -34,8 +34,8 @@ EXIT_FAIL = 1
 EXIT_BLOCKED = 2
 
 BLOCKER = (
-    "libkernel-ftmr is merged as a library, but no moss-kernel code calls it and there is no "
-    "Moss channel guest image that votes over a cross-channel link"
+    "libkernel-ftmr is merged as a library, but no elysia code calls it and there is no "
+    "Elysia channel guest image that votes over a cross-channel link"
 )
 CONFORM_BLOCKER = "ftmr-trace binary not found; set FTMR_TRACE or use the .#elysian-tmr-chaos wrapper"
 CONFORM_SEED = 284
@@ -368,13 +368,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         status = "FAIL" if failed else "PASS"
         payload = {
             "status": status,
-            "scope": "libkernel-ftmr on the host vs reference model (no Moss guest)",
+            "scope": "libkernel-ftmr on the host vs reference model (no Elysia guest)",
             "cases": len(cases),
             "seed": args.seed,
             "results": [asdict(r) for r in results],
         }
         lines = [f"{r.status:5} {r.scenario} mismatches={r.unsafe_outputs} {' '.join(r.detail)}" for r in results]
-        lines.append(f"libkernel-ftmr conformance: {status}, {len(cases)} cases, seed {args.seed} (host, not a Moss guest)")
+        lines.append(f"libkernel-ftmr conformance: {status}, {len(cases)} cases, seed {args.seed} (host, not a Elysia guest)")
         _emit(payload, args.json, lines)
         return EXIT_FAIL if failed else EXIT_PASS
 
@@ -388,7 +388,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         failed = [r for r in results if r.status != "PASS"]
         payload = {"scope": "reference-model-only", "results": [asdict(r) for r in results]}
         lines = [f"{r.status:5} {r.scenario} {' '.join(r.detail)}" for r in results]
-        lines.append(f"reference model: {len(results) - len(failed)}/{len(results)} passed (Moss not exercised)")
+        lines.append(f"reference model: {len(results) - len(failed)}/{len(results)} passed (Elysia not exercised)")
         _emit(payload, args.json, lines)
         return EXIT_FAIL if failed else EXIT_PASS
 

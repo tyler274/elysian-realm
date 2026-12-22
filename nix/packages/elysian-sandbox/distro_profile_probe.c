@@ -3,7 +3,7 @@
  *
  * Dynamically linked against glibc so it exercises the real distro dynamic
  * linker (`/lib64/ld-linux-x86-64.so.2`) and glibc runtime inside Firecracker
- * KVM on both Linux 6.18.67 and Moss.
+ * KVM on both Linux 6.18.67 and Elysia.
  */
 
 #define _GNU_SOURCE

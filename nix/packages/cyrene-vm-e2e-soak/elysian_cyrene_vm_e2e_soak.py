@@ -36,7 +36,7 @@ PLAN_STAGES: tuple[str, ...] = (
 VALID_STATUSES = frozenset({"pass", "fail", "skipped"})
 
 PROTECTED_CHECKOUT_NAMES: tuple[str, ...] = (
-    "moss-kernel",
+    "elysia",
     "sprout",
     "nixos",
     "elysian-realm",

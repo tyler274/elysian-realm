@@ -2,7 +2,7 @@
  * Elysian Real-Time Benchmark Guest Workload (P-TYL-17: RT-M1 / RT-M2).
  *
  * Runs three deterministic microbenchmarks inside a Firecracker KVM guest
- * (Linux oracle baseline or Moss kernel) and emits a single structured JSON
+ * (Linux oracle baseline or Elysia kernel) and emits a single structured JSON
  * summary line prefixed with `ELYSIAN_RT_BENCH_JSON=`:
  *   1. cyclictest-style CLOCK_MONOTONIC TIMER_ABSTIME wakeup jitter.
  *   2. Priority-Inheritance (PTHREAD_PRIO_INHERIT) mutex bounded-inversion test.
@@ -1374,8 +1374,8 @@ static int run_cpu_features_mode(void) {
 #endif
 }
 
-#ifndef PR_MOSS_SET_FAULT_POLICY
-#define PR_MOSS_SET_FAULT_POLICY 0x4d4f5353UL
+#ifndef PR_ELYSIA_SET_FAULT_POLICY
+#define PR_ELYSIA_SET_FAULT_POLICY 0x4d4f5353UL
 #endif
 #ifndef SYS_pkey_alloc
 #define SYS_pkey_alloc 330
@@ -1386,7 +1386,7 @@ static int run_cpu_features_mode(void) {
 
 static int run_fault_policy_mode(void) {
     errno = 0;
-    int rc = prctl((int)PR_MOSS_SET_FAULT_POLICY, 1UL, 0UL, 0UL, 0UL);
+    int rc = prctl((int)PR_ELYSIA_SET_FAULT_POLICY, 1UL, 0UL, 0UL, 0UL);
     int saved_err = errno;
     if (rc != 0) {
         bool unsupported = (saved_err == EINVAL || saved_err == ENOSYS || saved_err == EOPNOTSUPP);
@@ -1395,14 +1395,14 @@ static int run_fault_policy_mode(void) {
             "\"status\":\"%s\",\"supported\":false,\"errno\":%d,\"detail\":\"%s\"}}\n",
             unsupported ? "skip" : "fail",
             saved_err,
-            unsupported ? "PR_MOSS_SET_FAULT_POLICY not supported on host kernel" : "prctl(PR_MOSS_SET_FAULT_POLICY) failed"
+            unsupported ? "PR_ELYSIA_SET_FAULT_POLICY not supported on host kernel" : "prctl(PR_ELYSIA_SET_FAULT_POLICY) failed"
         );
         fflush(stdout);
         return unsupported ? 0 : 1;
     }
     printf(
         "ELYSIAN_RT_BENCH_JSON={\"mode\":\"fault-policy\",\"fault_policy\":{"
-        "\"status\":\"pass\",\"supported\":true,\"errno\":0,\"detail\":\"PR_MOSS_SET_FAULT_POLICY enabled\"}}\n"
+        "\"status\":\"pass\",\"supported\":true,\"errno\":0,\"detail\":\"PR_ELYSIA_SET_FAULT_POLICY enabled\"}}\n"
     );
     fflush(stdout);
     return 0;

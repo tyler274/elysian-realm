@@ -13,7 +13,7 @@ import elysian_redteam as crt
 
 
 class ElysianCyreneReadinessTests(unittest.TestCase):
-    def test_dry_run_linux_and_moss(self):
+    def test_dry_run_linux_and_elysia(self):
         buf = io.StringIO()
         with redirect_stdout(buf):
             rc = ccr.main(["--dry-run"])
@@ -27,13 +27,13 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as td:
-            moss = Path(td) / "moss.elf"
+            elysia = Path(td) / "elysia.elf"
             buf2 = io.StringIO()
             with redirect_stdout(buf2):
-                rc2 = ccr.main(["--kernel", str(moss), "--skip-rt", "--dry-run"])
+                rc2 = ccr.main(["--kernel", str(elysia), "--skip-rt", "--dry-run"])
             self.assertEqual(rc2, 0)
             plan2 = json.loads(buf2.getvalue())
-            self.assertEqual(plan2["target"], "moss")
+            self.assertEqual(plan2["target"], "elysia")
             self.assertEqual(set(plan2["commands"].keys()), {"abi_oracle", "capability_sandbox", "distro_matrix"})
             self.assertIn("--diff", plan2["commands"]["abi_oracle"])
 
@@ -42,7 +42,7 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
                 rc3 = ccr.main(
                     [
                         "--kernel",
-                        str(moss),
+                        str(elysia),
                         "--skip-abi",
                         "--skip-cap",
                         "--skip-distro",
@@ -62,8 +62,8 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
                 {"zfs_boot_virtio", "zfs_boot_nvme", "zfs_boot_rw", "gpu_input", "nested_vmm", "perf_bench"},
             )
 
-    def test_summarize_results_moss_and_linux(self):
-        moss_results = {
+    def test_summarize_results_elysia_and_linux(self):
+        elysia_results = {
             "abi_oracle": {
                 "suite": "abi_oracle",
                 "rc": 0,
@@ -80,16 +80,16 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
                 "suite": "distro_matrix",
                 "rc": 0,
                 "passed": True,
-                "report": {"passed": True, "linux": {"passed": 4, "total": 4}, "moss": {"passed": 2, "gaps": 2, "total": 4}},
+                "report": {"passed": True, "linux": {"passed": 4, "total": 4}, "elysia": {"passed": 2, "gaps": 2, "total": 4}},
             },
         }
-        moss_results["desktop_runtime"] = {
+        elysia_results["desktop_runtime"] = {
             "suite": "desktop_runtime",
             "rc": 0,
             "passed": True,
             "report": {"passed": True, "diff": {"summary": {"target_passed": 3, "target_total": 6, "linux_passed": 4, "regressions": 0}}},
         }
-        summary = ccr.summarize_results(moss_results, is_moss=True)
+        summary = ccr.summarize_results(elysia_results, is_elysia=True)
         self.assertTrue(summary["overall_passed"])
         self.assertEqual(summary["score"]["suites_passed"], 4)
         self.assertEqual(summary["score"]["abi_oracle"]["passed"], 51)
@@ -110,14 +110,14 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
             ]}
 
         linux = guest(["pass", "pass", "skip", "pass"])
-        moss = guest(["pass", "fail", "skip", "pass"])
+        elysia = guest(["pass", "fail", "skip", "pass"])
         for required in (False, True):
             with self.subTest(required=required):
                 baseline = {"cases": {names[1]: "pass"} if required else {}}
-                diff = abi.compare_with_ratchet(moss, baseline, linux)
-                report = {"moss": moss, "linux": linux, "diff": diff, "passed": diff["passed"]}
+                diff = abi.compare_with_ratchet(elysia, baseline, linux)
+                report = {"elysia": elysia, "linux": linux, "diff": diff, "passed": diff["passed"]}
                 result = {"passed": diff["passed"], "report": report}
-                summary = ccr.summarize_results({"capability_sandbox": result}, is_moss=True)
+                summary = ccr.summarize_results({"capability_sandbox": result}, is_elysia=True)
                 self.assertEqual(summary["overall_passed"], not required)
                 score = summary["score"]["capability_sandbox"]
                 self.assertEqual((score["passed"], score["total"], score["linux_passed"]), (2, 4, 3))
@@ -133,14 +133,14 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
                     self.assertIn(text, md)
 
         result = {"passed": True, "report": {"linux": linux}}
-        summary = ccr.summarize_results({"capability_sandbox": result}, is_moss=False)
+        summary = ccr.summarize_results({"capability_sandbox": result}, is_elysia=False)
         self.assertIn("3/4 cases passed, skipped=1", ccr.render_markdown_summary(summary))
         self.assertEqual(summary["score"]["capability_sandbox"]["failed"], 0)
         self.assertNotIn("known_gaps", summary["score"]["capability_sandbox"])
 
     def test_redteam_readiness_coverage_and_gaps(self):
         ratchet = json.loads(Path(__file__).with_name("security-ratchet.json").read_text(encoding="utf-8"))
-        moss = {"passed": ratchet["passed"], "total": ratchet["total"], "cases": [
+        elysia = {"passed": ratchet["passed"], "total": ratchet["total"], "cases": [
             {"name": name, "status": status} for name, status in ratchet["cases"].items()
         ]}
         kvm = "kvm_invalid_memslot_and_kptr_uaccess"
@@ -153,15 +153,15 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
 
         linux = reference({kvm})
 
-        def run(report, is_moss=False):
+        def run(report, is_elysia=False):
             args = ["--skip-abi", "--skip-cap", "--skip-distro", "--skip-rt", "--include-redteam"]
-            if is_moss:
-                args.extend(["--kernel", "moss.elf"])
+            if is_elysia:
+                args.extend(["--kernel", "elysia.elf"])
             proc = mock.Mock(returncode=0, stdout=json.dumps(report), stderr="")
             with mock.patch.object(ccr.subprocess, "run", return_value=proc) as runner, redirect_stdout(io.StringIO()) as out:
                 rc = ccr.main(args)
             runner.assert_called_once()
-            self.assertIn("--diff" if is_moss else "--linux-oracle", runner.call_args.args[0])
+            self.assertIn("--diff" if is_elysia else "--linux-oracle", runner.call_args.args[0])
             summary = json.loads(out.getvalue())
             self.assertEqual(rc, 0 if summary["overall_passed"] else 1)
             return summary
@@ -170,12 +170,12 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
                                  ({kvm, other}, False), (set(ratchet["cases"]), False)):
             with self.subTest(skipped=skipped):
                 ref = reference(skipped)
-                diff = crt.compare_with_ratchet(moss, ratchet, ref)
+                diff = crt.compare_with_ratchet(elysia, ratchet, ref)
                 envelope = {"passed": True, "linux": ref}
                 self.assertEqual(run(envelope)["overall_passed"], allowed)
                 # Even a stale runner claiming success must not mask invalid Linux skips.
-                envelope.update(moss=moss, diff={**diff, "passed": True})
-                self.assertEqual(run(envelope, is_moss=True)["overall_passed"], allowed)
+                envelope.update(elysia=elysia, diff={**diff, "passed": True})
+                self.assertEqual(run(envelope, is_elysia=True)["overall_passed"], allowed)
                 self.assertEqual(diff["passed"], allowed)
 
         report = {"passed": True, "linux": linux}
@@ -191,19 +191,19 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
         failed = {**linux, "cases": [{**c, "status": "fail"} if c["name"] == kvm else c for c in linux["cases"]]}
         self.assertFalse(run({**report, "linux": failed})["overall_passed"])
 
-        diff = crt.compare_with_ratchet(moss, ratchet, linux)
-        report.update(moss=moss, diff=diff, passed=diff["passed"])
-        summary = run(report, is_moss=True)
+        diff = crt.compare_with_ratchet(elysia, ratchet, linux)
+        report.update(elysia=elysia, diff=diff, passed=diff["passed"])
+        summary = run(report, is_elysia=True)
         self.assertTrue(summary["overall_passed"])
         required = ratchet["passed"]
         self.assertIn(f"known gaps={ratchet['total'] - required}, required={required}", ccr.render_markdown_summary(summary))
-        self.assertFalse(run({**report, "diff": {}}, is_moss=True)["overall_passed"])
-        self.assertFalse(run({**report, "moss": {}}, is_moss=True)["overall_passed"])
+        self.assertFalse(run({**report, "diff": {}}, is_elysia=True)["overall_passed"])
+        self.assertFalse(run({**report, "elysia": {}}, is_elysia=True)["overall_passed"])
         for field in ("target_passed", "target_total", "linux_passed", "regressions", "known_gaps"):
             with self.subTest(field=field):
                 stale = {**diff, "summary": {**diff["summary"], field: diff["summary"][field] + 1}}
-                self.assertFalse(run({**report, "diff": stale}, is_moss=True)["overall_passed"])
-        self.assertFalse(run({**report, "diff": {**diff, "passed": False}}, is_moss=True)["overall_passed"])
+                self.assertFalse(run({**report, "diff": stale}, is_elysia=True)["overall_passed"])
+        self.assertFalse(run({**report, "diff": {**diff, "passed": False}}, is_elysia=True)["overall_passed"])
 
     def test_include_desktop_runtime_dry_run(self):
         buf = io.StringIO()
@@ -219,10 +219,10 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
             ccr.main(["--cyrene-m10-gate", "--dry-run"])
 
         with tempfile.TemporaryDirectory() as td:
-            moss = Path(td) / "moss.elf"
+            elysia = Path(td) / "elysia.elf"
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = ccr.main(["--cyrene-m10-gate", "--kernel", str(moss), "--dry-run"])
+                rc = ccr.main(["--cyrene-m10-gate", "--kernel", str(elysia), "--dry-run"])
             self.assertEqual(rc, 0)
             plan = json.loads(buf.getvalue())
             for key in ("abi_oracle", "capability_sandbox", "distro_matrix", "rt_pi_dl", "zfs_boot_virtio", "zfs_boot_nvme", "zfs_boot_rw", "gpu_input", "nested_vmm", "perf_bench", "desktop_runtime", "redteam", "race_torture"):
@@ -244,15 +244,15 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
                 ccr.summarize_results(
                     {
                         "abi_oracle": {"suite": "abi_oracle", "rc": 0, "passed": True, "report": {"diff": {"summary": {"target_passed": 76, "target_total": 76, "linux_passed": 76, "regressions": 0}}}},
-                        "perf_bench": {"suite": "perf_bench", "rc": 0, "passed": True, "report": {"passed": True, "regressions": [], "moss": {"telemetry": {"moss_trace_magic": True, "perf_event_open_ok": True}}}},
+                        "perf_bench": {"suite": "perf_bench", "rc": 0, "passed": True, "report": {"passed": True, "regressions": [], "elysia": {"telemetry": {"elysia_trace_magic": True, "perf_event_open_ok": True}}}},
                     },
-                    is_moss=True,
+                    is_elysia=True,
                 )
             )
             self.assertIn("# Cyrene Readiness Dashboard", md_text)
             self.assertIn("Overall Verdict**: **PASS**", md_text)
             self.assertIn("`abi_oracle`", md_text)
-            self.assertIn("moss_trace=True", md_text)
+            self.assertIn("elysia_trace=True", md_text)
 
 
 if __name__ == "__main__":

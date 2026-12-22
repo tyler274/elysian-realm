@@ -13,11 +13,11 @@ import elysian_perf_bench as cpb
 class PerfBenchTests(unittest.TestCase):
     def test_parse_and_ratchet_pass_and_regression(self):
         sample = (
-            'ELYSIAN_PERF_BENCH_JSON={"sysname":"Moss","release":"6.12.0",'
+            'ELYSIAN_PERF_BENCH_JSON={"sysname":"Elysia","release":"6.12.0",'
             '"boot_to_pid1_ms":45.0,"getpid_ns":180.0,"pipe_ctx_switch_us":4.5,'
             '"fork_exec_us":150.0,"mmap_pagefault_us":2.0,"tmpfs_io_mb_s":1200.0,'
             '"fsync_us":10.0,"cyclictest":{"p50_us":5,"p99_us":40,"p999_us":80},'
-            '"segv_checkpoint":{"moss_supported":true,"latency_ns":950.0}}\n'
+            '"segv_checkpoint":{"elysia_supported":true,"latency_ns":950.0}}\n'
         )
         rep = cpb.parse_perf_bench_json(sample)
         self.assertIsNotNone(rep)
@@ -36,13 +36,13 @@ class PerfBenchTests(unittest.TestCase):
         # Fail-closed on missing metrics
         self.assertFalse(cpb.check_ratchet({}, ratchet, tolerance=3.0)["passed"])
 
-        # Fail-closed on segv_checkpoint moss_supported drop or latency regression
+        # Fail-closed on segv_checkpoint elysia_supported drop or latency regression
         segv_drop = dict(rep)
-        segv_drop["segv_checkpoint"] = {"moss_supported": False, "latency_ns": 950.0}
+        segv_drop["segv_checkpoint"] = {"elysia_supported": False, "latency_ns": 950.0}
         self.assertFalse(cpb.check_ratchet(segv_drop, ratchet, tolerance=3.0)["passed"])
 
         segv_slow = dict(rep)
-        segv_slow["segv_checkpoint"] = {"moss_supported": True, "latency_ns": 100000.0}
+        segv_slow["segv_checkpoint"] = {"elysia_supported": True, "latency_ns": 100000.0}
         self.assertFalse(cpb.check_ratchet(segv_slow, ratchet, tolerance=3.0)["passed"])
 
     def test_cli_dry_run_and_validation(self):
@@ -58,10 +58,10 @@ class PerfBenchTests(unittest.TestCase):
                 [
                     "--guest-dir",
                     str(guest),
-                    "--moss-rootfs",
-                    str(Path(td) / "moss.ext4"),
+                    "--elysia-rootfs",
+                    str(Path(td) / "elysia.ext4"),
                     "--kernel",
-                    str(Path(td) / "moss.elf"),
+                    str(Path(td) / "elysia.elf"),
                     "--ratchet",
                     str(Path(td) / "does-not-exist.json"),
                 ]
@@ -77,10 +77,10 @@ class PerfBenchTests(unittest.TestCase):
                     [
                         "--guest-dir",
                         str(guest),
-                        "--moss-rootfs",
-                        str(Path(td) / "moss.ext4"),
+                        "--elysia-rootfs",
+                        str(Path(td) / "elysia.ext4"),
                         "--kernel",
-                        str(Path(td) / "moss.elf"),
+                        str(Path(td) / "elysia.elf"),
                         "--diff",
                         "--dry-run",
                     ]
@@ -89,7 +89,7 @@ class PerfBenchTests(unittest.TestCase):
             plan = json.loads(buf.getvalue())
             self.assertTrue(plan["dry_run"])
             self.assertIn("linux_cmd", plan)
-            self.assertIn("moss_cmd", plan)
+            self.assertIn("elysia_cmd", plan)
 
     def test_repo_perf_ratchet_json_valid(self):
         rat_path = Path(__file__).resolve().with_name("perf-ratchet.json")
@@ -132,7 +132,7 @@ class PerfBenchTests(unittest.TestCase):
                 "tmpfs_io_mb_s": 1000.0,
                 "fsync_us": 5.0,
                 "cyclictest": {"p99_us": 100},
-                "segv_checkpoint": {"moss_supported": True, "latency_ns": 1000.0},
+                "segv_checkpoint": {"elysia_supported": True, "latency_ns": 1000.0},
             },
         }
         cand_ok = json.loads(json.dumps(base_rep))
@@ -168,7 +168,7 @@ class PerfBenchTests(unittest.TestCase):
                 "tmpfs_io_mb_s": 1000.0,
                 "fsync_us": 5.0,
                 "cyclictest": {"p99_us": 100},
-                "segv_checkpoint": {"moss_supported": True, "latency_ns": 1000.0},
+                "segv_checkpoint": {"elysia_supported": True, "latency_ns": 1000.0},
             },
         }
         with tempfile.TemporaryDirectory() as td:

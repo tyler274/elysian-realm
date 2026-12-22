@@ -1,5 +1,5 @@
 //! Line-oriented bridge from `elysian-tmr-chaos conform` to the `libkernel-ftmr`
-//! voters merged into moss-kernel. Each stdin line is one case; each stdout
+//! voters merged into elysia. Each stdin line is one case; each stdout
 //! line is the voter's answer. `_` stands for a missing (`None`) value.
 //!
 //! ```text

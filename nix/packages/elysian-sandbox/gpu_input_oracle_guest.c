@@ -2,7 +2,7 @@
  * Elysian DRM/KMS + uinput/evdev Guest Oracle (`elysian-gpu-input-oracle-guest`, M6.4c/M6.4d).
  *
  * 100% static musl x86_64 binary that runs inside QEMU q35 + virtio-gpu-pci
- * (both Linux 6.18.67 `--linux-oracle` and Moss) to verify:
+ * (both Linux 6.18.67 `--linux-oracle` and Elysia) to verify:
  *   1. `/dev/dri/card0`: DRM_IOCTL_VERSION, DRM_IOCTL_GET_CAP(DUMB_BUFFER),
  *      DRM_IOCTL_MODE_GETRESOURCES, DRM_IOCTL_MODE_CREATE_DUMB ->
  *      DRM_IOCTL_MODE_MAP_DUMB -> mmap pixel write/readback ->

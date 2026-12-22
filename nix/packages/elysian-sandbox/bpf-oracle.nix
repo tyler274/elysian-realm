@@ -67,8 +67,8 @@ let
     ln -s ${initrd} $out/initrd
   '';
 
-  mossRootfs =
-    pkgs.runCommand "elysian-bpf-oracle-moss-rootfs.ext4"
+  elysiaRootfs =
+    pkgs.runCommand "elysian-bpf-oracle-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -92,7 +92,7 @@ let
     }:$PATH"
     export ELYSIAN_BPF_PROBE_BIN="''${ELYSIAN_BPF_PROBE_BIN:-${bpfProbeBin}/bin/bpf_oracle_guest}"
     export ELYSIAN_BPF_ORACLE_GUEST="''${ELYSIAN_BPF_ORACLE_GUEST:-${guest}}"
-    export ELYSIAN_BPF_ORACLE_MOSS_ROOTFS="''${ELYSIAN_BPF_ORACLE_MOSS_ROOTFS:-${mossRootfs}}"
+    export ELYSIAN_BPF_ORACLE_ELYSIA_ROOTFS="''${ELYSIAN_BPF_ORACLE_ELYSIA_ROOTFS:-${elysiaRootfs}}"
     export ELYSIAN_BPF_ORACLE_RATCHET="''${ELYSIAN_BPF_ORACLE_RATCHET:-${./bpf-oracle-ratchet.json}}"
     export ELYSIAN_FC_RUNNER="''${ELYSIAN_FC_RUNNER:-${elysianFirecracker}/bin/elysian-firecracker}"
     exec ${pkgs.python3}/bin/python3 -B ${./elysian_bpf_oracle.py} "$@"
@@ -102,5 +102,5 @@ in
   elysian-bpf-oracle = runner;
   elysian-bpf-oracle-guest = guest;
   elysian-bpf-oracle-guest-bin = bpfProbeBin;
-  elysian-bpf-oracle-moss-rootfs = mossRootfs;
+  elysian-bpf-oracle-elysia-rootfs = elysiaRootfs;
 }

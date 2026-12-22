@@ -543,7 +543,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run = sub.add_parser("run", help="Run live unmodified OpenZFS .ksh ZTS scripts")
     _add_common_args(p_run)
     p_run.add_argument("--backend", choices=("firecracker", "qemu", "local"), default="firecracker")
-    p_run.add_argument("--kernel", default=None, help="Guest Linux or Moss kernel ELF")
+    p_run.add_argument("--kernel", default=None, help="Guest Linux or Elysia kernel ELF")
     p_run.add_argument("--initrd", default=None, help="Optional guest initrd")
     p_run.add_argument("--rootfs", default=None, help="Optional guest rootfs image")
     p_run.add_argument("--ksh", default=os.environ.get("ELYSIAN_ZTS_LIVE_KSH") or shutil.which("ksh"), help="ksh binary")

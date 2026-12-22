@@ -76,7 +76,7 @@ class ElysianDistroOracleTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     cdo.safe_extract_tarball(hl_tar, out_hl)
 
-    def test_cli_dry_run_sample_linux_and_moss_kernel(self):
+    def test_cli_dry_run_sample_linux_and_elysia_kernel(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             guest = root / "guest"
@@ -106,7 +106,7 @@ class ElysianDistroOracleTests(unittest.TestCase):
             self.assertEqual(plan["custom_cmd"], "echo ok")
             self.assertIn("--rw-rootfs", plan["command"])
 
-            moss = root / "moss.elf"
+            elysia = root / "elysia.elf"
             buf2 = io.StringIO()
             with redirect_stdout(buf2):
                 rc = cdo.main(
@@ -114,7 +114,7 @@ class ElysianDistroOracleTests(unittest.TestCase):
                         "--rootfs",
                         str(sample),
                         "--kernel",
-                        str(moss),
+                        str(elysia),
                         "--dry-run",
                     ]
                 )
@@ -143,7 +143,7 @@ class ElysianDistroOracleTests(unittest.TestCase):
             guest.mkdir()
             sample = root / "sample"
             sample.mkdir()
-            moss = root / "moss.elf"
+            elysia = root / "elysia.elf"
 
             buf = io.StringIO()
             with redirect_stdout(buf):
@@ -153,7 +153,7 @@ class ElysianDistroOracleTests(unittest.TestCase):
                         "all",
                         "--diff",
                         "--kernel",
-                        str(moss),
+                        str(elysia),
                         "--sample-rootfs",
                         str(sample),
                         "--guest-dir",
@@ -167,7 +167,7 @@ class ElysianDistroOracleTests(unittest.TestCase):
             self.assertEqual(plan["mode"], "distro-matrix-diff")
             self.assertEqual(plan["profiles"], ["debian", "fedora", "bazzite", "cachyos"])
             self.assertEqual(set(plan["linux_commands"].keys()), {"debian", "fedora", "bazzite", "cachyos"})
-            self.assertEqual(set(plan["moss_commands"].keys()), {"debian", "fedora", "bazzite", "cachyos"})
+            self.assertEqual(set(plan["elysia_commands"].keys()), {"debian", "fedora", "bazzite", "cachyos"})
 
 
 if __name__ == "__main__":

@@ -328,7 +328,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     for sub_name, sub_help in (
         ("verify", "Import and scrub/zdb-verify a pool image inside real OpenZFS"),
-        ("verify-image", "Read-only import + zdb -bbcc verification of a Moss-written pool image inside real OpenZFS"),
+        ("verify-image", "Read-only import + zdb -bbcc verification of a Elysia-written pool image inside real OpenZFS"),
     ):
         p_ver = sub.add_parser(sub_name, help=sub_help)
         p_ver.add_argument("pool_img", nargs="+", help="Path(s) to pool .img file(s) to verify")
@@ -365,10 +365,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_rt = sub.add_parser("redteam-audit", help="Run elysia-zfs redteam-audit --json and assert all adversarial ZFS checks pass")
     p_rt.add_argument(
         "--elysia-zfs-bin",
-        "--moss-zfs-bin",
-        dest="moss_zfs_bin",
-        default=os.environ.get("ELYSIA_ZFS_BIN") or os.environ.get("MOSS_ZFS_BIN", "elysia-zfs"),
-        help="Path or name of elysia-zfs CLI binary (alias: --moss-zfs-bin)",
+        "--elysia-zfs-bin",
+        dest="elysia_zfs_bin",
+        default=os.environ.get("ELYSIA_ZFS_BIN") or os.environ.get("ELYSIA_ZFS_BIN", "elysia-zfs"),
+        help="Path or name of elysia-zfs CLI binary (alias: --elysia-zfs-bin)",
     )
     p_rt.add_argument("--out", default=None, help="Optional output path for JSON report")
     return ap
@@ -379,7 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.command == "redteam-audit":
-        raw_bin = str(args.moss_zfs_bin or "elysia-zfs")
+        raw_bin = str(args.elysia_zfs_bin or "elysia-zfs")
         resolved_bin = (
             shutil.which(raw_bin)
             if os.sep not in raw_bin
@@ -392,7 +392,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     {
                         "dry_run": True,
                         "mode": "redteam-audit",
-                        "moss_zfs_bin": raw_bin,
+                        "elysia_zfs_bin": raw_bin,
                         "command": cmd,
                     },
                     indent=2,
@@ -434,7 +434,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         envelope = {
             "mode": "zfs-redteam-audit",
             "passed": all_ok,
-            "moss_zfs_bin": resolved_bin,
+            "elysia_zfs_bin": resolved_bin,
             "returncode": proc.returncode,
             "passed_checks": passed_checks,
             "total_checks": len(checks),

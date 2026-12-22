@@ -21,8 +21,8 @@ SAMPLE_LINUX = (
     "ELYSIAN_FC_EXIT=0\r\n"
 )
 
-SAMPLE_MOSS = {
-    "sysname": "Moss",
+SAMPLE_ELYSIA = {
+    "sysname": "Elysia",
     "release": "6.12.0",
     "machine": "x86_64",
     "cases": [
@@ -62,14 +62,14 @@ class ElysianAbiOracleTests(unittest.TestCase):
                 "ipc_unix_scm_rights_fd_passing": "fail",
             }
         }
-        res = abi.compare_with_ratchet(SAMPLE_MOSS, ratchet, linux_report=linux)
+        res = abi.compare_with_ratchet(SAMPLE_ELYSIA, ratchet, linux_report=linux)
         self.assertTrue(res["passed"])
         self.assertEqual(res["regressions"], [])
         self.assertEqual(res["improvements"], [])
         self.assertEqual(len(res["known_gaps"]), 1)
 
         # Regression: previously passing case now fails -> MUST fail closed.
-        regressed = json.loads(json.dumps(SAMPLE_MOSS))
+        regressed = json.loads(json.dumps(SAMPLE_ELYSIA))
         regressed["cases"][1]["status"] = "fail"
         res_reg = abi.compare_with_ratchet(regressed, ratchet, linux_report=linux)
         self.assertFalse(res_reg["passed"])
@@ -77,7 +77,7 @@ class ElysianAbiOracleTests(unittest.TestCase):
         self.assertIn("ipc_pipe2_cloexec_nonblock", res_reg["regressions"][0])
 
         # Improvement: previously failing case now passes -> passes and records improvement.
-        improved = json.loads(json.dumps(SAMPLE_MOSS))
+        improved = json.loads(json.dumps(SAMPLE_ELYSIA))
         improved["cases"][2]["status"] = "pass"
         res_imp = abi.compare_with_ratchet(improved, ratchet, linux_report=linux)
         self.assertTrue(res_imp["passed"])
@@ -95,8 +95,8 @@ class ElysianAbiOracleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             guest = Path(td) / "guest"
             guest.mkdir()
-            moss = Path(td) / "moss.elf"
-            rootfs = Path(td) / "moss.ext4"
+            elysia = Path(td) / "elysia.elf"
+            rootfs = Path(td) / "elysia.ext4"
             buf = io.StringIO()
             with redirect_stdout(buf):
                 rc = abi.main(
@@ -104,10 +104,10 @@ class ElysianAbiOracleTests(unittest.TestCase):
                         "--diff",
                         "--guest-dir",
                         str(guest),
-                        "--moss-rootfs",
+                        "--elysia-rootfs",
                         str(rootfs),
                         "--kernel",
-                        str(moss),
+                        str(elysia),
                         "--dry-run",
                     ]
                 )
@@ -115,16 +115,16 @@ class ElysianAbiOracleTests(unittest.TestCase):
             plan = json.loads(buf.getvalue())
             self.assertTrue(plan["dry_run"])
             self.assertTrue(plan["run_linux"])
-            self.assertTrue(plan["run_moss"])
-            self.assertIn(str(moss.resolve()), plan["moss_command"])
+            self.assertTrue(plan["run_elysia"])
+            self.assertIn(str(elysia.resolve()), plan["elysia_command"])
             self.assertIn("--no-rootfs", plan["linux_command"])
 
     def test_capability_sandbox_dry_run(self):
         with tempfile.TemporaryDirectory() as td:
             guest = Path(td) / "guest"
             guest.mkdir()
-            moss = Path(td) / "moss.elf"
-            rootfs = Path(td) / "moss.ext4"
+            elysia = Path(td) / "elysia.elf"
+            rootfs = Path(td) / "elysia.ext4"
             buf = io.StringIO()
             with redirect_stdout(buf):
                 rc = abi.main(
@@ -133,10 +133,10 @@ class ElysianAbiOracleTests(unittest.TestCase):
                         "--diff",
                         "--guest-dir",
                         str(guest),
-                        "--moss-rootfs",
+                        "--elysia-rootfs",
                         str(rootfs),
                         "--kernel",
-                        str(moss),
+                        str(elysia),
                         "--dry-run",
                     ]
                 )
@@ -144,12 +144,12 @@ class ElysianAbiOracleTests(unittest.TestCase):
             plan = json.loads(buf.getvalue())
             self.assertEqual(abi.load_capability_ratchet(Path(plan["ratchet"]))["passed"], 4)
             self.assertIn("elysian_cap_sandbox=1", plan["linux_command"])
-            self.assertIn("console=ttyS0 init=/sbin/init elysian_cap_sandbox=1", plan["moss_command"])
+            self.assertIn("console=ttyS0 init=/sbin/init elysian_cap_sandbox=1", plan["elysia_command"])
 
     def test_compare_with_ratchet_rejects_case_set_mismatch(self):
         linux = abi.parse_abi_oracle_json(SAMPLE_LINUX)
         assert linux is not None
-        mismatched = json.loads(json.dumps(SAMPLE_MOSS))
+        mismatched = json.loads(json.dumps(SAMPLE_ELYSIA))
         mismatched["cases"] = mismatched["cases"][:2]
         res = abi.compare_with_ratchet(mismatched, {"cases": {}}, linux_report=linux)
         self.assertFalse(res["passed"])
@@ -173,9 +173,9 @@ class ElysianAbiOracleTests(unittest.TestCase):
                      for name in ratchet["cases"]]
             return {"cases": cases, "total": len(cases), "passed": sum(c["status"] == "pass" for c in cases)}
 
-        moss = guest(landlock, err=38)
+        elysia = guest(landlock, err=38)
         linux = guest(kvm, err=2)
-        diff = abi.compare_with_ratchet(moss, ratchet, linux)
+        diff = abi.compare_with_ratchet(elysia, ratchet, linux)
         self.assertTrue(diff["passed"])
         self.assertEqual(diff["summary"]["ratchet_required"], 3)
         self.assertEqual(diff["known_gaps"], [f"{landlock}: skip (ENOSYS)"])
@@ -187,27 +187,27 @@ class ElysianAbiOracleTests(unittest.TestCase):
 
         self.assertEqual(abi.compare_with_ratchet(guest(), strict, linux)["summary"]["ratchet_required"], 4)
         self.assertTrue(abi.compare_with_ratchet(guest(), strict, linux)["passed"])
-        self.assertFalse(abi.compare_with_ratchet(moss, strict, linux)["passed"])
-        self.assertFalse(abi.compare_with_ratchet(guest(), strict, moss)["passed"])
+        self.assertFalse(abi.compare_with_ratchet(elysia, strict, linux)["passed"])
+        self.assertFalse(abi.compare_with_ratchet(guest(), strict, elysia)["passed"])
         for name in ratchet["cases"]:
             with self.subTest(case=name):
                 for status in ("fail", "skip"):
                     bad = guest(name, status, err=95)
                     self.assertFalse(abi.compare_with_ratchet(bad, ratchet)["passed"])
-                    self.assertFalse(abi.compare_with_ratchet(moss, ratchet, bad)["passed"])
+                    self.assertFalse(abi.compare_with_ratchet(elysia, ratchet, bad)["passed"])
                 missing = guest()
                 missing["cases"] = [c for c in missing["cases"] if c["name"] != name]
                 missing.update(total=3, passed=3)
                 self.assertFalse(abi.compare_with_ratchet(missing, ratchet, missing)["passed"])
         for bad in (guest(landlock, "fail", 38), guest(landlock, err=38, sig=9),
-                    guest(kvm, err=2), {**moss, "passed": 4}, {**moss, "total": 5},
-                    {**moss, "cases": moss["cases"] + moss["cases"][:1]},
-                    {**moss, "cases": moss["cases"][:-1] + [{"name": [], "status": "pass"}]}):
+                    guest(kvm, err=2), {**elysia, "passed": 4}, {**elysia, "total": 5},
+                    {**elysia, "cases": elysia["cases"] + elysia["cases"][:1]},
+                    {**elysia, "cases": elysia["cases"][:-1] + [{"name": [], "status": "pass"}]}):
             self.assertFalse(abi.compare_with_ratchet(bad, ratchet, linux)["passed"])
         for bad in (guest(kvm, err=13), guest(kvm, "fail", 2), guest(landlock, err=38),
                     guest(kvm, err=2, sig=9), {**linux, "passed": 4}):
             self.assertTrue(abi.capability_errors(bad, ratchet, linux=True))
-            self.assertFalse(abi.compare_with_ratchet(moss, ratchet, bad)["passed"])
+            self.assertFalse(abi.compare_with_ratchet(elysia, ratchet, bad)["passed"])
 
     def test_capability_baseline_rejects_weakened_requirements(self):
         baseline = json.loads(Path(__file__).with_name("oracle-ratchet-capability.json").read_text())
@@ -230,8 +230,8 @@ class ElysianAbiOracleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             guest = Path(td) / "guest"
             guest.mkdir()
-            moss = Path(td) / "moss.elf"
-            rootfs = Path(td) / "moss.ext4"
+            elysia = Path(td) / "elysia.elf"
+            rootfs = Path(td) / "elysia.ext4"
             buf = io.StringIO()
             with redirect_stdout(buf):
                 rc = abi.main(
@@ -240,25 +240,25 @@ class ElysianAbiOracleTests(unittest.TestCase):
                         "--diff",
                         "--guest-dir",
                         str(guest),
-                        "--moss-rootfs",
+                        "--elysia-rootfs",
                         str(rootfs),
                         "--kernel",
-                        str(moss),
+                        str(elysia),
                         "--dry-run",
                     ]
                 )
             self.assertEqual(rc, 0)
             plan = json.loads(buf.getvalue())
             self.assertIn("elysian_desktop_runtime=1", plan["linux_command"])
-            self.assertIn("console=ttyS0 init=/sbin/init elysian_desktop_runtime=1", plan["moss_command"])
+            self.assertIn("console=ttyS0 init=/sbin/init elysian_desktop_runtime=1", plan["elysia_command"])
 
     def test_desktop_ratchet_zero_gaps_and_regression(self):
         rat_path = Path(__file__).resolve().with_name("oracle-ratchet-desktop.json")
         ratchet = json.loads(rat_path.read_text(encoding="utf-8"))
         self.assertEqual(ratchet["passed"], 5)
         self.assertEqual(ratchet["total"], 6)
-        moss_rep = {
-            "sysname": "Moss",
+        elysia_rep = {
+            "sysname": "Elysia",
             "release": "6.12.0",
             "machine": "x86_64",
             "cases": [
@@ -266,24 +266,24 @@ class ElysianAbiOracleTests(unittest.TestCase):
                 for name, st in ratchet["cases"].items()
             ],
         }
-        ok = abi.compare_with_ratchet(moss_rep, ratchet, linux_report=moss_rep)
+        ok = abi.compare_with_ratchet(elysia_rep, ratchet, linux_report=elysia_rep)
         self.assertTrue(ok["passed"])
         self.assertEqual(ok["summary"]["known_gaps"], 0)
         self.assertEqual(ok["summary"]["regressions"], 0)
 
-        reg = json.loads(json.dumps(moss_rep))
+        reg = json.loads(json.dumps(elysia_rep))
         for c in reg["cases"]:
             if c["name"] == "ntsync_sem_create_post_wait":
                 c["status"] = "fail"
-        bad = abi.compare_with_ratchet(reg, ratchet, linux_report=moss_rep)
+        bad = abi.compare_with_ratchet(reg, ratchet, linux_report=elysia_rep)
         self.assertFalse(bad["passed"])
         self.assertEqual(bad["summary"]["regressions"], 1)
 
-        reg_skip = json.loads(json.dumps(moss_rep))
+        reg_skip = json.loads(json.dumps(elysia_rep))
         for c in reg_skip["cases"]:
             if c["name"] == "drm_card0_dumb_buffer_or_skip":
                 c["status"] = "fail"
-        bad_skip = abi.compare_with_ratchet(reg_skip, ratchet, linux_report=moss_rep)
+        bad_skip = abi.compare_with_ratchet(reg_skip, ratchet, linux_report=elysia_rep)
         self.assertFalse(bad_skip["passed"])
         self.assertEqual(bad_skip["summary"]["regressions"], 1)
 

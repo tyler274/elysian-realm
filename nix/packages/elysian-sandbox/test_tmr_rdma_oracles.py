@@ -100,7 +100,7 @@ class RdmaOracleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rdma.parse_perftest("no results here\n")
 
-    def test_missing_moss_metric_fails(self):
+    def test_missing_elysia_metric_fails(self):
         linux = rdma.parse_perftest(rdma.SAMPLE_WRITE_LAT)
         self.assertEqual(rdma.compare_perf("x", linux, {}, 0.25).status, "FAIL")
 

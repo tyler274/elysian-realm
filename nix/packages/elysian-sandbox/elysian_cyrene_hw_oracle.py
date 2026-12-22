@@ -2,14 +2,14 @@
 """Cyrene hardware matrix & source-coverage oracle (`.#elysian-cyrene-hw-oracle`, DAB-215).
 
 Checks Cyrene's pinned PCIe, USB, HID, audio, media, wireless, GPU, storage, and
-platform hardware matrix (`M6.8a`–`M6.8f`) directly against a `moss-kernel`
+platform hardware matrix (`M6.8a`–`M6.8f`) directly against a `elysia`
 source tree, optionally inspects local `qemu-system-x86_64 -M q35` device
 emulation support, and emits structured JSON for `.#elysian-assurance-gate`.
 
 Verification tiers are strictly separated and never conflated:
-  static_source_matrix   VID:PID / ACPI ID / quirk token checks in `moss-kernel`
+  static_source_matrix   VID:PID / ACPI ID / quirk token checks in `elysia`
   emulated_qemu_q35      local QEMU q35 topology/device-model probe (no HW claims)
-  emulated_qemu_q35_boot headless QEMU q35 Moss guest boot + serial marker check
+  emulated_qemu_q35_boot headless QEMU q35 Elysia guest boot + serial marker check
   bare_metal_cyrene      sysfs inventory & driver binding check (`unverified` if omitted)
 """
 
@@ -385,13 +385,13 @@ def _contains_token(text: str, token: str) -> bool:
     return re.search(pattern, text, re.IGNORECASE) is not None
 
 
-def check_entry_against_source(entry: HardwareEntry, moss_root: Path) -> dict:
+def check_entry_against_source(entry: HardwareEntry, elysia_root: Path) -> dict:
     existing_files: list[str] = []
     missing_files: list[str] = []
     combined_parts: list[str] = []
 
     for rel in entry.source_files:
-        path = moss_root / rel
+        path = elysia_root / rel
         if path.is_file():
             existing_files.append(rel)
             combined_parts.append(path.read_text(encoding="utf-8", errors="replace"))
@@ -443,15 +443,15 @@ def check_entry_against_source(entry: HardwareEntry, moss_root: Path) -> dict:
 
 
 def check_matrix(
-    moss_root: Path,
+    elysia_root: Path,
     matrix: Sequence[HardwareEntry] = CYRENE_HARDWARE_MATRIX,
     *,
     strict_gaps: bool = False,
 ) -> dict:
-    if not moss_root.is_dir():
-        raise FileNotFoundError(f"moss-kernel directory does not exist: {moss_root}")
+    if not elysia_root.is_dir():
+        raise FileNotFoundError(f"elysia directory does not exist: {elysia_root}")
 
-    results = [check_entry_against_source(entry, moss_root) for entry in matrix]
+    results = [check_entry_against_source(entry, elysia_root) for entry in matrix]
     counts = {"pass": 0, "expected_gap": 0, "fail": 0}
     gaps: list[dict] = []
     for item in results:
@@ -473,7 +473,7 @@ def check_matrix(
 
     return {
         "verdict": verdict,
-        "moss_kernel_path": str(moss_root),
+        "elysia_kernel_path": str(elysia_root),
         "counts": counts,
         "total": len(results),
         "devices": results,
@@ -549,7 +549,7 @@ QEMU_BOOT_MARKER_PATTERNS: tuple[tuple[str, str], ...] = (
     ("nvme", r"nvme:\s+attached\s+nvme\d+n\d+"),
     ("xhci", r"pcie:\s+\S+\s+\S+\s+class=0c\.03\.30\b"),
     ("hda", r"pcie:\s+\S+\s+\S+\s+class=04\.03\.[0-9a-f]{2}\b"),
-    ("kernel_boot", r"MOSS_NVME_GPU_SMOKE_PASS"),
+    ("kernel_boot", r"ELYSIA_NVME_GPU_SMOKE_PASS"),
 )
 
 QEMU_BOOT_DISK_BYTES = 64 * 1024 * 1024
@@ -765,7 +765,7 @@ def probe_qemu_q35_boot(
                         break
                     try:
                         chunk = serial_file.read_text(encoding="utf-8", errors="replace")
-                        if "MOSS_NVME_GPU_SMOKE_PASS" in chunk:
+                        if "ELYSIA_NVME_GPU_SMOKE_PASS" in chunk:
                             break
                     except OSError:
                         pass
@@ -1059,7 +1059,7 @@ def build_report(
         "devices": matrix_result["devices"] if matrix_result is not None else [],
     }
     if matrix_result is not None:
-        report["moss_kernel_path"] = matrix_result["moss_kernel_path"]
+        report["elysia_kernel_path"] = matrix_result["elysia_kernel_path"]
     if qemu_result is not None:
         report["qemu_q35_probe"] = qemu_result
     if qemu_boot_result is not None:
@@ -1085,12 +1085,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--check-matrix",
         action="store_true",
-        help="Verify pinned Cyrene VID:PID, ACPI ID, and quirk coverage against --moss-kernel.",
+        help="Verify pinned Cyrene VID:PID, ACPI ID, and quirk coverage against --elysia.",
     )
     ap.add_argument(
-        "--moss-kernel",
-        default=os.environ.get("ELYSIAN_MOSS_KERNEL_DIR"),
-        help="Path to moss-kernel source tree (or ELYSIAN_MOSS_KERNEL_DIR).",
+        "--elysia",
+        dest="elysia_kernel",
+        default=os.environ.get("ELYSIAN_ELYSIA_KERNEL_DIR"),
+        help="Path to elysia source tree (or ELYSIAN_ELYSIA_KERNEL_DIR).",
     )
     ap.add_argument(
         "--qemu-topology-check",
@@ -1100,7 +1101,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--qemu-boot-kernel",
         default=None,
-        help="Boot a Moss x86_64 kernel image under headless QEMU q35 and verify serial boot markers.",
+        help="Boot an Elysia x86_64 kernel image under headless QEMU q35 and verify serial boot markers.",
     )
     ap.add_argument(
         "--qemu-boot-timeout",
@@ -1182,11 +1183,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     matrix_result: dict | None = None
     if args.check_matrix:
-        if not args.moss_kernel:
-            print("ERROR: --check-matrix requires --moss-kernel PATH (or ELYSIAN_MOSS_KERNEL_DIR)", file=sys.stderr)
+        if not args.elysia_kernel:
+            print("ERROR: --check-matrix requires --elysia PATH (or ELYSIAN_ELYSIA_KERNEL_DIR)", file=sys.stderr)
             return EXIT_FAIL
         try:
-            matrix_result = check_matrix(Path(args.moss_kernel), strict_gaps=args.strict_gaps)
+            matrix_result = check_matrix(Path(args.elysia_kernel), strict_gaps=args.strict_gaps)
         except FileNotFoundError as err:
             print(f"ERROR: {err}", file=sys.stderr)
             return EXIT_FAIL

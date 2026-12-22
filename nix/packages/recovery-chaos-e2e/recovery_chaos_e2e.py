@@ -74,7 +74,7 @@ FORBIDDEN_EXACT_OR_PREFIXES: tuple[str, ...] = (
 )
 
 PROTECTED_CHECKOUT_NAMES: tuple[str, ...] = (
-    "moss-kernel",
+    "elysia",
     "sprout",
     "nixos",
     "elysian-realm",

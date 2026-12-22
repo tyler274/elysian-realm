@@ -15,8 +15,8 @@ SAMPLE_LINUX = (
     '{"name":"nx_and_guard_page_fault_isolation","category":"mm","status":"pass","errno":0,"signal":0,"detail":"ok"}]}\n'
 )
 
-SAMPLE_MOSS = (
-    'ELYSIAN_REDTEAM_JSON={"sysname":"Moss","release":"6.12.0","machine":"x86_64","passed":2,"total":2,"cases":['
+SAMPLE_ELYSIA = (
+    'ELYSIAN_REDTEAM_JSON={"sysname":"Elysia","release":"6.12.0","machine":"x86_64","passed":2,"total":2,"cases":['
     '{"name":"uaccess_noncanonical_and_kernel_ptr_efault","category":"uaccess","status":"pass","errno":0,"signal":0,"detail":"ok"},'
     '{"name":"nx_and_guard_page_fault_isolation","category":"mm","status":"pass","errno":0,"signal":0,"detail":"ok"}]}\n'
 )
@@ -25,15 +25,15 @@ SAMPLE_MOSS = (
 class RedteamTests(unittest.TestCase):
     def test_parse_and_ratchet_regression_detection(self):
         lin = crt.parse_redteam_json(SAMPLE_LINUX)
-        moss = crt.parse_redteam_json(SAMPLE_MOSS)
-        assert lin is not None and moss is not None
+        elysia = crt.parse_redteam_json(SAMPLE_ELYSIA)
+        assert lin is not None and elysia is not None
 
-        ratchet = crt.build_ratchet_payload(moss, lin)
-        ok = crt.compare_with_ratchet(moss, ratchet, linux_report=lin)
+        ratchet = crt.build_ratchet_payload(elysia, lin)
+        ok = crt.compare_with_ratchet(elysia, ratchet, linux_report=lin)
         self.assertTrue(ok["passed"])
         self.assertEqual(ok["summary"]["regressions"], 0)
 
-        regressed = json.loads(json.dumps(moss))
+        regressed = json.loads(json.dumps(elysia))
         regressed["cases"][0]["status"] = "fail"
         bad = crt.compare_with_ratchet(regressed, ratchet, linux_report=lin)
         self.assertFalse(bad["passed"])
@@ -46,8 +46,8 @@ class RedteamTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             guest = Path(td) / "guest"
             guest.mkdir()
-            moss = Path(td) / "moss.elf"
-            rootfs = Path(td) / "moss.ext4"
+            elysia = Path(td) / "elysia.elf"
+            rootfs = Path(td) / "elysia.ext4"
             buf = io.StringIO()
             with redirect_stdout(buf):
                 rc = crt.main(
@@ -55,10 +55,10 @@ class RedteamTests(unittest.TestCase):
                         "--diff",
                         "--guest-dir",
                         str(guest),
-                        "--moss-rootfs",
+                        "--elysia-rootfs",
                         str(rootfs),
                         "--kernel",
-                        str(moss),
+                        str(elysia),
                         "--dry-run",
                     ]
                 )
@@ -66,7 +66,7 @@ class RedteamTests(unittest.TestCase):
             plan = json.loads(buf.getvalue())
             self.assertTrue(plan["dry_run"])
             self.assertTrue(plan["run_linux"])
-            self.assertTrue(plan["run_moss"])
+            self.assertTrue(plan["run_elysia"])
 
             bdir = Path(td) / "repro"
             ns = crt.build_parser().parse_args(["--linux-oracle", "--repro-bundle", str(bdir), "--archive-always"])
@@ -84,21 +84,21 @@ class RedteamTests(unittest.TestCase):
                         "--diff",
                         "--guest-dir",
                         str(guest),
-                        "--moss-rootfs",
+                        "--elysia-rootfs",
                         str(rootfs),
                         "--kernel",
-                        str(moss),
+                        str(elysia),
                         "--dry-run",
                     ]
                 )
             self.assertEqual(rc_rt, 0)
             plan_rt = json.loads(buf_rt.getvalue())
             self.assertIn("elysian_race_torture=1", plan_rt["linux_command"])
-            self.assertIn("elysian_race_torture=1", plan_rt["moss_command"])
+            self.assertIn("elysian_race_torture=1", plan_rt["elysia_command"])
 
-            # Verify failing Moss --race-torture case fails closed (no silent false-pass)
-            fail_moss = {
-                "sysname": "Moss",
+            # Verify failing Elysia --race-torture case fails closed (no silent false-pass)
+            fail_elysia = {
+                "sysname": "Elysia",
                 "release": "6.12.0",
                 "machine": "x86_64",
                 "passed": 0,
@@ -106,16 +106,16 @@ class RedteamTests(unittest.TestCase):
                 "cases": [{"name": "race_mmap_mprotect_munmap_torture", "category": "mm", "status": "fail", "errno": 0, "signal": 14, "detail": "child killed by signal 14"}],
             }
             lin_ok = {"sysname": "Linux", "release": "6.18.67", "machine": "x86_64", "passed": 1, "total": 1, "cases": [{"name": "race_mmap_mprotect_munmap_torture", "category": "mm", "status": "pass", "errno": 0, "signal": 0, "detail": "ok"}]}
-            rt_ratchet = {"cases": {c["name"]: "pass" for c in fail_moss["cases"]}}
-            res_fail = crt.compare_with_ratchet(fail_moss, rt_ratchet, linux_report=lin_ok)
+            rt_ratchet = {"cases": {c["name"]: "pass" for c in fail_elysia["cases"]}}
+            res_fail = crt.compare_with_ratchet(fail_elysia, rt_ratchet, linux_report=lin_ok)
             self.assertFalse(res_fail["passed"])
             self.assertEqual(res_fail["summary"]["regressions"], 1)
 
     def test_race_torture_keeps_its_own_skip_policy(self):
         case = "race_mmap_mprotect_munmap_torture"
-        moss = {"passed": 1, "total": 1, "cases": [{"name": case, "status": "pass"}]}
+        elysia = {"passed": 1, "total": 1, "cases": [{"name": case, "status": "pass"}]}
         linux = {"passed": 0, "total": 1, "cases": [{"name": case, "status": "skip"}]}
-        diff = crt.compare_with_ratchet(moss, {"cases": {case: "pass"}}, linux, race_torture=True)
+        diff = crt.compare_with_ratchet(elysia, {"cases": {case: "pass"}}, linux, race_torture=True)
         self.assertTrue(diff["passed"])
 
     def test_repo_security_ratchet_valid(self):

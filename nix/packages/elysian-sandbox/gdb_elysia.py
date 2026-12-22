@@ -1,14 +1,14 @@
-"""GDB Python helper extension for debugging moss-kernel (x86_64).
+"""GDB Python helper extension for debugging elysia (x86_64).
 
 Usage inside GDB:
-    source packages/elysian-sandbox/gdb_moss.py
+    source packages/elysian-sandbox/gdb_elysia.py
 
 Registered commands:
-    moss-cpu                         Dump CPU control regs, GSBASE, and CpuLocal fields
-    moss-walk <va> [cr3] [dm_base]   Walk 4-level x86_64 page tables for <va>
-    moss-fault [err_code]            Decode x86_64 #PF error bits and walk $cr2
-    moss-bt [max_frames]             Walk $rbp frame-pointer chain with symbol lookup
-    moss-heap                        Inspect ElyMalloc / kernel heap debug symbols
+    elysia-cpu                         Dump CPU control regs, GSBASE, and CpuLocal fields
+    elysia-walk <va> [cr3] [dm_base]   Walk 4-level x86_64 page tables for <va>
+    elysia-fault [err_code]            Decode x86_64 #PF error bits and walk $cr2
+    elysia-bt [max_frames]             Walk $rbp frame-pointer chain with symbol lookup
+    elysia-heap                        Inspect ElyMalloc / kernel heap debug symbols
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from typing import Callable
 DEFAULT_DIRECT_MAP_BASE = 0xFFFF_8000_0000_0000
 PTE_ADDR_MASK = 0x000F_FFFF_FFFF_F000
 
-# Moss CpuLocal 64-bit field offsets (x86_64, src/arch/x86_64/percpu.rs const assertions)
+# Elysia CpuLocal 64-bit field offsets (x86_64, src/arch/x86_64/percpu.rs const assertions)
 CPULOCAL_OFFSETS = {
     "self_ptr": 0,
     "cpu_id": 8,
@@ -216,11 +216,11 @@ if gdb is not None:
 
         return reader
 
-    class MossCpuCmd(gdb.Command):
-        """Dump x86_64 CPU control registers, GSBASE, and Moss CpuLocal fields."""
+    class ElysiaCpuCmd(gdb.Command):
+        """Dump x86_64 CPU control registers, GSBASE, and Elysia CpuLocal fields."""
 
         def __init__(self) -> None:
-            super().__init__("moss-cpu", gdb.COMMAND_STATUS)
+            super().__init__("elysia-cpu", gdb.COMMAND_STATUS)
 
         def invoke(self, arg: str, from_tty: bool) -> None:
             for reg in ("rip", "rsp", "rbp", "rflags", "cr0", "cr2", "cr3", "cr4", "efer", "gs_base", "kernel_gs_base"):
@@ -247,16 +247,16 @@ if gdb is not None:
                     except gdb.error:
                         print(f"    +{off:3d} {field:18s} = <unreadable>")
 
-    class MossWalkCmd(gdb.Command):
-        """Walk 4-level x86_64 page tables: moss-walk <va> [cr3] [direct_map_base]."""
+    class ElysiaWalkCmd(gdb.Command):
+        """Walk 4-level x86_64 page tables: elysia-walk <va> [cr3] [direct_map_base]."""
 
         def __init__(self) -> None:
-            super().__init__("moss-walk", gdb.COMMAND_DATA)
+            super().__init__("elysia-walk", gdb.COMMAND_DATA)
 
         def invoke(self, arg: str, from_tty: bool) -> None:
             argv = gdb.string_to_argv(arg)
             if not argv:
-                print("Usage: moss-walk <va> [cr3] [direct_map_base]")
+                print("Usage: elysia-walk <va> [cr3] [direct_map_base]")
                 return
             va = int(gdb.parse_and_eval(argv[0])) & 0xFFFF_FFFF_FFFF_FFFF
             cr3 = int(gdb.parse_and_eval(argv[1])) if len(argv) > 1 else (_read_reg("cr3") or 0)
@@ -264,11 +264,11 @@ if gdb is not None:
             res = walk_page_table(va, cr3, _make_phys_reader(dm))
             print(format_walk_result(res))
 
-    class MossFaultCmd(gdb.Command):
-        """Decode #PF error code and walk $cr2: moss-fault [err_code]."""
+    class ElysiaFaultCmd(gdb.Command):
+        """Decode #PF error code and walk $cr2: elysia-fault [err_code]."""
 
         def __init__(self) -> None:
-            super().__init__("moss-fault", gdb.COMMAND_DATA)
+            super().__init__("elysia-fault", gdb.COMMAND_DATA)
 
         def invoke(self, arg: str, from_tty: bool) -> None:
             argv = gdb.string_to_argv(arg)
@@ -281,11 +281,11 @@ if gdb is not None:
                 res = walk_page_table(cr2, cr3, _make_phys_reader(DEFAULT_DIRECT_MAP_BASE))
                 print(format_walk_result(res))
 
-    class MossBtCmd(gdb.Command):
-        """Walk x86_64 frame-pointer ($rbp) backtrace safely: moss-bt [max_frames]."""
+    class ElysiaBtCmd(gdb.Command):
+        """Walk x86_64 frame-pointer ($rbp) backtrace safely: elysia-bt [max_frames]."""
 
         def __init__(self) -> None:
-            super().__init__("moss-bt", gdb.COMMAND_STACK)
+            super().__init__("elysia-bt", gdb.COMMAND_STACK)
 
         def invoke(self, arg: str, from_tty: bool) -> None:
             argv = gdb.string_to_argv(arg)
@@ -316,15 +316,15 @@ if gdb is not None:
                 print(f"#{idx:<2d} 0x{ret_rip:016x}  {sym(ret_rip)}")
                 rbp = next_rbp
 
-    class MossHeapCmd(gdb.Command):
+    class ElysiaHeapCmd(gdb.Command):
         """Inspect ElyMalloc / kernel allocator symbols if present in ELF."""
 
         def __init__(self) -> None:
-            super().__init__("moss-heap", gdb.COMMAND_DATA)
+            super().__init__("elysia-heap", gdb.COMMAND_DATA)
 
         def invoke(self, arg: str, from_tty: bool) -> None:
             candidates = (
-                "moss::memory::heap::ALLOCATOR",
+                "elysia::memory::heap::ALLOCATOR",
                 "elymalloc_core::os::kernel::HOOKS",
                 "elymalloc_core::os::kernel::VA_BASE",
             )
@@ -339,9 +339,9 @@ if gdb is not None:
             if not found:
                 print("  No ElyMalloc debug symbols resolved (build kernel with debug info).")
 
-    MossCpuCmd()
-    MossWalkCmd()
-    MossFaultCmd()
-    MossBtCmd()
-    MossHeapCmd()
-    print("Loaded gdb_moss.py commands: moss-cpu, moss-walk, moss-fault, moss-bt, moss-heap")
+    ElysiaCpuCmd()
+    ElysiaWalkCmd()
+    ElysiaFaultCmd()
+    ElysiaBtCmd()
+    ElysiaHeapCmd()
+    print("Loaded gdb_elysia.py commands: elysia-cpu, elysia-walk, elysia-fault, elysia-bt, elysia-heap")

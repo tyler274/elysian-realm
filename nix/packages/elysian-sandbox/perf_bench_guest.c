@@ -2,7 +2,7 @@
  * Elysian M7.6c Differential Performance Benchmark Guest (`elysian-perf-bench-guest`).
  *
  * 100% static musl x86_64 binary running identically in Firecracker Linux and
- * Firecracker Moss, measuring:
+ * Firecracker Elysia, measuring:
  *   - boot_to_pid1_ms
  *   - getpid_ns
  *   - pipe_ctx_switch_us
@@ -10,7 +10,7 @@
  *   - mmap_pagefault_us
  *   - tmpfs_io_mb_s & fsync_us
  *   - cyclictest (p50_us, p99_us, p999_us)
- *   - segv_checkpoint_ns (Moss SafeResumeCheckpoint / Linux SIGSEGV fallback)
+ *   - segv_checkpoint_ns (Elysia SafeResumeCheckpoint / Linux SIGSEGV fallback)
  *
  * Fails closed (`ELYSIAN_FC_EXIT=1`) on any syscall error or short I/O so
  * failing operations cannot report artificially fast latencies.
@@ -33,8 +33,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define PR_MOSS_SET_FAULT_POLICY 0x4d4f5353UL
-#define PR_MOSS_GET_FAULT_POLICY 0x4d4f5354UL
+#define PR_ELYSIA_SET_FAULT_POLICY 0x4d4f5353UL
+#define PR_ELYSIA_GET_FAULT_POLICY 0x4d4f5354UL
 
 static int fail_out(const char *msg) {
     fprintf(stderr, "PERF_BENCH_FAIL: %s (errno=%d)\n", msg, errno);
@@ -230,10 +230,10 @@ int main(int argc, char **argv) {
 
     /* 7. segv_checkpoint_ns */
     errno = 0;
-    int moss_fp = (prctl((int)PR_MOSS_GET_FAULT_POLICY, 0UL, 0UL, 0UL, 0UL) >= 0);
+    int elysia_fp = (prctl((int)PR_ELYSIA_GET_FAULT_POLICY, 0UL, 0UL, 0UL, 0UL) >= 0);
     double segv_ns = 0.0;
     const int segv_iters = 50;
-    if (moss_fp) {
+    if (elysia_fp) {
         void *p = mmap(NULL, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (p == MAP_FAILED) {
             return fail_out("segv mmap failed");
@@ -248,13 +248,13 @@ int main(int argc, char **argv) {
             __asm__ volatile(
                 "syscall"
                 : "=a"(rc)
-                : "a"(157L), "D"(PR_MOSS_SET_FAULT_POLICY), "S"(3UL), "d"(0UL), "r"(r10), "r"(r8)
+                : "a"(157L), "D"(PR_ELYSIA_SET_FAULT_POLICY), "S"(3UL), "d"(0UL), "r"(r10), "r"(r8)
                 : "rcx", "r11", "memory"
             );
 #endif
             if (rc < 0) {
                 munmap(p, 4096);
-                return fail_out("PR_MOSS_SET_FAULT_POLICY failed");
+                return fail_out("PR_ELYSIA_SET_FAULT_POLICY failed");
             }
             if (rc == 0) {
                 volatile uint8_t *vp = (volatile uint8_t *)p;
@@ -317,22 +317,22 @@ int main(int argc, char **argv) {
     memset(&uts, 0, sizeof(uts));
     uname(&uts);
 
-    /* 8. Lightweight telemetry surface probe (/proc/moss_trace MOSSTRC1, /proc/moss_wire, perf_event_open) */
-    const char *moss_trace_magic = "null";
-    int mt_fd = open("/proc/moss_trace", O_RDONLY | O_CLOEXEC);
+    /* 8. Lightweight telemetry surface probe (/proc/elysia_trace ELYSIATRC1, /proc/elysia_wire, perf_event_open) */
+    const char *elysia_trace_magic = "null";
+    int mt_fd = open("/proc/elysia_trace", O_RDONLY | O_CLOEXEC);
     if (mt_fd >= 0) {
         char hdr[8] = {0};
         ssize_t rn = read(mt_fd, hdr, sizeof(hdr));
         close(mt_fd);
-        moss_trace_magic = (rn == 8 && memcmp(hdr, "MOSSTRC1", 8) == 0) ? "true" : "false";
+        elysia_trace_magic = (rn == 8 && memcmp(hdr, "ELYSIATRC1", 8) == 0) ? "true" : "false";
     }
-    const char *moss_wire_present = "null";
-    int mw_fd = open("/proc/moss_wire", O_RDONLY | O_CLOEXEC);
+    const char *elysia_wire_present = "null";
+    int mw_fd = open("/proc/elysia_wire", O_RDONLY | O_CLOEXEC);
     if (mw_fd >= 0) {
         char wbuf[16] = {0};
         ssize_t wn = read(mw_fd, wbuf, sizeof(wbuf));
         close(mw_fd);
-        moss_wire_present = (wn > 0) ? "true" : "false";
+        elysia_wire_present = (wn > 0) ? "true" : "false";
     }
     uint8_t pe_attr[136];
     memset(pe_attr, 0, sizeof(pe_attr));
@@ -355,8 +355,8 @@ int main(int argc, char **argv) {
         "\"fork_exec_us\":%.2f,\"mmap_pagefault_us\":%.2f,"
         "\"tmpfs_io_mb_s\":%.2f,\"fsync_us\":%.2f,"
         "\"cyclictest\":{\"p50_us\":%llu,\"p99_us\":%llu,\"p999_us\":%llu},"
-        "\"segv_checkpoint\":{\"moss_supported\":%s,\"latency_ns\":%.2f},"
-        "\"telemetry\":{\"moss_trace_magic\":%s,\"moss_wire_present\":%s,\"perf_event_open_ok\":%s}}\n",
+        "\"segv_checkpoint\":{\"elysia_supported\":%s,\"latency_ns\":%.2f},"
+        "\"telemetry\":{\"elysia_trace_magic\":%s,\"elysia_wire_present\":%s,\"perf_event_open_ok\":%s}}\n",
         uts.sysname,
         uts.release,
         boot_to_pid1_ms,
@@ -369,10 +369,10 @@ int main(int argc, char **argv) {
         (unsigned long long)cyc_p50,
         (unsigned long long)cyc_p99,
         (unsigned long long)cyc_p999,
-        moss_fp ? "true" : "false",
+        elysia_fp ? "true" : "false",
         segv_ns,
-        moss_trace_magic,
-        moss_wire_present,
+        elysia_trace_magic,
+        elysia_wire_present,
         pe_ok ? "true" : "false"
     );
     printf("ELYSIAN_FC_EXIT=0\n");

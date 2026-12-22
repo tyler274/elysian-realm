@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""QEMU q35 PCIe + NVMe + virtio-gpu + virtio-blk + GDB debug harness for Moss.
+"""QEMU q35 PCIe + NVMe + virtio-gpu + virtio-blk + GDB debug harness for Elysia.
 
 Complements Firecracker for hardware/driver bring-up (PCIe ECAM, NVMe, virtio-gpu,
-USB xHCI/HID, and interactive GDB sessions with `gdb_moss.py`).
+USB xHCI/HID, and interactive GDB sessions with `gdb_elysia.py`).
 """
 
 from __future__ import annotations
@@ -320,7 +320,7 @@ def build_gdb_attach_hint(kernel: Path, gdb_script: Path, gdb_port: int) -> str:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--kernel", default=None, help="Path to kernel ELF (e.g. moss x86_64 ELF)")
+    ap.add_argument("--kernel", default=None, help="Path to kernel ELF (e.g. elysia x86_64 ELF)")
     ap.add_argument("--initrd", help="Optional initramfs path")
     ap.add_argument("--rw-rootfs", help="Optional writable ext4 rootfs image attached via virtio-blk-pci")
     ap.add_argument(
@@ -364,20 +364,20 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--vcpus", type=int, default=4)
     ap.add_argument("--mem-mib", type=int, default=512)
     ap.add_argument(
-        "--moss-pcie-test",
+        "--elysia-pcie-test",
         action="store_true",
         help=(
-            "M6.4a Moss PCIe/NVMe/virtio-gpu/xHCI smoke preset: enables q35 PCIe "
+            "M6.4a Elysia PCIe/NVMe/virtio-gpu/xHCI smoke preset: enables q35 PCIe "
             "root ports + ephemeral 64M NVMe + virtio-gpu-pci + qemu-xhci, appends "
             "--pcie-smoke to boot args, and runs automated sentinel/timeout/symbolizer "
             "capture unless --gdb is also passed"
         ),
     )
     ap.add_argument(
-        "--moss-nvme-gpu-test",
+        "--elysia-nvme-gpu-test",
         action="store_true",
         help=(
-            "M6.4a/M6.4c/RT-M4 Moss NVMe + virtio-gpu + AMD-Vi IOMMU preset: enables "
+            "M6.4a/M6.4c/RT-M4 Elysia NVMe + virtio-gpu + AMD-Vi IOMMU preset: enables "
             "q35 split irqchip + amd-iommu + PCIe root ports + ephemeral 64M NVMe + "
             "virtio-gpu-pci + qemu-xhci, appends --nvme-gpu-smoke to boot args, and "
             "runs automated sentinel/timeout/symbolizer capture unless --gdb is passed"
@@ -385,18 +385,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--gpu-input-oracle",
-        "--moss-drm-uinput-test",
+        "--elysia-drm-uinput-test",
         dest="gpu_input_oracle",
         action="store_true",
         help=(
             "M6.4c/M6.4d DRM/KMS + uinput/evdev live QEMU q35 + virtio-gpu-pci oracle: "
-            "use with --linux-oracle (Linux 6.18.67) or --kernel <moss.elf>"
+            "use with --linux-oracle (Linux 6.18.67) or --kernel <elysia.elf>"
         ),
     )
     ap.add_argument(
         "--elysia-zfs-boot-test",
-        "--moss-zfs-boot-test",
-        dest="moss_zfs_boot_test",
+        "--elysia-zfs-boot-test",
+        dest="elysia_zfs_boot_test",
         action="store_true",
         help=(
             "ZFS-M3b live QEMU ZFS mount/boot test: attaches --zfs-disk (or generates "
@@ -407,9 +407,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--zfs-rw",
         action="store_true",
-        help="With --elysia-zfs-boot-test (alias --moss-zfs-boot-test), write+fsync a file at /zfs and verify the mutated image via elysian-zfs-oracle verify-image",
+        help="With --elysia-zfs-boot-test (alias --elysia-zfs-boot-test), write+fsync a file at /zfs and verify the mutated image via elysian-zfs-oracle verify-image",
     )
-    ap.add_argument("--zfs-boot-moss-rootfs", default=os.environ.get("ELYSIAN_ZFS_BOOT_MOSS_ROOTFS"))
+    ap.add_argument("--zfs-boot-elysia-rootfs", default=os.environ.get("ELYSIAN_ZFS_BOOT_ELYSIA_ROOTFS"))
     ap.add_argument(
         "--zfs-oracle-bin",
         default=os.environ.get("ELYSIAN_ZFS_ORACLE_BIN", "elysian-zfs-oracle"),
@@ -421,7 +421,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Use pinned Linux 6.18.67 guest with --gpu-input-oracle instead of --kernel",
     )
     ap.add_argument("--gpu-input-guest", default=os.environ.get("ELYSIAN_GPU_INPUT_GUEST"))
-    ap.add_argument("--gpu-input-moss-rootfs", default=os.environ.get("ELYSIAN_GPU_INPUT_MOSS_ROOTFS"))
+    ap.add_argument("--gpu-input-elysia-rootfs", default=os.environ.get("ELYSIAN_GPU_INPUT_ELYSIA_ROOTFS"))
     ap.add_argument(
         "--kvm-vmm-test",
         action="store_true",
@@ -430,15 +430,15 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--nested-vmm-test",
         action="store_true",
-        help="M8.5 Nested VMM oracle: boots L0 QEMU with +svm + nested=1, launches L2 KVM guest from L1 (Linux or --kernel <moss>)",
+        help="M8.5 Nested VMM oracle: boots L0 QEMU with +svm + nested=1, launches L2 KVM guest from L1 (Linux or --kernel <elysia>)",
     )
     ap.add_argument("--kvm-vmm-guest", default=os.environ.get("ELYSIAN_KVM_VMM_GUEST"))
-    ap.add_argument("--kvm-vmm-moss-rootfs", default=os.environ.get("ELYSIAN_KVM_VMM_MOSS_ROOTFS"))
-    ap.add_argument("--gdb", action="store_true", help="Attach GDB server (-gdb/-S) even with --moss-pcie-test")
+    ap.add_argument("--kvm-vmm-elysia-rootfs", default=os.environ.get("ELYSIAN_KVM_VMM_ELYSIA_ROOTFS"))
+    ap.add_argument("--gdb", action="store_true", help="Attach GDB server (-gdb/-S) even with --elysia-pcie-test")
     ap.add_argument("--gdb-port", type=int, default=1234)
     ap.add_argument("--no-wait", action="store_true", help="Start guest immediately without QEMU -S freeze")
     ap.add_argument("--no-kvm", action="store_true", help="Use TCG software emulation instead of KVM")
-    ap.add_argument("--timeout", type=float, default=30.0, help="Timeout in seconds for --moss-pcie-test smoke runs")
+    ap.add_argument("--timeout", type=float, default=30.0, help="Timeout in seconds for --elysia-pcie-test smoke runs")
     ap.add_argument("--sentinel", default=DEFAULT_SENTINEL, help=f"Exit sentinel for smoke mode (default: {DEFAULT_SENTINEL})")
     ap.add_argument("--expect-pattern", default=None, help="Optional regex required in smoke serial output")
     ap.add_argument("--log", default=None, help="Path to write captured serial log in smoke mode")
@@ -452,8 +452,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--kvm-device", default="/dev/kvm", help=argparse.SUPPRESS)
     ap.add_argument(
         "--gdb-script",
-        default=str(Path(__file__).resolve().with_name("gdb_moss.py")),
-        help="Path to gdb_moss.py helper script",
+        default=str(Path(__file__).resolve().with_name("gdb_elysia.py")),
+        help="Path to gdb_elysia.py helper script",
     )
     ap.add_argument("--dry-run", action="store_true", help="Print JSON command plan and exit 0")
     return ap
@@ -469,7 +469,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     boot_args = args.boot_args
     iommu = args.iommu if args.iommu is not None else "none"
 
-    if args.moss_pcie_test:
+    if args.elysia_pcie_test:
         virtio_gpu = True
         xhci = True
         if not args.nvme and not nvme_size:
@@ -477,7 +477,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if "--pcie-smoke" not in boot_args:
             boot_args = f"{boot_args} --pcie-smoke".strip()
 
-    if args.moss_nvme_gpu_test:
+    if args.elysia_nvme_gpu_test:
         virtio_gpu = True
         xhci = True
         if args.iommu is None:
@@ -489,7 +489,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     initrd_path = Path(args.initrd) if args.initrd else None
     rw_rootfs_path = Path(args.rw_rootfs) if args.rw_rootfs else None
-    stage_ro_moss_rootfs = False
+    stage_ro_elysia_rootfs = False
     cpu_features: str | None = None
 
     if args.kvm_vmm_test or args.nested_vmm_test:
@@ -499,9 +499,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.kernel:
             kernel = Path(args.kernel)
             if args.nested_vmm_test:
-                if rw_rootfs_path is None and args.kvm_vmm_moss_rootfs:
-                    rw_rootfs_path = Path(args.kvm_vmm_moss_rootfs)
-                    stage_ro_moss_rootfs = True
+                if rw_rootfs_path is None and args.kvm_vmm_elysia_rootfs:
+                    rw_rootfs_path = Path(args.kvm_vmm_elysia_rootfs)
+                    stage_ro_elysia_rootfs = True
                 for tok in ("init=/sbin/init", "--automount=/dev,devfs", "--automount=/proc,procfs"):
                     if tok not in boot_args:
                         boot_args = f"{boot_args} {tok}".strip()
@@ -525,9 +525,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 initrd_path = guest_dir / "initrd"
         else:
             kernel = Path(args.kernel)
-            if rw_rootfs_path is None and args.gpu_input_moss_rootfs:
-                rw_rootfs_path = Path(args.gpu_input_moss_rootfs)
-                stage_ro_moss_rootfs = True
+            if rw_rootfs_path is None and args.gpu_input_elysia_rootfs:
+                rw_rootfs_path = Path(args.gpu_input_elysia_rootfs)
+                stage_ro_elysia_rootfs = True
             if "--drm-uinput-smoke" not in boot_args:
                 boot_args = f"{boot_args} --drm-uinput-smoke".strip()
     else:
@@ -535,25 +535,25 @@ def main(argv: Sequence[str] | None = None) -> int:
             ap.error("--kernel is required unless --gpu-input-oracle --linux-oracle or --kvm-vmm-test is passed")
         kernel = Path(args.kernel)
 
-    if args.moss_zfs_boot_test:
+    if args.elysia_zfs_boot_test:
         for tok in ("init=/sbin/init", "--automount=/dev,devfs", "--automount=/proc,procfs", "--automount=/zfs,zfs"):
             if tok not in boot_args:
                 boot_args = f"{boot_args} {tok}".strip()
         if args.zfs_rw and "elysian_zfs_rw=1" not in boot_args:
             boot_args = f"{boot_args} elysian_zfs_rw=1".strip()
-        if rw_rootfs_path is None and args.zfs_boot_moss_rootfs:
-            rw_rootfs_path = Path(args.zfs_boot_moss_rootfs)
-            stage_ro_moss_rootfs = True
+        if rw_rootfs_path is None and args.zfs_boot_elysia_rootfs:
+            rw_rootfs_path = Path(args.zfs_boot_elysia_rootfs)
+            stage_ro_elysia_rootfs = True
 
     if args.extra_boot_args:
         boot_args = f"{boot_args} {args.extra_boot_args}".strip()
 
     smoke_mode = (
         args.smoke
-        or args.moss_pcie_test
-        or args.moss_nvme_gpu_test
+        or args.elysia_pcie_test
+        or args.elysia_nvme_gpu_test
         or args.gpu_input_oracle
-        or args.moss_zfs_boot_test
+        or args.elysia_zfs_boot_test
         or args.kvm_vmm_test
         or args.nested_vmm_test
     ) and not args.gdb
@@ -573,7 +573,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         zfs_path = Path(args.zfs_disk) if args.zfs_disk else None
         zfs_oracle_cmd: list[str] | None = None
-        if args.moss_zfs_boot_test and zfs_path is None:
+        if args.elysia_zfs_boot_test and zfs_path is None:
             if temp_dir is None:
                 temp_dir = tempfile.TemporaryDirectory(prefix="elysian-qemu-debug.")
             zfs_out_dir = Path(temp_dir.name) / "zfs-fixtures"
@@ -598,13 +598,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 os.chmod(staged_zfs, 0o600)
                 zfs_path = staged_zfs
 
-        if stage_ro_moss_rootfs and rw_rootfs_path is not None and not args.dry_run:
+        if stage_ro_elysia_rootfs and rw_rootfs_path is not None and not args.dry_run:
             if not rw_rootfs_path.is_file():
-                sys.stderr.write(f"elysian-qemu-debug: --gpu-input-moss-rootfs not found: {rw_rootfs_path}\n")
+                sys.stderr.write(f"elysian-qemu-debug: --gpu-input-elysia-rootfs not found: {rw_rootfs_path}\n")
                 return 2
             if temp_dir is None:
                 temp_dir = tempfile.TemporaryDirectory(prefix="elysian-qemu-debug.")
-            staged_rootfs = Path(temp_dir.name) / "gpu-input-moss-rootfs.ext4"
+            staged_rootfs = Path(temp_dir.name) / "gpu-input-elysia-rootfs.ext4"
             shutil.copyfile(rw_rootfs_path, staged_rootfs)
             os.chmod(staged_rootfs, 0o600)
             rw_rootfs_path = staged_rootfs
@@ -642,13 +642,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             elif args.kvm_vmm_test and smoke_mode:
                 mode_name = "kvm-vmm-test"
             elif args.gpu_input_oracle and smoke_mode:
-                mode_name = "gpu-input-oracle-linux" if (args.linux_oracle or not args.kernel) else "gpu-input-oracle-moss"
-            elif args.moss_zfs_boot_test and smoke_mode:
-                mode_name = "moss-zfs-boot-smoke"
-            elif args.moss_nvme_gpu_test and smoke_mode:
-                mode_name = "moss-nvme-gpu-smoke"
+                mode_name = "gpu-input-oracle-linux" if (args.linux_oracle or not args.kernel) else "gpu-input-oracle-elysia"
+            elif args.elysia_zfs_boot_test and smoke_mode:
+                mode_name = "elysia-zfs-boot-smoke"
+            elif args.elysia_nvme_gpu_test and smoke_mode:
+                mode_name = "elysia-nvme-gpu-smoke"
             elif smoke_mode:
-                mode_name = "moss-pcie-smoke"
+                mode_name = "elysia-pcie-smoke"
             else:
                 mode_name = "elysian-qemu-debug"
             payload: dict[str, object] = {
@@ -658,7 +658,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             if zfs_oracle_cmd is not None:
                 payload["zfs_oracle_generate"] = zfs_oracle_cmd
-            if args.moss_zfs_boot_test and args.zfs_rw and zfs_path is not None:
+            if args.elysia_zfs_boot_test and args.zfs_rw and zfs_path is not None:
                 payload["zfs_rw"] = True
                 payload["zfs_verify_image"] = [args.zfs_oracle_bin, "verify-image", str(zfs_path)]
             if zfs_path is not None:
@@ -715,12 +715,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if "KVM_VMM_PASS" not in serial_text and "KVM_VMM_SKIP" not in serial_text:
                     sys.stderr.write("elysian-qemu-debug: --kvm-vmm-test set but neither KVM_VMM_PASS nor KVM_VMM_SKIP observed\n")
                     return 1
-            if rc == 0 and args.moss_zfs_boot_test and args.zfs_rw:
+            if rc == 0 and args.elysia_zfs_boot_test and args.zfs_rw:
                 serial_text = log_path.read_text(encoding="utf-8", errors="replace")
-                if "MOSS_ZFS_RW_PASS" not in serial_text:
-                    sys.stderr.write("elysian-qemu-debug: --zfs-rw set but MOSS_ZFS_RW_PASS not observed in guest log\n")
+                if "ELYSIA_ZFS_RW_PASS" not in serial_text:
+                    sys.stderr.write("elysian-qemu-debug: --zfs-rw set but ELYSIA_ZFS_RW_PASS not observed in guest log\n")
                     return 1
-            if rc == 0 and args.moss_zfs_boot_test and args.zfs_rw and zfs_path is not None:
+            if rc == 0 and args.elysia_zfs_boot_test and args.zfs_rw and zfs_path is not None:
                 if shutil.which(args.zfs_oracle_bin) is None and not Path(args.zfs_oracle_bin).is_file():
                     sys.stderr.write(f"elysian-qemu-debug: elysian-zfs-oracle binary not found: {args.zfs_oracle_bin}\n")
                     return 125

@@ -1,4 +1,4 @@
-"""Offline unit tests for symbolize.py, elysian_qemu_debug.py, gdb_moss.py, and Firecracker auto-symbolization."""
+"""Offline unit tests for symbolize.py, elysian_qemu_debug.py, gdb_elysia.py, and Firecracker auto-symbolization."""
 
 from contextlib import redirect_stdout
 import io
@@ -11,7 +11,7 @@ import unittest
 
 import elysian_firecracker as cf
 import elysian_qemu_debug as cqd
-import gdb_moss as gm
+import gdb_elysia as gm
 import symbolize as sym
 
 
@@ -31,23 +31,23 @@ class SymbolizerTests(unittest.TestCase):
     def test_parse_llvm_gnu_style_with_inlines(self):
         addrs = ["0xffffffff80104abc", "0xffffffff80200100"]
         stdout = (
-            "moss::memory::fault::handle_pf\n"
+            "elysia::memory::fault::handle_pf\n"
             "src/arch/x86_64/memory/fault.rs:88\n"
-            "moss::exceptions::dispatch\n"
+            "elysia::exceptions::dispatch\n"
             "src/arch/x86_64/exceptions/mod.rs:210\n"
             "\n"
-            "moss::kmain\n"
+            "elysia::kmain\n"
             "src/main.rs:42\n"
         )
         parsed = sym.parse_gnu_symbolizer_output(addrs, stdout)
         self.assertEqual(len(parsed["0xffffffff80104abc"]), 2)
-        self.assertEqual(parsed["0xffffffff80104abc"][0].function, "moss::memory::fault::handle_pf")
+        self.assertEqual(parsed["0xffffffff80104abc"][0].function, "elysia::memory::fault::handle_pf")
         self.assertEqual(parsed["0xffffffff80200100"][0].location, "src/main.rs:42")
 
     def test_firecracker_auto_symbolizes_on_nonzero_exit(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            kernel = root / "moss.elf"
+            kernel = root / "elysia.elf"
             kernel.write_bytes(b"\x7fELF")
             fake_kvm = root / "kvm"
             fake_kvm.write_bytes(b"")
@@ -62,7 +62,7 @@ class SymbolizerTests(unittest.TestCase):
 
             fake_sym = root / "llvm-symbolizer"
             fake_sym.write_text(
-                "#!/usr/bin/env bash\nprintf 'moss::panic_handler\\nsrc/panic.rs:19\\n'\n",
+                "#!/usr/bin/env bash\nprintf 'elysia::panic_handler\\nsrc/panic.rs:19\\n'\n",
                 encoding="utf-8",
             )
             fake_sym.chmod(fake_sym.stat().st_mode | stat.S_IXUSR)
@@ -87,14 +87,14 @@ class SymbolizerTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             logged = log_path.read_text(encoding="utf-8")
             self.assertIn("SYMBOLIZED KERNEL ADDRESSES", logged)
-            self.assertIn("moss::panic_handler (src/panic.rs:19)", logged)
+            self.assertIn("elysia::panic_handler (src/panic.rs:19)", logged)
 
 
 class QemuDebugTests(unittest.TestCase):
     def test_qemu_debug_pcie_nvme_virtio_gpu_xhci_and_dry_run(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            kernel = root / "moss.elf"
+            kernel = root / "elysia.elf"
             ext4 = root / "rootfs.ext4"
             sqfs = root / "store.squashfs"
             for p in (kernel, ext4, sqfs):
@@ -133,12 +133,12 @@ class QemuDebugTests(unittest.TestCase):
             self.assertTrue(any("virtio-gpu-pci" in t for t in cmd))
             self.assertTrue(any("qemu-xhci" in t for t in cmd))
             self.assertTrue(any("readonly=on" in t for t in cmd))
-            self.assertIn("gdb_moss.py", data["gdb_attach"])
+            self.assertIn("gdb_elysia.py", data["gdb_attach"])
 
-    def test_moss_pcie_test_preset_smoke_and_gdb_modes(self):
+    def test_elysia_pcie_test_preset_smoke_and_gdb_modes(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            kernel = root / "moss.elf"
+            kernel = root / "elysia.elf"
             kernel.write_bytes(b"\x7fELF")
             fake_kvm = root / "kvm"
             fake_kvm.write_bytes(b"")
@@ -147,10 +147,10 @@ class QemuDebugTests(unittest.TestCase):
             # 1. Dry-run smoke mode enables NVMe + virtio-gpu + xHCI + --pcie-smoke without -S/-gdb
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = cqd.main(["--kernel", str(kernel), "--moss-pcie-test", "--dry-run"])
+                rc = cqd.main(["--kernel", str(kernel), "--elysia-pcie-test", "--dry-run"])
             self.assertEqual(rc, 0)
             smoke_plan = json.loads(buf.getvalue())
-            self.assertEqual(smoke_plan["mode"], "moss-pcie-smoke")
+            self.assertEqual(smoke_plan["mode"], "elysia-pcie-smoke")
             cmd = smoke_plan["command"]
             self.assertNotIn("-S", cmd)
             self.assertNotIn("-gdb", cmd)
@@ -162,7 +162,7 @@ class QemuDebugTests(unittest.TestCase):
             # 2. Dry-run with --gdb keeps full PCIe preset and adds -gdb + -S
             buf2 = io.StringIO()
             with redirect_stdout(buf2):
-                rc = cqd.main(["--kernel", str(kernel), "--moss-pcie-test", "--gdb", "--dry-run"])
+                rc = cqd.main(["--kernel", str(kernel), "--elysia-pcie-test", "--gdb", "--dry-run"])
             self.assertEqual(rc, 0)
             gdb_plan = json.loads(buf2.getvalue())
             self.assertEqual(gdb_plan["mode"], "elysian-qemu-debug")
@@ -172,7 +172,7 @@ class QemuDebugTests(unittest.TestCase):
             # 3. Mock QEMU smoke execution verifying sentinel + auto-symbolization on panic
             fake_qemu = root / "qemu-ok"
             fake_qemu.write_text(
-                "#!/usr/bin/env bash\necho 'MOSS_PCIE_OK nvme=1 virtio_gpu=1'\necho 'ELYSIAN_FC_EXIT=0'\n",
+                "#!/usr/bin/env bash\necho 'ELYSIA_PCIE_OK nvme=1 virtio_gpu=1'\necho 'ELYSIAN_FC_EXIT=0'\n",
                 encoding="utf-8",
             )
             fake_qemu.chmod(fake_qemu.stat().st_mode | stat.S_IXUSR)
@@ -180,33 +180,33 @@ class QemuDebugTests(unittest.TestCase):
                 [
                     "--kernel",
                     str(kernel),
-                    "--moss-pcie-test",
+                    "--elysia-pcie-test",
                     "--qemu-bin",
                     str(fake_qemu),
                     "--kvm-device",
                     str(fake_kvm),
                     "--expect-pattern",
-                    "MOSS_PCIE_OK",
+                    "ELYSIA_PCIE_OK",
                     "--log",
                     str(log_path),
                     "--quiet",
                 ]
             )
             self.assertEqual(rc, 0)
-            self.assertIn("MOSS_PCIE_OK", log_path.read_text(encoding="utf-8"))
+            self.assertIn("ELYSIA_PCIE_OK", log_path.read_text(encoding="utf-8"))
 
-    def test_moss_nvme_gpu_test_preset_enables_amd_iommu_nvme_gpu_and_gdb_mode(self):
+    def test_elysia_nvme_gpu_test_preset_enables_amd_iommu_nvme_gpu_and_gdb_mode(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            kernel = root / "moss.elf"
+            kernel = root / "elysia.elf"
             kernel.write_bytes(b"\x7fELF")
 
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = cqd.main(["--kernel", str(kernel), "--moss-nvme-gpu-test", "--dry-run"])
+                rc = cqd.main(["--kernel", str(kernel), "--elysia-nvme-gpu-test", "--dry-run"])
             self.assertEqual(rc, 0)
             plan = json.loads(buf.getvalue())
-            self.assertEqual(plan["mode"], "moss-nvme-gpu-smoke")
+            self.assertEqual(plan["mode"], "elysia-nvme-gpu-smoke")
             self.assertEqual(plan["iommu"], "amd")
             cmd = plan["command"]
             self.assertIn("q35,kernel-irqchip=split", cmd)
@@ -220,7 +220,7 @@ class QemuDebugTests(unittest.TestCase):
             buf2 = io.StringIO()
             with redirect_stdout(buf2):
                 rc = cqd.main(
-                    ["--kernel", str(kernel), "--moss-nvme-gpu-test", "--iommu", "intel", "--gdb", "--dry-run"]
+                    ["--kernel", str(kernel), "--elysia-nvme-gpu-test", "--iommu", "intel", "--gdb", "--dry-run"]
                 )
             self.assertEqual(rc, 0)
             plan2 = json.loads(buf2.getvalue())
@@ -232,7 +232,7 @@ class QemuDebugTests(unittest.TestCase):
     def test_zfs_disk_virtio_nvme_and_missing_path(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            kernel = root / "moss.elf"
+            kernel = root / "elysia.elf"
             zfs_img = root / "zpool.img"
             kernel.write_bytes(b"\x7fELF")
             zfs_img.write_bytes(b"")
@@ -311,30 +311,30 @@ class QemuDebugTests(unittest.TestCase):
             self.assertTrue(any("virtio-gpu-pci" in t for t in plan["command"]))
             self.assertNotIn("-S", plan["command"])
 
-            moss = root / "moss.elf"
-            moss_img = root / "moss.ext4"
+            elysia = root / "elysia.elf"
+            elysia_img = root / "elysia.ext4"
             buf2 = io.StringIO()
             with redirect_stdout(buf2):
                 rc = cqd.main(
                     [
-                        "--moss-drm-uinput-test",
+                        "--elysia-drm-uinput-test",
                         "--kernel",
-                        str(moss),
-                        "--gpu-input-moss-rootfs",
-                        str(moss_img),
+                        str(elysia),
+                        "--gpu-input-elysia-rootfs",
+                        str(elysia_img),
                         "--dry-run",
                     ]
                 )
             self.assertEqual(rc, 0)
             plan2 = json.loads(buf2.getvalue())
-            self.assertEqual(plan2["mode"], "gpu-input-oracle-moss")
+            self.assertEqual(plan2["mode"], "gpu-input-oracle-elysia")
             self.assertTrue(any("--drm-uinput-smoke" in t for t in plan2["command"]))
             self.assertTrue(any("virtio-gpu-pci" in t for t in plan2["command"]))
 
-            # Verify read-only 0444 --gpu-input-moss-rootfs is copied to a writable ephemeral file at runtime.
-            moss.write_bytes(b"\x7fELF")
-            moss_img.write_bytes(b"EXT4")
-            moss_img.chmod(0o444)
+            # Verify read-only 0444 --gpu-input-elysia-rootfs is copied to a writable ephemeral file at runtime.
+            elysia.write_bytes(b"\x7fELF")
+            elysia_img.write_bytes(b"EXT4")
+            elysia_img.chmod(0o444)
             fake_kvm = root / "kvm"
             fake_kvm.write_bytes(b"")
             fake_qemu = root / "qemu-check-rw"
@@ -352,11 +352,11 @@ class QemuDebugTests(unittest.TestCase):
             try:
                 rc_rw = cqd.main(
                     [
-                        "--moss-drm-uinput-test",
+                        "--elysia-drm-uinput-test",
                         "--kernel",
-                        str(moss),
-                        "--gpu-input-moss-rootfs",
-                        str(moss_img),
+                        str(elysia),
+                        "--gpu-input-elysia-rootfs",
+                        str(elysia_img),
                         "--qemu-bin",
                         str(fake_qemu),
                         "--kvm-device",
@@ -366,21 +366,21 @@ class QemuDebugTests(unittest.TestCase):
                 )
                 self.assertEqual(rc_rw, 0)
             finally:
-                moss_img.chmod(0o644)
+                elysia_img.chmod(0o644)
 
-    def test_moss_zfs_boot_test_preset_virtio_and_nvme_dry_run(self):
+    def test_elysia_zfs_boot_test_preset_virtio_and_nvme_dry_run(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            kernel = root / "moss.elf"
+            kernel = root / "elysia.elf"
             kernel.write_bytes(b"\x7fELF")
 
             # 1. Default virtio attachment with auto-generated plain.img plan
             buf = io.StringIO()
             with redirect_stdout(buf):
-                rc = cqd.main(["--kernel", str(kernel), "--moss-zfs-boot-test", "--dry-run"])
+                rc = cqd.main(["--kernel", str(kernel), "--elysia-zfs-boot-test", "--dry-run"])
             self.assertEqual(rc, 0)
             plan = json.loads(buf.getvalue())
-            self.assertEqual(plan["mode"], "moss-zfs-boot-smoke")
+            self.assertEqual(plan["mode"], "elysia-zfs-boot-smoke")
             self.assertIn("zfs_oracle_generate", plan)
             cmd = plan["command"]
             self.assertTrue(any("--automount=/zfs,zfs" in t for t in cmd))
@@ -397,7 +397,7 @@ class QemuDebugTests(unittest.TestCase):
                         [
                             "--kernel",
                             str(kernel),
-                            "--moss-zfs-boot-test",
+                            "--elysia-zfs-boot-test",
                             "--zfs-disk",
                             str(zimg),
                             "--zfs-bus",
@@ -415,7 +415,7 @@ class QemuDebugTests(unittest.TestCase):
             # 3. --zfs-rw appends elysian_zfs_rw=1 and plans verify-image
             buf3 = io.StringIO()
             with redirect_stdout(buf3):
-                rc3 = cqd.main(["--kernel", str(kernel), "--moss-zfs-boot-test", "--zfs-rw", "--dry-run"])
+                rc3 = cqd.main(["--kernel", str(kernel), "--elysia-zfs-boot-test", "--zfs-rw", "--dry-run"])
             self.assertEqual(rc3, 0)
             plan3 = json.loads(buf3.getvalue())
             self.assertTrue(plan3["zfs_rw"])
@@ -423,7 +423,7 @@ class QemuDebugTests(unittest.TestCase):
             self.assertTrue(any("elysian_zfs_rw=1" in t for t in plan3["command"]))
 
 
-class GdbMossHelperTests(unittest.TestCase):
+class GdbElysiaHelperTests(unittest.TestCase):
     def test_canonical_and_pf_error_decoding(self):
         self.assertTrue(gm.is_canonical_48(0x0000_7FFF_FFFF_F000))
         self.assertTrue(gm.is_canonical_48(0xFFFF_8000_0000_0000))
@@ -433,7 +433,7 @@ class GdbMossHelperTests(unittest.TestCase):
         bits = gm.decode_pf_error(0x7)  # P | W | U
         self.assertEqual(bits, ["P(protection-violation)", "W(write)", "U(user)"])
 
-    def test_cpulocal_offsets_match_moss_percpu_layout(self):
+    def test_cpulocal_offsets_match_elysia_percpu_layout(self):
         self.assertEqual(gm.CPULOCAL_OFFSETS["self_ptr"], 0)
         self.assertEqual(gm.CPULOCAL_OFFSETS["cpu_id"], 8)
         self.assertEqual(gm.CPULOCAL_APIC_META_OFFSET, 16)

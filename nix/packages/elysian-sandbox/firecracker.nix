@@ -93,13 +93,13 @@ let
   '';
 
   # Keep all sandbox Python modules in one directory so relative imports
-  # (`import symbolize`) and `gdb_moss.py` paths resolve reliably from the store.
+  # (`import symbolize`) and `gdb_elysia.py` paths resolve reliably from the store.
   pyLib = runCommand "elysian-sandbox-pylib" { } ''
     mkdir -p $out
     cp ${./elysian_firecracker.py} $out/elysian_firecracker.py
     cp ${./symbolize.py} $out/symbolize.py
     cp ${./elysian_qemu_debug.py} $out/elysian_qemu_debug.py
-    cp ${./gdb_moss.py} $out/gdb_moss.py
+    cp ${./gdb_elysia.py} $out/gdb_elysia.py
     cp ${./zfs_cow_sandbox.py} $out/zfs_cow_sandbox.py
   '';
 
@@ -249,8 +249,8 @@ let
     ln -s ${gpuInputInitrd} $out/initrd
   '';
 
-  gpuInputMossRootfs =
-    runCommand "elysian-gpu-input-moss-rootfs.ext4"
+  gpuInputElysiaRootfs =
+    runCommand "elysian-gpu-input-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -276,8 +276,8 @@ let
     '';
   };
 
-  zfsBootMossRootfs =
-    runCommand "elysian-zfs-boot-moss-rootfs.ext4"
+  zfsBootElysiaRootfs =
+    runCommand "elysian-zfs-boot-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -414,8 +414,8 @@ let
     ln -s ${kvmVmmInitrd} $out/initrd
   '';
 
-  kvmVmmMossRootfs =
-    runCommand "elysian-kvm-vmm-moss-rootfs.ext4"
+  kvmVmmElysiaRootfs =
+    runCommand "elysian-kvm-vmm-elysia-rootfs.ext4"
       {
         nativeBuildInputs = [ pkgs.e2fsprogs ];
       }
@@ -440,11 +440,11 @@ let
       )
     }:$PATH"
     export ELYSIAN_GPU_INPUT_GUEST="''${ELYSIAN_GPU_INPUT_GUEST:-${gpuInputGuest}}"
-    export ELYSIAN_GPU_INPUT_MOSS_ROOTFS="''${ELYSIAN_GPU_INPUT_MOSS_ROOTFS:-${gpuInputMossRootfs}}"
-    export ELYSIAN_ZFS_BOOT_MOSS_ROOTFS="''${ELYSIAN_ZFS_BOOT_MOSS_ROOTFS:-${zfsBootMossRootfs}}"
+    export ELYSIAN_GPU_INPUT_ELYSIA_ROOTFS="''${ELYSIAN_GPU_INPUT_ELYSIA_ROOTFS:-${gpuInputElysiaRootfs}}"
+    export ELYSIAN_ZFS_BOOT_ELYSIA_ROOTFS="''${ELYSIAN_ZFS_BOOT_ELYSIA_ROOTFS:-${zfsBootElysiaRootfs}}"
     export ELYSIAN_KVM_VMM_GUEST="''${ELYSIAN_KVM_VMM_GUEST:-${kvmVmmGuest}}"
-    export ELYSIAN_KVM_VMM_MOSS_ROOTFS="''${ELYSIAN_KVM_VMM_MOSS_ROOTFS:-${kvmVmmMossRootfs}}"
-    exec ${python3}/bin/python3 -B ${pyLib}/elysian_qemu_debug.py --gdb-script ${pyLib}/gdb_moss.py "$@"
+    export ELYSIAN_KVM_VMM_ELYSIA_ROOTFS="''${ELYSIAN_KVM_VMM_ELYSIA_ROOTFS:-${kvmVmmElysiaRootfs}}"
+    exec ${python3}/bin/python3 -B ${pyLib}/elysian_qemu_debug.py --gdb-script ${pyLib}/gdb_elysia.py "$@"
   '';
 
   symbolizeCli = writeShellScriptBin "elysian-symbolize" ''
@@ -466,11 +466,11 @@ in
     qemuDebug
     gpuInputGuest
     gpuInputGuestBin
-    gpuInputMossRootfs
-    zfsBootMossRootfs
+    gpuInputElysiaRootfs
+    zfsBootElysiaRootfs
     kvmVmmGuest
     kvmVmmGuestBin
-    kvmVmmMossRootfs
+    kvmVmmElysiaRootfs
     symbolizeCli
     zfsSandbox
     ;

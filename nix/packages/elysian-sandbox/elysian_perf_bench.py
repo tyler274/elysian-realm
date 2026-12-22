@@ -2,7 +2,7 @@
 """Differential Performance Benchmark Suite (`.#elysian-perf-bench`, M7.6c).
 
 Runs the static `perf_bench_guest` inside Firecracker Linux and/or Firecracker
-Moss, compares boot-to-PID1, syscall, IPC, fork+exec, mmap+#PF, tmpfs I/O,
+Elysia, compares boot-to-PID1, syscall, IPC, fork+exec, mmap+#PF, tmpfs I/O,
 cyclictest percentiles, and SEGV checkpoint latency, and enforces monotonic
 bounds via `perf-ratchet.json`.
 """
@@ -45,7 +45,7 @@ def check_ratchet(
     ratchet: dict,
     tolerance: float = 3.0,
 ) -> dict:
-    """Compare Moss metrics against `perf-ratchet.json` bounds (fail-closed)."""
+    """Compare Elysia metrics against `perf-ratchet.json` bounds (fail-closed)."""
     if tolerance < 1.0:
         raise ValueError(f"tolerance must be >= 1.0, got {tolerance}")
 
@@ -89,11 +89,11 @@ def check_ratchet(
 
     segv_actual = target_report.get("segv_checkpoint") or {}
     segv_base = baseline.get("segv_checkpoint") or {}
-    if "moss_supported" not in segv_actual or "latency_ns" not in segv_actual or "latency_ns" not in segv_base:
+    if "elysia_supported" not in segv_actual or "latency_ns" not in segv_actual or "latency_ns" not in segv_base:
         regressions.append("segv_checkpoint: missing metric")
     else:
-        if segv_base.get("moss_supported") is True and segv_actual.get("moss_supported") is not True:
-            regressions.append("segv_checkpoint.moss_supported: dropped from True to False")
+        if segv_base.get("elysia_supported") is True and segv_actual.get("elysia_supported") is not True:
+            regressions.append("segv_checkpoint.elysia_supported: dropped from True to False")
         s_act = float(segv_actual["latency_ns"])
         s_base = float(segv_base["latency_ns"])
         s_limit = max(s_base * tolerance, s_base + 50000.0)
@@ -169,9 +169,9 @@ def build_linux_fc_cmd(args: argparse.Namespace, log_path: Path) -> list[str]:
     return cmd
 
 
-def build_moss_fc_cmd(args: argparse.Namespace, rw_rootfs: Path, log_path: Path) -> list[str]:
+def build_elysia_fc_cmd(args: argparse.Namespace, rw_rootfs: Path, log_path: Path) -> list[str]:
     if not args.kernel:
-        raise ValueError("--kernel is required for Moss run")
+        raise ValueError("--kernel is required for Elysia run")
     cmd = [
         args.firecracker_runner,
         "--kernel",
@@ -222,7 +222,7 @@ def _write_perf_artifact_bundle(
     manifest = {
         "schema_version": 1,
         "tool": "elysian-perf-bench",
-        "mode": "diff" if args.diff else ("moss" if args.kernel else "linux-oracle"),
+        "mode": "diff" if args.diff else ("elysia" if args.kernel else "linux-oracle"),
         "passed": passed,
         "tolerance": args.tolerance,
         "kernel": str(Path(args.kernel).resolve()) if args.kernel else None,
@@ -242,8 +242,8 @@ def _write_perf_artifact_bundle(
 
 
 def _extract_metrics(report: dict) -> dict:
-    if isinstance(report.get("moss"), dict):
-        return report["moss"]
+    if isinstance(report.get("elysia"), dict):
+        return report["elysia"]
     if isinstance(report.get("linux"), dict):
         return report["linux"]
     if isinstance(report.get("baseline"), dict):
@@ -283,16 +283,16 @@ def diff_perf_reports(baseline_report: dict, candidate_report: dict, tolerance: 
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="elysian-perf-bench", description="Differential Linux vs Moss Performance Suite")
+    ap = argparse.ArgumentParser(prog="elysian-perf-bench", description="Differential Linux vs Elysia Performance Suite")
     ap.add_argument("--linux-oracle", action="store_true", help="Run pinned Linux 6.18.67 baseline")
-    ap.add_argument("--kernel", default=None, help="Path to Moss kernel ELF")
-    ap.add_argument("--diff", action="store_true", help="Run both Linux and Moss and compare metrics")
+    ap.add_argument("--kernel", default=None, help="Path to Elysia kernel ELF")
+    ap.add_argument("--diff", action="store_true", help="Run both Linux and Elysia and compare metrics")
     ap.add_argument("--ratchet", default=os.environ.get("ELYSIAN_PERF_RATCHET"), help="Path to perf-ratchet.json")
     ap.add_argument("--no-ratchet", action="store_true", help="Skip ratchet regression check")
     ap.add_argument("--update-ratchet", default=None, help="Write updated perf-ratchet.json from current run")
     ap.add_argument("--tolerance", type=float, default=3.0, help="Multiplier tolerance over ratchet baseline (default: 3.0)")
     ap.add_argument("--guest-dir", default=os.environ.get("ELYSIAN_PERF_BENCH_GUEST"))
-    ap.add_argument("--moss-rootfs", default=os.environ.get("ELYSIAN_PERF_BENCH_MOSS_ROOTFS"))
+    ap.add_argument("--elysia-rootfs", default=os.environ.get("ELYSIAN_PERF_BENCH_ELYSIA_ROOTFS"))
     ap.add_argument("--firecracker-runner", default=os.environ.get("ELYSIAN_FC_RUNNER", "elysian-firecracker"))
     ap.add_argument("--timeout", type=float, default=30.0)
     ap.add_argument("--quiet", action="store_true")
@@ -345,16 +345,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.diff:
         if not args.kernel:
             ap.error("--kernel is required with --diff")
-        if not args.moss_rootfs:
-            ap.error("--moss-rootfs (or ELYSIAN_PERF_BENCH_MOSS_ROOTFS) is required with --diff")
+        if not args.elysia_rootfs:
+            ap.error("--elysia-rootfs (or ELYSIAN_PERF_BENCH_ELYSIA_ROOTFS) is required with --diff")
         if not args.guest_dir:
             ap.error("--guest-dir (or ELYSIAN_PERF_BENCH_GUEST) is required with --diff")
     if not args.diff and not args.linux_oracle and not args.kernel:
         args.linux_oracle = True
     if args.linux_oracle and not args.guest_dir:
         ap.error("--guest-dir (or ELYSIAN_PERF_BENCH_GUEST) is required for --linux-oracle")
-    if args.kernel and not args.moss_rootfs:
-        ap.error("--moss-rootfs (or ELYSIAN_PERF_BENCH_MOSS_ROOTFS) is required with --kernel")
+    if args.kernel and not args.elysia_rootfs:
+        ap.error("--elysia-rootfs (or ELYSIAN_PERF_BENCH_ELYSIA_ROOTFS) is required with --kernel")
     if args.kernel and not args.no_ratchet and not args.update_ratchet and not args.dry_run:
         if not args.ratchet or not Path(args.ratchet).is_file():
             sys.stderr.write(f"elysian-perf-bench: missing --ratchet file: {args.ratchet!r}\n")
@@ -373,23 +373,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.diff or args.linux_oracle:
             plan["linux_cmd"] = build_linux_fc_cmd(args, Path("/tmp/perf-linux.log"))
         if args.diff or args.kernel:
-            plan["moss_cmd"] = build_moss_fc_cmd(args, Path(args.moss_rootfs or "/tmp/moss.ext4"), Path("/tmp/perf-moss.log"))
+            plan["elysia_cmd"] = build_elysia_fc_cmd(args, Path(args.elysia_rootfs or "/tmp/elysia.ext4"), Path("/tmp/perf-elysia.log"))
         print(json.dumps(plan, indent=2))
         return 0
 
     with tempfile.TemporaryDirectory(prefix="elysian-perf-bench.") as td:
         work = Path(td)
 
-        def stage_moss_rootfs() -> Path:
-            if not args.moss_rootfs:
-                raise ValueError("--moss-rootfs is required for Moss run")
-            dst = work / "moss-rootfs.ext4"
-            shutil.copyfile(Path(args.moss_rootfs), dst)
+        def stage_elysia_rootfs() -> Path:
+            if not args.elysia_rootfs:
+                raise ValueError("--elysia-rootfs is required for Elysia run")
+            dst = work / "elysia-rootfs.ext4"
+            shutil.copyfile(Path(args.elysia_rootfs), dst)
             os.chmod(dst, 0o600)
             return dst
 
         linux_rep: dict | None = None
-        moss_rep: dict | None = None
+        elysia_rep: dict | None = None
 
         if args.diff or args.linux_oracle:
             l_log = work / "linux.log"
@@ -401,29 +401,29 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return l_rc if l_rc != 0 else 1
 
         if args.diff or args.kernel:
-            m_log = work / "moss.log"
-            m_rc, moss_rep = _run_fc(build_moss_fc_cmd(args, stage_moss_rootfs(), m_log), m_log)
+            m_log = work / "elysia.log"
+            m_rc, elysia_rep = _run_fc(build_elysia_fc_cmd(args, stage_elysia_rootfs(), m_log), m_log)
             if m_rc == 125:
                 return 125
-            if m_rc != 0 or moss_rep is None:
-                sys.stderr.write(f"elysian-perf-bench: Moss run failed (rc={m_rc})\n")
+            if m_rc != 0 or elysia_rep is None:
+                sys.stderr.write(f"elysian-perf-bench: Elysia run failed (rc={m_rc})\n")
                 return m_rc if m_rc != 0 else 1
 
-        if args.update_ratchet and moss_rep is not None:
+        if args.update_ratchet and elysia_rep is not None:
             rat_p = Path(args.update_ratchet)
-            rat_p.write_text(json.dumps(build_ratchet_payload(moss_rep, linux_rep), indent=2) + "\n", encoding="utf-8")
+            rat_p.write_text(json.dumps(build_ratchet_payload(elysia_rep, linux_rep), indent=2) + "\n", encoding="utf-8")
 
         ratchet_res: dict | None = None
-        if moss_rep is not None and not args.no_ratchet and args.ratchet and Path(args.ratchet).is_file():
+        if elysia_rep is not None and not args.no_ratchet and args.ratchet and Path(args.ratchet).is_file():
             rat_data = json.loads(Path(args.ratchet).read_text(encoding="utf-8"))
-            ratchet_res = check_ratchet(moss_rep, rat_data, tolerance=args.tolerance)
+            ratchet_res = check_ratchet(elysia_rep, rat_data, tolerance=args.tolerance)
 
         passed = True if ratchet_res is None else bool(ratchet_res["passed"])
         payload: dict[str, object] = {"passed": passed}
         if linux_rep is not None:
             payload["linux"] = linux_rep
-        if moss_rep is not None:
-            payload["moss"] = moss_rep
+        if elysia_rep is not None:
+            payload["elysia"] = elysia_rep
         if ratchet_res is not None:
             payload["ratchet"] = ratchet_res
 

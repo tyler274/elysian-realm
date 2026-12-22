@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Moss Developer MCP Server (`.#elysian-moss-dev-mcp`, M7.7c).
+"""Elysia Developer MCP Server (`.#elysian-elysia-dev-mcp`, M7.7c).
 
 Pure Python stdio JSON-RPC 2.0 MCP server exposing fail-closed tools to run/query
 `elysian-abi-oracle`, `elysian-perf-bench`, `elysian-qemu-debug`, `elysian-zfs-oracle`,
-and inspect `--repro-bundle` / `.mosstrace` artifacts with strict path validation
+and inspect `--repro-bundle` / `.elysiatrace` artifacts with strict path validation
 and zero secret leakage.
 """
 
@@ -20,11 +20,11 @@ import sys
 from typing import Any, Sequence
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_NAME = "elysian-moss-dev-mcp"
+SERVER_NAME = "elysian-elysia-dev-mcp"
 SERVER_VERSION = "0.1.0"
 MAX_ARTIFACT_BYTES = 256 * 1024
 MAX_JSONRPC_BYTES = 4 * 1024 * 1024
-MOSSTRACE_MAGIC = b"MOSSTRC1"
+ELYSIATRACE_MAGIC = b"ELYSIATRC1"
 
 FORBIDDEN_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".der")
 FORBIDDEN_NAMES = ("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "shadow", "gshadow", ".env")
@@ -110,11 +110,11 @@ def tool_definitions() -> list[dict[str, Any]]:
     return [
         {
             "name": "run_abi_oracle",
-            "description": "Run elysian-abi-oracle (Linux oracle or differential Moss ELF vs Linux + ratchet).",
+            "description": "Run elysian-abi-oracle (Linux oracle or differential Elysia ELF vs Linux + ratchet).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kernel": {"type": "string", "description": "Optional Moss kernel ELF path"},
+                    "kernel": {"type": "string", "description": "Optional Elysia kernel ELF path"},
                     "capability_sandbox": {"type": "boolean", "default": False},
                     "desktop_runtime": {"type": "boolean", "default": False},
                     "dry_run": {"type": "boolean", "default": False},
@@ -124,11 +124,11 @@ def tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "run_distro_matrix",
-            "description": "Run elysian-distro-oracle --distro-matrix (Linux oracle or differential Moss ELF vs Linux).",
+            "description": "Run elysian-distro-oracle --distro-matrix (Linux oracle or differential Elysia ELF vs Linux).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kernel": {"type": "string", "description": "Optional Moss kernel ELF path"},
+                    "kernel": {"type": "string", "description": "Optional Elysia kernel ELF path"},
                     "distro": {
                         "type": "string",
                         "enum": ["all", "debian", "fedora", "bazzite", "cachyos"],
@@ -141,11 +141,11 @@ def tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "run_perf_bench",
-            "description": "Run elysian-perf-bench (Linux oracle or differential Moss vs Linux + perf-ratchet).",
+            "description": "Run elysian-perf-bench (Linux oracle or differential Elysia vs Linux + perf-ratchet).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kernel": {"type": "string", "description": "Optional Moss kernel ELF path"},
+                    "kernel": {"type": "string", "description": "Optional Elysia kernel ELF path"},
                     "tolerance": {"type": "number", "minimum": 1.0, "default": 3.0},
                     "archive_always": {"type": "boolean", "default": False},
                     "artifact_dir": {"type": "string", "description": "Optional artifact bundle output directory"},
@@ -165,13 +165,13 @@ def tool_definitions() -> list[dict[str, Any]]:
                         "enum": [
                             "kvm_vmm",
                             "nested_vmm",
-                            "moss_zfs_boot",
-                            "moss_zfs_rw",
-                            "moss_nvme_gpu",
-                            "moss_drm_uinput",
+                            "elysia_zfs_boot",
+                            "elysia_zfs_rw",
+                            "elysia_nvme_gpu",
+                            "elysia_drm_uinput",
                         ],
                     },
-                    "kernel": {"type": "string", "description": "Optional Moss kernel ELF path"},
+                    "kernel": {"type": "string", "description": "Optional Elysia kernel ELF path"},
                     "zfs_disk": {"type": "string", "description": "Optional ZFS pool .img path"},
                     "dry_run": {"type": "boolean", "default": False},
                 },
@@ -203,10 +203,10 @@ def tool_definitions() -> list[dict[str, Any]]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "moss_zfs_bin": {"type": "string", "description": "Path to elysia-zfs CLI binary"},
+                    "elysia_zfs_bin": {"type": "string", "description": "Path to elysia-zfs CLI binary"},
                     "dry_run": {"type": "boolean", "default": False},
                 },
-                "required": ["moss_zfs_bin"],
+                "required": ["elysia_zfs_bin"],
                 "additionalProperties": False,
             },
         },
@@ -223,8 +223,8 @@ def tool_definitions() -> list[dict[str, Any]]:
             },
         },
         {
-            "name": "inspect_mosstrace",
-            "description": "Inspect a .mosstrace binary artifact (size, sha256, 40-byte record count).",
+            "name": "inspect_elysiatrace",
+            "description": "Inspect a .elysiatrace binary artifact (size, sha256, 40-byte record count).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -248,11 +248,11 @@ def tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "run_redteam_suite",
-            "description": "Run elysian-redteam exploit-mitigation suite (Linux oracle or differential Moss vs Linux + security-ratchet).",
+            "description": "Run elysian-redteam exploit-mitigation suite (Linux oracle or differential Elysia vs Linux + security-ratchet).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kernel": {"type": "string", "description": "Optional Moss kernel ELF path"},
+                    "kernel": {"type": "string", "description": "Optional Elysia kernel ELF path"},
                     "repro_bundle": {"type": "string", "description": "Optional repro bundle directory"},
                     "race_torture": {"type": "boolean", "default": False},
                     "archive_always": {"type": "boolean", "default": False},
@@ -318,7 +318,7 @@ def tool_definitions() -> list[dict[str, Any]]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kernel": {"type": "string", "description": "Optional Moss kernel ELF path (required for m10_gate)"},
+                    "kernel": {"type": "string", "description": "Optional Elysia kernel ELF path (required for m10_gate)"},
                     "preset": {
                         "type": "string",
                         "enum": ["quick", "redteam", "m10_gate"],
@@ -332,11 +332,11 @@ def tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "run_diff_fuzz",
-            "description": "Run elysian-diff-fuzz deterministic differential syscall/VFS fuzzer (Linux oracle or Moss vs Linux).",
+            "description": "Run elysian-diff-fuzz deterministic differential syscall/VFS fuzzer (Linux oracle or Elysia vs Linux).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kernel": {"type": "string", "description": "Optional Moss kernel ELF path"},
+                    "kernel": {"type": "string", "description": "Optional Elysia kernel ELF path"},
                     "zfs": {"type": "boolean", "default": False},
                     "ops": {"type": "integer", "minimum": 1, "maximum": 128, "default": 32},
                     "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295, "default": 1},
@@ -356,7 +356,7 @@ def tool_definitions() -> list[dict[str, Any]]:
                         "enum": ["storage", "rt-faults", "zfs-raidz"],
                         "default": "storage",
                     },
-                    "kernel": {"type": "string", "description": "Optional Moss kernel ELF path"},
+                    "kernel": {"type": "string", "description": "Optional Elysia kernel ELF path"},
                     "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295, "default": 1},
                     "dry_run": {"type": "boolean", "default": False},
                 },
@@ -469,10 +469,10 @@ def dispatch_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         mode_flags = {
             "kvm_vmm": ["--kvm-vmm-test"],
             "nested_vmm": ["--nested-vmm-test"],
-            "moss_zfs_boot": ["--moss-zfs-boot-test"],
-            "moss_zfs_rw": ["--moss-zfs-boot-test", "--zfs-rw"],
-            "moss_nvme_gpu": ["--moss-nvme-gpu-test"],
-            "moss_drm_uinput": ["--moss-drm-uinput-test"],
+            "elysia_zfs_boot": ["--elysia-zfs-boot-test"],
+            "elysia_zfs_rw": ["--elysia-zfs-boot-test", "--zfs-rw"],
+            "elysia_nvme_gpu": ["--elysia-nvme-gpu-test"],
+            "elysia_drm_uinput": ["--elysia-drm-uinput-test"],
         }
         if mode not in mode_flags:
             raise ValidationError(f"Unsupported mode: {mode!r}")
@@ -480,7 +480,7 @@ def dispatch_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if "kernel" in arguments and arguments["kernel"] is not None:
             k = validate_safe_path(arguments["kernel"], must_exist=not dry_run)
             cmd.extend(["--kernel", str(k)])
-        elif mode in ("moss_zfs_boot", "moss_zfs_rw", "moss_nvme_gpu"):
+        elif mode in ("elysia_zfs_boot", "elysia_zfs_rw", "elysia_nvme_gpu"):
             raise ValidationError(f"mode={mode} requires kernel")
         if "zfs_disk" in arguments and arguments["zfs_disk"] is not None:
             zd = validate_safe_path(arguments["zfs_disk"], must_exist=not dry_run)
@@ -507,13 +507,13 @@ def dispatch_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return _run_tool_cmd(cmd)
 
     if name == "run_zfs_redteam_audit":
-        _check_allowed_keys(arguments, {"moss_zfs_bin", "dry_run"})
+        _check_allowed_keys(arguments, {"elysia_zfs_bin", "dry_run"})
         dry_run = _require_bool(arguments, "dry_run", False)
-        mzb = validate_safe_path(arguments.get("moss_zfs_bin"), must_exist=not dry_run)
+        mzb = validate_safe_path(arguments.get("elysia_zfs_bin"), must_exist=not dry_run)
         cmd = [bins["zfs_oracle"]]
         if dry_run:
             cmd.append("--dry-run")
-        cmd.extend(["redteam-audit", "--moss-zfs-bin", str(mzb)])
+        cmd.extend(["redteam-audit", "--elysia-zfs-bin", str(mzb)])
         return _run_tool_cmd(cmd)
 
     if name == "inspect_repro_bundle":
@@ -534,7 +534,7 @@ def dispatch_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             "replay_sh": replay_p.read_text(encoding="utf-8"),
         }
 
-    if name == "inspect_mosstrace":
+    if name == "inspect_elysiatrace":
         _check_allowed_keys(arguments, {"trace_path"})
         tp = validate_safe_path(arguments.get("trace_path"), must_exist=True)
         sz = tp.stat().st_size
@@ -543,8 +543,8 @@ def dispatch_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         data = tp.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         rec_size = 40
-        has_magic = data.startswith(MOSSTRACE_MAGIC)
-        offset = len(MOSSTRACE_MAGIC) if has_magic else 0
+        has_magic = data.startswith(ELYSIATRACE_MAGIC)
+        offset = len(ELYSIATRACE_MAGIC) if has_magic else 0
         payload_bytes = sz - offset
         rec_count = payload_bytes // rec_size
         trailing = payload_bytes % rec_size
@@ -592,7 +592,7 @@ def dispatch_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             "report_path": str(rp),
             "passed": bool(data.get("passed", True)),
             "has_linux": "linux" in data,
-            "has_moss": "moss" in data,
+            "has_elysia": "elysia" in data,
             "ratchet_passed": ratchet.get("passed") if isinstance(ratchet, dict) else None,
             "regressions": (ratchet.get("regressions") or []) if isinstance(ratchet, dict) else [],
             "report": data,
@@ -655,7 +655,7 @@ def dispatch_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                     if len(panic_lines) >= 20:
                         break
         failed_checks: list[dict[str, Any]] = []
-        for target_key in ("moss", "linux"):
+        for target_key in ("elysia", "linux"):
             t_rep = report.get(target_key)
             if isinstance(t_rep, dict):
                 for c in t_rep.get("cases") or []:
@@ -729,7 +729,7 @@ def dispatch_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
                 raise ValidationError(f"Invalid JSON in report.json: {err}") from err
             if not isinstance(rep, dict):
                 raise ValidationError("report.json must be a JSON object")
-            target_obj = rep.get("moss") if isinstance(rep.get("moss"), dict) else rep.get("linux")
+            target_obj = rep.get("elysia") if isinstance(rep.get("elysia"), dict) else rep.get("linux")
             cases: dict[str, str] = {}
             if isinstance(target_obj, dict):
                 for c in target_obj.get("cases") or []:
@@ -964,7 +964,7 @@ def serve_stdio() -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="elysian-moss-dev-mcp", description=__doc__)
+    ap = argparse.ArgumentParser(prog="elysian-elysia-dev-mcp", description=__doc__)
     ap.add_argument("--list-tools", action="store_true", help="Print MCP tool definitions as JSON and exit 0")
     args = ap.parse_args(argv)
     if args.list_tools:

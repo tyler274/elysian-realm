@@ -15,13 +15,13 @@ const SYSTEM_MOUNT_PREFIXES: &[&str] = &["/", "/boot", "/home", "/nix", "/var", 
 #[derive(Debug, Clone)]
 pub struct LiveUsbBuildPlan {
     pub flake_ref: String,
-    pub moss_efi: Option<String>,
+    pub elysia_efi: Option<String>,
     pub argv: Vec<String>,
     pub notes: Vec<String>,
 }
 
 impl LiveUsbBuildPlan {
-    pub fn new(flake_ref: impl Into<String>, moss_efi: Option<String>) -> Self {
+    pub fn new(flake_ref: impl Into<String>, elysia_efi: Option<String>) -> Self {
         let flake_ref = flake_ref.into();
         let attr = format!("{flake_ref}#elysian-live-iso");
         let mut argv = vec!["nix".into(), "build".into(), attr];
@@ -29,15 +29,15 @@ impl LiveUsbBuildPlan {
             "Builds a hybrid BIOS+UEFI ISO image (volumeID ELYSIAN_LIVE, hostId c0de1001).".into(),
             "zswap (zstd/zsmalloc, 25%) + vm.swappiness=10 enabled; no ZVOL swap.".into(),
         ];
-        if let Some(efi) = &moss_efi {
+        if let Some(efi) = &elysia_efi {
             argv.push("--impure".into());
             notes.push(format!(
-                "Stage Elysia demo EFI binary `{efi}` at /EFI/moss/moss-demo.efi via elysian.liveUsb.mossDemoEfi."
+                "Stage Elysia demo EFI binary `{efi}` at /EFI/elysia/elysia-demo.efi via elysian.liveUsb.elysiaDemoEfi."
             ));
         }
         Self {
             flake_ref,
-            moss_efi,
+            elysia_efi,
             argv,
             notes,
         }
@@ -47,8 +47,8 @@ impl LiveUsbBuildPlan {
         Value::obj([
             ("flake_ref", Value::str(&self.flake_ref)),
             (
-                "moss_efi",
-                self.moss_efi.as_deref().map_or(Value::Null, Value::str),
+                "elysia_efi",
+                self.elysia_efi.as_deref().map_or(Value::Null, Value::str),
             ),
             (
                 "argv",

@@ -63,7 +63,7 @@ class ZfsCowSandboxTests(unittest.TestCase):
         cmds = zcs.plan_clone(
             "agents/coda/elysian",
             "/agents/coda/elysian",
-            run_id="moss-pr-42",
+            run_id="elysia-pr-42",
             snapshot_tag="base-v1",
             quota="12g",
             create_snapshot=True,
@@ -81,7 +81,7 @@ class ZfsCowSandboxTests(unittest.TestCase):
         self.assertIn("elysian:created_at=2026-12-15T18:00:00Z", clone_cmd)
         self.assertEqual(
             clone_cmd[-2:],
-            ["agents/coda/elysian/base@elysian-base-v1", "agents/coda/elysian/runs/moss-pr-42"],
+            ["agents/coda/elysian/base@elysian-base-v1", "agents/coda/elysian/runs/elysia-pr-42"],
         )
 
     def test_plan_destroy_requires_marker_and_no_children(self):

@@ -1,6 +1,6 @@
 # `.#elysian-tmr-chaos` (TYL-284) and `.#elysian-rdma-oracle` (TYL-290). Both ship
 # their matrix, reference model or parsers, and comparator. `run` exits 2
-# (BLOCKED) until the Moss guest features they need exist, so no result can
+# (BLOCKED) until the Elysia guest features they need exist, so no result can
 # pass silently. `elysian-tmr-chaos conform` checks the reference model against
 # `ftmr-trace`, a host build of the `libkernel-ftmr` crate pinned below.
 {

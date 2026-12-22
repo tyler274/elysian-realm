@@ -409,7 +409,7 @@ enum LiveUsbCommand {
     Plan {
         #[arg(long, default_value = ".")]
         flake: String,
-        #[arg(long, alias = "moss-efi")]
+        #[arg(long)]
         elysia_efi: Option<String>,
         #[arg(long)]
         json: bool,
@@ -418,7 +418,7 @@ enum LiveUsbCommand {
     Build {
         #[arg(long, default_value = ".")]
         flake: String,
-        #[arg(long, alias = "moss-efi")]
+        #[arg(long)]
         elysia_efi: Option<String>,
         #[arg(long)]
         json: bool,
@@ -2234,11 +2234,10 @@ mod tests {
         let (res, _) = run(&["ctr", "tui", "--json"]);
         assert!(res.is_err(), "ctr tui must refuse --json");
 
-        // Backwards-compatible --moss-efi alias still works alongside --elysia-efi.
         let (res, out) = run(&["live-usb", "plan", "--elysia-efi", "/tmp/e.efi", "--json"]);
         assert!(res.is_ok(), "{res:?}");
         assert!(out.contains("/tmp/e.efi"));
-        let (res, out) = run(&["live-usb", "plan", "--moss-efi", "/tmp/m.efi", "--json"]);
+        let (res, out) = run(&["live-usb", "plan", "--elysia-efi", "/tmp/m.efi", "--json"]);
         assert!(res.is_ok(), "{res:?}");
         assert!(out.contains("/tmp/m.efi"));
 

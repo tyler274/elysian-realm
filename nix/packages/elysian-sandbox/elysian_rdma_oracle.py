@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Differential Linux-vs-Moss RDMA oracle (`.#elysian-rdma-oracle`, TYL-290).
+"""Differential Linux-vs-Elysia RDMA oracle (`.#elysian-rdma-oracle`, TYL-290).
 
 This is the harness scaffold. It holds the interop/perftest/red-team matrix,
 parsers for unmodified `ibv_devinfo` and `perftest` output, and the
-differential comparator that decides parity between a Linux and a Moss run
+differential comparator that decides parity between a Linux and a Elysia run
 of the same matrix entry.
 
-The paired two-VM run needs a Moss RDMA data path. `libkernel-rdma` is
+The paired two-VM run needs a Elysia RDMA data path. `libkernel-rdma` is
 merged as a pure control-plane library (resource DAG, pin state machine,
-SGE bounds, quotas), but moss-kernel has no rxe/SoftRoCE driver or uverbs
+SGE bounds, quotas), but elysia has no rxe/SoftRoCE driver or uverbs
 device for unmodified `ibv_*` tools to open, so the run is not wired:
 `run` reports every entry as BLOCKED and exits 2. `plan` and `self-test`
 succeed; `self-test` checks the parsers and comparator against captured
@@ -29,8 +29,8 @@ EXIT_FAIL = 1
 EXIT_BLOCKED = 2
 
 BLOCKER = (
-    "libkernel-rdma is merged as a control-plane library only; moss-kernel has no rxe/SoftRoCE "
-    "driver or /dev/infiniband/uverbs device, so there is no Moss RDMA guest to pair"
+    "libkernel-rdma is merged as a control-plane library only; elysia has no rxe/SoftRoCE "
+    "driver or /dev/infiniband/uverbs device, so there is no Elysia RDMA guest to pair"
 )
 
 
@@ -46,10 +46,10 @@ MATRIX: tuple[Entry, ...] = (
     Entry("devinfo", "interop", "ibv_devinfo -v", "same port state, MTU and capability fields"),
     Entry("rping", "interop", "rping -s / rping -c -C 100 -v", "100 verified ping-pong iterations both ways"),
     Entry("rdma-cm", "interop", "rdma_server / rdma_client", "connection established and data verified"),
-    Entry("write-lat", "perf", "ib_write_lat -n 1000", "Moss typical latency within tolerance of Linux"),
-    Entry("read-bw", "perf", "ib_read_bw -n 1000", "Moss average bandwidth within tolerance of Linux"),
-    Entry("send-bw", "perf", "ib_send_bw -n 1000", "Moss average bandwidth within tolerance of Linux"),
-    Entry("atomic-lat", "perf", "ib_atomic_lat -n 1000", "Moss typical latency within tolerance of Linux"),
+    Entry("write-lat", "perf", "ib_write_lat -n 1000", "Elysia typical latency within tolerance of Linux"),
+    Entry("read-bw", "perf", "ib_read_bw -n 1000", "Elysia average bandwidth within tolerance of Linux"),
+    Entry("send-bw", "perf", "ib_send_bw -n 1000", "Elysia average bandwidth within tolerance of Linux"),
+    Entry("atomic-lat", "perf", "ib_atomic_lat -n 1000", "Elysia typical latency within tolerance of Linux"),
     Entry("odp-unmap", "interop", "ODP MR, munmap, access", "remote access faults cleanly, no stale page"),
     Entry("dmabuf-race", "redteam", "concurrent dma-buf release vs ibv_reg_dmabuf_mr", "no UAF; registration fails or holds a reference"),
     Entry("sge-overflow", "redteam", "post_send with oversized/overflowing SGE lengths", "EINVAL, no kernel fault"),
@@ -108,28 +108,28 @@ class Verdict:
 DEVINFO_PARITY_KEYS = ("state", "max_mtu", "active_mtu", "link_layer", "transport")
 
 
-def compare_devinfo(entry: str, linux: dict[str, str], moss: dict[str, str]) -> Verdict:
+def compare_devinfo(entry: str, linux: dict[str, str], elysia: dict[str, str]) -> Verdict:
     v = Verdict(entry, "PASS")
     for key in DEVINFO_PARITY_KEYS:
-        if linux.get(key) != moss.get(key):
-            v.detail.append(f"{key}: linux={linux.get(key)!r} moss={moss.get(key)!r}")
+        if linux.get(key) != elysia.get(key):
+            v.detail.append(f"{key}: linux={linux.get(key)!r} elysia={elysia.get(key)!r}")
     if v.detail:
         v.status = "FAIL"
     return v
 
 
-def compare_perf(entry: str, linux: dict[str, float], moss: dict[str, float], tolerance: float) -> Verdict:
+def compare_perf(entry: str, linux: dict[str, float], elysia: dict[str, float], tolerance: float) -> Verdict:
     """Latency must not exceed Linux by more than `tolerance`; bandwidth must not fall below it."""
     lat = next((k for k in linux if k.startswith("t_typical")), None)
     bw = next((k for k in linux if k.startswith("BW average")), None)
     if lat:
         limit = linux[lat] * (1 + tolerance)
-        ok = moss.get(lat, float("inf")) <= limit
-        detail = f"{lat}: moss={moss.get(lat)} linux={linux[lat]} limit={limit:.3f}"
+        ok = elysia.get(lat, float("inf")) <= limit
+        detail = f"{lat}: elysia={elysia.get(lat)} linux={linux[lat]} limit={limit:.3f}"
     elif bw:
         limit = linux[bw] * (1 - tolerance)
-        ok = moss.get(bw, 0.0) >= limit
-        detail = f"{bw}: moss={moss.get(bw)} linux={linux[bw]} floor={limit:.3f}"
+        ok = elysia.get(bw, 0.0) >= limit
+        detail = f"{bw}: elysia={elysia.get(bw)} linux={linux[bw]} floor={limit:.3f}"
     else:
         return Verdict(entry, "FAIL", ["no latency or bandwidth column in Linux result"])
     return Verdict(entry, "PASS" if ok else "FAIL", [detail])
