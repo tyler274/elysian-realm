@@ -5,6 +5,8 @@ edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 description = "Pure-safe PTX parser, pure-Rust SPIR-V 1.5 compute compiler, and CUDA-on-Vulkan runtime state/address-table core"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
 
 [lints.rust]
 unsafe_code = "forbid"
