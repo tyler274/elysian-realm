@@ -1,0 +1,22 @@
+[package]
+name = "elysian-rtm-fuzz"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "DO-178C/ISO 26262/IEC 61508/AMC 20-193 RTM completeness verifier and .elysiatrace (ELYSIATRC1) crash minimizer with lock-free corpus promotion"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+
+[workspace]
+
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
