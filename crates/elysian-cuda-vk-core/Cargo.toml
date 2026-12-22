@@ -1,0 +1,14 @@
+[package]
+name = "elysian-cuda-vk-core"
+version = "0.1.0-alpha.2"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe PTX parser, pure-Rust SPIR-V 1.5 compute compiler, and CUDA-on-Vulkan runtime state/address-table core"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[lints.clippy]
+all = "warn"
