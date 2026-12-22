@@ -198,3 +198,30 @@ via `elysian-rebuild` (`phase=pre-rebuild`) and NixOS activation
 (`list`, `diff`, dry-run-by-default `rollback`, and live-safe `clone-boot`).
 See [Chapter 10, Section 10.6](ch10-elysia-zfs.md#106-pre-rebuild-snapshots--safe-rollback-elysianzfsrebuildsnapshots)
 for options and retention guarantees.
+
+## 3.7 Minimal Disaster Recovery UKI (`elysian.recovery`)
+
+When even the primary NixOS generation and its initrd cannot mount root ZFS,
+the opt-in `elysian.recovery` module (`nix/modules/disaster-recovery.nix`,
+default `enable = false`) defines a dedicated, root-ZFS-independent
+`Elysian Disaster Recovery (Minimal)` PhiLia093 boot menu entry. It bundles
+OpenZFS (`zpool`, `zfs`, `zdb`), `cryptsetup`, `nvme-cli`, `smartctl`,
+`gptfdisk`, `efibootmgr`, `sbctl`, network/SSH rescue tooling, multi-filesystem
+`fsck` utilities, and the pure-safe `elysian-recovery-ctl` controller
+(`crates/elysian-recovery-ctl/`).
+
+`elysian-recovery-ctl` enforces read-only forensic inspection first
+(`zpool import -N -o readonly=on`, `zdb -e`, `efibootmgr -v`) across four guided
+playbooks (`broken-initrd`, `failed-zfs-rollback`, `locked-encrypted-pool`,
+and `corrupted-efi-bls`). Zero-`kani::assume` Kani proofs guarantee that
+read-only mode never authorizes mutations, protected pools (`agents` and
+`rpool`) require explicit double-confirmation plus matching typed pool name
+for any mutating repair, and pool destruction on protected pools is
+unconditionally denied.
+
+`nix/packages/recovery-chaos-e2e/` validates the full flow against disposable
+`/tmp` disk images under headless QEMU/KVM: injecting a truncated initrd, an
+unbootable primary BLS generation, and a locked encrypted pool; booting the
+minimal recovery kernel/initrd independently; performing read-only forensics;
+unlocking and importing under `-R /mnt`; repairing the boot entry; confirming
+zero data loss by SHA-256 on the user dataset; and cleanly rebooting.
