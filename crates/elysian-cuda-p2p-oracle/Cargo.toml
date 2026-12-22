@@ -4,6 +4,8 @@ version = "0.1.0-alpha.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Pure-safe CUDA SDK conformance, io_uring IORING_RSRC_UPDATE_EXTENDED / IO_REGBUF_TYPE_DMABUF zero-copy NVMe-GPU P2P, differential Linux 7.4 latency/throughput, and Qwen4/Qwen3-TTS WAV oracle."
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
 publish = false
 
 [lib]

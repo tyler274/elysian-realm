@@ -14,7 +14,7 @@
 //!   strict unclickable/unconfirmable safety gates ([`state`]).
 //! - Deterministic SVG, RGB PPM, TUI (`80x24` / `120x40`), and JSON manifest
 //!   renderers for headless VM UX verification ([`render`]).
-//! - Zero-`kani::assume` formal proofs ([`kani_proofs`]).
+//! - Zero-`kani::assume` formal proofs (`kani_proofs`).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
