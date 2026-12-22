@@ -9,6 +9,7 @@
 #   - Zero secrets or hardcoded passwords anywhere in git or ESP.
 {
   lib,
+  pkgs,
   ...
 }:
 {
@@ -24,4 +25,7 @@
     enable = true;
     user = "elysian";
   };
+
+  # Ensure `kscreen-doctor` is available for multi-display mode/hotplug checks.
+  environment.systemPackages = [ pkgs.kdePackages.libkscreen ];
 }

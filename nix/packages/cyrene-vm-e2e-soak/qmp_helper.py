@@ -279,13 +279,24 @@ class QmpClient:
         *,
         fmt: str = "ppm",
         validate_ppm: bool = True,
+        device: str | None = None,
+        head: int | None = None,
     ) -> dict[str, Any]:
-        """Capture the guest framebuffer via QMP `screendump`."""
+        """Capture the guest framebuffer via QMP `screendump` (supports multi-head)."""
         if fmt not in ("ppm", "png"):
             raise QmpError(f"unsupported screendump format: {fmt!r}")
+        if device is not None and (not isinstance(device, str) or not device.strip()):
+            raise QmpError("screendump device must be a non-empty string")
+        if head is not None and (isinstance(head, bool) or not isinstance(head, int) or head < 0):
+            raise QmpError("screendump head must be a non-negative integer")
         abs_out = _validate_safe_path(output_path, "output_path")
         os.makedirs(os.path.dirname(abs_out) or ".", exist_ok=True)
-        self.execute("screendump", {"filename": abs_out, "format": fmt})
+        args: dict[str, Any] = {"filename": abs_out, "format": fmt}
+        if device is not None:
+            args["device"] = device.strip()
+        if head is not None:
+            args["head"] = head
+        self.execute("screendump", args)
         if fmt == "ppm" and validate_ppm:
             return validate_ppm_file(abs_out)
         p = Path(abs_out)

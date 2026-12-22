@@ -32,7 +32,18 @@ let
   sddmThemePkg = pkgs.runCommand "elysian-sddm-theme" { } ''
     mkdir -p "$out/share/sddm/themes/elysian"
     cp ${cfg.wallpaperLockscreen} "$out/share/sddm/themes/elysian/lockscreen.png"
-    cp ${cfg.avatar} "$out/share/sddm/themes/elysian/avatar.png"
+    # Pre-mask avatar to a true alpha circle at build time (Qt6 Rectangle.clip
+    # only clips to the bounding box, not rounded corner radius).
+    ${pkgs.imagemagick}/bin/magick ${cfg.avatar} \
+      -resize 256x256^ -gravity center -extent 256x256 \
+      -alpha set \
+      \( -size 256x256 xc:none -fill white -draw "circle 127.5,127.5 127.5,0" \) \
+      -compose DstIn -composite \
+      "$out/share/sddm/themes/elysian/avatar.png"
+    # Crisp downward chevron for the SddmComponents.ComboBox dropdown button.
+    ${pkgs.imagemagick}/bin/magick -size 32x32 xc:none \
+      -fill "${cfg.accentColorHex}" -draw "polygon 8,12 24,12 16,22" \
+      "$out/share/sddm/themes/elysian/arrow.png"
 
     cat > "$out/share/sddm/themes/elysian/metadata.desktop" <<'EOF'
     [SddmGreeterTheme]
@@ -106,7 +117,9 @@ let
             width: 380
             height: 410
             radius: 18
-            anchors.centerIn: parent
+            anchors.left: parent.left
+            anchors.leftMargin: 96
+            anchors.verticalCenter: parent.verticalCenter
             color: "#cc1b1029"
             border.color: config.accentColor
             border.width: 2
@@ -116,22 +129,26 @@ let
                 anchors.margins: 28
                 spacing: 14
 
-                Rectangle {
-                    width: 104
-                    height: 104
-                    radius: 16
-                    color: "#2b163d"
-                    border.color: config.accentColor
-                    border.width: 2
+                Item {
+                    width: 112
+                    height: 112
                     anchors.horizontalCenter: parent.horizontalCenter
-                    clip: true
 
                     Image {
                         anchors.fill: parent
-                        anchors.margins: 2
+                        anchors.margins: 3
                         source: Qt.resolvedUrl(config.avatar)
                         fillMode: Image.PreserveAspectCrop
+                        smooth: true
                         asynchronous: false
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width / 2
+                        color: "transparent"
+                        border.color: config.accentColor
+                        border.width: 3
                     }
                 }
 
@@ -179,6 +196,14 @@ let
                     width: parent.width
                     height: 32
                     font.pixelSize: 12
+                    color: "#2b163d"
+                    borderColor: config.accentColor
+                    focusColor: config.accentColor
+                    hoverColor: "#5b2166"
+                    menuColor: "#2b163d"
+                    textColor: "#fdf2f8"
+                    arrowColor: "#3b1d52"
+                    arrowIcon: Qt.resolvedUrl("arrow.png")
                     model: sessionModel
                     index: sessionModel.lastIndex
                 }
@@ -221,8 +246,22 @@ let
     SystemAccount=false
   '';
 
+  # Reusable helper applying the Elysian desktop wallpaper to all connected
+  # Plasma 6 outputs (also invoked on first login and after display hotplug).
+  applyWallpaperScript = pkgs.writeShellScriptBin "elysian-apply-wallpaper" ''
+    set -euo pipefail
+    if command -v qdbus6 >/dev/null 2>&1; then
+      qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+        "var ds = desktops(); for (var i = 0; i < ds.length; i++) { var d = ds[i]; d.wallpaperPlugin = 'org.kde.image'; d.currentConfigGroup = ['Wallpaper', 'org.kde.image', 'General']; d.writeConfig('Image', 'file://${wallpaperShare}/share/wallpapers/elysian/desktop.png'); d.writeConfig('FillMode', '2'); }" \
+        >/dev/null 2>&1 || true
+    fi
+    if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+      plasma-apply-wallpaperimage ${wallpaperShare}/share/wallpapers/elysian/desktop.png >/dev/null 2>&1 || true
+    fi
+  '';
+
   # Idempotent first-login helper so Plasma 6 applies the Elysian desktop wallpaper
-  # and ~/.face.icon on brand-new user home directories as well.
+  # across all connected outputs and ~/.face.icon on brand-new user homes.
   applyWallpaperDesktop = pkgs.writeText "elysian-apply-branding.desktop" ''
     [Desktop Entry]
     Type=Application
@@ -236,9 +275,7 @@ let
         chmod 0644 "$HOME/.face.icon"
       fi
       if [ ! -f "$STAMP" ]; then
-        if command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
-          plasma-apply-wallpaperimage ${wallpaperShare}/share/wallpapers/elysian/desktop.png || true
-        fi
+        ${applyWallpaperScript}/bin/elysian-apply-wallpaper || true
         touch "$STAMP"
       fi
     ''}
@@ -292,6 +329,7 @@ in
     environment.systemPackages = [
       wallpaperShare
       sddmThemePkg
+      applyWallpaperScript
     ];
 
     services.displayManager.sddm = {

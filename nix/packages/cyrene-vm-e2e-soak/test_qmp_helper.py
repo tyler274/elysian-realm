@@ -179,6 +179,35 @@ class QmpHelperTests(unittest.TestCase):
             expected_scanlines = b"\x00" + rgb[:6] + b"\x00" + rgb[6:]
             self.assertEqual(zlib.decompress(chunks[b"IDAT"]), expected_scanlines)
 
+    def test_screendump_device_head_args_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qmp-mh-") as tmp:
+            sock_path = os.path.join(tmp, "qmp.sock")
+            ppm = os.path.join(tmp, "head1.ppm")
+
+            def handler(cmd: dict) -> list[dict]:
+                if cmd["execute"] == "screendump":
+                    Path(cmd["arguments"]["filename"]).write_bytes(b"P6\n2 2\n255\n" + b"\x22" * 12)
+                return [{"return": {}}]
+
+            srv = _FakeQmpServer(sock_path, handler=handler)
+            srv.start()
+            try:
+                with QmpClient(sock_path, timeout_sec=2.0) as client:
+                    info = client.screendump(ppm, device="gpu0", head=1)
+                    self.assertTrue(info["non_blank"])
+                    with self.assertRaises(QmpError):
+                        client.screendump(ppm, head=-1)
+                    with self.assertRaises(QmpError):
+                        client.screendump(ppm, head=True)  # type: ignore[arg-type]
+                    with self.assertRaises(QmpError):
+                        client.screendump(ppm, device="  ")
+            finally:
+                srv.close()
+
+            sd = [c for c in srv.commands if c["execute"] == "screendump"][0]
+            self.assertEqual(sd["arguments"]["device"], "gpu0")
+            self.assertEqual(sd["arguments"]["head"], 1)
+
     def test_invalid_inputs_rejected(self) -> None:
         with self.assertRaises(QmpError):
             QmpClient("")
