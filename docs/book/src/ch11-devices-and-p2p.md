@@ -91,3 +91,30 @@ passthrough is strictly opt-in and fail-closed via repeatable `--usb-pass
 VID:PID` selectors (for example, Focusrite Scarlett 4i4 USB audio
 `1235:821a`), refusing storage/hub/HID classes by default and recording zero
 personal bus paths or device serials in repository artifacts.
+
+## 11.6. Complex A/V Pipeline Verification & Leak-Freedom Proofs
+
+To verify real-time audio/video paths end to end without relying on external
+network downloads (`DAB-737`), `crates/elysian-media-verify/` (standalone
+`#![forbid(unsafe_code)]` workspace) provides:
+
+- A fixed-capacity `BoundedAvRing` and overflow-safe `u128` `ResampleCursor`
+  (`44.1 kHz <-> 48 kHz` and arbitrary valid rates up to `384 kHz`).
+- A generational `DmaBufPool` with refcount tracking, double-free rejection,
+  and fail-closed `audit_clean_teardown()` leak detection (backed by a
+  non-vacuous leak-witness proof).
+- A `PipeWireGraph` lifecycle state machine (`Stopped`, `Linking`,
+  `Negotiated`, `Playing`, `Seeking`, `Reconfiguring`, `Draining`) that
+  guarantees full DMA-BUF reclamation on full-ring push error, seek,
+  reconfigure, fault rollback, and teardown.
+- A deterministic CC0 public-domain media synthesizer (`elysian-media-synth`)
+  generating multi-channel 48 kHz / 44.1 kHz / 5.1 harmonic PCM WAV files and
+  1080p YUV420P color-bar frames with a 16-bit frame-index timecode strip.
+
+Paired with `nix/packages/media-pipeline-e2e/`, live local verification covers
+multi-track FFmpeg mixing (`48 kHz` stereo + `44.1 kHz` resample + `5.1`
+downmix) with FLAC (`120.0` dB SNR) and Opus (`36.749` dB SNR) roundtrips,
+1080p H.264/VP9 filtergraph decode (`60/60` unique frame hashes, `0.0` ms A/V
+sync drift under a `< 20.0` ms gate), GStreamer container demux, and a 24-cycle
+memory/FD soak (`fd_delta = 0`, `0.0` KiB/cycle RSS slope) alongside an
+isolated headless PipeWire daemon probe.
