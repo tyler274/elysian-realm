@@ -164,4 +164,6 @@ pub mod mitigation_wcet_invariants {
     }
 }
 
+fn main() {}
+
 } // verus!
