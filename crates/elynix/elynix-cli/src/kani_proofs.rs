@@ -131,3 +131,28 @@ fn kani_job_ledger_single_claim_and_terminal_monotonicity() {
     assert_eq!(s.running, 0);
     assert_eq!(s.done + s.failed, 1);
 }
+
+#[kani::proof]
+fn kani_hashes_equal_const_sound_and_exact() {
+    let a: [u8; 32] = kani::any();
+    let b: [u8; 32] = kani::any();
+    let eq = crate::parity::hashes_equal_const(&a, &b);
+    assert_eq!(eq, a == b);
+    assert!(crate::parity::hashes_equal_const(&a, &a));
+}
+
+#[kani::proof]
+fn kani_has_cycle_3_detects_self_and_two_cycles() {
+    let a00: bool = kani::any();
+    let a01: bool = kani::any();
+    let a10: bool = kani::any();
+    let a12: bool = kani::any();
+    let a20: bool = kani::any();
+    let adj = [[a00, a01, false], [a10, false, a12], [a20, false, false]];
+    let cyc = crate::parity::has_cycle_3(&adj);
+    if a00 || (a01 && a10) || (a01 && a12 && a20) {
+        assert!(cyc);
+    } else {
+        assert!(!cyc);
+    }
+}
