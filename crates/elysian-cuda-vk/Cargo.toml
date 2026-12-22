@@ -6,6 +6,7 @@ rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 description = "Minimal-unsafe Vulkan 1.2/1.3 compute backend and CUDA Driver/Runtime C ABI shim for Elysian Realm"
 repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
 publish = false
 
 [lib]
