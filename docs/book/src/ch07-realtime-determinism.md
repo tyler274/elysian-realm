@@ -141,3 +141,87 @@ zero elevated file capabilities):
 
 Live bare-metal Zen 5 RCB PMU counter sampling and live kernel `eac-lockdown`
 enforcement remain pending dedicated hardware and kernel integration runs.
+
+## 7.8. Real-Time Async Executor Architecture & Tokio Isolation
+
+Elysia does **not** compile `tokio` into the bare-metal kernel binary. General-
+purpose async runtimes such as `tokio` optimize for throughput across multi-
+core work-stealing queues, allocate task frames dynamically on the heap, and
+lack Priority Inheritance Protocol (PIP) locks or Constant Bandwidth Server
+(CBS) reservations across `.await` points. Under contention, those properties
+introduce four real-time hazards:
+
+1. **Unbounded allocation jitter:** heap allocation and drop paths on task
+   `spawn`, wake, or cancellation stall hard-RT loops.
+2. **Cross-core work-stealing cache thrashing:** migrating an RT future off an
+   isolated core breaks L1/L2 locality and violates `rt_isolated_cpu_mask`.
+3. **Async priority inversion:** a high-priority future awaiting a mutex held
+   by a low-priority future across `.await` can be starved indefinitely by
+   medium-priority ready tasks.
+4. **Runaway sibling starvation:** a looping or over-polling sibling task
+   without CBS bandwidth enforcement monopolizes cooperative dispatch slots.
+
+To address these hazards cleanly, the standalone `#![no_std]`,
+`#![forbid(unsafe_code)]` crate `crates/elysian-rt-exec/` provides a
+zero-allocation, core-pinned async execution layer with zero `alloc`
+dependency in its default RT core (`--no-default-features`):
+
+- **Fixed-slab task arena (`MAX_TASKS = 64`):** tasks live inline in a static
+  slab with compile-time future size capping (`MAX_FUTURE_BYTES = 256`) and
+  generation-tagged `TaskId` handles that reject ABA wakes after slot reuse.
+- **Core-pinned non-work-stealing EDF + Priority + CBS dispatch:**
+  `select_next_ready_index` strictly selects the highest `effective_priority`
+  ready task, tie-breaking by earliest CBS virtual deadline, task deadline,
+  and slot index. Integer CBS accounting (`CBS_BANDWIDTH_SCALE = 1_000_000`)
+  widens arithmetic to `u128`, postpones virtual deadlines on budget overrun,
+  and throttles runaway siblings without starving urgent RT tasks.
+- **Wait-free coalescing waker ring (`WakerRing`, `MAX_WAKES = 128`):** an
+  atomic 64-bit pending mask coalesces duplicate wakes without overflow and
+  guarantees zero lost wakeups across concurrent `wake` and `poll` transitions.
+- **Async Priority Inheritance Protocol (`AsyncPipMutex` / `PipLockTable`):**
+  propagates priority boosts transitively along wait-for chains across
+  `.await` boundaries, rejects deadlock cycles fail-closed, transfers ownership
+  directly on `unlock`, and restores exact base priorities on release or
+  waiter cancellation.
+- **Wait-free `TokioRtBridge`:** a bounded SPSC ring built strictly from safe
+  `Acquire`/`Release` atomics isolates best-effort `tokio` or housekeeping I/O
+  on non-RT cores while exchanging fixed-size 128-bit messages with the RT
+  executor with zero locks and zero heap allocation on the RT side.
+
+### Four-Tier Validation Methodology
+
+1. **Formal proofs (Kani `0.68.0`, zero `kani::assume`):** seven harnesses
+   verify total Priority/EDF dispatch ordering, transitive PIP boost and exact
+   restore on release/cancel plus deadlock rejection, overflow-free CBS
+   budget throttling, ceiling admission bounds and fail-closed over-admission,
+   lost-wakeup freedom with slab drain to `0`, bounded FIFO `TokioRtBridge`
+   round-trips, and non-vacuity witnesses for inversion and overrun detection.
+2. **Dynamic UB & leak verification (Miri Tree Borrows):** all host and
+   multithreaded bridge tests run under `-Zmiri-tree-borrows` with leak
+   detection enabled (`0` leaks).
+3. **Host comparative latency benchmark (`nix/packages/rt-exec-bench/`):**
+   measures `2,000` periodic `1,000 us` ticks under `2` adversarial background
+   CPU burner threads, injected lock-inversion bursts (`400` inversions), and
+   a runaway higher-priority sibling (`500` CBS throttles) while draining a
+   concurrent housekeeping producer over `TokioRtBridge`:
+
+   | Metric | Shared FIFO Baseline | `elysian-rt-exec` |
+   | --- | ---: | ---: |
+   | `p50` wakeup-to-poll | `146 us` | `56 us` |
+   | `p95` | `956 us` | `233 us` |
+   | `p99` | `964 us` | `287 us` |
+   | `p99.9` | `984 us` | `291 us` |
+   | `MAX` | `1,377 us` | `311 us` |
+   | Mean | `326 us` | `104 us` |
+   | Deadline misses (`>= 1,000 us`) | `2` | `0` |
+   | CBS runaway throttles | `0` | `500` |
+   | RT hot-path heap allocs | dynamic | `0` (`#![no_std]`, no `alloc`) |
+
+   In that live run, `TokioRtBridge` delivered `3,691` housekeeping messages
+   non-blockingly alongside the RT tick loop. Note that this host run compares
+   two cooperative user-space schedulers under Linux CFS rather than bare-metal
+   `SCHED_FIFO` or a live multi-thread `tokio` runtime head-to-head.
+4. **Bare-metal & kernel follow-up:** wiring `elysian-rt-exec` onto isolated
+   bare-metal Zen 5 cores (`isolcpus` / `SCHED_FIFO` + hardware timer IRQs)
+   and running a live multi-thread `tokio` head-to-head comparison remain
+   tracked as follow-up work under `DAB-751`.
