@@ -26,7 +26,7 @@ for the interactive LiveUSB installer TUI).
 
 ## Stack Components
 
-- **Kernel**: [Elysia](https://github.com/tyler274/Elysia) *(Miss Pink Elf♪; standalone repository — `tyler274/moss-kernel` archived read-only)*
+- **Kernel**: [Elysia](https://github.com/tyler274/Elysia) *(Miss Pink Elf♪; standalone repository derived from `hexagonal-sun/moss-kernel`)*
 - **Bootloader**: [PhiLia093](https://github.com/tyler274/PhiLia093) *(Hi♪ Love Elf♥; opt-in Boot-on-ZFS derived from Edera Sprout, Apache-2.0; `useSprout = false` by default)*
 - **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc) *(Hi♪ Love Elf♥; standalone repo)*
 - **Linker**: [ElyLD](https://github.com/tyler274/ElyLD) *(Miss Pink Elf♪; standalone repo)*
