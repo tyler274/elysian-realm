@@ -107,3 +107,37 @@ tractability (detailed in companion paper **P2**).
 As with asymmetric scheduling, deterministic lock behavior and admission logic
 are verified in software; worst-case interrupt-latency histograms on bare-metal
 Zen 5 hardware remain pending dedicated RT instrumentation runs.
+
+## 7.7. Unprivileged Time-Travel Debugging Policy (RR / UDB)
+
+Deterministic debugging workflows such as `rr` and reversible execution need
+retired-conditional-branch (RCB) hardware counting and ptrace attach without
+opening root-equivalent surface area to desktop developers. The opt-in NixOS
+module `nix/modules/unpriv-rr.nix` (`elysian.debugging.unprivilegedRr`, default
+`enable = false`) defines a least-privilege unprivileged policy backed by a
+dedicated `elysian-ttd` group (never `root` or `wheel`, zero SUID binaries, and
+zero elevated file capabilities):
+
+- **Kernel sysctl floor:** `kernel.perf_event_paranoid = 1` (never `-1`),
+  `kernel.yama.ptrace_scope = 1`, `fs.suid_dumpable = 0`,
+  `kernel.kptr_restrict = 2`, and `kernel.unprivileged_bpf_disabled = 1`.
+- **PMU / RCB scoping:** the `elysian-rr-wrap` wrapper and
+  `/etc/elysian/unpriv-rr-policy.json` enforce `exclude_kernel = 1`,
+  `exclude_hv = 1`, `sample_kernel_ips = false`, bounded sample periods, and an
+  allowlist of user-mode counting events (`rcb_retired_cond_branches`,
+  `branches`, `instructions`).
+- **Ptrace isolation & lockdown:** attach requests require matching caller and
+  target UID, self or direct descendant PID lineage, strictly
+  `PR_SET_DUMPABLE == 1` (rejecting both `0` and `2` / `suidsafe`), zero
+  SUID/SGID or elevated-capability flags, and unconditional refusal on
+  `eac-lockdown` protected processes.
+- **Verification oracle:** `nix/packages/rr-ttd-oracle/` verifies both the
+  policy matrix (positive scoped RCB/attach paths and negative denials for
+  kernel PMU sampling, cross-UID attach, non-descendant targets, non-dumpable
+  SUID processes, bool-as-int spoofing, and `eac-lockdown` targets) and a
+  deterministic SHA-256-chained record and reverse-replay model
+  (`reverse-next`, `reverse-continue` on watchpoints and RCB branches, and
+  `reverse-finish`).
+
+Live bare-metal Zen 5 RCB PMU counter sampling and live kernel `eac-lockdown`
+enforcement remain pending dedicated hardware and kernel integration runs.
