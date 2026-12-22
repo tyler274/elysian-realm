@@ -1,0 +1,37 @@
+[workspace]
+members = ["."]
+resolver = "2"
+
+[package]
+name = "elysian-rt-exec"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+description = "Deterministic zero-allocation #![no_std] EDF/Priority/CBS/PIP async executor and wait-free Tokio housekeeping bridge"
+
+[features]
+default = ["std"]
+std = []
+
+[lib]
+name = "elysian_rt_exec"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rt-exec-bench"
+path = "src/bin/rt_exec_bench.rs"
+required-features = ["std"]
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[lints.clippy]
+all = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
