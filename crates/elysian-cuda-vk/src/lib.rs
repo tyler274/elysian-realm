@@ -278,6 +278,22 @@ impl InnerRuntime {
             debug_log(&format!("compile_entry({}) failed: {e:?}", func.entry_name));
             CUDA_ERROR_LAUNCH_FAILED
         })?;
+        if let Ok(dump_dir) = std::env::var("ELYSIAN_CUDA_VK_DUMP_SPV_DIR")
+            && !dump_dir.is_empty()
+        {
+            let path = std::path::Path::new(&dump_dir).join(format!(
+                "{}_{}x{}x{}.spv",
+                func.entry_name, block_dim[0], block_dim[1], block_dim[2]
+            ));
+            let mut bytes = Vec::with_capacity(kernel.spirv_words.len() * 4);
+            for w in &kernel.spirv_words {
+                bytes.extend_from_slice(&w.to_le_bytes());
+            }
+            let _ = std::fs::create_dir_all(&dump_dir);
+            if let Err(e) = std::fs::write(&path, &bytes) {
+                debug_log(&format!("failed to dump SPIR-V {}: {e}", path.display()));
+            }
+        }
         let backend = self.backend.as_mut().ok_or(CUDA_ERROR_NOT_INITIALIZED)?;
         // `elysian-cuda-vk-core::spirv` emits `OpEntryPoint GLCompute %main "main"`.
         let pipeline_id = backend

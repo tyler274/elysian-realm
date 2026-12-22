@@ -113,7 +113,12 @@ const OP_SELECTION_MERGE: u16 = 247;
 const OP_LABEL: u16 = 248;
 const OP_BRANCH: u16 = 249;
 const OP_BRANCH_CONDITIONAL: u16 = 250;
+const OP_SWITCH: u16 = 251;
+const OP_KILL: u16 = 252;
 const OP_RETURN: u16 = 253;
+const OP_RETURN_VALUE: u16 = 254;
+const OP_UNREACHABLE: u16 = 255;
+const OP_TERMINATE_INVOCATION: u16 = 4416;
 
 // SPIR-V enums.
 const CAP_SHADER: u32 = 1;
@@ -259,6 +264,100 @@ pub const fn is_valid_spirv_framing(words: &[u32]) -> bool {
     true
 }
 
+/// Returns `true` if `opcode` is a valid SPIR-V 1.5 basic-block terminator.
+#[must_use]
+pub const fn is_spirv_terminator(opcode: u16) -> bool {
+    matches!(
+        opcode,
+        OP_BRANCH
+            | OP_BRANCH_CONDITIONAL
+            | OP_SWITCH
+            | OP_KILL
+            | OP_RETURN
+            | OP_RETURN_VALUE
+            | OP_UNREACHABLE
+            | OP_TERMINATE_INVOCATION
+    )
+}
+
+/// Zero-allocation SPIR-V 1.5 CFG block-termination validator.
+///
+/// Verifies:
+/// 1. Framing and header pass [`is_valid_spirv_framing`].
+/// 2. Inside every `OpFunction .. OpFunctionEnd`, every `OpLabel` opens a basic
+///    block that terminates with a valid terminator instruction (see
+///    [`is_spirv_terminator`]) before the next `OpLabel` or `OpFunctionEnd`.
+/// 3. No instruction appears after a terminator before the next `OpLabel` or
+///    `OpFunctionEnd`.
+/// 4. Every opened `OpFunction` is closed by `OpFunctionEnd`.
+#[must_use]
+pub const fn is_valid_cfg_terminators(words: &[u32]) -> bool {
+    if !is_valid_spirv_framing(words) {
+        return false;
+    }
+    let mut pos = 5usize;
+    let mut in_func = false;
+    let mut in_block = false;
+    let mut saw_terminator = false;
+    while pos < words.len() {
+        let head = words[pos];
+        let wc = (head >> 16) as usize;
+        let opcode = (head & 0xFFFF) as u16;
+        let Some(next) = pos.checked_add(wc) else {
+            return false;
+        };
+        if opcode == OP_FUNCTION {
+            if in_func {
+                return false;
+            }
+            in_func = true;
+            in_block = false;
+            saw_terminator = false;
+        } else if opcode == OP_FUNCTION_END {
+            if !in_func || (in_block && !saw_terminator) {
+                return false;
+            }
+            in_func = false;
+            in_block = false;
+            saw_terminator = false;
+        } else if in_func {
+            if opcode == OP_LABEL {
+                if in_block && !saw_terminator {
+                    return false;
+                }
+                in_block = true;
+                saw_terminator = false;
+            } else if opcode == 55 {
+                // OpFunctionParameter may appear before the first OpLabel.
+                if in_block {
+                    return false;
+                }
+            } else {
+                if !in_block || saw_terminator {
+                    return false;
+                }
+                if is_spirv_terminator(opcode) {
+                    saw_terminator = true;
+                }
+            }
+        }
+        pos = next;
+    }
+    !in_func
+}
+
+/// Validates SPIR-V 1.5 CFG block termination, returning a descriptive error
+/// when any basic block lacks a terminator or violates function/block nesting.
+pub fn validate_cfg_terminators(words: &[u32]) -> Result<(), SpirvError> {
+    if is_valid_cfg_terminators(words) {
+        Ok(())
+    } else {
+        Err(SpirvError::InvalidSpirv(
+            "SPIR-V CFG violation: unterminated or malformed basic block".to_owned(),
+        ))
+    }
+}
+
 /// Pure-safe structural validator for a SPIR-V binary word stream.
 ///
 /// Checks header magic, version (`>= 1.0`), non-zero ID bound, and exact
@@ -363,6 +462,7 @@ pub fn compile_entry(
     );
     let kernel = builder.compile()?;
     validate_spirv_words(&kernel.spirv_words)?;
+    validate_cfg_terminators(&kernel.spirv_words)?;
     Ok(kernel)
 }
 
@@ -2397,5 +2497,54 @@ mod tests {
         assert!(
             validate_spirv_words(&[SPIRV_MAGIC, SPIRV_VERSION_1_5, 0, 2, 0, 0x0005_0011]).is_err()
         );
+        // Non-zero reserved version bytes (0xFF00_00FF) must be rejected.
+        assert!(validate_spirv_words(&[SPIRV_MAGIC, 0x0101_0500, 0, 2, 0]).is_err());
+        assert!(validate_spirv_words(&[SPIRV_MAGIC, 0x0001_0501, 0, 2, 0]).is_err());
+    }
+
+    #[test]
+    fn cfg_validator_accepts_well_formed_and_rejects_missing_terminator() {
+        let mut valid = vec![SPIRV_MAGIC, SPIRV_VERSION_1_5, SPIRV_GENERATOR_ELYSIA, 8, 0];
+        emit_inst(&mut valid, OP_FUNCTION, &[1, 2, 0, 3]);
+        emit_inst(&mut valid, OP_LABEL, &[4]);
+        emit_inst(&mut valid, OP_BRANCH, &[5]);
+        emit_inst(&mut valid, OP_LABEL, &[5]);
+        emit_inst(&mut valid, OP_RETURN, &[]);
+        emit_inst(&mut valid, OP_FUNCTION_END, &[]);
+        assert_eq!(validate_cfg_terminators(&valid), Ok(()));
+
+        // Negative counterexample: label 4 falls straight into label 5 without a branch
+        // (exact bug class that caused Lavapipe VK_ERROR_UNKNOWN on shared_reduce).
+        let mut missing_branch = vec![SPIRV_MAGIC, SPIRV_VERSION_1_5, SPIRV_GENERATOR_ELYSIA, 8, 0];
+        emit_inst(&mut missing_branch, OP_FUNCTION, &[1, 2, 0, 3]);
+        emit_inst(&mut missing_branch, OP_LABEL, &[4]);
+        emit_inst(&mut missing_branch, OP_LABEL, &[5]);
+        emit_inst(&mut missing_branch, OP_RETURN, &[]);
+        emit_inst(&mut missing_branch, OP_FUNCTION_END, &[]);
+        assert!(validate_cfg_terminators(&missing_branch).is_err());
+
+        // Negative counterexample: final block lacks terminator before OpFunctionEnd.
+        let mut missing_ret = vec![SPIRV_MAGIC, SPIRV_VERSION_1_5, SPIRV_GENERATOR_ELYSIA, 8, 0];
+        emit_inst(&mut missing_ret, OP_FUNCTION, &[1, 2, 0, 3]);
+        emit_inst(&mut missing_ret, OP_LABEL, &[4]);
+        emit_inst(&mut missing_ret, OP_FUNCTION_END, &[]);
+        assert!(validate_cfg_terminators(&missing_ret).is_err());
+
+        // Negative counterexample: instruction emitted after terminator.
+        let mut dead_after_term =
+            vec![SPIRV_MAGIC, SPIRV_VERSION_1_5, SPIRV_GENERATOR_ELYSIA, 8, 0];
+        emit_inst(&mut dead_after_term, OP_FUNCTION, &[1, 2, 0, 3]);
+        emit_inst(&mut dead_after_term, OP_LABEL, &[4]);
+        emit_inst(&mut dead_after_term, OP_RETURN, &[]);
+        emit_inst(&mut dead_after_term, OP_RETURN, &[]);
+        emit_inst(&mut dead_after_term, OP_FUNCTION_END, &[]);
+        assert!(validate_cfg_terminators(&dead_after_term).is_err());
+
+        // Unclosed OpFunction must fail closed.
+        let mut unclosed_fn = vec![SPIRV_MAGIC, SPIRV_VERSION_1_5, SPIRV_GENERATOR_ELYSIA, 8, 0];
+        emit_inst(&mut unclosed_fn, OP_FUNCTION, &[1, 2, 0, 3]);
+        emit_inst(&mut unclosed_fn, OP_LABEL, &[4]);
+        emit_inst(&mut unclosed_fn, OP_RETURN, &[]);
+        assert!(validate_cfg_terminators(&unclosed_fn).is_err());
     }
 }
