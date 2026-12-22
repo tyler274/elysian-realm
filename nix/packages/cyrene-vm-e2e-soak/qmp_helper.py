@@ -26,8 +26,51 @@ DEFAULT_CONNECT_RETRIES = 20
 DEFAULT_CONNECT_DELAY_SEC = 0.25
 MAX_QMP_EVENTS_PER_CMD = 256
 MAX_PPM_BYTES = 128 * 1024 * 1024  # 128 MiB cap to avoid unbounded reads.
+INPUT_ABS_MAX = 32767
+VALID_MOUSE_BUTTONS = frozenset(
+    {"left", "middle", "right", "wheel-up", "wheel-down", "side", "extra"}
+)
 
 _PPM_HEADER_RE = re.compile(rb"^P6\n(\d+) (\d+)\n255\n")
+
+# Printable ASCII -> (qcode, needs_shift) for QMP input-send-event typing.
+_ASCII_QCODE_MAP: dict[str, tuple[str, bool]] = {
+    " ": ("spc", False),
+    "\t": ("tab", False),
+    "\n": ("ret", False),
+    "-": ("minus", False),
+    "_": ("minus", True),
+    "=": ("equal", False),
+    "+": ("equal", True),
+    "[": ("bracket_left", False),
+    "{": ("bracket_left", True),
+    "]": ("bracket_right", False),
+    "}": ("bracket_right", True),
+    "\\": ("backslash", False),
+    "|": ("backslash", True),
+    ";": ("semicolon", False),
+    ":": ("semicolon", True),
+    "'": ("apostrophe", False),
+    '"': ("apostrophe", True),
+    ",": ("comma", False),
+    "<": ("comma", True),
+    ".": ("dot", False),
+    ">": ("dot", True),
+    "/": ("slash", False),
+    "?": ("slash", True),
+    "`": ("grave_accent", False),
+    "~": ("grave_accent", True),
+    "!": ("1", True),
+    "@": ("2", True),
+    "#": ("3", True),
+    "$": ("4", True),
+    "%": ("5", True),
+    "^": ("6", True),
+    "&": ("7", True),
+    "*": ("8", True),
+    "(": ("9", True),
+    ")": ("0", True),
+}
 
 
 class QmpError(RuntimeError):
@@ -323,6 +366,256 @@ class QmpClient:
             },
         )
 
+    def input_send_event(
+        self,
+        events: list[dict[str, Any]],
+        *,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Send structured HID events via QMP `input-send-event`."""
+        if not isinstance(events, list) or not events:
+            raise QmpError("input-send-event events must be a non-empty list")
+        if device is not None and (not isinstance(device, str) or not device.strip()):
+            raise QmpError("input-send-event device must be a non-empty string")
+        if head is not None and (isinstance(head, bool) or not isinstance(head, int) or head < 0):
+            raise QmpError("input-send-event head must be a non-negative integer")
+        args: dict[str, Any] = {"events": events}
+        if device is not None:
+            args["device"] = device.strip()
+        if head is not None:
+            args["head"] = head
+        self.execute("input-send-event", args)
+
+    @staticmethod
+    def _scale_abs(coord: int, extent: int, label: str) -> int:
+        if isinstance(extent, bool) or not isinstance(extent, int) or extent <= 1:
+            raise QmpError(f"{label} extent must be an integer > 1")
+        if isinstance(coord, bool) or not isinstance(coord, int) or coord < 0 or coord >= extent:
+            raise QmpError(f"{label} coordinate {coord} out of bounds [0, {extent - 1}]")
+        return round(coord * INPUT_ABS_MAX / (extent - 1))
+
+    def move_abs(
+        self,
+        x: int,
+        y: int,
+        *,
+        width: int = 1280,
+        height: int = 800,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Move absolute pointer (`usb-tablet`) to pixel `(x, y)`."""
+        ax = self._scale_abs(x, width, "x")
+        ay = self._scale_abs(y, height, "y")
+        self.input_send_event(
+            [
+                {"type": "abs", "data": {"axis": "x", "value": ax}},
+                {"type": "abs", "data": {"axis": "y", "value": ay}},
+            ],
+            device=device,
+            head=head,
+        )
+
+    def move_rel(
+        self,
+        dx: int,
+        dy: int,
+        *,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Move relative pointer (`usb-mouse`) by `(dx, dy)`."""
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in (dx, dy)):
+            raise QmpError("move_rel dx and dy must be integers")
+        self.input_send_event(
+            [
+                {"type": "rel", "data": {"axis": "x", "value": dx}},
+                {"type": "rel", "data": {"axis": "y", "value": dy}},
+            ],
+            device=device,
+            head=head,
+        )
+
+    def mouse_button(
+        self,
+        button: str,
+        down: bool,
+        *,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Press or release a pointer button via `input-send-event`."""
+        if button not in VALID_MOUSE_BUTTONS:
+            raise QmpError(f"unsupported mouse button: {button!r}")
+        if not isinstance(down, bool):
+            raise QmpError("mouse_button down must be a bool")
+        self.input_send_event(
+            [{"type": "btn", "data": {"down": down, "button": button}}],
+            device=device,
+            head=head,
+        )
+
+    def click(
+        self,
+        button: str = "left",
+        *,
+        x: int | None = None,
+        y: int | None = None,
+        width: int = 1280,
+        height: int = 800,
+        hold_time_ms: int = 50,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Click a mouse button (optionally moving `usb-tablet` to `(x, y)` first)."""
+        if (x is None) != (y is None):
+            raise QmpError("click x and y must both be provided or both omitted")
+        if isinstance(hold_time_ms, bool) or not (1 <= hold_time_ms <= 5000):
+            raise QmpError("hold_time_ms must be an integer in [1, 5000]")
+        if x is not None and y is not None:
+            self.move_abs(x, y, width=width, height=height, device=device, head=head)
+        self.mouse_button(button, True, device=device, head=head)
+        time.sleep(hold_time_ms / 1000.0)
+        self.mouse_button(button, False, device=device, head=head)
+
+    def double_click(
+        self,
+        button: str = "left",
+        *,
+        x: int | None = None,
+        y: int | None = None,
+        width: int = 1280,
+        height: int = 800,
+        hold_time_ms: int = 40,
+        interval_ms: int = 80,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Perform a double-click via `input-send-event`."""
+        self.click(
+            button,
+            x=x,
+            y=y,
+            width=width,
+            height=height,
+            hold_time_ms=hold_time_ms,
+            device=device,
+            head=head,
+        )
+        time.sleep(max(1, interval_ms) / 1000.0)
+        self.click(button, hold_time_ms=hold_time_ms, device=device, head=head)
+
+    def drag(
+        self,
+        x0: int,
+        y0: int,
+        x1: int,
+        y1: int,
+        *,
+        button: str = "left",
+        width: int = 1280,
+        height: int = 800,
+        steps: int = 8,
+        step_delay_ms: int = 20,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Drag pointer smoothly from `(x0, y0)` to `(x1, y1)`."""
+        if isinstance(steps, bool) or not isinstance(steps, int) or steps < 1:
+            raise QmpError("drag steps must be an integer >= 1")
+        self.move_abs(x0, y0, width=width, height=height, device=device, head=head)
+        self.mouse_button(button, True, device=device, head=head)
+        for i in range(1, steps + 1):
+            nx = round(x0 + (x1 - x0) * (i / steps))
+            ny = round(y0 + (y1 - y0) * (i / steps))
+            self.move_abs(nx, ny, width=width, height=height, device=device, head=head)
+            if step_delay_ms > 0:
+                time.sleep(step_delay_ms / 1000.0)
+        self.mouse_button(button, False, device=device, head=head)
+
+    def scroll(
+        self,
+        delta: int,
+        *,
+        x: int | None = None,
+        y: int | None = None,
+        width: int = 1280,
+        height: int = 800,
+        step_delay_ms: int = 30,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Scroll wheel (`delta > 0` scrolls up, `delta < 0` scrolls down)."""
+        if isinstance(delta, bool) or not isinstance(delta, int) or delta == 0:
+            raise QmpError("scroll delta must be a non-zero integer")
+        if (x is None) != (y is None):
+            raise QmpError("scroll x and y must both be provided or both omitted")
+        if x is not None and y is not None:
+            self.move_abs(x, y, width=width, height=height, device=device, head=head)
+        button = "wheel-up" if delta > 0 else "wheel-down"
+        for _ in range(abs(delta)):
+            self.mouse_button(button, True, device=device, head=head)
+            self.mouse_button(button, False, device=device, head=head)
+            if step_delay_ms > 0:
+                time.sleep(step_delay_ms / 1000.0)
+
+    def key_combo(
+        self,
+        qcodes: list[str],
+        *,
+        hold_time_ms: int = 50,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Press keys in order and release in reverse order via `input-send-event`."""
+        if not qcodes or any(not isinstance(k, str) or not k for k in qcodes):
+            raise QmpError("key_combo qcodes must be a non-empty list of strings")
+        if isinstance(hold_time_ms, bool) or not (1 <= hold_time_ms <= 5000):
+            raise QmpError("hold_time_ms must be an integer in [1, 5000]")
+        for k in qcodes:
+            self.input_send_event(
+                [{"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": k}}}],
+                device=device,
+                head=head,
+            )
+        time.sleep(hold_time_ms / 1000.0)
+        for k in reversed(qcodes):
+            self.input_send_event(
+                [{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": k}}}],
+                device=device,
+                head=head,
+            )
+
+    def type_text(
+        self,
+        text: str,
+        *,
+        press_enter: bool = False,
+        hold_time_ms: int = 20,
+        delay_ms: int = 25,
+        device: str | None = None,
+        head: int | None = None,
+    ) -> None:
+        """Type printable ASCII text via `input-send-event` key events."""
+        if not isinstance(text, str):
+            raise QmpError("type_text input must be a string")
+        for ch in text:
+            if ch.islower() or ch.isdigit():
+                qcode, shift = ch, False
+            elif ch.isupper():
+                qcode, shift = ch.lower(), True
+            elif ch in _ASCII_QCODE_MAP:
+                qcode, shift = _ASCII_QCODE_MAP[ch]
+            else:
+                raise QmpError(f"unsupported character for QMP type_text: {ch!r}")
+            combo = ["shift", qcode] if shift else [qcode]
+            self.key_combo(combo, hold_time_ms=hold_time_ms, device=device, head=head)
+            if delay_ms > 0:
+                time.sleep(delay_ms / 1000.0)
+        if press_enter:
+            self.key_combo(["ret"], hold_time_ms=hold_time_ms, device=device, head=head)
+
     def system_powerdown(self) -> None:
         """Send ACPI power button event for graceful guest shutdown."""
         self.execute("system_powerdown")
@@ -348,6 +641,23 @@ def main(argv: list[str] | None = None) -> int:
     p_key.add_argument("keys", nargs="+")
     p_key.add_argument("--hold-ms", type=int, default=100)
 
+    p_abs = sub.add_parser("move-abs", help="Move absolute pointer via input-send-event")
+    p_abs.add_argument("--x", type=int, required=True)
+    p_abs.add_argument("--y", type=int, required=True)
+    p_abs.add_argument("--width", type=int, default=1280)
+    p_abs.add_argument("--height", type=int, default=800)
+
+    p_clk = sub.add_parser("click", help="Click mouse button via input-send-event")
+    p_clk.add_argument("--button", default="left", choices=sorted(VALID_MOUSE_BUTTONS))
+    p_clk.add_argument("--x", type=int)
+    p_clk.add_argument("--y", type=int)
+    p_clk.add_argument("--width", type=int, default=1280)
+    p_clk.add_argument("--height", type=int, default=800)
+
+    p_combo = sub.add_parser("key-combo", help="Send key combo via input-send-event")
+    p_combo.add_argument("keys", nargs="+")
+    p_combo.add_argument("--hold-ms", type=int, default=50)
+
     p_conv = sub.add_parser("ppm-to-png", help="Convert binary P6 PPM to PNG (pure stdlib)")
     p_conv.add_argument("--in", dest="inp", required=True, help="Input PPM path")
     p_conv.add_argument("--out", required=True, help="Output PNG path")
@@ -372,6 +682,15 @@ def main(argv: list[str] | None = None) -> int:
                 out = client.screendump(args.out, fmt=args.format)
             elif args.cmd == "send-key":
                 client.send_key(args.keys, hold_time_ms=args.hold_ms)
+                out = {"ok": True, "keys": args.keys}
+            elif args.cmd == "move-abs":
+                client.move_abs(args.x, args.y, width=args.width, height=args.height)
+                out = {"ok": True, "x": args.x, "y": args.y}
+            elif args.cmd == "click":
+                client.click(args.button, x=args.x, y=args.y, width=args.width, height=args.height)
+                out = {"ok": True, "button": args.button, "x": args.x, "y": args.y}
+            elif args.cmd == "key-combo":
+                client.key_combo(args.keys, hold_time_ms=args.hold_ms)
                 out = {"ok": True, "keys": args.keys}
             elif args.cmd == "powerdown":
                 client.system_powerdown()
