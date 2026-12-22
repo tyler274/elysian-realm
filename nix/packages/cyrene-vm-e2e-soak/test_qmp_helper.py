@@ -208,6 +208,78 @@ class QmpHelperTests(unittest.TestCase):
             self.assertEqual(sd["arguments"]["device"], "gpu0")
             self.assertEqual(sd["arguments"]["head"], 1)
 
+    def test_input_send_event_hid_methods_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="qmp-hid-") as tmp:
+            sock_path = os.path.join(tmp, "qmp.sock")
+            srv = _FakeQmpServer(sock_path)
+            srv.start()
+            try:
+                with QmpClient(sock_path, timeout_sec=2.0) as client:
+                    client.move_abs(639, 399, width=1280, height=800)
+                    client.move_rel(12, -7)
+                    client.click("left", x=100, y=200, hold_time_ms=1)
+                    client.double_click("left", hold_time_ms=1, interval_ms=1)
+                    client.drag(10, 20, 30, 40, steps=2, step_delay_ms=0)
+                    client.scroll(2, step_delay_ms=0)
+                    client.scroll(-1, step_delay_ms=0)
+                    client.key_combo(["ctrl", "shift", "c"], hold_time_ms=1)
+                    client.type_text("Hi!", hold_time_ms=1, delay_ms=0)
+
+                    with self.assertRaises(QmpError):
+                        client.input_send_event([])
+                    with self.assertRaises(QmpError):
+                        client.move_abs(1280, 0, width=1280, height=800)
+                    with self.assertRaises(QmpError):
+                        client.move_abs(0, -1, width=1280, height=800)
+                    with self.assertRaises(QmpError):
+                        client.mouse_button("bogus", True)
+                    with self.assertRaises(QmpError):
+                        client.scroll(0)
+                    with self.assertRaises(QmpError):
+                        client.key_combo([])
+                    with self.assertRaises(QmpError):
+                        client.click(x=10)
+            finally:
+                srv.close()
+
+            ise = [c for c in srv.commands if c["execute"] == "input-send-event"]
+            self.assertGreater(len(ise), 20)
+            # First event moves abs pointer near center.
+            first_ev = ise[0]["arguments"]["events"]
+            self.assertEqual(first_ev[0]["type"], "abs")
+            self.assertEqual(first_ev[0]["data"]["axis"], "x")
+            self.assertEqual(first_ev[1]["data"]["axis"], "y")
+            self.assertAlmostEqual(first_ev[0]["data"]["value"], 16371, delta=5)
+            # Confirm rel movement emitted.
+            rel_evs = [c["arguments"]["events"] for c in ise if c["arguments"]["events"][0]["type"] == "rel"]
+            self.assertEqual(rel_evs[0][0]["data"]["value"], 12)
+            self.assertEqual(rel_evs[0][1]["data"]["value"], -7)
+            # Confirm key_combo presses ctrl->shift->c then releases c->shift->ctrl.
+            key_seq = [
+                (c["arguments"]["events"][0]["data"]["key"]["data"], c["arguments"]["events"][0]["data"]["down"])
+                for c in ise
+                if c["arguments"]["events"][0]["type"] == "key"
+            ]
+            self.assertEqual(
+                key_seq[:6],
+                [
+                    ("ctrl", True),
+                    ("shift", True),
+                    ("c", True),
+                    ("c", False),
+                    ("shift", False),
+                    ("ctrl", False),
+                ],
+            )
+            # Confirm wheel-up and wheel-down pulses.
+            btns = [
+                (c["arguments"]["events"][0]["data"]["button"], c["arguments"]["events"][0]["data"]["down"])
+                for c in ise
+                if c["arguments"]["events"][0]["type"] == "btn"
+            ]
+            self.assertIn(("wheel-up", True), btns)
+            self.assertIn(("wheel-down", True), btns)
+
     def test_invalid_inputs_rejected(self) -> None:
         with self.assertRaises(QmpError):
             QmpClient("")
