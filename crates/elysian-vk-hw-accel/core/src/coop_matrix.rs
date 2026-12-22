@@ -11,6 +11,8 @@ pub enum ComponentType {
     Float16,
     /// IEEE-754 binary32 (`VK_COMPONENT_TYPE_FLOAT32_KHR = 1`).
     Float32,
+    /// Brain floating-point 16-bit (`VK_COMPONENT_TYPE_BFLOAT16_KHR`).
+    BFloat16,
 }
 
 impl ComponentType {
@@ -18,7 +20,7 @@ impl ComponentType {
     #[must_use]
     pub const fn byte_size(self) -> usize {
         match self {
-            Self::Float16 => 2,
+            Self::Float16 | Self::BFloat16 => 2,
             Self::Float32 => 4,
         }
     }
@@ -63,6 +65,50 @@ pub struct CoopMatrixTile {
 impl CoopMatrixTile {
     /// Canonical NVIDIA Tensor Core FP16->FP32 tile (`16x16x16`, Subgroup).
     pub const NV_FP16_16X16X16: Self = Self {
+        m: 16,
+        n: 16,
+        k: 16,
+        a_type: ComponentType::Float16,
+        b_type: ComponentType::Float16,
+        c_type: ComponentType::Float32,
+        scope: Scope::Subgroup,
+    };
+
+    /// Canonical Intel XMX FP16->FP32 tile (`8x16x16`, Subgroup).
+    pub const INTEL_XMX_FP16_8X16X16: Self = Self {
+        m: 8,
+        n: 16,
+        k: 16,
+        a_type: ComponentType::Float16,
+        b_type: ComponentType::Float16,
+        c_type: ComponentType::Float32,
+        scope: Scope::Subgroup,
+    };
+
+    /// Canonical Intel XMX BF16->FP32 tile (`8x16x16`, Subgroup).
+    pub const INTEL_XMX_BF16_8X16X16: Self = Self {
+        m: 8,
+        n: 16,
+        k: 16,
+        a_type: ComponentType::BFloat16,
+        b_type: ComponentType::BFloat16,
+        c_type: ComponentType::Float32,
+        scope: Scope::Subgroup,
+    };
+
+    /// Canonical AMD RDNA3 WMMA FP16->FP32 tile (`16x16x16`, Subgroup).
+    pub const AMD_RDNA3_WMMA_FP16_16X16X16: Self = Self {
+        m: 16,
+        n: 16,
+        k: 16,
+        a_type: ComponentType::Float16,
+        b_type: ComponentType::Float16,
+        c_type: ComponentType::Float32,
+        scope: Scope::Subgroup,
+    };
+
+    /// Canonical AMD RDNA4 WMMA FP16->FP32 tile (`16x16x16`, Subgroup).
+    pub const AMD_RDNA4_WMMA_FP16_16X16X16: Self = Self {
         m: 16,
         n: 16,
         k: 16,
@@ -384,6 +430,38 @@ pub fn emit_coop_matrix_gemm_spirv(tile: CoopMatrixTile, local_size_x: u32) -> V
     b.finish()
 }
 
+/// Selects a validated vendor cooperative-matrix tile (NVIDIA, Intel XMX, AMD RDNA3/4 WMMA)
+/// from the device's available extension bitmask.
+#[must_use]
+pub fn select_vendor_tile(
+    vendor: crate::extensions::ExtVendor,
+    arch_gen: u8,
+    avail_mask: u64,
+) -> Option<CoopMatrixTile> {
+    let caps = crate::extensions::HardwareCapabilities::from_available_mask(avail_mask);
+    if !caps.coop_matrix_khr {
+        return None;
+    }
+    let tile = match vendor {
+        crate::extensions::ExtVendor::Intel if caps.intel_xmx_companion => {
+            CoopMatrixTile::INTEL_XMX_FP16_8X16X16
+        }
+        crate::extensions::ExtVendor::Amd if caps.amd_wmma_companion && arch_gen >= 4 => {
+            CoopMatrixTile::AMD_RDNA4_WMMA_FP16_16X16X16
+        }
+        crate::extensions::ExtVendor::Amd if caps.amd_wmma_companion && arch_gen >= 3 => {
+            CoopMatrixTile::AMD_RDNA3_WMMA_FP16_16X16X16
+        }
+        crate::extensions::ExtVendor::Nvidia => CoopMatrixTile::NV_FP16_16X16X16,
+        _ => return None,
+    };
+    if tile.validate().is_ok() {
+        Some(tile)
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,5 +480,38 @@ mod tests {
         cpu_gemm_f16_to_f32(tile, &a, &b, &c, &mut d).unwrap();
         assert!((d[0] - 35.0).abs() < 1e-4);
         assert!((d[255] - 35.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn vendor_tiles_match_xmx_and_wmma_capabilities() {
+        use crate::extensions::{ExtVendor, names_to_mask};
+
+        let intel_mask = names_to_mask(&[
+            "VK_KHR_16bit_storage",
+            "VK_KHR_shader_float16_int8",
+            "VK_KHR_cooperative_matrix",
+            "VK_INTEL_shader_integer_functions2",
+        ])
+        .unwrap();
+        assert_eq!(
+            select_vendor_tile(ExtVendor::Intel, 12, intel_mask),
+            Some(CoopMatrixTile::INTEL_XMX_FP16_8X16X16)
+        );
+        let amd_mask = names_to_mask(&[
+            "VK_KHR_16bit_storage",
+            "VK_KHR_shader_float16_int8",
+            "VK_KHR_cooperative_matrix",
+            "VK_AMD_shader_core_properties2",
+        ])
+        .unwrap();
+        assert_eq!(
+            select_vendor_tile(ExtVendor::Amd, 3, amd_mask),
+            Some(CoopMatrixTile::AMD_RDNA3_WMMA_FP16_16X16X16)
+        );
+        assert_eq!(
+            select_vendor_tile(ExtVendor::Amd, 4, amd_mask),
+            Some(CoopMatrixTile::AMD_RDNA4_WMMA_FP16_16X16X16)
+        );
+        assert_eq!(select_vendor_tile(ExtVendor::Intel, 12, 0), None);
     }
 }

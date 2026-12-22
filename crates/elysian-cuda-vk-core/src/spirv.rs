@@ -72,6 +72,9 @@ const OP_S_DIV: u16 = 135;
 const OP_F_DIV: u16 = 136;
 const OP_U_MOD: u16 = 137;
 const OP_S_REM: u16 = 138;
+const OP_LOGICAL_NOT_EQUAL: u16 = 165;
+const OP_LOGICAL_OR: u16 = 166;
+const OP_LOGICAL_AND: u16 = 167;
 const OP_LOGICAL_NOT: u16 = 168;
 const OP_SELECT: u16 = 169;
 const OP_I_EQUAL: u16 = 170;
@@ -1592,6 +1595,41 @@ impl<'a> SpirvBuilder<'a> {
         Ok(())
     }
 
+    fn load_operand_bool(&mut self, op: &Operand) -> Result<u32, SpirvError> {
+        match op {
+            Operand::Reg(r) => {
+                let (var, kind) = self.ensure_reg(r, RegKind::Bool);
+                let val_ty = self.val_ty_for(kind);
+                let val = self.fresh_id();
+                emit_inst(&mut self.fn_body, OP_LOAD, &[val_ty, val, var]);
+                match kind {
+                    RegKind::Bool => Ok(val),
+                    RegKind::U32 => {
+                        let c0 = self.const_u32(0);
+                        let res = self.fresh_id();
+                        emit_inst(
+                            &mut self.fn_body,
+                            OP_I_NOT_EQUAL,
+                            &[self.t_bool, res, val, c0],
+                        );
+                        Ok(res)
+                    }
+                    RegKind::F32 => Err(SpirvError::Unsupported(format!(
+                        "float register used as pred: {r}"
+                    ))),
+                }
+            }
+            Operand::IntImm(v) => Ok(if *v != 0 {
+                self.const_true
+            } else {
+                self.const_false
+            }),
+            _ => Err(SpirvError::Unsupported(format!(
+                "expected predicate operand, got {op:?}"
+            ))),
+        }
+    }
+
     fn store_reg_bool(&mut self, dst: &Operand, val: u32) -> Result<(), SpirvError> {
         let Operand::Reg(name) = dst else {
             return Err(SpirvError::Unsupported(format!(
@@ -1843,9 +1881,58 @@ impl<'a> SpirvBuilder<'a> {
                 let iop = if is_signed { OP_S_REM } else { OP_U_MOD };
                 self.emit_binop(false, iop, iop, ops)?;
             }
-            "and" => self.emit_binop(false, OP_BITWISE_AND, OP_BITWISE_AND, ops)?,
-            "or" => self.emit_binop(false, OP_BITWISE_OR, OP_BITWISE_OR, ops)?,
-            "xor" => self.emit_binop(false, OP_BITWISE_XOR, OP_BITWISE_XOR, ops)?,
+            "and" => {
+                if ty == PtxType::Pred {
+                    if ops.len() < 3 {
+                        return Err(SpirvError::Unsupported(
+                            "and.pred missing operands".to_owned(),
+                        ));
+                    }
+                    let a = self.load_operand_bool(&ops[1])?;
+                    let b = self.load_operand_bool(&ops[2])?;
+                    let res = self.fresh_id();
+                    emit_inst(&mut self.fn_body, OP_LOGICAL_AND, &[self.t_bool, res, a, b]);
+                    self.store_reg_bool(&ops[0], res)?;
+                } else {
+                    self.emit_binop(false, OP_BITWISE_AND, OP_BITWISE_AND, ops)?;
+                }
+            }
+            "or" => {
+                if ty == PtxType::Pred {
+                    if ops.len() < 3 {
+                        return Err(SpirvError::Unsupported(
+                            "or.pred missing operands".to_owned(),
+                        ));
+                    }
+                    let a = self.load_operand_bool(&ops[1])?;
+                    let b = self.load_operand_bool(&ops[2])?;
+                    let res = self.fresh_id();
+                    emit_inst(&mut self.fn_body, OP_LOGICAL_OR, &[self.t_bool, res, a, b]);
+                    self.store_reg_bool(&ops[0], res)?;
+                } else {
+                    self.emit_binop(false, OP_BITWISE_OR, OP_BITWISE_OR, ops)?;
+                }
+            }
+            "xor" => {
+                if ty == PtxType::Pred {
+                    if ops.len() < 3 {
+                        return Err(SpirvError::Unsupported(
+                            "xor.pred missing operands".to_owned(),
+                        ));
+                    }
+                    let a = self.load_operand_bool(&ops[1])?;
+                    let b = self.load_operand_bool(&ops[2])?;
+                    let res = self.fresh_id();
+                    emit_inst(
+                        &mut self.fn_body,
+                        OP_LOGICAL_NOT_EQUAL,
+                        &[self.t_bool, res, a, b],
+                    );
+                    self.store_reg_bool(&ops[0], res)?;
+                } else {
+                    self.emit_binop(false, OP_BITWISE_XOR, OP_BITWISE_XOR, ops)?;
+                }
+            }
             "shl" => self.emit_binop(false, OP_SHIFT_LEFT_LOGICAL, OP_SHIFT_LEFT_LOGICAL, ops)?,
             "shr" => {
                 let iop = if is_signed {
@@ -1856,10 +1943,22 @@ impl<'a> SpirvBuilder<'a> {
                 self.emit_binop(false, iop, iop, ops)?;
             }
             "not" => {
-                let a = self.load_operand_u32(&ops[1])?;
-                let res = self.fresh_id();
-                emit_inst(&mut self.fn_body, OP_NOT, &[self.t_u32, res, a]);
-                self.store_reg_u32(&ops[0], res)?;
+                if ty == PtxType::Pred {
+                    if ops.len() < 2 {
+                        return Err(SpirvError::Unsupported(
+                            "not.pred missing operands".to_owned(),
+                        ));
+                    }
+                    let a = self.load_operand_bool(&ops[1])?;
+                    let res = self.fresh_id();
+                    emit_inst(&mut self.fn_body, OP_LOGICAL_NOT, &[self.t_bool, res, a]);
+                    self.store_reg_bool(&ops[0], res)?;
+                } else {
+                    let a = self.load_operand_u32(&ops[1])?;
+                    let res = self.fresh_id();
+                    emit_inst(&mut self.fn_body, OP_NOT, &[self.t_u32, res, a]);
+                    self.store_reg_u32(&ops[0], res)?;
+                }
             }
             "neg" => {
                 if is_float {
@@ -2546,5 +2645,53 @@ mod tests {
         emit_inst(&mut unclosed_fn, OP_LABEL, &[4]);
         emit_inst(&mut unclosed_fn, OP_RETURN, &[]);
         assert!(validate_cfg_terminators(&unclosed_fn).is_err());
+    }
+
+    #[test]
+    fn predicate_logic_emits_spirv_logical_ops() {
+        let ptx = r#"
+.version 7.0
+.target sm_80
+.address_size 64
+.visible .entry pred_ops(.param .u64 out_ptr, .param .u32 a, .param .u32 b) {
+    .reg .pred %p<6>;
+    .reg .u32 %r<4>;
+    .reg .u64 %rd<2>;
+    ld.param.u64 %rd0, [out_ptr];
+    ld.param.u32 %r0, [a];
+    ld.param.u32 %r1, [b];
+    setp.ne.u32 %p0, %r0, 0;
+    setp.ne.u32 %p1, %r1, 0;
+    and.pred %p2, %p0, %p1;
+    or.pred %p3, %p0, %p1;
+    xor.pred %p4, %p2, %p3;
+    not.pred %p5, %p4;
+    selp.u32 %r2, 1, 0, %p5;
+    st.global.u32 [%rd0], %r2;
+    ret;
+}
+"#;
+        let module = crate::ptx::parse_ptx(ptx).expect("parse pred_ops PTX");
+        let compiled = compile_entry(&module, "pred_ops", CompileOptions::default())
+            .expect("compile pred_ops");
+        let words = &compiled.spirv_words;
+        assert!(is_valid_spirv_framing(words));
+        assert!(validate_cfg_terminators(words).is_ok());
+
+        let mut ops = Vec::new();
+        let mut idx = 5usize;
+        while idx < words.len() {
+            let wc = (words[idx] >> 16) as usize;
+            assert!(wc >= 1 && idx + wc <= words.len());
+            ops.push((words[idx] & 0xFFFF) as u16);
+            idx += wc;
+        }
+        assert!(ops.contains(&OP_LOGICAL_AND));
+        assert!(ops.contains(&OP_LOGICAL_OR));
+        assert!(ops.contains(&OP_LOGICAL_NOT_EQUAL));
+        assert!(ops.contains(&OP_LOGICAL_NOT));
+        assert!(!ops.contains(&OP_BITWISE_AND));
+        assert!(!ops.contains(&OP_BITWISE_OR));
+        assert!(!ops.contains(&OP_BITWISE_XOR));
     }
 }

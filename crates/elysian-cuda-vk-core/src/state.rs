@@ -668,4 +668,124 @@ mod tests {
         rt.release_primary_context(0).unwrap();
         assert!(rt.contexts.is_empty());
     }
+
+    #[test]
+    fn non_rebar_selects_device_local_staged_and_chunks_safely() {
+        assert_eq!(
+            select_memory_placement(false, 24 << 30, 256 << 20, 1 << 30),
+            MemoryPlacement::DeviceLocalStaged
+        );
+        assert_eq!(
+            select_memory_placement(true, 24 << 30, 24 << 30, 1 << 30),
+            MemoryPlacement::DeviceLocalDirect
+        );
+        assert_eq!(
+            select_memory_placement(false, 0, 16 << 30, 1 << 20),
+            MemoryPlacement::HostVisibleCoherent
+        );
+        let plan = plan_staged_transfer(10_001, 4096, false, 24 << 30, 256 << 20).unwrap();
+        assert_eq!(plan.placement, MemoryPlacement::DeviceLocalStaged);
+        assert_eq!(plan.chunk_count, 3);
+        assert_eq!(plan.staging_bytes, 4096);
+        assert_eq!(
+            plan_staged_transfer(0, 4096, false, 24 << 30, 256 << 20),
+            Err(StateError::InvalidSize)
+        );
+        assert_eq!(
+            plan_staged_transfer(4096, 0, false, 24 << 30, 256 << 20),
+            Err(StateError::InvalidSize)
+        );
+        assert_eq!(
+            plan_staged_transfer(1024, 4096, false, 512, 512),
+            Err(StateError::OutOfMemory)
+        );
+    }
+}
+
+/// Physical Vulkan memory placement tier selected for a device allocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MemoryPlacement {
+    /// CPU-visible coherent memory (small buffers or UMA/host fallback).
+    HostVisibleCoherent,
+    /// Directly host-mappable `DEVICE_LOCAL | HOST_VISIBLE` (ReBAR enabled).
+    DeviceLocalDirect,
+    /// Pure `DEVICE_LOCAL` backed by bounded host-visible staging copies (non-ReBAR).
+    DeviceLocalStaged,
+}
+
+/// Bounded chunk transfer plan for copying between host memory and `DEVICE_LOCAL`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StagedCopyPlan {
+    /// Selected placement tier.
+    pub placement: MemoryPlacement,
+    /// Size of the reusable staging buffer in bytes.
+    pub staging_bytes: u64,
+    /// Number of sequential chunks required to cover `request_bytes`.
+    pub chunk_count: u64,
+}
+
+/// Selects a memory placement tier honoring ReBAR availability and BAR capacity.
+#[must_use]
+pub const fn select_memory_placement(
+    rebar_enabled: bool,
+    device_local_bytes: u64,
+    host_visible_bytes: u64,
+    request_bytes: u64,
+) -> MemoryPlacement {
+    if device_local_bytes == 0 || request_bytes > device_local_bytes {
+        MemoryPlacement::HostVisibleCoherent
+    } else if rebar_enabled && request_bytes <= host_visible_bytes {
+        MemoryPlacement::DeviceLocalDirect
+    } else {
+        MemoryPlacement::DeviceLocalStaged
+    }
+}
+
+/// Plans an overflow-safe chunked staging transfer for non-ReBAR GPUs.
+pub const fn plan_staged_transfer(
+    request_bytes: u64,
+    chunk_bytes: u64,
+    rebar_enabled: bool,
+    device_local_bytes: u64,
+    host_visible_bytes: u64,
+) -> Result<StagedCopyPlan, StateError> {
+    if request_bytes == 0 || chunk_bytes == 0 {
+        return Err(StateError::InvalidSize);
+    }
+    let placement = select_memory_placement(
+        rebar_enabled,
+        device_local_bytes,
+        host_visible_bytes,
+        request_bytes,
+    );
+    match placement {
+        MemoryPlacement::HostVisibleCoherent => {
+            if request_bytes > host_visible_bytes {
+                return Err(StateError::OutOfMemory);
+            }
+            Ok(StagedCopyPlan {
+                placement,
+                staging_bytes: request_bytes,
+                chunk_count: 1,
+            })
+        }
+        MemoryPlacement::DeviceLocalDirect => Ok(StagedCopyPlan {
+            placement,
+            staging_bytes: request_bytes,
+            chunk_count: 1,
+        }),
+        MemoryPlacement::DeviceLocalStaged => {
+            let staging_bytes = if request_bytes < chunk_bytes {
+                request_bytes
+            } else {
+                chunk_bytes
+            };
+            let chunk_count = request_bytes.div_ceil(staging_bytes);
+            Ok(StagedCopyPlan {
+                placement,
+                staging_bytes,
+                chunk_count,
+            })
+        }
+    }
 }
