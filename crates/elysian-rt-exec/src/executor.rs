@@ -283,7 +283,30 @@ impl<T: RtFuture, const N: usize> RtExecutor<T, N> {
     ///
     /// Enforces `N <= MAX_TASKS` and `size_of::<T>() <= MAX_FUTURE_BYTES` at
     /// compile time.
+    #[cfg(not(loom))]
     pub const fn new(core_id: u32) -> Self {
+        assert!(N > 0 && N <= MAX_TASKS, "slab size must be in 1..=64");
+        assert!(
+            core::mem::size_of::<T>() <= MAX_FUTURE_BYTES,
+            "task future exceeds MAX_FUTURE_BYTES (256)"
+        );
+        Self {
+            core_id,
+            slots: [const { None }; N],
+            meta: [TaskMeta::empty(); N],
+            base_priorities: [0; MAX_TASKS],
+            effective_priorities: [0; MAX_TASKS],
+            active_count: 0,
+            total_deadline_misses: 0,
+            total_throttles: 0,
+            waker_ring: WakerRing::new(),
+            pip: PipLockTable::new(),
+        }
+    }
+
+    /// Creates a new empty executor pinned logically to `core_id` under Loom.
+    #[cfg(loom)]
+    pub fn new(core_id: u32) -> Self {
         assert!(N > 0 && N <= MAX_TASKS, "slab size must be in 1..=64");
         assert!(
             core::mem::size_of::<T>() <= MAX_FUTURE_BYTES,

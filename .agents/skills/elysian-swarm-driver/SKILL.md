@@ -15,7 +15,7 @@ Playbook for coordinating parallel engineering agents across the five standalone
 - `tyler274/ElyMalloc` — Hardened `no_std` Rust memory allocator.
 - `tyler274/nixos` — Slim downstream host configuration consuming `inputs.elysian-realm`.
 
-Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Elysia Kernel, PhiLia093 UEFI, ElyLD, ElyMalloc & Hardware Matrix*) and companion storage/RT projects. Always pair this skill with `linear-pr-traceability` and `elysian-semver-release`.
+Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Elysia Kernel, PhiLia093 UEFI, ElyLD, ElyMalloc & Hardware Matrix*) and companion storage/RT projects. Always pair this skill with `linear-pr-traceability`, `elysia-formal-concurrency`, and `elysian-semver-release`.
 
 ## 1. Hard Guardrails
 
@@ -38,7 +38,7 @@ Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Ely
 
 1. Create a fresh worktree off `origin/main` fetched over HTTPS (`tp/<wave>-<slug>`).
 2. Implement the minimal, strictly scoped change with clean `SAFETY:` invariants (prefer `#![forbid(unsafe_code)]`).
-3. Run host tests, `fmt`, `clippy --all-targets -- -D warnings`, Miri (Tree Borrows + strict provenance), Kani (zero `kani::assume` where feasible), and `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" cargo doc --no-deps --locked`.
+3. Run host tests, `fmt`, `clippy --all-targets -- -D warnings`, Miri (Tree Borrows + strict provenance, leak detection ON), Kani (zero `kani::assume` where feasible), `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" cargo doc --no-deps --locked`, and apply the **`elysia-formal-concurrency`** 4-tool matrix (**Loom** for any `Atomic*`/lock-free/concurrent state, **Verus** for unbounded invariants, **Lean 4** for deep math/referee certificates). Missing Loom coverage on new/modified concurrent code is a **blocking** verifier finding unless explicitly waived with `[followup-required: DAB-NNN]`.
 4. Commit with `git commit -s` (DCO 1.1 `Signed-off-by:`), Conventional Commits, `Refs #NN`, and `Refs DAB-NNN` (or `Closes` only when 100% of acceptance criteria are verified).
 5. Push via HTTPS, open PR with all 6 canonical headings, and hand off to the assigned verifier.
 6. After verifier PASS + CI green, squash-merge and remove the temporary worktree and branch.

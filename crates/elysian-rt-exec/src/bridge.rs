@@ -4,7 +4,10 @@
 //! heap allocation so both `#![forbid(unsafe_code)]` and `#![no_std]` hold
 //! unconditionally.
 
+#[cfg(not(loom))]
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+#[cfg(loom)]
+use loom::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 /// Default ring capacity for [`TokioRtBridge`] (holds `N - 1` usable entries).
 pub const DEFAULT_BRIDGE_CAPACITY: usize = 64;
@@ -57,7 +60,16 @@ struct AtomicMessageSlot {
 }
 
 impl AtomicMessageSlot {
+    #[cfg(not(loom))]
     const fn new() -> Self {
+        Self {
+            word0: AtomicU64::new(0),
+            word1: AtomicU64::new(0),
+        }
+    }
+
+    #[cfg(loom)]
+    fn new() -> Self {
         Self {
             word0: AtomicU64::new(0),
             word1: AtomicU64::new(0),
@@ -89,12 +101,25 @@ impl<const N: usize> Default for TokioRtBridge<N> {
 
 impl<const N: usize> TokioRtBridge<N> {
     /// Creates an empty SPSC bridge (`N >= 2`).
+    #[cfg(not(loom))]
     pub const fn new() -> Self {
         assert!(N >= 2, "TokioRtBridge capacity must be at least 2");
         Self {
             head: AtomicUsize::new(0),
             tail: AtomicUsize::new(0),
             slots: [const { AtomicMessageSlot::new() }; N],
+            dropped: AtomicU64::new(0),
+        }
+    }
+
+    /// Creates an empty SPSC bridge (`N >= 2`) under Loom.
+    #[cfg(loom)]
+    pub fn new() -> Self {
+        assert!(N >= 2, "TokioRtBridge capacity must be at least 2");
+        Self {
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
+            slots: core::array::from_fn(|_| AtomicMessageSlot::new()),
             dropped: AtomicU64::new(0),
         }
     }
