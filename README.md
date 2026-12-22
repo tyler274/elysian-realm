@@ -67,9 +67,9 @@ elysian-realm provision validate --spec spec.json
 elysian-realm provision apply --spec spec.json [--apply --yes-erase-disks]
 
 # Plan-first OS installation workflow (dry-run default; --enable-philia093 aliases --enable-sprout)
-elysian-realm install plan --profile cyrene [--flake REF] [--enable-sprout] [--json]
+elysian-realm install plan --profile cyrene [--flake REF] [--enable-philia093] [--json]
 elysian-realm install apply --profile cyrene [--apply --yes-erase-disks]
-elysian-realm install tui [--profile cyrene] [--topology TOPO] [--with-bpool] [--enable-sprout]
+elysian-realm install tui [--profile cyrene] [--topology TOPO] [--with-bpool] [--enable-philia093]
 
 # Rootless Elysia OCI containers, ZFS DatasetLeases, and GPU/P2P inspection
 elysian-realm ctr list [--json]
