@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["."]
+
+[package]
+name = "elysian-media-verify"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe A/V ring buffer, DMA-BUF handle pool, PipeWire graph state machine, CC0 synthesizer, and formal leak-freedom proofs"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[lib]
+name = "elysian_media_verify"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-media-synth"
+path = "src/bin/elysian-media-synth.rs"
