@@ -391,6 +391,7 @@
           rustc
           rustfmt
           clippy
+          lean4
           python3
           qemu_kvm
           swtpm
