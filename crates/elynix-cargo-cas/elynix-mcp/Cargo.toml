@@ -1,0 +1,15 @@
+[package]
+name = "elynix-mcp"
+description = "Pure-safe JSON-RPC 2.0 stdio MCP server and multiplexed rust-analyzer/Nix LSP bridge sharing a CoW Cargo target"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+elynix-cargo-cas = { path = "../elynix-cargo-cas" }
+
+[lints]
+workspace = true
