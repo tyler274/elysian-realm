@@ -1,0 +1,12 @@
+[package]
+name = "elynix-cargo-cas"
+description = "Content-addressed Cargo RUSTC_WRAPPER with OpenZFS CoW, reflink, and NVMe DMA-BUF zero-copy target deduplication"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
