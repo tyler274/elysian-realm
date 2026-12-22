@@ -40,6 +40,7 @@
 - [Chapter 20. ZFS CoW Cargo CAS, NVMe DMA Transfer Path, LSP Bridge, and MCP Server](ch20-cargo-zfs-cas-mcp.md)
 - [Chapter 21. Hardened Gaming Stack (`elysian.gaming.vodka`)](ch21-vodka-gaming-stack.md)
 - [Chapter 22. Vulkan Tensor Cores, XMX, WMMA, and Ray Tracing Cores](ch22-vulkan-rt-tensor-cores.md)
+- [Chapter 23. Independent Multi-Kernel Proof Refereeing](ch23-proof-refereeing.md)
 
 ---
 

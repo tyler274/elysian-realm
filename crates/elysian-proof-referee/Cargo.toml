@@ -1,0 +1,32 @@
+[workspace]
+members = ["."]
+resolver = "2"
+
+[package]
+name = "elysian-proof-referee"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+description = "Independent zero-dependency #![forbid(unsafe_code)] lean4export 3.1.0 NDJSON proof referee, challenge comparator, and Proof Atlas generator"
+
+[lib]
+name = "elysian_proof_referee"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-proof-referee"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[lints.clippy]
+all = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
