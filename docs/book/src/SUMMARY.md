@@ -41,6 +41,7 @@
 - [Chapter 21. Hardened Gaming Stack (`elysian.gaming.vodka`)](ch21-vodka-gaming-stack.md)
 - [Chapter 22. Vulkan Tensor Cores, XMX, WMMA, and Ray Tracing Cores](ch22-vulkan-rt-tensor-cores.md)
 - [Chapter 23. Independent Multi-Kernel Proof Refereeing](ch23-proof-refereeing.md)
+- [Chapter 24. Swap-on-ZFS, NVMe-GPU P2P DMA, and Protected Media Playback](ch24-swap-p2p-media-hdcp.md)
 
 ---
 
