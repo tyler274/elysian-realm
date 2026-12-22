@@ -532,7 +532,7 @@ class MossDevMcpTests(unittest.TestCase):
                     "jsonrpc": "2.0",
                     "id": 121,
                     "method": "tools/call",
-                    "params": {"name": "run_zfs_redteam_audit", "arguments": {"moss_zfs_bin": "/tmp/moss-zfs", "dry_run": True}},
+                    "params": {"name": "run_zfs_redteam_audit", "arguments": {"moss_zfs_bin": "/tmp/elysia-zfs", "dry_run": True}},
                 }
             )
             assert ok_resp is not None

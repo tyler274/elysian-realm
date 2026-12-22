@@ -1,4 +1,4 @@
-# Firecracker OpenZFS ZTS Oracle (`.#elysian-zfs-oracle`, P-TYL-16 / Moss-ZFS).
+# Firecracker OpenZFS ZTS Oracle (`.#elysian-zfs-oracle`, P-TYL-16 / Elysia-ZFS).
 #
 # Boots a minimal Linux + OpenZFS (`zfs.ko` + `spl.ko` + `zpool`/`zfs`/`zdb`)
 # microVM in Firecracker attached to a temporary writable ext4 exchange disk

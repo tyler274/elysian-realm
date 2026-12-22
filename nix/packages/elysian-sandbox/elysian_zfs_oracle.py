@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host CLI for the Firecracker OpenZFS ZTS Oracle (P-TYL-16 / Moss-ZFS).
+"""Host CLI for the Firecracker OpenZFS ZTS Oracle (P-TYL-16 / Elysia-ZFS).
 
 Runs real OpenZFS (zfs.ko + zpool/zfs/zdb) inside an unprivileged Firecracker
 Linux microVM attached to a temporary ext4 exchange disk (ZERO host root
@@ -10,7 +10,7 @@ Modes:
                          (plain, lz4/zstd+sha256/blake3, aes-256-gcm raw &
                          passphrase encrypted, plus bit-flip corrupt fixtures)
                          together with `zdb -l` / `zdb -bbcc` ground-truth JSON.
-  verify <pool.img>      Import a `moss-zfs`-written image inside real OpenZFS,
+  verify <pool.img>      Import an `elysia-zfs`-written image inside real OpenZFS,
                          run `zpool scrub -w`, `zpool status -v`, and `zdb -bbcc`,
                          and emit a structured verification report JSON.
 """
@@ -362,8 +362,14 @@ def build_parser() -> argparse.ArgumentParser:
             help="Raw key file for a child dataset that is its own encryption root (repeatable)",
         )
 
-    p_rt = sub.add_parser("redteam-audit", help="Run moss-zfs redteam-audit --json and assert all adversarial ZFS checks pass")
-    p_rt.add_argument("--moss-zfs-bin", default=os.environ.get("MOSS_ZFS_BIN", "moss-zfs"), help="Path or name of moss-zfs CLI binary")
+    p_rt = sub.add_parser("redteam-audit", help="Run elysia-zfs redteam-audit --json and assert all adversarial ZFS checks pass")
+    p_rt.add_argument(
+        "--elysia-zfs-bin",
+        "--moss-zfs-bin",
+        dest="moss_zfs_bin",
+        default=os.environ.get("ELYSIA_ZFS_BIN") or os.environ.get("MOSS_ZFS_BIN", "elysia-zfs"),
+        help="Path or name of elysia-zfs CLI binary (alias: --moss-zfs-bin)",
+    )
     p_rt.add_argument("--out", default=None, help="Optional output path for JSON report")
     return ap
 
@@ -373,7 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.command == "redteam-audit":
-        raw_bin = str(args.moss_zfs_bin or "moss-zfs")
+        raw_bin = str(args.moss_zfs_bin or "elysia-zfs")
         resolved_bin = (
             shutil.which(raw_bin)
             if os.sep not in raw_bin
@@ -394,7 +400,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             return 0
         if not resolved_bin:
-            sys.stderr.write(f"elysian-zfs-oracle: executable moss-zfs binary not found: {raw_bin}\n")
+            sys.stderr.write(f"elysian-zfs-oracle: executable elysia-zfs binary not found: {raw_bin}\n")
             return 2
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=args.timeout)

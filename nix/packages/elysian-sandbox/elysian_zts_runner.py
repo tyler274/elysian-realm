@@ -3,7 +3,7 @@
 
 Reads an unmodified OpenZFS source tree (`--zfs-src` or `ELYSIAN_OPENZFS_SRC`),
 inventories functional ZTS suites, extracts real test vectors directly from
-upstream `.ksh` scripts, runs the offline/CLI slice against `moss-zfs`, and
+upstream `.ksh` scripts, runs the offline/CLI slice against `elysia-zfs`, and
 emits a structured JSON verdict with a monotonic pass-rate ratchet.
 """
 
@@ -206,7 +206,7 @@ def _run_zdb_args_pos(cli: Path, zfs_src: Path, pool_img: Path) -> tuple[list[Ca
     def probe_group(prefix: str, extra: list[str], flags: list[str]) -> None:
         for flag in flags:
             if flag == "-h":
-                # `-h` prints usage in moss-zfs zdb without needing a pool error.
+                # `-h` prints usage in elysia-zfs zdb without needing a pool error.
                 argv = ["zdb", flag]
             else:
                 argv = ["zdb", *extra, flag, str(pool_img)]
@@ -1531,7 +1531,7 @@ def _run_zfs_rename_suite(cli: Path, zfs_src: Path, pool_img: Path, work_dir: Pa
                         "cli_root/zfs_rename",
                         rel_004,
                         "skip",
-                        "requires pre-existing zvol (not yet supported by moss-zfs)",
+                        "requires pre-existing zvol (not yet supported by elysia-zfs)",
                     )
                 )
                 continue
@@ -2042,7 +2042,7 @@ def _run_zfs_list_extra_suite(cli: Path, zfs_src: Path, pool_img: Path, work_dir
     results: list[CaseResult] = []
     iso = _copy_pool_img(pool_img, work_dir, "zfs_list_extra")
     # Seed 5 datasets covering uppercase-before-lowercase C-locale sorting from zfs_list_002_pos.ksh
-    # plus 1 snapshot (stays within moss-zfs's current 96-object single-level MOS meta_dnode ceiling).
+    # plus 1 snapshot (stays within elysia-zfs's current 96-object single-level MOS meta_dnode ceiling).
     seed_names = ["Apple", "Banana", "Carrot", "Orange", "apple"]
     for name in seed_names:
         proc = _run_cli(cli, ["zfs", "create", str(iso), f"tank/{name}"])
@@ -2173,7 +2173,7 @@ def _probe_applet_wired(symlink: Path) -> bool:
         timeout=15,
         check=False,
     )
-    return proc.returncode == 0 and not proc.stdout.lstrip().startswith("usage: moss-zfs ")
+    return proc.returncode == 0 and not proc.stdout.lstrip().startswith(("usage: elysia-zfs ", "usage: moss-zfs "))
 
 
 def _run_applet(
@@ -2312,7 +2312,7 @@ def _run_extended_cli_suites(
                 suite,
                 name,
                 "expected_gap",
-                f"applet `{applet}` not yet wired into moss-zfs multicall router (pending Track 18M)",
+                f"applet `{applet}` not yet wired into elysia-zfs multicall router (pending Track 18M)",
                 src_file=src_file,
             )
             return
@@ -2346,7 +2346,7 @@ def _run_extended_cli_suites(
                 suite,
                 name,
                 "expected_gap",
-                f"applet `{applet}` not yet wired into moss-zfs multicall router (pending Track 18M)",
+                f"applet `{applet}` not yet wired into elysia-zfs multicall router (pending Track 18M)",
                 src_file=src_file,
             )
             return
@@ -2377,7 +2377,7 @@ def _run_extended_cli_suites(
                 suite,
                 name,
                 "expected_gap",
-                f"applet `{applet}` not yet wired into moss-zfs multicall router (pending Track 18M)",
+                f"applet `{applet}` not yet wired into elysia-zfs multicall router (pending Track 18M)",
                 src_file=src_file,
             )
             return
@@ -2669,7 +2669,7 @@ def _run_extended_cli_suites(
         "cli_user/misc",
         "zarcstat_zarcsummary_zilstat",
         "expected_gap",
-        "host kstat/procfs user tools (zarcstat/zarcsummary/zilstat) not implemented in moss-zfs-cli",
+        "host kstat/procfs user tools (zarcstat/zarcsummary/zilstat) not implemented in elysia-zfs-cli",
     )
 
     # 45. cli_user/zpool_iostat
@@ -2894,16 +2894,18 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Path to unpacked upstream OpenZFS source tree (or set ELYSIAN_OPENZFS_SRC)",
     )
     parser.add_argument(
+        "--elysia-zfs-cli",
         "--moss-zfs-cli",
+        dest="moss_zfs_cli",
         type=Path,
         required=True,
-        help="Path to built `moss-zfs` CLI binary",
+        help="Path to built `elysia-zfs` CLI binary (alias: --moss-zfs-cli)",
     )
     parser.add_argument(
         "--pool-img",
         type=Path,
         default=None,
-        help="Optional existing ZFS pool image (defaults to temp image created by `moss-zfs zpool create`)",
+        help="Optional existing ZFS pool image (defaults to temp image created by `elysia-zfs zpool create`)",
     )
     parser.add_argument(
         "--openzfs-version",

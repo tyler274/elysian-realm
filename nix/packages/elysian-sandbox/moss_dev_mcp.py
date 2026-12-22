@@ -199,11 +199,11 @@ def tool_definitions() -> list[dict[str, Any]]:
         },
         {
             "name": "run_zfs_redteam_audit",
-            "description": "Run elysian-zfs-oracle redteam-audit against a validated moss-zfs binary.",
+            "description": "Run elysian-zfs-oracle redteam-audit against a validated elysia-zfs binary.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "moss_zfs_bin": {"type": "string", "description": "Path to moss-zfs CLI binary"},
+                    "moss_zfs_bin": {"type": "string", "description": "Path to elysia-zfs CLI binary"},
                     "dry_run": {"type": "boolean", "default": False},
                 },
                 "required": ["moss_zfs_bin"],

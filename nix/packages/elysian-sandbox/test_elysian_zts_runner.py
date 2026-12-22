@@ -201,13 +201,13 @@ class ElysianZtsRunnerTests(unittest.TestCase):
     def test_ensure_cli_symlinks_and_applet_probe(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            stub = root / "moss-zfs"
+            stub = root / "elysia-zfs"
             stub.write_text(
                 "#!/bin/sh\n"
                 "prog=$(basename \"$0\")\n"
                 "case \"$prog\" in\n"
                 "  zpool|zfs|zdb|ztest) echo \"Usage: $prog\"; exit 0 ;;\n"
-                "  *) echo \"usage: moss-zfs <zdb|zpool|zfs|ztest> [args...]\"; exit 0 ;;\n"
+                "  *) echo \"usage: elysia-zfs <zdb|zpool|zfs|ztest> [args...]\"; exit 0 ;;\n"
                 "esac\n",
                 encoding="utf-8",
             )
@@ -242,7 +242,7 @@ class ElysianZtsRunnerTests(unittest.TestCase):
     def test_extended_cli_suites_cover_unwired_applets_and_all_54_suites(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            stub = root / "moss-zfs"
+            stub = root / "elysia-zfs"
             stub.write_text(
                 "#!/bin/sh\n"
                 "echo \"cannot run: requires kernel /dev/zfs\" >&2\n"

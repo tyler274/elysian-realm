@@ -231,10 +231,10 @@ class ElysianCyreneReadinessTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 ccr.main(["--include-zfs-redteam", "--dry-run"])
 
-            mzb = Path(td) / "moss-zfs"
+            mzb = Path(td) / "elysia-zfs"
             buf2 = io.StringIO()
             with redirect_stdout(buf2):
-                rc2 = ccr.main(["--include-zfs-redteam", "--moss-zfs-bin", str(mzb), "--dry-run"])
+                rc2 = ccr.main(["--include-zfs-redteam", "--elysia-zfs-bin", str(mzb), "--dry-run"])
             self.assertEqual(rc2, 0)
             plan2 = json.loads(buf2.getvalue())
             self.assertIn("zfs_redteam", plan2["commands"])

@@ -3,7 +3,7 @@
 
 Executes inside the Firecracker guest with real `zfs.ko` loaded and `/dev/vdb`
 mounted at `/exchange`. Generates deterministic OpenZFS loopback pool fixtures
-or imports/scrubs/zdb-verifies an external `moss-zfs` pool image.
+or imports/scrubs/zdb-verifies an external `elysia-zfs` pool image.
 """
 
 from __future__ import annotations
@@ -225,7 +225,7 @@ def populate_plain_pool(pool: str, mnt: Path) -> list[str]:
 def populate_compressed_pool(pool: str, mnt: Path) -> list[str]:
     run(["zfs", "create", "-o", "compression=lz4", "-o", "checksum=sha256", f"{pool}/lz4"])
     run(["zfs", "create", "-o", "compression=zstd", "-o", "checksum=blake3", f"{pool}/zstd"])
-    payload = ("Elysian Moss-ZFS differential oracle compressible text block.\n" * 2048).encode("utf-8")
+    payload = ("Elysian Elysia-ZFS differential oracle compressible text block.\n" * 2048).encode("utf-8")
     (mnt / pool / "lz4" / "text_lz4.txt").write_bytes(payload)
     (mnt / pool / "zstd" / "text_zstd.txt").write_bytes(payload)
     (mnt / pool / "zstd" / "incompressible.bin").write_bytes(
@@ -375,7 +375,7 @@ def handle_generate(req: dict) -> int:
     keys = {}
     if suite in ("all", "bootfs"):
         raw_key_path = EXCHANGE / "encrypted-raw.key"
-        raw_key_path.write_bytes(hashlib.sha256(b"elysian-moss-zfs-oracle-raw-key-v1").digest())
+        raw_key_path.write_bytes(hashlib.sha256(b"elysian-elysia-zfs-oracle-raw-key-v1").digest())
 
     if suite == "bootfs":
         for name, canmount in (("encboot", "on"), ("encskip", "noauto")):
