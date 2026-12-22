@@ -273,9 +273,15 @@ def build_cyrene_qemu_argv(
     mem_mib: int = 4096,
     vcpus: int = 4,
     enable_iommu: bool = True,
+    dual_head: bool = False,
 ) -> list[str]:
     """Construct QEMU q35 + KVM + OVMF + swtpm + Cyrene-profile device argv."""
     machine = "q35,accel=kvm,smm=on" + (",kernel-irqchip=split" if enable_iommu else "")
+    gpu_dev = (
+        "virtio-gpu-pci,id=gpu0,max_outputs=2,xres=1280,yres=800,max_hostmem=1073741824"
+        if dual_head
+        else "virtio-gpu-pci"
+    )
     argv = [
         qemu_bin,
         "-machine",
@@ -306,7 +312,7 @@ def build_cyrene_qemu_argv(
         "-drive",
         f"if=pflash,format=raw,file={ovmf_vars}",
         "-device",
-        "virtio-gpu-pci",
+        gpu_dev,
         "-device",
         "qemu-xhci,id=xhci",
         "-device",
@@ -385,11 +391,18 @@ def type_text_via_qmp(qmp_sock: Path, text: str, *, press_enter: bool = True, de
             qmp.send_key(["ret"], hold_time_ms=60)
 
 
-def capture_screenshot(qmp_sock: Path, out_dir: Path, stem: str) -> dict[str, Any]:
+def capture_screenshot(
+    qmp_sock: Path,
+    out_dir: Path,
+    stem: str,
+    *,
+    device: str | None = None,
+    head: int | None = None,
+) -> dict[str, Any]:
     ppm_path = out_dir / f"{stem}.ppm"
     png_path = out_dir / f"{stem}.png"
     with QmpClient(str(qmp_sock), timeout_sec=15.0) as qmp:
-        qmp.screendump(str(ppm_path))
+        qmp.screendump(str(ppm_path), device=device, head=head)
     ppm_info = validate_ppm_file(ppm_path)
     png_info = ppm_to_png(ppm_path, png_path)
     ppm_path.unlink(missing_ok=True)
@@ -489,7 +502,8 @@ zpool export agents
     return sha256_file(out_img)
 
 
-def _install_script_for_cycle() -> str:
+def _install_script_for_cycle(extra_kernel_params: str = "") -> str:
+    extra_suffix = f" {extra_kernel_params.strip()}" if extra_kernel_params.strip() else ""
     return f"""set -euo pipefail
 udevadm settle || true
 sleep 2
@@ -563,6 +577,10 @@ if [ -f /run/elysian-seed/kde_desktop_probe.py ]; then
   cp -a /run/elysian-seed/kde_desktop_probe.py /mnt/root/kde_desktop_probe.py
   chmod 0755 /mnt/root/kde_desktop_probe.py
 fi
+if [ -f /run/elysian-seed/multidisplay_probe.py ]; then
+  cp -a /run/elysian-seed/multidisplay_probe.py /mnt/root/multidisplay_probe.py
+  chmod 0755 /mnt/root/multidisplay_probe.py
+fi
 touch /mnt/etc/NIXOS
 
 # Install systemd-boot + real NixOS kernel/initrd onto BOTH ESPs.
@@ -585,7 +603,7 @@ LCONF
 title Elysian Realm (Encrypted ZFS Mirror VM)
 linux /EFI/nixos/bzImage
 initrd /EFI/nixos/initrd
-options $KERNEL_PARAMS
+options $KERNEL_PARAMS{extra_suffix}
 ECONF
 done
 
@@ -619,8 +637,9 @@ def run_single_cycle(
     desktop_user: str = "elysian",
     launch_app: str = "konsole",
 ) -> dict[str, Any]:
-    is_branded = profile == "kde-branded-interactive"
-    is_kde = profile in ("kde", "kde-branded-interactive")
+    is_multidisplay = profile == "kde-multidisplay"
+    is_branded = profile in ("kde-branded-interactive", "kde-multidisplay")
+    is_kde = profile in ("kde", "kde-branded-interactive", "kde-multidisplay")
     mem_mib = 6144 if is_kde else 4096
     disk_size = "16G" if is_kde else "8G"
     install_timeout = 600.0 if is_kde else 300.0
@@ -682,7 +701,12 @@ def run_single_cycle(
                 timeout_s=30.0,
                 label=f"c{cycle}-pw-stage",
             )
-            live_con.run_cmd(_install_script_for_cycle(), timeout_s=install_timeout, label=f"c{cycle}-install")
+            extra_kparams = "video=Virtual-2:1280x800e" if is_multidisplay else ""
+            live_con.run_cmd(
+                _install_script_for_cycle(extra_kernel_params=extra_kparams),
+                timeout_s=install_timeout,
+                label=f"c{cycle}-install",
+            )
             phases["phase2_encrypted_zfs_install"] = {
                 "status": "pass",
                 "duration_ms": round((time.monotonic() - p2_t0) * 1000.0, 1),
@@ -711,6 +735,7 @@ def run_single_cycle(
             seed_squashfs=None,
             mem_mib=mem_mib,
             enable_iommu=enable_iommu,
+            dual_head=is_multidisplay,
         )
         assert "-cdrom" not in boot_argv
         boot_con = QemuConsole(boot_argv, out_dir / f"cycle-{cycle}-installed-serial.log", secrets_list)
@@ -764,7 +789,13 @@ def run_single_cycle(
             )
             assert "NET_FW_SSH_OK" in net_extra
 
-            screenshots["installed_boot"] = capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-installed")
+            screenshots["installed_boot"] = capture_screenshot(
+                boot_qmp,
+                out_dir,
+                f"cycle-{cycle}-installed",
+                device="gpu0" if is_multidisplay else None,
+                head=0 if is_multidisplay else None,
+            )
             phases["phase4_guest_hw_probe"] = {
                 "status": "pass" if probe_report["overall"]["verdict"] == "pass" else "fail",
                 "duration_ms": round((time.monotonic() - p4_t0) * 1000.0, 1),
@@ -792,7 +823,13 @@ echo "SDDM_GREETER_READY"
                     timeout_s=150.0,
                     label=f"c{cycle}-sddm-ready",
                 )
-                screenshots["sddm_login"] = capture_screenshot(boot_qmp, out_dir, "stage-sddm-login")
+                screenshots["sddm_login"] = capture_screenshot(
+                    boot_qmp,
+                    out_dir,
+                    "stage-sddm-login",
+                    device="gpu0" if is_multidisplay else None,
+                    head=0 if is_multidisplay else None,
+                )
                 # Type ephemeral lowercase password via real QMP send-key + Enter.
                 type_text_via_qmp(boot_qmp, user_pw, press_enter=True)
                 phases["phase3b_interactive_sddm_login"] = {
@@ -851,8 +888,88 @@ echo "KDE_DESKTOP_READY WSOCK=$(basename "$WSOCK")"
                 except BringupError:
                     capture_screenshot(boot_qmp, out_dir, f"cycle-{cycle}-diag")
                     raise
-                desktop_stem = "stage-kde-desktop" if is_branded else f"cycle-{cycle}-desktop"
-                screenshots["kde_desktop"] = capture_screenshot(boot_qmp, out_dir, desktop_stem)
+                desktop_stem = "multidisplay-desktop-head0" if is_multidisplay else ("stage-kde-desktop" if is_branded else f"cycle-{cycle}-desktop")
+                screenshots["kde_desktop"] = capture_screenshot(
+                    boot_qmp,
+                    out_dir,
+                    desktop_stem,
+                    device="gpu0" if is_multidisplay else None,
+                    head=0 if is_multidisplay else None,
+                )
+                if is_multidisplay:
+                    # Inspect DRM connectors & explicitly arrange extended dual-head
+                    # (Virtual-1 1280x800@0,0 + Virtual-2 1280x800@1280,0) before wallpaper.
+                    boot_con.run_cmd(
+                        f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
+echo "=== DRM CONNECTORS ==="
+for f in /sys/class/drm/card*-*/status; do
+  [ -e "$f" ] && printf '%s: %s\\n' "$f" "$(cat "$f")"
+done
+if [ -e /sys/class/drm/card0-Virtual-2/status ] && [ "$(cat /sys/class/drm/card0-Virtual-2/status)" != "connected" ]; then
+  echo on > /sys/class/drm/card0-Virtual-2/status || true
+  sleep 2
+fi
+echo "=== KSCREEN BEFORE ==="
+runuser -u "{desktop_user}" -- env \
+  WAYLAND_DISPLAY="$WSOCK" \
+  XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  kscreen-doctor -o || true
+runuser -u "{desktop_user}" -- env \
+  WAYLAND_DISPLAY="$WSOCK" \
+  XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  python3 -B - <<'PYKS'
+import json, subprocess, sys
+raw = subprocess.check_output(["kscreen-doctor", "-j"], text=True)
+data = json.loads(raw)
+outs = {{o.get("name"): o for o in data.get("outputs", []) if isinstance(o, dict)}}
+print("KSCREEN_OUTPUTS:", sorted(outs.keys()), file=sys.stderr)
+if "Virtual-2" not in outs:
+    print("WARN: Virtual-2 not visible in kscreen-doctor -j", file=sys.stderr)
+else:
+    def pick_mode(out, candidates):
+        for target_w, target_h in candidates:
+            for m in out.get("modes", []):
+                sz = m.get("size", {{}})
+                if sz.get("width") == target_w and sz.get("height") == target_h:
+                    return str(m["id"]), f"{{target_w}}x{{target_h}}"
+        return None, None
+    v1_mode, _ = pick_mode(outs.get("Virtual-1", {{}}), [(1280, 800), (1280, 720)]) if "Virtual-1" in outs else (None, None)
+    v2_mode, v2_res = pick_mode(outs["Virtual-2"], [(1280, 800), (1280, 720), (1920, 1080), (1024, 768)])
+    print(f"V2_INIT_MODE={{v2_res}} id={{v2_mode}}", file=sys.stderr)
+    args = ["kscreen-doctor"]
+    if "Virtual-1" in outs:
+        args.append("output.Virtual-1.enable")
+        if v1_mode:
+            args.append(f"output.Virtual-1.mode.{{v1_mode}}")
+        args.extend(["output.Virtual-1.scale.1", "output.Virtual-1.position.0,0"])
+    args.append("output.Virtual-2.enable")
+    if v2_mode:
+        args.append(f"output.Virtual-2.mode.{{v2_mode}}")
+    args.extend(["output.Virtual-2.scale.1", "output.Virtual-2.position.1280,0"])
+    subprocess.check_call(args)
+PYKS
+sleep 3
+runuser -u "{desktop_user}" -- env \
+  WAYLAND_DISPLAY="$WSOCK" \
+  XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  elysian-apply-wallpaper || true
+sleep 4
+echo "MULTI_WALLPAPER_OK"
+""",
+                        timeout_s=90.0,
+                        label=f"c{cycle}-multi-wallpaper",
+                    )
+                    screenshots["kde_desktop"] = capture_screenshot(
+                        boot_qmp, out_dir, "multidisplay-desktop-head0", device="gpu0", head=0
+                    )
+                    screenshots["kde_desktop_head1"] = capture_screenshot(
+                        boot_qmp, out_dir, "multidisplay-desktop-head1", device="gpu0", head=1
+                    )
 
                 dtok = secrets.token_hex(4)
                 dbegin = f"__KDE_JSON_BEGIN_{dtok}__"
@@ -910,7 +1027,13 @@ printf '\\n%s%s\\n' '__KDE_JSON_' 'END_{dtok}__'
                 if kde_errs:
                     raise BringupError(f"c{cycle}: invalid KDE probe report: {kde_errs}")
                 app_stem = "stage-userspace-apps" if is_branded else f"cycle-{cycle}-desktop-app"
-                screenshots["kde_desktop_app"] = capture_screenshot(boot_qmp, out_dir, app_stem)
+                screenshots["kde_desktop_app"] = capture_screenshot(
+                    boot_qmp,
+                    out_dir,
+                    app_stem,
+                    device="gpu0" if is_multidisplay else None,
+                    head=0 if is_multidisplay else None,
+                )
                 kde_ok = kde_report.get("overall", {}).get("verdict") == "pass"
                 phases["phase4b_kde_desktop_probe"] = {
                     "status": "pass" if kde_ok else "fail",
@@ -918,8 +1041,199 @@ printf '\\n%s%s\\n' '__KDE_JSON_' 'END_{dtok}__'
                     "kde_report": kde_report,
                 }
 
+                if is_multidisplay:
+                    p4m_t0 = time.monotonic()
+                    app_args = "--app konsole --app dolphin" if is_branded else f"--app {launch_app}"
+                    # 1. Verify initial extended dual-head geometry + live apps.
+                    mtok = secrets.token_hex(4)
+                    mbegin = f"__MULTI_JSON_BEGIN_{mtok}__"
+                    mend = f"__MULTI_JSON_END_{mtok}__"
+                    md_initial = boot_con.run_cmd(
+                        f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
+python3 -B /root/multidisplay_probe.py --user {desktop_user} --wayland-socket "$WSOCK" --mode verify {app_args} > /tmp/md_verify.json || true
+printf '\\n%s%s\\n' '__MULTI_JSON_' 'BEGIN_{mtok}__'
+cat /tmp/md_verify.json
+printf '\\n%s%s\\n' '__MULTI_JSON_' 'END_{mtok}__'
+""",
+                        timeout_s=90.0,
+                        label=f"c{cycle}-md-verify",
+                    )
+                    md_verify_report = _extract_marked_json(md_initial, mbegin, mend)
+
+                    # 2. Apply mixed resolution + fractional scale (1.25) on Virtual-2 via kscreen-doctor,
+                    #    picking the first available distinct mode (preferring 1920x1080, 1024x768, 1280x720).
+                    mtok2 = secrets.token_hex(4)
+                    mbegin2 = f"__MULTI_JSON_BEGIN_{mtok2}__"
+                    mend2 = f"__MULTI_JSON_END_{mtok2}__"
+                    md_mixed_out = boot_con.run_cmd(
+                        f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
+MIXED_MODE=$(runuser -u "{desktop_user}" -- env \
+  WAYLAND_DISPLAY="$WSOCK" \
+  XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  python3 -B - <<'PYMX'
+import json, subprocess, sys
+data = json.loads(subprocess.check_output(["kscreen-doctor", "-j"], text=True))
+v2 = next((o for o in data.get("outputs", []) if o.get("name") == "Virtual-2"), None)
+if not v2:
+    print("1024x768")
+    sys.exit(0)
+modes = v2.get("modes", [])
+by_res = {{}}
+for m in modes:
+    sz = m.get("size", {{}})
+    key = f"{{sz.get('width')}}x{{sz.get('height')}}"
+    if key not in by_res:
+        by_res[key] = str(m["id"])
+chosen = None
+for cand in ("1920x1080", "1024x768", "1280x720", "1440x900", "1600x900"):
+    if cand in by_res:
+        chosen = cand
+        break
+if not chosen:
+    chosen = next((k for k in sorted(by_res) if k != "1280x800"), "1280x800")
+mid = by_res.get(chosen)
+cmd = ["kscreen-doctor", "output.Virtual-2.enable"]
+if mid:
+    cmd.append(f"output.Virtual-2.mode.{{mid}}")
+cmd.extend(["output.Virtual-2.scale.1.25", "output.Virtual-2.position.1280,0"])
+subprocess.check_call(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+print(chosen)
+PYMX
+)
+sleep 3
+runuser -u "{desktop_user}" -- env \
+  WAYLAND_DISPLAY="$WSOCK" \
+  XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  elysian-apply-wallpaper || true
+sleep 3
+python3 -B /root/multidisplay_probe.py --user {desktop_user} --wayland-socket "$WSOCK" --mode mixed --mixed-mode "$MIXED_MODE" --mixed-scale 1.25 {app_args} > /tmp/md_mixed.json || true
+printf '\\n%s%s\\n' '__MULTI_JSON_' 'BEGIN_{mtok2}__'
+cat /tmp/md_mixed.json
+printf '\\n%s%s\\n' '__MULTI_JSON_' 'END_{mtok2}__'
+""",
+                        timeout_s=90.0,
+                        label=f"c{cycle}-md-mixed",
+                    )
+                    md_mixed_report = _extract_marked_json(md_mixed_out, mbegin2, mend2)
+                    screenshots["mixed_head0"] = capture_screenshot(
+                        boot_qmp, out_dir, "multidisplay-mixed-head0", device="gpu0", head=0
+                    )
+                    screenshots["mixed_head1"] = capture_screenshot(
+                        boot_qmp, out_dir, "multidisplay-mixed-head1", device="gpu0", head=1
+                    )
+
+                    # 3. Hotplug cycle: disable Virtual-2 -> verify apps survive -> re-enable -> restore wallpaper.
+                    mtok3 = secrets.token_hex(4)
+                    mbegin3 = f"__MULTI_JSON_BEGIN_{mtok3}__"
+                    mend3 = f"__MULTI_JSON_END_{mtok3}__"
+                    md_off_out = boot_con.run_cmd(
+                        f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
+runuser -u "{desktop_user}" -- env \
+  WAYLAND_DISPLAY="$WSOCK" \
+  XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  kscreen-doctor output.Virtual-2.disable || true
+sleep 3
+python3 -B /root/multidisplay_probe.py --user {desktop_user} --wayland-socket "$WSOCK" --mode hotplug-off {app_args} > /tmp/md_off.json || true
+printf '\\n%s%s\\n' '__MULTI_JSON_' 'BEGIN_{mtok3}__'
+cat /tmp/md_off.json
+printf '\\n%s%s\\n' '__MULTI_JSON_' 'END_{mtok3}__'
+""",
+                        timeout_s=90.0,
+                        label=f"c{cycle}-md-hotplug-off",
+                    )
+                    md_off_report = _extract_marked_json(md_off_out, mbegin3, mend3)
+
+                    mtok4 = secrets.token_hex(4)
+                    mbegin4 = f"__MULTI_JSON_BEGIN_{mtok4}__"
+                    mend4 = f"__MULTI_JSON_END_{mtok4}__"
+                    md_on_out = boot_con.run_cmd(
+                        f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
+runuser -u "{desktop_user}" -- env \
+  WAYLAND_DISPLAY="$WSOCK" \
+  XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  python3 -B - <<'PYON'
+import json, subprocess, sys
+data = json.loads(subprocess.check_output(["kscreen-doctor", "-j"], text=True))
+v2 = next((o for o in data.get("outputs", []) if o.get("name") == "Virtual-2"), None)
+if v2:
+    mid = None
+    for tw, th in ((1280, 800), (1280, 720), (1024, 768), (1920, 1080)):
+        mid = next((str(m["id"]) for m in v2.get("modes", []) if m.get("size", {{}}).get("width") == tw and m.get("size", {{}}).get("height") == th), None)
+        if mid:
+            break
+    cmd = ["kscreen-doctor", "output.Virtual-2.enable"]
+    if mid:
+        cmd.append(f"output.Virtual-2.mode.{{mid}}")
+    cmd.extend(["output.Virtual-2.scale.1", "output.Virtual-2.position.1280,0"])
+    subprocess.check_call(cmd)
+PYON
+sleep 3
+runuser -u "{desktop_user}" -- env \
+  WAYLAND_DISPLAY="$WSOCK" \
+  XDG_RUNTIME_DIR="/run/user/$UID_E" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \
+  elysian-apply-wallpaper || true
+sleep 4
+python3 -B /root/multidisplay_probe.py --user {desktop_user} --wayland-socket "$WSOCK" --mode hotplug-on {app_args} > /tmp/md_on.json || true
+printf '\\n%s%s\\n' '__MULTI_JSON_' 'BEGIN_{mtok4}__'
+cat /tmp/md_on.json
+printf '\\n%s%s\\n' '__MULTI_JSON_' 'END_{mtok4}__'
+""",
+                        timeout_s=90.0,
+                        label=f"c{cycle}-md-hotplug-on",
+                    )
+                    md_on_report = _extract_marked_json(md_on_out, mbegin4, mend4)
+                    screenshots["replug_head0"] = capture_screenshot(
+                        boot_qmp, out_dir, "multidisplay-replug-head0", device="gpu0", head=0
+                    )
+                    screenshots["replug_head1"] = capture_screenshot(
+                        boot_qmp, out_dir, "multidisplay-replug-head1", device="gpu0", head=1
+                    )
+                    def _md_stage_ok(rep: dict[str, Any], *, require_mixed: bool) -> bool:
+                        if not rep.get("accounting_ok"):
+                            return False
+                        counts = rep.get("counts", {})
+                        if counts.get("fail", 1) != 0:
+                            return False
+                        if require_mixed:
+                            return rep.get("overall", {}).get("verdict") == "pass"
+                        # Non-`mixed` modes intentionally mark `mixed_mode_and_scale`
+                        # skipped (`not-applicable-in-mode-<m>`), producing exit_code=2
+                        # / verdict="incomplete" when all 7 applicable checks pass.
+                        skipped = [
+                            c.get("name") for c in rep.get("checks", []) if c.get("status") == "skipped"
+                        ]
+                        return skipped == ["mixed_mode_and_scale"]
+
+                    md_all_ok = (
+                        _md_stage_ok(md_verify_report, require_mixed=False)
+                        and _md_stage_ok(md_mixed_report, require_mixed=True)
+                        and _md_stage_ok(md_off_report, require_mixed=False)
+                        and _md_stage_ok(md_on_report, require_mixed=False)
+                    )
+                    phases["phase4d_multidisplay_probe"] = {
+                        "status": "pass" if md_all_ok else "fail",
+                        "duration_ms": round((time.monotonic() - p4m_t0) * 1000.0, 1),
+                        "verify": md_verify_report,
+                        "mixed": md_mixed_report,
+                        "hotplug_off": md_off_report,
+                        "hotplug_on": md_on_report,
+                    }
+
                 if is_branded:
-                    # Stage 6: Branded KDE lockscreen + unlock.
+                    # Stage 6: Branded KDE lockscreen + unlock (BOTH heads on multidisplay!).
                     p6_t0 = time.monotonic()
                     boot_con.run_cmd(
                         f"""set -euo pipefail
@@ -935,14 +1249,22 @@ for i in $(seq 1 30); do
   fi
   sleep 1
 done
-sleep 5
+sleep 6
 pgrep -u "{desktop_user}" -f kscreenlocker_greet >/dev/null || (echo "ERR: kscreenlocker_greet not running"; exit 1)
 echo "KDE_LOCKED SID=$SID"
 """,
                         timeout_s=90.0,
                         label=f"c{cycle}-kde-lock",
                     )
-                    screenshots["kde_lockscreen"] = capture_screenshot(boot_qmp, out_dir, "stage-kde-lockscreen")
+                    if is_multidisplay:
+                        screenshots["lock_head0"] = capture_screenshot(
+                            boot_qmp, out_dir, "multidisplay-lock-head0", device="gpu0", head=0
+                        )
+                        screenshots["lock_head1"] = capture_screenshot(
+                            boot_qmp, out_dir, "multidisplay-lock-head1", device="gpu0", head=1
+                        )
+                    else:
+                        screenshots["kde_lockscreen"] = capture_screenshot(boot_qmp, out_dir, "stage-kde-lockscreen")
                     boot_con.run_cmd(
                         f"""set -euo pipefail
 SID=$(loginctl list-sessions --no-legend | awk '$3 == "{desktop_user}" && $5 != "" {{print $1; exit}}')
@@ -963,7 +1285,13 @@ echo "KDE_UNLOCKED"
                         timeout_s=60.0,
                         label=f"c{cycle}-kde-unlock",
                     )
-                    screenshots["kde_unlocked"] = capture_screenshot(boot_qmp, out_dir, "stage-kde-unlocked")
+                    screenshots["kde_unlocked"] = capture_screenshot(
+                        boot_qmp,
+                        out_dir,
+                        "stage-kde-unlocked",
+                        device="gpu0" if is_multidisplay else None,
+                        head=0 if is_multidisplay else None,
+                    )
                     phases["phase4c_lock_unlock"] = {
                         "status": "pass",
                         "duration_ms": round((time.monotonic() - p6_t0) * 1000.0, 1),
@@ -1041,7 +1369,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--cycles", type=int, default=3)
     p.add_argument("--out-dir", required=True)
     p.add_argument("--no-iommu", action="store_true")
-    p.add_argument("--profile", choices=("minimal", "kde", "kde-branded-interactive"), default="minimal")
+    p.add_argument(
+        "--profile",
+        choices=("minimal", "kde", "kde-branded-interactive", "kde-multidisplay"),
+        default="minimal",
+    )
     p.add_argument("--desktop-user", default="elysian")
     p.add_argument("--launch-app", default="konsole")
     return p.parse_args(argv)

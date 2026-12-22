@@ -16,6 +16,7 @@ let
   initrd = targetSystem.config.system.build.initialRamdisk;
   kernelParams = builtins.concatStringsSep " " targetSystem.config.boot.kernelParams;
   closure = pkgs.closureInfo { rootPaths = [ toplevel ]; };
+  multiProbe = if builtins.pathExists ./multidisplay_probe.py then ./multidisplay_probe.py else null;
 in
 pkgs.runCommand "elysian-kde-branded-seed.squashfs"
   {
@@ -30,6 +31,15 @@ pkgs.runCommand "elysian-kde-branded-seed.squashfs"
     cp -a ${./guest_hw_probe.py} root/guest_hw_probe.py
     cp -a ${./kde_desktop_probe.py} root/kde_desktop_probe.py
     chmod 0755 root/guest_hw_probe.py root/kde_desktop_probe.py
+    ${
+      if multiProbe != null then
+        ''
+          cp -a ${multiProbe} root/multidisplay_probe.py
+          chmod 0755 root/multidisplay_probe.py
+        ''
+      else
+        ""
+    }
     cat > root/manifest.env <<EOF
     TOPLEVEL=${toplevel}
     KERNEL=${kernel}/bzImage
