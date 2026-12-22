@@ -14,9 +14,12 @@
 
 </div>
 
-**Elysian-Realm** is the declarative OS stack CLI, LiveUSB builder, ZFS storage
+**Elysian-Realm** (short name: **ElyOS**, the **Elysian-Realm Operating System**
+stack) is the declarative OS stack CLI, LiveUSB builder, ZFS storage
 provisioner, installer, verification oracle hub, and reference workstation
-profile repository for the Elysian operating system stack. The emblem faithfully
+profile repository for the Elysian operating system stack. GitHub is canonical;
+see [`docs/MIRRORS.md`](docs/MIRRORS.md) and [`mirrors.toml`](mirrors.toml) for
+multi-forge mirroring. The emblem faithfully
 depicts Elysia's **Hi♪ Love Elf♥** motif with an open starlight book (original
 fan-inspired artwork, not official HoYoverse assets).
 
