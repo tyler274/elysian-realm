@@ -38,3 +38,27 @@ Key terms, architectural acronyms, and invariants used throughout
 | **Verus** | SMT-based verifier for Rust using linear ghost types {{cite:lattuada2023verus}} to prove unbounded functional invariants. |
 | **`VTL0` / `VTL1`** | Virtual Trust Levels separating normal guest OS execution (`VTL0`) from an isolated security monitor domain (`VTL1`). |
 | **`W^X`** | Write-XOR-Execute invariant guaranteeing memory pages are never simultaneously writable and executable. |
+
+## Additional Terms (Parts III-V & Waves 41-45)
+
+| Term | Definition |
+| --- | --- |
+| **ASI** | Address Space Isolation; restricts kernel secret pages from general speculative execution paths. |
+| **CET SHSTK** | Control-flow Enforcement Technology Shadow Stack; hardware-enforced return address copy defeating ROP chains. |
+| **DMA-BUF P2P** | Direct peer-to-peer DMA buffer sharing between NVMe storage and GPU memory bypassing host RAM bounce copies when ACS/IOMMU permits. |
+| **ElyNix** | Clean-room pure-Rust Nix language, evaluator, derivation, NAR/NARInfo, CoW store, and CLI implementation (`crates/elynix/`). |
+| **FG-KASLR / KARL** | Fine-Grained Kernel ASLR and Kernel Address Randomization by Relinking; deterministic per-generation function/section permutation implemented in `ElyLD`. |
+| **GPADL** | Guest Physical Address Descriptor List; 4 KiB page-aligned Hyper-V guest memory grant validated for overflow-free bounds. |
+| **IOMMU** | Input-Output Memory Management Unit enforcing device DMA isolation and quarantine. |
+| **KCFI** | Kernel Control-Flow Integrity; indirect-branch type-hash check preventing type-confusion control hijacks. |
+| **`leanexport` / NDJSON `3.1.0`** | Lean 4.35+ exporter emitting machine-checkable proof trees consumed by `crates/elysian-proof-referee`. |
+| **Loom** | Dynamic partial-order reduction (`DPOR`) concurrency model checker for Rust `Atomic*`, lock, and ring-buffer interleavings. |
+| **MGLRU** | Multi-Gen Least Recently Used page reclaim policy integrated with `zswap` cold writeback and non-swappable RT/secret opt-outs. |
+| **`mseal`** | Immutable virtual memory area sealing preventing unmapping or permission weakening after initialization. |
+| **NPT** | Nested Page Tables (AMD SVM two-dimensional address translation with `W^X` intersection clamping). |
+| **PAC / BTI / MTE** | `aarch64` Pointer Authentication, Branch Target Identification, and Memory Tagging Extension hardware mitigations. |
+| **`pinsyscalls`** | Per-site syscall-entry allowlist table preventing arbitrary gadget-initiated kernel transitions. |
+| **Rand-KVA** | Randomized kernel virtual address layout reducing cross-domain kernel address predictability. |
+| **RoCEv2 / UET** | RDMA over Converged Ethernet v2 and Ultra Ethernet Transport congestion/transport protocols (`DCQCN`/`ECN`). |
+| **RPCSEC_GSS** | Kerberos-authenticated ONC RPC security flavor with sequence-window replay protection and constant-time MIC verification. |
+| **VMBus** | Hyper-V paravirtualized lock-free single-slot-sentinel ring channel between guest and host. |

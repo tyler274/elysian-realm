@@ -73,3 +73,26 @@ mdbook build docs/book
 # Deterministic arXiv-safe tarball for any paper P1-P8
 ./docs/papers/arxiv-package.sh docs/papers/p1-tcb-minimization /tmp/p1.tar.gz
 ```
+
+## A.5. M7.8f Exploit-Mitigation & CVE Defense Matrix
+
+The monotonic security profile lattice (`Off < Baseline < Hardened < Maximum`)
+and red-team exploit-probe assertions are implemented in
+`crates/elysian-redteam-wcet` (`DAB-138`) and tracked alongside the kernel's
+`security-ratchet.json` baseline in `tyler274/Elysia` (not duplicated in this
+control-plane repository).
+
+| Mitigation | Profile Floor | Primary Defense / CVE Class | Oracle Probe |
+| --- | --- | --- | --- |
+| `mseal` | `Baseline` | Immutable VMA sealing against ROP/data-only `mprotect`/`munmap` attacks | `VmaUnsealAttempt` |
+| `pinsyscalls` | `Baseline` | Per-site syscall entry pinning blocking arbitrary libc/gadget syscalls | `UnregisteredSyscallSite` |
+| `KCFI` | `Baseline` | Indirect-branch type-hash integrity defeating C/C++ type-confusion hijacks | `KcfiTypeMismatch` |
+| `XOM` | `Hardened` | Execute-only text mappings defeating JIT/code-disclosure reads | `XomDataRead` |
+| `CET SHSTK` | `Hardened` | Hardware shadow stack preventing return-oriented programming (`ROP`) | `ShadowStackMismatch` |
+| `Rand-KVA` | `Hardened` | Kernel virtual address randomization (`FG-KASLR` / `KARL` relinking) | `KvaBleedRead` |
+| `PKU` | `Hardened` | Protection-key domain separation (`WRPKRU`) for in-process sandboxing | `PkuKeyMismatch` |
+| `ASI` | `Maximum` | Address-space isolation limiting speculative secret-page leakage | `AsiSecretLeak` |
+| `PAC/BTI/MTE` | `Maximum` | `aarch64` pointer authentication, branch targets, and memory tagging | `PacBtiMteFault` |
+
+Live ON-vs-OFF WCET measurements and hardware-enforced fault probes remain
+gated on physical Cyrene / ThinkPad / Surface Pro 11 hardware (`DAB-638`).
