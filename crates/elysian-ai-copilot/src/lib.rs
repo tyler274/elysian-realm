@@ -9,8 +9,11 @@
 
 pub mod accessibility;
 pub mod inference;
+pub mod markup;
 pub mod policy;
 pub mod tts;
+pub mod tts_registry;
+pub mod voice_daemon;
 
 #[cfg(kani)]
 mod kani_proofs;
