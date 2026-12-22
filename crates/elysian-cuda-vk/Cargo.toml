@@ -1,0 +1,19 @@
+[package]
+name = "elysian-cuda-vk"
+version = "0.1.0-alpha.2"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Minimal-unsafe Vulkan 1.2/1.3 compute backend and CUDA Driver/Runtime C ABI shim for Elysian Realm"
+repository = "https://github.com/tyler274/elysian-realm"
+publish = false
+
+[lib]
+name = "elysian_cuda_vk"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+elysian-cuda-vk-core = { path = "../elysian-cuda-vk-core" }
+
+[lints.clippy]
+all = "warn"
