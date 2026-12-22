@@ -385,19 +385,24 @@
         philia-rebuild-oracle = mkApp philia-rebuild-oracle;
       };
 
-      devShells.${system}.default = pkgs.mkShell {
-        packages = with pkgs; [
-          cargo
-          rustc
-          rustfmt
-          clippy
-          lean4
-          python3
-          qemu_kvm
-          swtpm
-          zfs
-        ];
-      };
+      devShells.${system}.default =
+        let
+          formalToolchain = import ./nix/formal-toolchain/toolchain.nix pkgs;
+        in
+        pkgs.mkShell {
+          packages =
+            (with pkgs; [
+              cargo
+              rustc
+              rustfmt
+              clippy
+              python3
+              qemu_kvm
+              swtpm
+              zfs
+            ])
+            ++ formalToolchain.packages;
+        };
 
       checks.${system} = {
         inherit elysian-realm live-usb-oracle zfs-provision;
