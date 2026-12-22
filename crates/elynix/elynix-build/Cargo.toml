@@ -1,0 +1,20 @@
+[package]
+name = "elynix-build"
+description = "Pure-safe sandboxed derivation planner, FOD verifier, and atomic build queue for ElyNix"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+elynix-compat = { path = "../elynix-compat" }
+elynix-drv = { path = "../elynix-drv" }
+elynix-nar = { path = "../elynix-nar" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints]
+workspace = true
