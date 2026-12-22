@@ -38,6 +38,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "elynix-cli"
+version = "0.1.0"
+dependencies = [
+ "elynix-build",
+ "elynix-cache",
+ "elynix-compat",
+ "elynix-drv",
+ "elynix-eval",
+ "elynix-lang",
+ "elynix-nar",
+ "elynix-narinfo",
+ "elynix-store",
+ "loom",
+]
+
+[[package]]
 name = "elynix-compat"
 version = "0.1.0"
 

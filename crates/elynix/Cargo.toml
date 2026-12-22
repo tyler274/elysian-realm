@@ -10,6 +10,7 @@ members = [
     "elynix-store",
     "elynix-build",
     "elynix-cache",
+    "elynix-cli",
 ]
 
 [workspace.package]

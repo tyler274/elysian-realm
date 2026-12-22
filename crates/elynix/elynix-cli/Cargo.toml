@@ -1,0 +1,36 @@
+[package]
+name = "elynix-cli"
+description = "Drop-in nix, nix-*, and nixos-* CLI dispatcher wired to the ElyNix pure-safe crates"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "elynix_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elynix"
+path = "src/main.rs"
+
+[features]
+default = []
+loom = ["dep:loom"]
+
+[dependencies]
+elynix-build = { path = "../elynix-build" }
+elynix-cache = { path = "../elynix-cache" }
+elynix-compat = { path = "../elynix-compat" }
+elynix-drv = { path = "../elynix-drv" }
+elynix-eval = { path = "../elynix-eval" }
+elynix-lang = { path = "../elynix-lang" }
+elynix-nar = { path = "../elynix-nar" }
+elynix-narinfo = { path = "../elynix-narinfo" }
+elynix-store = { path = "../elynix-store" }
+loom = { version = "0.7", optional = true }
+
+[lints]
+workspace = true
