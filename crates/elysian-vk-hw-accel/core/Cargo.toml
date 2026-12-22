@@ -1,0 +1,18 @@
+[package]
+name = "elysian-vk-hw-accel-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+description = "Pure-safe no_std Vulkan Tensor Core, Intel XMX, AMD WMMA, and Ray Tracing Core extension matrix, SPIR-V 1.6 emitter, and Kani proofs"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
