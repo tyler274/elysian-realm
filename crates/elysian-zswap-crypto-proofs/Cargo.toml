@@ -1,0 +1,31 @@
+[workspace]
+members = ["."]
+resolver = "2"
+
+[package]
+name = "elysian-zswap-crypto-proofs"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
+description = "Pure-safe no_std proofs for zsmalloc slab ownership, ephemeral swap encryption nonces, zero-on-free verification, and memfd_secret/RT non-swappable gating"
+
+[lib]
+name = "elysian_zswap_crypto_proofs"
+path = "src/lib.rs"
+
+[dependencies]
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
