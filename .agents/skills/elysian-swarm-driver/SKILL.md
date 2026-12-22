@@ -39,9 +39,10 @@ Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Ely
 1. Create a fresh worktree off `origin/main` fetched over HTTPS (`tp/<wave>-<slug>`).
 2. Implement the minimal, strictly scoped change with clean `SAFETY:` invariants (prefer `#![forbid(unsafe_code)]`).
 3. Run host tests, `fmt`, `clippy --all-targets -- -D warnings`, Miri (Tree Borrows + strict provenance, leak detection ON), Kani (zero `kani::assume` where feasible), `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" cargo doc --no-deps --locked`, and apply the **`elysia-formal-concurrency`** 4-tool matrix (**Loom** for any `Atomic*`/lock-free/concurrent state, **Verus** for unbounded invariants, **Lean 4** for deep math/referee certificates). Missing Loom coverage on new/modified concurrent code is a **blocking** verifier finding unless explicitly waived with `[followup-required: DAB-NNN]`.
-4. Commit with `git commit -s` (DCO 1.1 `Signed-off-by:`), Conventional Commits, `Refs #NN`, and `Refs DAB-NNN` (or `Closes` only when 100% of acceptance criteria are verified).
-5. Push via HTTPS, open PR with all 6 canonical headings, and hand off to the assigned verifier.
-6. After verifier PASS + CI green, squash-merge and remove the temporary worktree and branch.
+4. **Pre-Close Follow-Up Audit Gate** (see `linear-pr-traceability` Section 6): before transitioning any `DAB-NNN` to `Done`, confirm every `## Unverified` gap across its merged PRs is owned by an **OPEN** `DAB-MMM != DAB-NNN` ticket (no self-referential `[followup-required: DAB-NNN]` tags on closing PRs).
+5. Commit with `git commit -s` (DCO 1.1 `Signed-off-by:`), Conventional Commits, `Refs #NN`, and `Refs DAB-NNN` (or `Closes` only when 100% of acceptance criteria are verified).
+6. Push via HTTPS, open PR with all 6 canonical headings, and hand off to the assigned verifier.
+7. After verifier PASS + CI green, squash-merge and remove the temporary worktree and branch.
 
 ## 4. Standing Per-Wave Book & Papers Sync Gate
 
