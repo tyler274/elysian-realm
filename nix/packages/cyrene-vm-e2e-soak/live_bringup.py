@@ -16,6 +16,7 @@ Strictly ephemeral and fail-closed:
 from __future__ import annotations
 
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -28,7 +29,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any
+from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -258,6 +259,177 @@ class QemuConsole:
             self._reader.join(timeout=3.0)
 
 
+# Unconditionally blocked USB vendor IDs (Linux Foundation root hubs).
+BLOCKED_USB_VENDORS = frozenset({"1d6b"})
+_USB_VIDPID_RE = re.compile(r"^\s*(?:0x)?([0-9a-fA-F]{4}):(?:0x)?([0-9a-fA-F]{4})\s*$")
+
+
+def normalize_usb_vidpid(raw: str) -> str:
+    """Validate and normalize a USB `VID:PID` string to lowercase `xxxx:yyyy`."""
+    m = _USB_VIDPID_RE.fullmatch(raw)
+    if not m:
+        raise SafetyError(f"invalid USB VID:PID syntax: {raw!r} (expected XXXX:YYYY)")
+    return f"{m.group(1).lower()}:{m.group(2).lower()}"
+
+
+def _base_disk_name(dev_name: str) -> str:
+    if re.fullmatch(r"nvme\d+n\d+p\d+", dev_name):
+        return dev_name.rsplit("p", 1)[0]
+    m = re.fullmatch(r"(sd[a-z]+)\d+", dev_name)
+    if m:
+        return m.group(1)
+    return dev_name
+
+
+def _read_sysfs_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def _default_mounted_devs() -> set[str]:
+    mounted: set[str] = set()
+    try:
+        lines = Path("/proc/mounts").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return mounted
+    for line in lines:
+        parts = line.split()
+        if parts and parts[0].startswith("/dev/"):
+            mounted.add(parts[0])
+            mounted.add(os.path.realpath(parts[0]))
+    return mounted
+
+
+def _default_zfs_members() -> set[str]:
+    try:
+        proc = subprocess.run(["zpool", "status", "-P"], capture_output=True, text=True, timeout=10.0, check=False)
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        return set()
+    if proc.returncode != 0:
+        return set()
+    members: set[str] = set()
+    for token in re.findall(r"/dev/\S+", proc.stdout):
+        members.add(token)
+        if os.path.exists(token):
+            members.add(os.path.realpath(token))
+    return members
+
+
+def _default_usb_msd_backing_devs(sysfs_dir: str) -> list[str]:
+    """Read-only lookup of `/dev/sd*` block devices under a USB sysfs node."""
+    devs: list[str] = []
+    pattern = os.path.join(sysfs_dir, "*", "host*", "target*", "*", "block", "*")
+    for block_entry in glob.glob(pattern):
+        name = os.path.basename(block_entry)
+        devs.append(f"/dev/{name}")
+        for part in glob.glob(os.path.join(block_entry, f"{name}*")):
+            pname = os.path.basename(part)
+            if pname != name and re.fullmatch(rf"{re.escape(name)}\d+", pname):
+                devs.append(f"/dev/{pname}")
+    return sorted(set(devs))
+
+
+def _scan_usb_sysfs(sysfs_root: str = "/sys/bus/usb/devices") -> list[dict[str, Any]]:
+    """Read-only scan of USB sysfs metadata; never opens `/dev/bus/usb/*`."""
+    entries: list[dict[str, Any]] = []
+    if not os.path.isdir(sysfs_root):
+        return entries
+    for name in sorted(os.listdir(sysfs_root)):
+        d = Path(sysfs_root) / name
+        vid = _read_sysfs_text(d / "idVendor").lower()
+        pid = _read_sysfs_text(d / "idProduct").lower()
+        if not (re.fullmatch(r"[0-9a-f]{4}", vid) and re.fullmatch(r"[0-9a-f]{4}", pid)):
+            continue
+        dev_class = _read_sysfs_text(d / "bDeviceClass").lower()
+        ifaces: list[tuple[str, str, str]] = []
+        for child in sorted(d.glob(f"{name}:*")):
+            if child.is_dir():
+                ifaces.append(
+                    (
+                        _read_sysfs_text(child / "bInterfaceClass").lower(),
+                        _read_sysfs_text(child / "bInterfaceSubClass").lower(),
+                        _read_sysfs_text(child / "bInterfaceProtocol").lower(),
+                    )
+                )
+        entries.append(
+            {
+                "vidpid": f"{vid}:{pid}",
+                "device_class": dev_class,
+                "interfaces": ifaces,
+                "sysfs_dir": str(d),
+            }
+        )
+    return entries
+
+
+def validate_usb_passthrough(
+    raw_vidpids: list[str],
+    *,
+    blocked_vidpids: list[str] | None = None,
+    allow_hid: bool = False,
+    usb_devices: list[dict[str, Any]] | None = None,
+    mounted_devs: set[str] | None = None,
+    zfs_members: set[str] | None = None,
+    msd_backing_fn: Callable[[str], list[str]] = _default_usb_msd_backing_devs,
+) -> list[str]:
+    """Fail-closed validation for opt-in QEMU `usb-host` passthrough VID:PIDs.
+
+    Never opens, resets, or detaches any host USB device. Unconditionally refuses:
+      - malformed VID:PID strings
+      - Linux Foundation root hubs (`1d6b:*`) and USB hub class (`09`)
+      - caller-supplied `--usb-block VID:PID` entries
+      - USB mass-storage devices (`08`) backing mounted partitions or ZFS members
+      - USB HID boot keyboards/mice (`03/01/01` and `03/01/02`) unless `allow_hid=True`
+    """
+    blocked_set = {normalize_usb_vidpid(b) for b in (blocked_vidpids or [])}
+    dedup: list[str] = []
+    seen: set[str] = set()
+    for raw in raw_vidpids:
+        vp = normalize_usb_vidpid(raw)
+        if vp not in seen:
+            seen.add(vp)
+            dedup.append(vp)
+    if not dedup:
+        return []
+
+    devices = _scan_usb_sysfs() if usb_devices is None else usb_devices
+    mounts = _default_mounted_devs() if mounted_devs is None else mounted_devs
+    zfs = _default_zfs_members() if zfs_members is None else zfs_members
+    mounted_bases = {_base_disk_name(os.path.basename(m)) for m in mounts if m.startswith("/dev/")}
+    zfs_bases = {_base_disk_name(os.path.basename(z)) for z in zfs if z.startswith("/dev/")}
+
+    for vp in dedup:
+        vid, _pid = vp.split(":", 1)
+        if vid in BLOCKED_USB_VENDORS:
+            raise SafetyError(f"refused USB root hub {vp} (vendor {vid} is unconditionally blocked)")
+        if vp in blocked_set:
+            raise SafetyError(f"refused blocked USB device {vp}")
+        for info in (d for d in devices if d.get("vidpid") == vp):
+            if info.get("device_class") == "09":
+                raise SafetyError(f"refused USB hub device {vp} (bDeviceClass=09)")
+            ifaces = info.get("interfaces") or []
+            for icls, isub, iproto in ifaces:
+                if icls == "09":
+                    raise SafetyError(f"refused USB hub interface on {vp} (bInterfaceClass=09)")
+                if icls == "03" and isub == "01" and iproto in ("01", "02") and not allow_hid:
+                    raise SafetyError(
+                        f"refused USB HID keyboard/mouse {vp} (bInterfaceClass=03/{isub}/{iproto}); "
+                        "pass --allow-hid only if intended"
+                    )
+            is_msd = any(icls == "08" for icls, _, _ in ifaces)
+            sysfs_dir = str(info.get("sysfs_dir", ""))
+            backing = msd_backing_fn(sysfs_dir) if (is_msd or sysfs_dir) else []
+            for blk in backing:
+                bname = _base_disk_name(os.path.basename(blk))
+                if blk in mounts or bname in mounted_bases:
+                    raise SafetyError(f"refused USB storage device {vp}: backs mounted device {blk}")
+                if blk in zfs or bname in zfs_bases:
+                    raise SafetyError(f"refused USB storage device {vp}: backs ZFS member {blk}")
+    return dedup
+
+
 def build_cyrene_qemu_argv(
     *,
     qemu_bin: str,
@@ -274,6 +446,7 @@ def build_cyrene_qemu_argv(
     vcpus: int = 4,
     enable_iommu: bool = True,
     dual_head: bool = False,
+    usb_passthrough: list[str] | None = None,
 ) -> list[str]:
     """Construct QEMU q35 + KVM + OVMF + swtpm + Cyrene-profile device argv."""
     machine = "q35,accel=kvm,smm=on" + (",kernel-irqchip=split" if enable_iommu else "")
@@ -366,6 +539,12 @@ def build_cyrene_qemu_argv(
                 f"virtio-blk-pci,serial={SEED_SERIAL},drive=seed0",
             ]
         )
+    for raw_vp in usb_passthrough or []:
+        vp = normalize_usb_vidpid(raw_vp)
+        vid, pid = vp.split(":", 1)
+        if vid in BLOCKED_USB_VENDORS:
+            raise SafetyError(f"refused USB root hub {vp} in QEMU argv builder")
+        argv.extend(["-device", f"usb-host,bus=xhci.0,vendorid=0x{vid},productid=0x{pid}"])
     if iso_path is not None:
         argv.extend(["-cdrom", str(iso_path), "-boot", "order=d,menu=off"])
     else:
@@ -636,6 +815,7 @@ def run_single_cycle(
     profile: str = "minimal",
     desktop_user: str = "elysian",
     launch_app: str = "konsole",
+    usb_passthrough: list[str] | None = None,
 ) -> dict[str, Any]:
     is_multidisplay = profile == "kde-multidisplay"
     is_branded = profile in ("kde-branded-interactive", "kde-multidisplay")
@@ -736,6 +916,7 @@ def run_single_cycle(
             mem_mib=mem_mib,
             enable_iommu=enable_iommu,
             dual_head=is_multidisplay,
+            usb_passthrough=usb_passthrough,
         )
         assert "-cdrom" not in boot_argv
         boot_con = QemuConsole(boot_argv, out_dir / f"cycle-{cycle}-installed-serial.log", secrets_list)
@@ -1376,6 +1557,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--desktop-user", default="elysian")
     p.add_argument("--launch-app", default="konsole")
+    p.add_argument(
+        "--usb-pass",
+        action="append",
+        default=[],
+        help="Opt-in host USB passthrough VID:PID on xhci.0 (repeatable; installed boot phase only)",
+    )
+    p.add_argument(
+        "--usb-block",
+        action="append",
+        default=[],
+        help="Additional host USB VID:PID entries to unconditionally refuse (repeatable)",
+    )
+    p.add_argument(
+        "--allow-hid",
+        action="store_true",
+        help="Allow USB HID boot keyboard/mouse passthrough (still refuses root hubs, blocked IDs, and mounted/ZFS storage)",
+    )
     return p.parse_args(argv)
 
 
@@ -1390,6 +1588,11 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = Path(validate_ephemeral_path(args.out_dir, label="out_dir"))
     out_dir.mkdir(parents=True, exist_ok=True)
     enable_iommu = not args.no_iommu
+    usb_passthrough = validate_usb_passthrough(
+        args.usb_pass,
+        blocked_vidpids=args.usb_block,
+        allow_hid=args.allow_hid,
+    )
 
     work_root = Path(tempfile.mkdtemp(prefix="elysian-vm-bringup-"))
     cycles_out: list[dict[str, Any]] = []
@@ -1427,6 +1630,7 @@ def main(argv: list[str] | None = None) -> int:
                 profile=args.profile,
                 desktop_user=args.desktop_user,
                 launch_app=args.launch_app,
+                usb_passthrough=usb_passthrough,
             )
             cycles_out.append(res)
             print(
@@ -1445,8 +1649,8 @@ def main(argv: list[str] | None = None) -> int:
         "passed_cycles": passed,
         "iommu_enabled": enable_iommu,
         "decoy_agents_sha256_initial": decoy_sha0,
-        "read_only_host": True,
-        "host_devices_touched": [],
+        "read_only_host": not usb_passthrough,
+        "host_devices_touched": [f"usb:{vp}" for vp in usb_passthrough],
         "cycles": cycles_out,
         "overall": {"verdict": "pass" if ok else "fail", "exit_code": 0 if ok else 1},
     }
