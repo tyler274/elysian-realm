@@ -11,6 +11,7 @@ pub mod accessibility;
 pub mod inference;
 pub mod markup;
 pub mod policy;
+pub mod qwen3_tts;
 pub mod tts;
 pub mod tts_registry;
 pub mod voice_daemon;

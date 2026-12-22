@@ -7,6 +7,7 @@
 //! fallback, `Apache-2.0`).
 
 use crate::markup::{NormalizedMarkup, normalize_for_engine};
+use crate::qwen3_tts::{AcousticDecoder, Qwen3Error, Qwen3TtsConfig};
 use crate::tts::{PipeWireSink, Qwen3TtsAdapter, TtsError, TtsSampleRate};
 
 /// Supported local speech synthesis engine families.
@@ -143,6 +144,8 @@ pub enum RegistryError {
     EngineUnavailable,
     /// Underlying synthesis or PipeWire sink error.
     Synthesis(TtsError),
+    /// Error from the pure-Rust `Qwen3-TTS` streaming backend.
+    Qwen3Backend(Qwen3Error),
 }
 
 /// Request handed to a [`TtsEngine`] implementation.
@@ -179,6 +182,38 @@ pub trait TtsEngine {
         req: &TtsSynthesisRequest<'_>,
         sink: &mut impl PipeWireSink,
     ) -> Result<usize, RegistryError>;
+}
+
+/// Pure-Rust `Apache-2.0` `Qwen3-TTS` engine wired into [`TtsEngine`].
+#[derive(Debug, Clone, Copy)]
+pub struct Qwen3TtsStreamingEngine {
+    cfg: Qwen3TtsConfig,
+}
+
+impl Qwen3TtsStreamingEngine {
+    /// Construct a `Qwen3-TTS` streaming engine from `cfg`.
+    #[must_use]
+    pub const fn new(cfg: Qwen3TtsConfig) -> Self {
+        Self { cfg }
+    }
+}
+
+impl TtsEngine for Qwen3TtsStreamingEngine {
+    fn metadata(&self) -> TtsEngineMetadata {
+        engine_metadata(TtsEngineKind::Qwen3Tts)
+    }
+
+    fn synthesize(
+        &self,
+        normalized_text: &str,
+        _req: &TtsSynthesisRequest<'_>,
+        sink: &mut impl PipeWireSink,
+    ) -> Result<usize, RegistryError> {
+        let mut decoder = AcousticDecoder::new(self.cfg).map_err(RegistryError::Qwen3Backend)?;
+        decoder
+            .synthesize_into_sink(normalized_text, sink)
+            .map_err(RegistryError::Qwen3Backend)
+    }
 }
 
 /// Offline fixture adapter implementing [`TtsEngine`] on top of [`Qwen3TtsAdapter`].
