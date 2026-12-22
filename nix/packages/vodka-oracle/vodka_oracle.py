@@ -86,10 +86,7 @@ def check_bwrap_confinement(bwrap_bin: str) -> dict[str, object]:
 
 
 def check_vulkaninfo(checker_bin: str, vulkaninfo_bin: str) -> dict[str, object]:
-    vi = run_cmd([vulkaninfo_bin, "--summary"])
-    if vi.returncode != 0:
-        # Try full output if --summary failed for any reason.
-        vi = run_cmd([vulkaninfo_bin])
+    vi = run_cmd([vulkaninfo_bin])
     if vi.returncode != 0:
         return {"ok": False, "reason": f"vulkaninfo failed rc={vi.returncode}", "stderr": vi.stderr[:240]}
     proc = subprocess.run(

@@ -263,8 +263,14 @@ pub struct VulkanInfoSummary {
     pub subgroup_max_size: u32,
 }
 
-/// Parses key GPU fields from `vulkaninfo` or `vulkaninfo --summary` output.
-pub fn parse_vulkaninfo_text(text: &str) -> VulkanInfoSummary {
+fn is_gpu_section_header(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("GPU").and_then(|s| s.strip_suffix(':')) else {
+        return false;
+    };
+    !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn parse_single_gpu_section(lines: &[&str]) -> (VulkanInfoSummary, u8) {
     let mut summary = VulkanInfoSummary {
         device_name: String::new(),
         vendor: GpuVendor::Other,
@@ -279,9 +285,10 @@ pub fn parse_vulkaninfo_text(text: &str) -> VulkanInfoSummary {
         subgroup_min_size: 0,
         subgroup_max_size: 0,
     };
+    let mut rank: u8 = 1; // Other by default
     let mut last_heap_size: u64 = 0;
 
-    for raw in text.lines() {
+    for raw in lines {
         let line = raw.trim();
         if let Some((_, val)) = line.split_once("deviceName")
             && summary.device_name.is_empty()
@@ -292,23 +299,38 @@ pub fn parse_vulkaninfo_text(text: &str) -> VulkanInfoSummary {
             if is_software_device_name(name) {
                 summary.is_software_renderer = true;
                 summary.vendor = GpuVendor::Software;
+                rank = 0;
             }
         }
-        if line.contains("PHYSICAL_DEVICE_TYPE_CPU") {
-            summary.is_software_renderer = true;
-            summary.vendor = GpuVendor::Software;
+        if line.contains("deviceType") {
+            if line.contains("PHYSICAL_DEVICE_TYPE_DISCRETE_GPU") && !summary.is_software_renderer {
+                rank = 4;
+            } else if line.contains("PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU")
+                && !summary.is_software_renderer
+            {
+                rank = 3;
+            } else if line.contains("PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU")
+                && !summary.is_software_renderer
+            {
+                rank = 2;
+            } else if line.contains("PHYSICAL_DEVICE_TYPE_CPU") {
+                summary.is_software_renderer = true;
+                summary.vendor = GpuVendor::Software;
+                rank = 0;
+            }
         }
-        if line.contains("vendorID") {
+        if line.contains("vendorID") && !summary.is_software_renderer {
             let lower = line.to_ascii_lowercase();
-            if !summary.is_software_renderer {
-                if lower.contains("0x10de") {
-                    summary.vendor = GpuVendor::Nvidia;
-                } else if lower.contains("0x1002") {
-                    summary.vendor = GpuVendor::Amd;
-                } else if lower.contains("0x8086") {
-                    summary.vendor = GpuVendor::Intel;
-                }
+            if lower.contains("0x10de") {
+                summary.vendor = GpuVendor::Nvidia;
+            } else if lower.contains("0x1002") {
+                summary.vendor = GpuVendor::Amd;
+            } else if lower.contains("0x8086") {
+                summary.vendor = GpuVendor::Intel;
             }
+        }
+        if line.starts_with("memoryHeaps[") {
+            last_heap_size = 0;
         }
         if line.starts_with("size")
             && let Some((_, rhs)) = line.split_once('=')
@@ -318,8 +340,11 @@ pub fn parse_vulkaninfo_text(text: &str) -> VulkanInfoSummary {
                 last_heap_size = sz;
             }
         }
-        if line.contains("MEMORY_HEAP_DEVICE_LOCAL_BIT") && last_heap_size > summary.vram_bytes {
-            summary.vram_bytes = last_heap_size;
+        if line.contains("MEMORY_HEAP_DEVICE_LOCAL_BIT") {
+            if last_heap_size > summary.vram_bytes {
+                summary.vram_bytes = last_heap_size;
+            }
+            last_heap_size = 0;
         }
         if line.contains("VK_KHR_synchronization2") {
             summary.has_sync2 = true;
@@ -352,7 +377,51 @@ pub fn parse_vulkaninfo_text(text: &str) -> VulkanInfoSummary {
             summary.subgroup_max_size = v;
         }
     }
-    summary
+    (summary, rank)
+}
+
+/// Parses key GPU fields from `vulkaninfo` output, scoping per `GPU<N>:`
+/// section and selecting the highest-ranked physical device
+/// (`Discrete > Integrated > Virtual > Other > CPU`).
+pub fn parse_vulkaninfo_text(text: &str) -> VulkanInfoSummary {
+    let mut sections: Vec<Vec<&str>> = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    let mut saw_header = false;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if is_gpu_section_header(trimmed) {
+            if saw_header && !current.is_empty() {
+                sections.push(core::mem::take(&mut current));
+            }
+            saw_header = true;
+            current.clear();
+        } else if saw_header {
+            current.push(line);
+        }
+    }
+    if saw_header {
+        if !current.is_empty() {
+            sections.push(current);
+        }
+    } else {
+        sections.push(text.lines().collect());
+    }
+
+    let mut best: Option<(VulkanInfoSummary, u8)> = None;
+    for sec in &sections {
+        let candidate = parse_single_gpu_section(sec);
+        if candidate.0.device_name.is_empty() && saw_header {
+            continue;
+        }
+        match &best {
+            None => best = Some(candidate),
+            Some((_, best_rank)) if candidate.1 > *best_rank => best = Some(candidate),
+            _ => {}
+        }
+    }
+    best.map(|(s, _)| s)
+        .unwrap_or_else(|| parse_single_gpu_section(&[]).0)
 }
 
 // ============================================================================
@@ -822,6 +891,77 @@ GPU0:
         assert_eq!(s.vram_bytes, 17_179_869_184);
         assert_eq!(s.subgroup_min_size, 4);
         assert_eq!(s.subgroup_max_size, 8);
+    }
+
+    #[test]
+    fn parse_vulkaninfo_multi_gpu_prefers_discrete_over_igpu_and_llvmpipe() {
+        let multi = r#"
+GPU0:
+    vendorID = 0x10de
+    deviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+    deviceName = NVIDIA GeForce RTX 4090
+    minSubgroupSize = 32
+    maxSubgroupSize = 32
+    VK_KHR_synchronization2 : extension revision 1
+    VK_EXT_descriptor_indexing : extension revision 2
+    VK_EXT_mesh_shader : extension revision 1
+    VK_EXT_subgroup_size_control : extension revision 2
+    VK_KHR_ray_tracing_pipeline : extension revision 1
+    VK_KHR_acceleration_structure : extension revision 13
+    memoryHeaps[0]:
+        size = 25757220864 (0x5ff400000) (23.99 GiB)
+        flags: count = 1
+            MEMORY_HEAP_DEVICE_LOCAL_BIT
+    memoryHeaps[1]:
+        size = 48664166400 (0xb549c4000) (45.32 GiB)
+GPU1:
+    vendorID = 0x1002
+    deviceType = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
+    deviceName = AMD RADV RAPHAEL_MENDOCINO
+    minSubgroupSize = 32
+    maxSubgroupSize = 64
+    memoryHeaps[0]:
+        size = 11530084352
+        MEMORY_HEAP_DEVICE_LOCAL_BIT
+GPU2:
+    vendorID = 0x10005
+    deviceType = PHYSICAL_DEVICE_TYPE_CPU
+    deviceName = llvmpipe (LLVM 21.1.8, 256 bits)
+    minSubgroupSize = 8
+    maxSubgroupSize = 8
+    memoryHeaps[0]:
+        size = 64885555200
+        MEMORY_HEAP_DEVICE_LOCAL_BIT
+"#;
+        let s = parse_vulkaninfo_text(multi);
+        assert_eq!(s.device_name, "NVIDIA GeForce RTX 4090");
+        assert_eq!(s.vendor, GpuVendor::Nvidia);
+        assert!(!s.is_software_renderer);
+        assert_eq!(s.vram_bytes, 25_757_220_864);
+        assert_eq!(s.subgroup_min_size, 32);
+        assert_eq!(s.subgroup_max_size, 32);
+        assert!(s.has_sync2 && s.has_descriptor_indexing && s.has_mesh_shader);
+        assert!(s.has_subgroup_size_control && s.has_dxr_rt_pipeline && s.has_dxr_accel_struct);
+
+        // Order independence: CPU first, discrete GPU second must still pick discrete GPU.
+        let reversed = r#"
+GPU0:
+    vendorID = 0x10005
+    deviceType = PHYSICAL_DEVICE_TYPE_CPU
+    deviceName = llvmpipe (LLVM 21.1.8, 256 bits)
+GPU1:
+    vendorID = 0x10de
+    deviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU
+    deviceName = NVIDIA GeForce RTX 4090
+    memoryHeaps[0]:
+        size = 25757220864
+        MEMORY_HEAP_DEVICE_LOCAL_BIT
+"#;
+        let sr = parse_vulkaninfo_text(reversed);
+        assert_eq!(sr.device_name, "NVIDIA GeForce RTX 4090");
+        assert_eq!(sr.vendor, GpuVendor::Nvidia);
+        assert!(!sr.is_software_renderer);
+        assert_eq!(sr.vram_bytes, 25_757_220_864);
     }
 
     #[test]
