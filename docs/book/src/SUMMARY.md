@@ -28,6 +28,7 @@
 - [Chapter 12. Networking, Netfilter, WireGuard & PQ SSH](ch12-networking-and-pq-ssh.md)
 - [Chapter 13. Capabilities, Landlock & Exploit Mitigations](ch13-security-architecture.md)
 - [Chapter 14. Virtualization, Nested VMM & Confidential Computing](ch14-virtualization.md)
+- [Chapter 14b. Workstation Hardware Matrix](ch14-hardware-matrix.md)
 
 # Part V — Graphics, Containers & Assurance
 
@@ -35,6 +36,10 @@
 - [Chapter 16. Rootless Containers, Delegation & elysian-realm](ch16-containers-and-tooling.md)
 - [Chapter 17. Formal Verification, Oracles & Metrics](ch17-verification-and-epilogue.md)
 - [Chapter 18. Pure-Rust Offline AI LiveUSB Co-Pilot](ch18-ai-copilot.md)
+- [Chapter 19. ElyNix Clean-Room Architecture](ch19-elynix-architecture.md)
+- [Chapter 20. ZFS CoW Cargo CAS, NVMe DMA Transfer Path, LSP Bridge, and MCP Server](ch20-cargo-zfs-cas-mcp.md)
+- [Chapter 21. Hardened Gaming Stack (`elysian.gaming.vodka`)](ch21-vodka-gaming-stack.md)
+- [Chapter 22. Vulkan Tensor Cores, XMX, WMMA, and Ray Tracing Cores](ch22-vulkan-rt-tensor-cores.md)
 
 ---
 

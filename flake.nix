@@ -199,6 +199,16 @@
       philia-rebuild-oracle = pkgs.callPackage ./nix/packages/philia-rebuild-oracle {
         philiaNixosTool = philia093.packages.${system}.philia093-nixos-tool;
       };
+      # Wave 36-41 E2E harnesses, differential oracles, and hardware benchmarks (DAB-724).
+      hid-app-e2e = pkgs.callPackage ./nix/packages/hid-app-e2e { };
+      app-sandbox-oracle = pkgs.callPackage ./nix/packages/app-sandbox-oracle { };
+      media-pipeline-e2e = pkgs.callPackage ./nix/packages/media-pipeline-e2e { };
+      recovery-chaos-e2e = pkgs.callPackage ./nix/packages/recovery-chaos-e2e { };
+      elynix-diff-oracle = pkgs.callPackage ./nix/packages/elynix-diff-oracle { };
+      cargo-cas-e2e = pkgs.callPackage ./nix/packages/cargo-cas-e2e { };
+      vodka-oracle = pkgs.callPackage ./nix/packages/vodka-oracle { };
+      cuda-vk-hw-bench = pkgs.callPackage ./nix/packages/cuda-vk-hw-bench { };
+      vk-hw-accel-oracle = pkgs.callPackage ./nix/packages/vk-hw-accel-oracle { };
 
       live-usb-zfs-harness = pkgs.writeShellScriptBin "elysian-live-usb-zfs-harness" ''
         export PATH="${
@@ -247,6 +257,16 @@
         workstation-cyrene = ./nix/profiles/workstations/cyrene/default.nix;
         workstation-thinkpad-p16-gen2 = ./nix/profiles/workstations/thinkpad-p16-gen2/default.nix;
         workstation-surface-arm64 = ./nix/profiles/workstations/surface-arm64/default.nix;
+        # Wave 36-41 feature and hardware modules (DAB-724).
+        modernConsole = ./nix/modules/modern-console.nix;
+        unprivilegedRr = ./nix/modules/unpriv-rr.nix;
+        aiCopilot = ./nix/modules/ai-copilot.nix;
+        appSandboxing = ./nix/modules/app-sandboxing.nix;
+        disasterRecovery = ./nix/modules/disaster-recovery.nix;
+        cargoCasDev = ./nix/modules/cargo-cas-dev.nix;
+        vodka = ./nix/modules/vodka.nix;
+        thinkpadP16Gen2 = ./nix/hardware/thinkpad-p16-gen2.nix;
+        surfaceX1e80100 = ./nix/hardware/surface-x1e80100.nix;
       };
 
       nixosConfigurations = {
@@ -307,6 +327,15 @@
           elysian-zfs-rollback
           elysian-scratch-hw-torture
           philia-rebuild-oracle
+          hid-app-e2e
+          app-sandbox-oracle
+          media-pipeline-e2e
+          recovery-chaos-e2e
+          elynix-diff-oracle
+          cargo-cas-e2e
+          vodka-oracle
+          cuda-vk-hw-bench
+          vk-hw-accel-oracle
           ;
       };
 
@@ -391,6 +420,15 @@
           elysian-zfs-rollback
           elysian-scratch-hw-torture
           philia-rebuild-oracle
+          hid-app-e2e
+          app-sandbox-oracle
+          media-pipeline-e2e
+          recovery-chaos-e2e
+          elynix-diff-oracle
+          cargo-cas-e2e
+          vodka-oracle
+          cuda-vk-hw-bench
+          vk-hw-accel-oracle
           ;
       };
 
