@@ -5,7 +5,13 @@
 //! Exports 37 CUDA Driver API (`cu*`) symbols and 18 CUDA Runtime API
 //! (`cuda*` / `__cuda*`) symbols with zero NVIDIA proprietary driver dependency.
 
+pub mod cuda_rust;
+pub mod ml_kernels;
+pub mod ml_runtime;
 mod vulkan;
+
+#[cfg(kani)]
+mod ml_kani_proofs;
 
 use core::ffi::{CStr, c_char, c_int, c_uchar, c_uint, c_void};
 use core::ptr;
@@ -986,7 +992,10 @@ pub extern "C" fn cuMemFree_v2(dptr: CUdeviceptr) -> CUresult {
     if let Some(backend) = rt.backend.as_mut() {
         backend.free_buffer(alloc.id);
     }
-    rt.set_last_error(CUDA_SUCCESS)
+    let res = rt.set_last_error(CUDA_SUCCESS);
+    drop(rt);
+    ml_runtime::on_device_free(dptr);
+    res
 }
 
 /// 18. `cuMemcpyHtoD_v2`

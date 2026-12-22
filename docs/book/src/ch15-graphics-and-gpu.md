@@ -149,3 +149,64 @@ Lavapipe:
   - **Hardware scope:** Bare-metal `GB202`/Blackwell CUDA-on-Vulkan execution
     and real-display scanout timing remain blocked on physical hardware
     bring-up (`DAB-638`).
+
+## 15.6. ML Runtime Shims and `NVIDIA/cuda-rust` Compatibility
+
+Wave 39 Track `39E.1b` (`DAB-735`, `Refs DAB-719`) extends
+`crates/elysian-cuda-vk/` with vendor-agnostic ML compute runtime shims and
+official `NVIDIA/cuda-rust` dual-track compatibility backed by the existing
+`elysian-cuda-vk-core` PTX-to-SPIR-V 1.5 compiler and dynamic `libvulkan.so.1`
+backend (with Mesa Lavapipe CPU fallback):
+
+| Module | Responsibility |
+| --- | --- |
+| `ml_kernels.rs` | Embedded PTX 8.0 kernels (`StorageBuffer`, `<= 128 B` push constants, shared memory, `bar.sync 0`, IEEE-754 `f32` `rsqrt` and range-reduced `exp`) |
+| `ml_runtime.rs` | `libcublas`/`libcublasLt`/`libcudnn` C ABI shims, `CudaGraphManager` + `GraphLifecycleFsm`, `ManagedMemoryTracker`, and overflow-checked shape validators |
+| `cuda_rust.rs` | `cuda-oxide` SIMT `DisjointSliceDesc` aliasing checks and `cuTile` / `cutile-rs` tile-IR lowering to SPIR-V 1.5 |
+| `ml_kani_proofs.rs` | Zero-`kani::assume` bounded model-checking proofs for aliasing, tile budgets, graph lifecycle FSM, shape overflow, and managed memory non-overlap |
+
+- **`libcublas` / `libcublasLt` shims:** Exports `cublasCreate_v2`,
+  `cublasDestroy_v2`, `cublasSetStream_v2`, `cublasSgemm_v2`,
+  `cublasSgemmStridedBatched`, `cublasLtCreate`, `cublasLtDestroy`, and
+  `cublasLtMatmul`, dispatching `8x8` shared-memory tiled FP32 GEMM kernels
+  (`sgemm_tiled`, `sgemm_batched`) with arbitrary `M, N, K` bounds guards.
+- **`libcudnn` core operators:** Exports `cudnnCreate`, `cudnnDestroy`,
+  `cudnnSetStream`, `cudnnConvolutionForwardF32`, `cudnnLayerNormForwardF32`,
+  `cudnnRmsNormForwardF32`, `cudnnSoftmaxForwardF32`, and
+  `cudnnScaledDotProductAttentionF32` (flash-attention-style online softmax
+  with optional causal mask and butterfly dot reduction for `head_dim <= 64`).
+- **CUDA Graphs and unified/managed memory:** Exports `cudaStreamBeginCapture`,
+  `cudaStreamEndCapture`, `cudaGraphCreate`, `cudaGraphDestroy`,
+  `cudaGraphInstantiate`, `cudaGraphExecDestroy`, `cudaGraphLaunch`,
+  `cudaMallocManaged`, `cudaMemAdvise`, and `cudaMemPrefetchAsync` with
+  automatic managed-metadata cleanup on `cuMemFree_v2` / `cudaFree`.
+- **`NVIDIA/cuda-rust` dual-track layer:**
+  - **SIMT track (`cuda-oxide`):** `DisjointSliceDesc` and
+    `validate_disjoint_slices` enforce checked byte arithmetic and reject any
+    overlap involving a mutable slice while allowing shared read-only aliasing.
+  - **Tile track (`cuTile` / `cutile-rs`):** `TileKernelDesc`,
+    `validate_tile_desc`, `lower_tile_to_ptx`, and `compile_tile_to_spirv`
+    lower cooperative `Gemm` (`8x8x8`) and `FlashAttention` (`head_dim <= 64`)
+    descriptors within `<= 48 KiB` shared memory and `<= 128 B` push constants.
+- **Verification (Mesa Lavapipe + Khronos `spirv-val --target-env vulkan1.3`):**
+  All **`20/20`** emitted SPIR-V 1.5 modules pass Khronos `spirv-val`
+  (`SPIRV-Tools v2026.4`, `1.4.363.0`, `0` failed). Live Mesa Lavapipe
+  (`llvmpipe`, LLVM 21.1.8) max absolute errors:
+  - `cublasSgemm_v2` (`16x16`, `alpha=1.5`, `beta=0.5`): `4.77e-7`
+  - `cublasSgemmStridedBatched` / `cublasLtMatmul` (`batch=2`, `8x8`): `1.19e-7`
+  - `cudnnConvolutionForwardF32` (`NCHW 2x2x6x6`, `3x3`, `pad=1`): `1.19e-7`
+  - `cudnnLayerNormForwardF32` (`2x16`): `2.38e-7`
+  - `cudnnRmsNormForwardF32` (`2x16`): `1.19e-7`
+  - `cudnnSoftmaxForwardF32` (`2x16`): `8.94e-8`
+  - `sdpa_attention_full` / `sdpa_attention_causal` (`bh=2`, `seq=8`, `dim=16`):
+    `2.98e-8` / `5.96e-8`
+  - `cuda_oxide_saxpy` (`N=128`): `0.00e0`
+  - `cutile_gemm_f32` (`8x8x8`): `1.19e-7`
+  - `cutile_flash_attn_f32` (`bh=2`, `seq=8`, `dim=16`): `2.98e-8`
+- **Follow-up notes:**
+  `elysian-cuda-vk-core::spirv` currently emits `OpBitwiseAnd %uint` into a
+  `%bool` variable for `and.pred`, so `ml_kernels.rs` combines predicates via
+  `selp.u32` + `and.b32` + `setp.ne.u32` to keep all emitted modules
+  `spirv-val`-clean; fixing `and.pred` / `or.pred` / `xor.pred` in
+  `elysian-cuda-vk-core` is tracked under `DAB-735`. Bare-metal
+  `GB202`/Blackwell execution remains pending hardware bring-up (`DAB-638`).
