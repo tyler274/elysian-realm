@@ -36,3 +36,10 @@ dependencies = [
  "elynix-drv",
  "elynix-nar",
 ]
+
+[[package]]
+name = "elynix-store"
+version = "0.1.0"
+dependencies = [
+ "elynix-compat",
+]
