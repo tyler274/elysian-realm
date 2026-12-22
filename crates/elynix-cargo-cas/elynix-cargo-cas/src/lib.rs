@@ -13,3 +13,6 @@ pub mod wrapper;
 
 #[cfg(kani)]
 mod kani_proofs;
+
+#[cfg(all(test, loom))]
+mod loom_tests;

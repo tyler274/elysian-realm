@@ -20,6 +20,9 @@ pub mod waker;
 #[cfg(kani)]
 mod kani_proofs;
 
+#[cfg(all(test, loom))]
+mod loom_tests;
+
 pub use bridge::{BridgeMessage, DEFAULT_BRIDGE_CAPACITY, TokioRtBridge};
 pub use cbs::{
     CBS_BANDWIDTH_SCALE, CbsChargeOutcome, CbsError, CbsParams, CbsState, admit_total_bandwidth,

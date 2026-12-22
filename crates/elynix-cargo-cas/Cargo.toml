@@ -15,7 +15,7 @@ rust-version = "1.85"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
 
 [workspace.lints.clippy]
 all = "warn"

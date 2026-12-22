@@ -36,3 +36,18 @@ Every PR body must include these six headings:
 - Claimed track → `In Progress`.
 - PR opened with URL attached → `In Review`.
 - Verifier PASS + CI green + squash-merge → evidence comment + `Done`.
+
+## 5. Author Readiness & Evidence Discipline
+
+- Leave `## Author readiness` checkboxes unchecked for human review where templated.
+- Report only checks actually executed on the exact PR `HEAD`, with concrete counts and observed results.
+- Separate live hardware runs, VM/emulated runs, and host-only tests honestly.
+
+## 6. No Orphaned Follow-Ups - Closing Gate
+
+Before marking any Linear ticket `DAB-NNN` as `Done`:
+
+1. Inspect `## Unverified` across **every** merged PR linked to `DAB-NNN`.
+2. Every concrete software or hardware gap remaining in `## Unverified` must be owned by an **OPEN** Linear ticket `DAB-MMM != DAB-NNN` (with `DAB-638` allowed for genuine bare-metal hardware blockers).
+3. Self-referential `[followup-required: DAB-NNN]` tags on a closing PR are **banned**. Either resolve the gap before closing, or file/link a distinct open `DAB-MMM` ticket and cite `[followup-required: DAB-MMM]`.
+4. Never close a ticket while any unowned `[followup-required]` bullet remains across its merged PRs.

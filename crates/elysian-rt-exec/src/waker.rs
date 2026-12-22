@@ -4,7 +4,10 @@
 //! for up to `64` task slots even under repeated duplicate wakes) with a
 //! bounded wait-free ring buffer for wake ordering and saturation telemetry.
 
+#[cfg(not(loom))]
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+#[cfg(loom)]
+use loom::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 /// Maximum number of task slots tracked by the 64-bit coalescing mask.
 pub const MAX_TASKS: usize = 64;
@@ -60,12 +63,27 @@ impl Default for WakerRing {
 
 impl WakerRing {
     /// Creates an empty waker ring with all slots idle.
+    #[cfg(not(loom))]
     pub const fn new() -> Self {
         Self {
             pending_mask: AtomicU64::new(0),
             head: AtomicUsize::new(0),
             tail: AtomicUsize::new(0),
             ring: [const { AtomicU64::new(0) }; MAX_WAKES],
+            total_wakes: AtomicU64::new(0),
+            coalesced_wakes: AtomicU64::new(0),
+            ring_drops: AtomicU64::new(0),
+        }
+    }
+
+    /// Creates an empty waker ring with all slots idle under Loom.
+    #[cfg(loom)]
+    pub fn new() -> Self {
+        Self {
+            pending_mask: AtomicU64::new(0),
+            head: AtomicUsize::new(0),
+            tail: AtomicUsize::new(0),
+            ring: core::array::from_fn(|_| AtomicU64::new(0)),
             total_wakes: AtomicU64::new(0),
             coalesced_wakes: AtomicU64::new(0),
             ring_drops: AtomicU64::new(0),
