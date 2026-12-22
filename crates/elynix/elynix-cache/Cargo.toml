@@ -1,0 +1,20 @@
+[package]
+name = "elynix-cache"
+description = "Pure-safe Nix binary cache protocol, NAR integrity verifier, and atomic dedup table for ElyNix"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+elynix-compat = { path = "../elynix-compat" }
+elynix-nar = { path = "../elynix-nar" }
+elynix-narinfo = { path = "../elynix-narinfo" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints]
+workspace = true
