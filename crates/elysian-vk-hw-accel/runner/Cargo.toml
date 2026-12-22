@@ -1,0 +1,15 @@
+[package]
+name = "elysian-vk-hw-accel-runner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+description = "Live Vulkan Tensor Core, AMD WMMA, Intel XMX, and Ray Tracing Core probe and execution harness"
+
+[dependencies]
+elysian-vk-hw-accel-core = { path = "../core" }
+
+[lints]
+workspace = true
