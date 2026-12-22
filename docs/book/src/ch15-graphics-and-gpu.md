@@ -85,3 +85,67 @@ validation across headless and multi-display KVM topologies:
   left-shifted Qt6 SDDM card with circular avatar, `0` failed units, `0`
   coredumps) to dual-head extended displays, mixed `1.25` fractional scaling,
   live hotplug survival, and dual-head lockscreen verification.
+
+## 15.5. Formal CFG Proofs, Khronos `spirv-val` Gate & Real-World CUDA-Samples Kernels
+
+Wave 39 Track `39E.1` (`DAB-735`, `Refs #43`) hardens the pure-Rust
+CUDA-to-Vulkan/SPIR-V 1.5 stack with structural CFG verification, an external
+Khronos conformance gate, and expanded compute-kernel coverage on Mesa
+Lavapipe:
+
+- **SPIR-V 1.5 CFG well-formedness & block-termination validator:**
+  `crates/elysian-cuda-vk-core/src/spirv.rs` adds pure-safe
+  `is_spirv_terminator`, `is_valid_cfg_terminators`, and
+  `validate_cfg_terminators`, wired directly into `compile_entry`. It enforces
+  that every basic block ends with a valid terminator (`OpBranch`,
+  `OpBranchConditional`, `OpSwitch`, `OpKill`, `OpReturn`, `OpReturnValue`,
+  `OpUnreachable`, or `OpTerminateInvocation`), rejects instructions following a
+  terminator inside a block, and rejects unclosed functions. Negative unit tests
+  cover missing branches before `OpLabel`, missing returns before
+  `OpFunctionEnd`, post-terminator dead instructions, unclosed `OpFunction`
+  bodies, and non-zero reserved version bytes (`0xFF00_00FF` mask).
+- **Zero-`kani::assume` formal verification & Miri:**
+  `crates/elysian-cuda-vk-core/src/kani_proofs.rs` expands verification to
+  `7/7` Kani `0.68.0` / CBMC `6.11.0` (`--solver cadical`) harnesses with `0`
+  failures and `0` `kani::assume` calls, adding proofs for the CFG terminator
+  validator (valid witness acceptance, missing-branch rejection, symbolic opcode
+  classification) and 3-allocation `CUdeviceptr` range-table alignment,
+  pairwise non-overlap, capacity conservation, and negative overlap rejection.
+  Miri strict-provenance Tree Borrows passes `7/7`.
+- **Khronos `spirv-val --target-env vulkan1.3` differential gate:**
+  `crates/elysian-cuda-vk/` optionally dumps emitted modules via
+  `ELYSIAN_CUDA_VK_DUMP_SPV_DIR`, and
+  `nix/packages/cuda-vk-oracle/run_oracle.py` adds `--spirv-val` and
+  `--require-spirv-val` to fail closed on any spec violation. On Mesa Lavapipe
+  (`llvmpipe`, LLVM 21.1.8), Khronos `spirv-val` (`SPIRV-Tools v2026.4`,
+  `1.4.363.0`) validates **`8/8`** emitted SPIR-V 1.5 modules with `0` failures
+  (`skipped: false`).
+- **Expanded 10-kernel Mesa Lavapipe CUDA-samples suite:**
+  `nix/packages/cuda-vk-oracle/cuda_sdk_smoke.c` adds three real-world
+  CUDA-samples-style PTX kernels with CPU reference checks alongside the seven
+  Wave 33 kernels, bringing live Lavapipe execution to **`10/10` (`all_ok:
+  true`)**:
+  - `sgemm_tiled`: `16x16` tiled matrix multiplication (`2x2` grid of `8x8`
+    blocks, shared-memory `tileA`/`tileB`, `bar.sync 0`, `fma.rn.f32`),
+    `max_err=0.00e+00`.
+  - `prefix_scan`: Hillis-Steele inclusive workgroup scan (`N=64` `u32`,
+    shared-memory `sdata[64]`, `bar.sync 0` per pass), `final=381`.
+  - `atomic_histogram`: `256`-element `16`-bin histogram using
+    `atom.global.add.u32`.
+  - Existing seven kernels: `shared_reduce` (`sum=2080`), `int32_atomic_sum`
+    (`sum=-128`), `fill_2d` (`16x8`), `vector_add` (`N=256`),
+    `vector_add_offset` (`base+256B`, `N=64`), `saxpy` (`FMA`, `N=256`), and
+    `runtime_api`.
+- **Planned `39E.2` real-world conformance roadmap:**
+  Follow-up verification will layer external upstream test suites onto this
+  baseline as headless and hardware bring-up environments permit:
+  - **Vulkan conformance:** `VK-GL-CTS` / `deqp-vk` compute, barrier, shared
+    memory, and SPIR-V robustness groups against Lavapipe and bare-metal GPUs.
+  - **DRM/KMS regression:** `igt-gpu-tools` atomic modesetting, timeline
+    `syncobj`, and PRIME `dma-buf` suites covering the open `drm*` crates.
+  - **Shader and compute parity:** `Mesa Piglit` shader/compute tests and
+    unmodified upstream `cuda-samples` binaries compiled through PTX-to-SPIR-V
+    translation.
+  - **Hardware scope:** Bare-metal `GB202`/Blackwell CUDA-on-Vulkan execution
+    and real-display scanout timing remain blocked on physical hardware
+    bring-up (`DAB-638`).

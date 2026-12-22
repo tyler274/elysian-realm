@@ -1,7 +1,7 @@
 //! Zero-`kani::assume` bounded model-checking proofs for `elysian-cuda-vk-core`.
 
 use crate::ptx::align_param_offset;
-use crate::spirv::is_valid_spirv_framing;
+use crate::spirv::{is_valid_cfg_terminators, is_valid_spirv_framing};
 use crate::state::{align_up_checked, ranges_overlap};
 
 /// Proves `align_up_checked` rejects non-power-of-two alignments, never
@@ -94,4 +94,113 @@ fn kani_spirv_validator_bounds_safe() {
         assert!(words[3] > 0);
         assert!((words[1] >> 16) == 1);
     }
+}
+
+/// Non-vacuous proof that `is_valid_cfg_terminators` accepts well-formed
+/// functions, rejects missing terminators before the next `OpLabel` or
+/// `OpFunctionEnd`, and never panics on bounded symbolic bodies.
+#[kani::proof]
+#[kani::unwind(10)]
+fn kani_cfg_terminator_validator_sound_and_rejects_missing() {
+    use crate::spirv::{SPIRV_MAGIC, SPIRV_VERSION_1_5};
+
+    // Well-formed witness: OpFunction(5w), OpLabel(2w), OpReturn(1w), OpFunctionEnd(1w).
+    let good: [u32; 14] = [
+        SPIRV_MAGIC,
+        SPIRV_VERSION_1_5,
+        0,
+        10,
+        0,
+        (5 << 16) | 54,
+        1,
+        2,
+        0,
+        3,
+        (2 << 16) | 248,
+        4,
+        (1 << 16) | 253,
+        (1 << 16) | 56,
+    ];
+    assert!(is_valid_cfg_terminators(&good));
+
+    // Negative witness 1: missing terminator before OpLabel.
+    let missing_branch: [u32; 15] = [
+        SPIRV_MAGIC,
+        SPIRV_VERSION_1_5,
+        0,
+        10,
+        0,
+        (5 << 16) | 54,
+        1,
+        2,
+        0,
+        3,
+        (2 << 16) | 248,
+        4,
+        (2 << 16) | 248,
+        5,
+        (1 << 16) | 56,
+    ];
+    assert!(!is_valid_cfg_terminators(&missing_branch));
+
+    // Symbolic opcode between OpLabel and OpFunctionEnd: accepted iff terminator.
+    let mid_op: u16 = kani::any();
+    let sym: [u32; 14] = [
+        SPIRV_MAGIC,
+        SPIRV_VERSION_1_5,
+        0,
+        10,
+        0,
+        (5 << 16) | 54,
+        1,
+        2,
+        0,
+        3,
+        (2 << 16) | 248,
+        4,
+        (1 << 16) | u32::from(mid_op),
+        (1 << 16) | 56,
+    ];
+    let ok = is_valid_cfg_terminators(&sym);
+    if matches!(mid_op, 249..=255 | 4416) {
+        assert!(ok);
+    } else if mid_op != 56 && mid_op != 54 {
+        assert!(!ok);
+    }
+}
+
+/// Non-vacuous proof covering 3 consecutive aligned `CUdeviceptr` allocations:
+/// pairwise non-overlap, alignment, total-capacity conservation, and negative
+/// overlap rejection.
+#[kani::proof]
+fn kani_address_table_capacity_and_non_overlap_3alloc() {
+    use crate::state::{DEFAULT_ALLOC_ALIGN, DEFAULT_DEVICE_VA_BASE};
+
+    let s1: u16 = kani::any();
+    let s2: u16 = kani::any();
+    let s3: u16 = kani::any();
+    if s1 == 0 || s2 == 0 || s3 == 0 {
+        return;
+    }
+    let (z1, z2, z3) = (u64::from(s1), u64::from(s2), u64::from(s3));
+    let b1 = DEFAULT_DEVICE_VA_BASE;
+    let b2 = align_up_checked(b1 + z1, DEFAULT_ALLOC_ALIGN).unwrap();
+    let b3 = align_up_checked(b2 + z2, DEFAULT_ALLOC_ALIGN).unwrap();
+    let end = b3 + z3;
+
+    // Pairwise non-overlap + alignment.
+    assert!(b1 % DEFAULT_ALLOC_ALIGN == 0);
+    assert!(b2 % DEFAULT_ALLOC_ALIGN == 0);
+    assert!(b3 % DEFAULT_ALLOC_ALIGN == 0);
+    assert!(!ranges_overlap(b1, z1, b2, z2));
+    assert!(!ranges_overlap(b1, z1, b3, z3));
+    assert!(!ranges_overlap(b2, z2, b3, z3));
+
+    // Capacity conservation: total used <= span.
+    let used = z1 + z2 + z3;
+    let span = end - b1;
+    assert!(used <= span);
+
+    // Negative overlap check: shifting b2 back inside [b1, b1 + z1) must collide.
+    assert!(ranges_overlap(b1, z1, b1 + (z1 - 1), z2));
 }

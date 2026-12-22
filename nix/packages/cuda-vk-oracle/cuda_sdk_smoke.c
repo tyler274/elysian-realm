@@ -300,6 +300,157 @@ static const char* kTestPtx =
     "    st.global.u32 [%rd2], %r0;\n"
     "EXIT:\n"
     "    ret;\n"
+    "}\n"
+    "\n"
+    ".visible .entry sgemm_tiled(\n"
+    "    .param .u64 ptr_a,\n"
+    "    .param .u64 ptr_b,\n"
+    "    .param .u64 ptr_c,\n"
+    "    .param .u32 n\n"
+    ")\n"
+    "{\n"
+    "    .shared .align 4 .f32 tileA[64];\n"
+    "    .shared .align 4 .f32 tileB[64];\n"
+    "    .reg .pred %p<2>;\n"
+    "    .reg .f32 %f<4>;\n"
+    "    .reg .b32 %r<20>;\n"
+    "    .reg .b64 %rd<10>;\n"
+    "    mov.u32 %r0, %tid.x;\n"
+    "    mov.u32 %r1, %tid.y;\n"
+    "    mov.u32 %r2, %ctaid.x;\n"
+    "    mov.u32 %r3, %ctaid.y;\n"
+    "    ld.param.u32 %r4, [n];\n"
+    "    mad.lo.s32 %r5, %r3, 8, %r1;\n"
+    "    mad.lo.s32 %r6, %r2, 8, %r0;\n"
+    "    mad.lo.s32 %r7, %r1, 8, %r0;\n"
+    "    mul.wide.u32 %r8, %r7, 4;\n"
+    "    ld.param.u64 %rd0, [ptr_a];\n"
+    "    ld.param.u64 %rd1, [ptr_b];\n"
+    "    ld.param.u64 %rd2, [ptr_c];\n"
+    "    mov.f32 %f0, 0f00000000;\n"
+    "    mad.lo.s32 %r9, %r5, %r4, %r0;\n"
+    "    mul.wide.u32 %rd3, %r9, 4;\n"
+    "    add.u64 %rd4, %rd0, %rd3;\n"
+    "    ld.global.f32 %f1, [%rd4];\n"
+    "    st.shared.f32 [tileA+%r8], %f1;\n"
+    "    mad.lo.s32 %r10, %r1, %r4, %r6;\n"
+    "    mul.wide.u32 %rd5, %r10, 4;\n"
+    "    add.u64 %rd6, %rd1, %rd5;\n"
+    "    ld.global.f32 %f2, [%rd6];\n"
+    "    st.shared.f32 [tileB+%r8], %f2;\n"
+    "    bar.sync 0;\n"
+    "    mov.u32 %r11, 0;\n"
+    "LOOP0:\n"
+    "    mad.lo.s32 %r12, %r1, 8, %r11;\n"
+    "    mul.wide.u32 %r13, %r12, 4;\n"
+    "    ld.shared.f32 %f1, [tileA+%r13];\n"
+    "    mad.lo.s32 %r14, %r11, 8, %r0;\n"
+    "    mul.wide.u32 %r15, %r14, 4;\n"
+    "    ld.shared.f32 %f2, [tileB+%r15];\n"
+    "    fma.rn.f32 %f0, %f1, %f2, %f0;\n"
+    "    add.u32 %r11, %r11, 1;\n"
+    "    setp.lt.u32 %p0, %r11, 8;\n"
+    "    @%p0 bra LOOP0;\n"
+    "    bar.sync 0;\n"
+    "    add.u32 %r16, %r0, 8;\n"
+    "    mad.lo.s32 %r9, %r5, %r4, %r16;\n"
+    "    mul.wide.u32 %rd3, %r9, 4;\n"
+    "    add.u64 %rd4, %rd0, %rd3;\n"
+    "    ld.global.f32 %f1, [%rd4];\n"
+    "    st.shared.f32 [tileA+%r8], %f1;\n"
+    "    add.u32 %r17, %r1, 8;\n"
+    "    mad.lo.s32 %r10, %r17, %r4, %r6;\n"
+    "    mul.wide.u32 %rd5, %r10, 4;\n"
+    "    add.u64 %rd6, %rd1, %rd5;\n"
+    "    ld.global.f32 %f2, [%rd6];\n"
+    "    st.shared.f32 [tileB+%r8], %f2;\n"
+    "    bar.sync 0;\n"
+    "    mov.u32 %r11, 0;\n"
+    "LOOP1:\n"
+    "    mad.lo.s32 %r12, %r1, 8, %r11;\n"
+    "    mul.wide.u32 %r13, %r12, 4;\n"
+    "    ld.shared.f32 %f1, [tileA+%r13];\n"
+    "    mad.lo.s32 %r14, %r11, 8, %r0;\n"
+    "    mul.wide.u32 %r15, %r14, 4;\n"
+    "    ld.shared.f32 %f2, [tileB+%r15];\n"
+    "    fma.rn.f32 %f0, %f1, %f2, %f0;\n"
+    "    add.u32 %r11, %r11, 1;\n"
+    "    setp.lt.u32 %p1, %r11, 8;\n"
+    "    @%p1 bra LOOP1;\n"
+    "    mad.lo.s32 %r18, %r5, %r4, %r6;\n"
+    "    mul.wide.u32 %rd7, %r18, 4;\n"
+    "    add.u64 %rd8, %rd2, %rd7;\n"
+    "    st.global.f32 [%rd8], %f0;\n"
+    "    ret;\n"
+    "}\n"
+    "\n"
+    ".visible .entry prefix_scan(\n"
+    "    .param .u64 in_ptr,\n"
+    "    .param .u64 out_ptr,\n"
+    "    .param .u32 n\n"
+    ")\n"
+    "{\n"
+    "    .shared .align 4 .u32 sdata[64];\n"
+    "    .reg .pred %p<3>;\n"
+    "    .reg .b32 %r<10>;\n"
+    "    .reg .b64 %rd<6>;\n"
+    "    mov.u32 %r0, %tid.x;\n"
+    "    ld.param.u32 %r1, [n];\n"
+    "    ld.param.u64 %rd0, [in_ptr];\n"
+    "    ld.param.u64 %rd1, [out_ptr];\n"
+    "    mul.wide.u32 %r2, %r0, 4;\n"
+    "    add.u64 %rd2, %rd0, %r2;\n"
+    "    mov.u32 %r3, 0;\n"
+    "    setp.lt.u32 %p0, %r0, %r1;\n"
+    "    @%p0 ld.global.u32 %r3, [%rd2];\n"
+    "    st.shared.u32 [sdata+%r2], %r3;\n"
+    "    bar.sync 0;\n"
+    "    mov.u32 %r4, 1;\n"
+    "SCAN_LOOP:\n"
+    "    mov.u32 %r5, 0;\n"
+    "    setp.ge.u32 %p1, %r0, %r4;\n"
+    "    @%p1 sub.u32 %r6, %r0, %r4;\n"
+    "    @%p1 mul.wide.u32 %r7, %r6, 4;\n"
+    "    @%p1 ld.shared.u32 %r5, [sdata+%r7];\n"
+    "    bar.sync 0;\n"
+    "    add.u32 %r3, %r3, %r5;\n"
+    "    st.shared.u32 [sdata+%r2], %r3;\n"
+    "    bar.sync 0;\n"
+    "    shl.b32 %r4, %r4, 1;\n"
+    "    setp.lt.u32 %p2, %r4, 64;\n"
+    "    @%p2 bra SCAN_LOOP;\n"
+    "    add.u64 %rd3, %rd1, %r2;\n"
+    "    @%p0 st.global.u32 [%rd3], %r3;\n"
+    "    ret;\n"
+    "}\n"
+    "\n"
+    ".visible .entry atomic_histogram(\n"
+    "    .param .u64 in_ptr,\n"
+    "    .param .u64 hist_ptr,\n"
+    "    .param .u32 n\n"
+    ")\n"
+    "{\n"
+    "    .reg .pred %p<2>;\n"
+    "    .reg .b32 %r<8>;\n"
+    "    .reg .b64 %rd<6>;\n"
+    "    mov.u32 %r0, %tid.x;\n"
+    "    mov.u32 %r1, %ctaid.x;\n"
+    "    mov.u32 %r2, %ntid.x;\n"
+    "    mad.lo.s32 %r0, %r1, %r2, %r0;\n"
+    "    ld.param.u32 %r3, [n];\n"
+    "    setp.ge.u32 %p0, %r0, %r3;\n"
+    "    @%p0 bra EXIT;\n"
+    "    mul.wide.u32 %rd0, %r0, 4;\n"
+    "    ld.param.u64 %rd1, [in_ptr];\n"
+    "    ld.param.u64 %rd2, [hist_ptr];\n"
+    "    add.u64 %rd3, %rd1, %rd0;\n"
+    "    ld.global.u32 %r4, [%rd3];\n"
+    "    and.b32 %r5, %r4, 15;\n"
+    "    mul.wide.u32 %r6, %r5, 4;\n"
+    "    add.u64 %rd4, %rd2, %r6;\n"
+    "    atom.global.add.u32 _, [%rd4], 1;\n"
+    "EXIT:\n"
+    "    ret;\n"
     "}\n";
 
 int main(void) {
@@ -506,7 +657,107 @@ int main(void) {
     }
     printf("PASS: fill_2d (2D grid %ux%u)\n", W, H);
 
-    /* ---- 6. CUDA Runtime API (__cudaRegisterFatBinary + cudaLaunchKernel) ---- */
+    /* ---- 6. sgemm_tiled (16x16 matmul, 2x2 grid of 8x8, .shared + bar.sync + fma) ---- */
+    const unsigned int M = 16;
+    float h_ma[M * M], h_mb[M * M], h_mc[M * M];
+    for (unsigned int r = 0; r < M; r++) {
+        for (unsigned int c = 0; c < M; c++) {
+            h_ma[r * M + c] = (float)((r * 3 + c * 7) % 11) * 0.25f - 1.0f;
+            h_mb[r * M + c] = (float)((r * 5 + c * 2) % 9) * 0.5f - 1.5f;
+            h_mc[r * M + c] = 0.0f;
+        }
+    }
+    CUdeviceptr d_ma = 0, d_mb = 0, d_mc = 0;
+    CHECK(cuMemAlloc_v2(&d_ma, sizeof(h_ma)));
+    CHECK(cuMemAlloc_v2(&d_mb, sizeof(h_mb)));
+    CHECK(cuMemAlloc_v2(&d_mc, sizeof(h_mc)));
+    CHECK(cuMemcpyHtoD_v2(d_ma, h_ma, sizeof(h_ma)));
+    CHECK(cuMemcpyHtoD_v2(d_mb, h_mb, sizeof(h_mb)));
+    CHECK(cuMemsetD32_v2(d_mc, 0, M * M));
+    CUfunction fn_sgemm = NULL;
+    CHECK(cuModuleGetFunction(&fn_sgemm, mod, "sgemm_tiled"));
+    unsigned int m_arg = M;
+    void* sgemm_params[] = { &d_ma, &d_mb, &d_mc, &m_arg };
+    CHECK(cuLaunchKernel(fn_sgemm, 2, 2, 1, 8, 8, 1, 0, stream, sgemm_params, NULL));
+    CHECK(cuCtxSynchronize());
+    CHECK(cuMemcpyDtoH_v2(h_mc, d_mc, sizeof(h_mc)));
+    float sgemm_max_err = 0.0f;
+    for (unsigned int r = 0; r < M; r++) {
+        for (unsigned int c = 0; c < M; c++) {
+            float ref = 0.0f;
+            for (unsigned int k = 0; k < M; k++) {
+                ref = fmaf(h_ma[r * M + k], h_mb[k * M + c], ref);
+            }
+            float err = fabsf(h_mc[r * M + c] - ref);
+            if (err > sgemm_max_err) sgemm_max_err = err;
+            if (err > 1e-4f) {
+                fprintf(stderr, "FAIL: sgemm_tiled[%u,%u] got=%g ref=%g err=%g\n",
+                        r, c, h_mc[r * M + c], ref, err);
+                return 1;
+            }
+        }
+    }
+    printf("PASS: sgemm_tiled (16x16, max_err=%.2e)\n", sgemm_max_err);
+
+    /* ---- 7. prefix_scan (Hillis-Steele inclusive scan, N=64, .shared + bar.sync) ---- */
+    uint32_t h_scan_in[64], h_scan_out[64], h_scan_ref[64];
+    uint32_t running = 0;
+    for (unsigned int i = 0; i < 64; i++) {
+        h_scan_in[i] = (i * 7 + 3) % 13;
+        running += h_scan_in[i];
+        h_scan_ref[i] = running;
+        h_scan_out[i] = 0;
+    }
+    CUdeviceptr d_scan_in = 0, d_scan_out = 0;
+    CHECK(cuMemAlloc_v2(&d_scan_in, sizeof(h_scan_in)));
+    CHECK(cuMemAlloc_v2(&d_scan_out, sizeof(h_scan_out)));
+    CHECK(cuMemcpyHtoD_v2(d_scan_in, h_scan_in, sizeof(h_scan_in)));
+    CHECK(cuMemsetD32_v2(d_scan_out, 0, 64));
+    CUfunction fn_scan = NULL;
+    CHECK(cuModuleGetFunction(&fn_scan, mod, "prefix_scan"));
+    unsigned int n_scan = 64;
+    void* scan_params[] = { &d_scan_in, &d_scan_out, &n_scan };
+    CHECK(cuLaunchKernel(fn_scan, 1, 1, 1, 64, 1, 1, 0, stream, scan_params, NULL));
+    CHECK(cuCtxSynchronize());
+    CHECK(cuMemcpyDtoH_v2(h_scan_out, d_scan_out, sizeof(h_scan_out)));
+    for (unsigned int i = 0; i < 64; i++) {
+        if (h_scan_out[i] != h_scan_ref[i]) {
+            fprintf(stderr, "FAIL: prefix_scan[%u] got=%u ref=%u\n",
+                    i, h_scan_out[i], h_scan_ref[i]);
+            return 1;
+        }
+    }
+    printf("PASS: prefix_scan (N=64, final=%u)\n", h_scan_out[63]);
+
+    /* ---- 8. atomic_histogram (N=256, 16 bins, atom.global.add.u32) ---- */
+    uint32_t h_hist_in[N], h_hist_out[16], h_hist_ref[16];
+    memset(h_hist_ref, 0, sizeof(h_hist_ref));
+    memset(h_hist_out, 0, sizeof(h_hist_out));
+    for (unsigned int i = 0; i < N; i++) {
+        h_hist_in[i] = (i * 29 + (i >> 2) * 5) & 0xFFu;
+        h_hist_ref[h_hist_in[i] & 15u]++;
+    }
+    CUdeviceptr d_hist_in = 0, d_hist_out = 0;
+    CHECK(cuMemAlloc_v2(&d_hist_in, sizeof(h_hist_in)));
+    CHECK(cuMemAlloc_v2(&d_hist_out, sizeof(h_hist_out)));
+    CHECK(cuMemcpyHtoD_v2(d_hist_in, h_hist_in, sizeof(h_hist_in)));
+    CHECK(cuMemsetD32_v2(d_hist_out, 0, 16));
+    CUfunction fn_hist = NULL;
+    CHECK(cuModuleGetFunction(&fn_hist, mod, "atomic_histogram"));
+    void* hist_params[] = { &d_hist_in, &d_hist_out, &n_arg };
+    CHECK(cuLaunchKernel(fn_hist, 4, 1, 1, 64, 1, 1, 0, stream, hist_params, NULL));
+    CHECK(cuCtxSynchronize());
+    CHECK(cuMemcpyDtoH_v2(h_hist_out, d_hist_out, sizeof(h_hist_out)));
+    for (unsigned int b = 0; b < 16; b++) {
+        if (h_hist_out[b] != h_hist_ref[b]) {
+            fprintf(stderr, "FAIL: atomic_histogram[%u] got=%u ref=%u\n",
+                    b, h_hist_out[b], h_hist_ref[b]);
+            return 1;
+        }
+    }
+    printf("PASS: atomic_histogram (N=%u, bins=16)\n", N);
+
+    /* ---- 9. CUDA Runtime API (__cudaRegisterFatBinary + cudaLaunchKernel) ---- */
     int rt_count = 0;
     CHECK(cudaGetDeviceCount(&rt_count));
     unsigned char prop_buf[1024];
@@ -563,6 +814,13 @@ int main(void) {
     CHECK(cuMemFree_v2(d_red_in));
     CHECK(cuMemFree_v2(d_red_out));
     CHECK(cuMemFree_v2(d_2d));
+    CHECK(cuMemFree_v2(d_ma));
+    CHECK(cuMemFree_v2(d_mb));
+    CHECK(cuMemFree_v2(d_mc));
+    CHECK(cuMemFree_v2(d_scan_in));
+    CHECK(cuMemFree_v2(d_scan_out));
+    CHECK(cuMemFree_v2(d_hist_in));
+    CHECK(cuMemFree_v2(d_hist_out));
     CHECK(cuModuleUnload(mod));
     CHECK(cuEventDestroy_v2(ev_start));
     CHECK(cuEventDestroy_v2(ev_end));
