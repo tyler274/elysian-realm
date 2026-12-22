@@ -34,6 +34,7 @@
 - [Chapter 15. Graphics, Wayland Display & Open GPU Stack](ch15-graphics-and-gpu.md)
 - [Chapter 16. Rootless Containers, Delegation & elysian-realm](ch16-containers-and-tooling.md)
 - [Chapter 17. Formal Verification, Oracles & Metrics](ch17-verification-and-epilogue.md)
+- [Chapter 18. Pure-Rust Offline AI LiveUSB Co-Pilot](ch18-ai-copilot.md)
 
 ---
 
