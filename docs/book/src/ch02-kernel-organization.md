@@ -148,8 +148,8 @@ Across this layout:
   <!-- METRIC:forbid_crate_count -->110<!-- /METRIC:forbid_crate_count -->
   crates out of `117` across all eight domain groups
   (`core`, `drivers`, `fs`, `net`, `sched`, `security`, `virt`, `zfs`) plus the
-  preserved `crates/elysia` contract and `crates/zfs/elysia-zfs` (renamed from
-  in `Elysia#39`, `aee6af77`).
+  preserved `crates/elysia` contract and `crates/zfs/elysia-zfs` (unified ZFS
+  crate in `Elysia#39`, `aee6af77`).
 
 > **Why crate share exceeds LOC share:** Small, focused ABI and policy crates
 > (such as `open-flags`, `seek`, `stat`, `uts`, `clone`, and `exit-state`)

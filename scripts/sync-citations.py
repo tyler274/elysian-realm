@@ -34,7 +34,7 @@ _SPEC.loader.exec_module(mdbook_cite)
 
 TEX_CITE_RE = re.compile(r"\\cite[a-zA-Z]*\{([^}]+)\}")
 FORBIDDEN_TEX_RE = re.compile(r"(\\write18|--shell-escape|-shell-escape|\\openout\s*\d+\s*=\s*\|)")
-LEGACY_BRAND_RE = re.compile(r"\b" + "Mo" + "ss(?:-RT|-ZFS)?\b")
+LEGACY_BRAND_RE = re.compile(r"\b" + "Mo" + r"ss(?:-RT|-ZFS)?\b")
 
 
 def validate_repo(root: Path) -> list[str]:
