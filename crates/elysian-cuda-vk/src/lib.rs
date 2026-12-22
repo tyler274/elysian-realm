@@ -6,9 +6,12 @@
 //! (`cuda*` / `__cuda*`) symbols with zero NVIDIA proprietary driver dependency.
 
 pub mod cuda_rust;
+pub mod hw_policy;
 pub mod ml_kernels;
 pub mod ml_runtime;
 mod vulkan;
+
+pub use vulkan::VulkanDeviceInfo;
 
 #[cfg(kani)]
 mod ml_kani_proofs;
@@ -761,7 +764,13 @@ pub unsafe extern "C" fn cuDeviceGetAttribute(
         CU_DEVICE_ATTRIBUTE_MAX_GRID_DIM_Z => 65535,
         CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_BLOCK => 49152,
         CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_BLOCK_OPTIN => 65536,
-        CU_DEVICE_ATTRIBUTE_WARP_SIZE => 32,
+        CU_DEVICE_ATTRIBUTE_WARP_SIZE => rt
+            .backend
+            .as_ref()
+            .and_then(|b| b.device_infos.get(dev as usize))
+            .map(|d| d.subgroup_size as c_int)
+            .filter(|&w| w > 0)
+            .unwrap_or(32),
         CU_DEVICE_ATTRIBUTE_MAX_REGISTERS_PER_BLOCK => 65536,
         CU_DEVICE_ATTRIBUTE_CLOCK_RATE => 1_500_000,
         CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT => 8,
@@ -778,6 +787,27 @@ pub unsafe extern "C" fn cuDeviceGetAttribute(
     // SAFETY: Non-null caller-supplied output pointer.
     unsafe { *pi = val };
     CUDA_SUCCESS
+}
+
+/// Return active Vulkan physical-device capabilities (initializing lazily if needed).
+pub fn active_vulkan_device_info() -> Option<VulkanDeviceInfo> {
+    let mut rt = lock_rt();
+    if rt.ensure_initialized().is_err() {
+        return None;
+    }
+    rt.backend.as_ref().map(|b| b.active_device_info().clone())
+}
+
+/// Return active buffer counts `(rebar, device_local_staged, host_visible)`.
+pub fn vulkan_memory_tier_stats() -> Option<(usize, usize, usize)> {
+    let rt = lock_rt();
+    rt.backend.as_ref().map(|b| b.memory_tier_stats())
+}
+
+/// Persist the active `VkPipelineCache` to `ELYSIAN_CUDA_VK_PIPELINE_CACHE` if configured.
+pub fn flush_vulkan_pipeline_cache() -> Option<usize> {
+    let rt = lock_rt();
+    rt.backend.as_ref().and_then(|b| b.flush_pipeline_cache())
 }
 
 /// 7. `cuDeviceTotalMem_v2`
