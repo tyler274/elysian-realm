@@ -42,3 +42,22 @@ Tracked in Linear across project **`P-DAB-15`** (*Elysian Realm OS Stack — Ely
 4. Commit with `git commit -s` (DCO 1.1 `Signed-off-by:`), Conventional Commits, `Refs #NN`, and `Refs DAB-NNN` (or `Closes` only when 100% of acceptance criteria are verified).
 5. Push via HTTPS, open PR with all 6 canonical headings, and hand off to the assigned verifier.
 6. After verifier PASS + CI green, squash-merge and remove the temporary worktree and branch.
+
+## 4. Standing Per-Wave Book & Papers Sync Gate
+
+Before marking any wave complete, run a documentation parity pass across the
+companion book and papers:
+
+1. Update affected chapters under `docs/book/src/`, `docs/book/src/metrics-snapshot.md`
+   (together with `docs/references/metrics.json` and `scripts/sync-metrics.py`
+   when ratcheting the recorded kernel baseline), `docs/book/src/appendix-a-crates.md`,
+   and `docs/papers/p{1..8}-*/main.tex`.
+2. Distinguish *merged* work (citing exact merge SHAs) from *open / in-review*
+   or *queued* tracks, and separate pure-safe host tests, live VM/emulated
+   results, and pending bare-metal silicon gaps honestly.
+3. Enforce zero Unicode em dashes (`U+2014`) in `README.md` and `docs/book/README.md`
+   and avoid introducing em dashes in newly added book/paper prose.
+4. Confirm `python3 -B scripts/sync-metrics.py --check`,
+   `python3 -B scripts/sync-citations.py`, `python3 -B scripts/mdbook-cite.py --check`,
+   `mdbook build docs/book`, and `./scripts/check-no-curie-refs.sh --strict docs/`
+   all exit `0`.

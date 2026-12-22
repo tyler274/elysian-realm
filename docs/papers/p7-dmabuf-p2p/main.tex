@@ -90,11 +90,19 @@ differential-oracle crate and Qwen3-TTS WAV harness are merged in
 \texttt{elysian-realm\#60} (\texttt{DAB-548},
 \texttt{crates/elysian-cuda-p2p-oracle/}; bare-metal P2P bandwidth remains
 unmeasured). In \elysia{} commit \texttt{06461b07}, driver crates reside under
-\texttt{crates/drivers/}. The open Wave~31 pull request \texttt{Elysia\#32}
-(\texttt{DAB-546}/\texttt{DAB-548}) aligns \texttt{io\_uring} DMA-BUF flag
+\texttt{crates/drivers/}. The merged Wave~31 pull request \texttt{Elysia\#32} (\texttt{c647b029},
+\texttt{DAB-546}/\texttt{DAB-548}) aligns \texttt{io\_uring} DMA-BUF flag
 positions with Linux~v7.4 (\texttt{IO\_REGBUF\_F\_DMABUF = 1 << 1},
 \texttt{IO\_REGBUF\_IMPORT\_ALLOW\_DMABUF = 1 << 1}) and adds pure-safe
 \texttt{dmabuf-nvme::dispatch} (Kani 5/5, Miri 9/9, Loom 2/2).
+Driver validation follows explicit three-tier accounting: Tier~A pure-safe host
+unit/Miri/Loom/Kani proofs, Tier~B live CI/KVM/Firecracker/Lavapipe execution
+(including \texttt{elysian-cuda-vk}, 55/55 CUDA symbols and 7/7 live PTX
+kernels on Mesa Lavapipe, merged \texttt{8e4b3709}, plus opt-in fail-closed
+\texttt{--usb-pass VID:PID} passthrough in \texttt{34C}/\texttt{DAB-712}), and
+Tier~C bare-metal silicon (still pending: zero bare-metal \elysia{} kernel
+boots, \texttt{rtl8126} not yet BAR-wired, and \texttt{GB202}/Blackwell not yet
+run on real GPU hardware).
 
 \section{Conclusion}
 Modeling DMA-BUF pinning, wound-wait locking, timeline fences, and IOMMU

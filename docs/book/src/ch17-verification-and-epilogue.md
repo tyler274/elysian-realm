@@ -77,8 +77,34 @@ until physical runs complete.
 | `32B-ld` (`ElyLD#8`, `DAB-673`) | Merged `d2460faa` | E2E `N=3` reproducible linking: 3-crate `x86_64-unknown-linux-gnu` (`413.48ms` median, `3/3` `elyld` invocations) plus 2-crate `#![no_std]` UEFI PE32+ for `x86_64-unknown-uefi` (`176.4ms`, `8704` B) and `aarch64-unknown-uefi` (`186.92ms`, `9728` B); `tcb-unsafe-audit.sh` `38014/147046` pure-safe LOC |
 | `32B-alloc` (`ElyMalloc#7`, `DAB-672`) | Merged `5c2f8df2` | Live `elymalloc-core` integration (`elymalloc-core-integration/v1`, `all_ok: true`, `realloc_ok: true`, `calloc_zero_ok: true`), baseline drift gate (`frag_bps: 1427/0/0`, `ccd_cut_rank: 2`), Kani `5/5` (`elymalloc-atg-bounds`), Miri `10/10` (`5/5` `elymalloc-atg-bounds` + `5/5` `elymalloc-bench`) |
 | `32C-flake-wire` (`elysian-realm#67`, `DAB-655`–`658`/`548`) | Merged `84f6a033` | Flake migration to `PhiLia093`, 6 workspace crates + 9 Nix packages wired, Linux `v7.4` DMA-BUF UAPI alignment |
-| `Elysia#30` (`DAB-600`) | Open (Wave 31, verified) | Pure-safe `#![forbid(unsafe_code)]` `crates/security/security-wire`, `PR_ELYSIA_*` `prctl(2)` dispatch, exit-time `reap_owner_leases`, Firecracker `1.18.0` boot smoke (`[ring3-smoke] ALL TESTS PASSED`) |
-| `Elysia#32` (`DAB-546`/`DAB-548`) | Open (Wave 31, verified) | Linux `v7.4` `io_uring` DMA-BUF UAPI parity (`IO_REGBUF_F_DMABUF = 1 << 1`, `IO_REGBUF_IMPORT_ALLOW_DMABUF = 1 << 1`), pure-safe `dmabuf-nvme::dispatch`, Kani `5/5`, Miri `9/9`, Loom `2/2` |
+| `Elysia#30` (`DAB-600`) | Merged `5ae61474` | Pure-safe `#![forbid(unsafe_code)]` `crates/security/security-wire`, `PR_ELYSIA_*` `prctl(2)` dispatch, exit-time `reap_owner_leases`, Firecracker `1.18.0` boot smoke (`[ring3-smoke] ALL TESTS PASSED`) |
+| `Elysia#32` (`DAB-546`/`DAB-548`) | Merged `c647b029` | Linux `v7.4` `io_uring` DMA-BUF UAPI parity (`IO_REGBUF_F_DMABUF = 1 << 1`, `IO_REGBUF_IMPORT_ALLOW_DMABUF = 1 << 1`), pure-safe `dmabuf-nvme::dispatch`, Kani `5/5`, Miri `9/9`, Loom `2/2` |
+
+### Wave 33 Live Metrics & Release-Status Addendum
+
+*(The generated `<!-- METRIC:... -->` table in Section 17.2 and
+`metrics-snapshot.md` remain pinned to baseline `06461b07` in
+`docs/references/metrics.json` until the next `scripts/sync-metrics.py
+--kernel-root` regeneration.)*
+
+- **Post-Wave-33 `Elysia` ratchet (`48391d0a` -> `d8d83c41`):** `111/118`
+  (`94%`) pure-safe crates, `72.3%` pure-safe LOC share, `731` Kani harnesses
+  (`734` pending open `Elysia#38`), `1,556` Miri Tree Borrows tests (`1,559`
+  pending open `Elysia#38`), `417` Verus proof functions, `57` Loom concurrency
+  tests, and `24` Miri doctests.
+- **Lean `4.35.0` CI (`33A`, `Elysia#33`, `2d08e522`, merged):** `26/26`
+  theorems verified live (`AtgCyreneCertificate` `16`, `AtgSchedulerCertificate`
+  `10`) with zero Mathlib, zero `sorry`/`admit`, `#print axioms` restricted to
+  core axioms (`propext`, `Classical.choice`, `Quot.sound`), and `12/12`
+  refinement links checked.
+- **Unified Assurance Gate (`33C`, `elysian-realm#70`, `29841d84`, merged):**
+  Aggregates `48` subprocess oracles plus optional fail-closed
+  `elysian-cyrene-live-bringup/v1` `summary.json` ingestion (`total=49`),
+  emitting deterministic JSON and Markdown reports.
+- **In-flight & queued follow-ups (not yet merged):** `Elysia#38` (`33I.1`,
+  Atomic KMS `KmsTable`), `Elysia#37` (`33K`, link sync), `elysian-realm#78`
+  (`33L`, `usePhiLia093`), `34D` (`DAB-713`, `philia`/`demiurge` alias facades),
+  `33M` (`moss-zfs -> elysia-zfs` rename), and `34A` (virtual workspace).
 
 ## 17.4. Epilogue — As I've Written
 

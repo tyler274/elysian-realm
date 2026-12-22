@@ -294,6 +294,16 @@ covering:
     93.6\%); and \texttt{elysian-realm\#68} (\texttt{f0b111ac}) completes a 3/3
     live KVM encrypted ZFS mirror soak (10 VT-d IOMMU groups, decoy
     \texttt{agents} anti-clobber SHA-256 unchanged).
+    \item \textbf{Wave~33 ratchet and assurance closure.} Following Wave~33
+    (\texttt{Elysia} \texttt{48391d0a}--\texttt{d8d83c41}), the locked ratchet
+    stands at 111/118 (94\%) pure-safe crates and 72.3\% pure-safe LOC
+    (731 Kani, 1{,}556 Miri, 417 Verus, 57 Loom, 24 Miri doctests; 734 Kani
+    and 1{,}559 Miri pending open \texttt{Elysia\#38}), alongside 26/26 live
+    Lean~4.35.0 core-axiom theorems (\texttt{Elysia\#33}, \texttt{2d08e522}),
+    declarative \texttt{philia093-efi}/\texttt{elysia-uefi} flake packages
+    (\texttt{22ca856c}, \texttt{0cf68851}), the 7/7 live enforcing-OVMF
+    \texttt{philia-rebuild-oracle} (\texttt{ce29f11f}), and the unified
+    49-check \texttt{elysian-assurance-gate} (\texttt{29841d84}).
 \end{itemize}
 
 \section{Conclusion}
