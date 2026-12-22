@@ -274,6 +274,111 @@ class ZfsRebuildSnapshotsTest(unittest.TestCase):
         self.assertEqual(runner.calls[0][1], "snapshot")
         self.assertEqual(runner.calls[1], ["zfs", "clone", snap, "rpool/nixos/root-be10"])
 
+    def test_rollback_no_newer_uses_r_for_openzfs_safety_snapshot_and_prints_note(self) -> None:
+        target_snap = "rpool/nixos/root@elysian-rebuild-gen-10-20261220-120000"
+        list_cmd = (
+            "zfs",
+            "list",
+            "-H",
+            "-p",
+            "-t",
+            "snapshot",
+            "-o",
+            "name,creation,referenced,org.elysian:gen,org.elysian:system,org.elysian:kernel,org.elysian:phase",
+            "-r",
+            "rpool/nixos/root",
+        )
+        created_after_target: set[str] = set()
+
+        def openzfs_runner(argv):
+            cmd = list(argv)
+            if tuple(cmd) == list_cmd:
+                return 0, _tsv_row(target_snap, 1000, gen="10") + "\n", ""
+            if cmd[:2] == ["zfs", "snapshot"]:
+                created_after_target.add(cmd[-1])
+                return 0, "", ""
+            if cmd[:2] == ["zfs", "rollback"]:
+                if created_after_target and "-r" not in cmd:
+                    return (
+                        1,
+                        "",
+                        f"cannot rollback to '{target_snap}': more recent snapshots or bookmarks exist",
+                    )
+                return 0, "", ""
+            return 1, "", f"unexpected: {cmd}"
+
+        out = io.StringIO()
+        with redirect_stdout(out):
+            rc = zrs.main(["rollback", target_snap, "--apply"], runner=openzfs_runner)
+        self.assertEqual(rc, 0)
+        text = out.getvalue()
+        self.assertIn("zfs rollback -r", text)
+        self.assertIn("WARNING: On OpenZFS", text)
+        self.assertIn("clone-boot", text)
+        self.assertEqual(len(created_after_target), 1)
+
+    def test_create_snapshots_prune_never_prunes_excluded_descendants(self) -> None:
+        day = 86400
+        now = dt.datetime(2026, 12, 22, 0, 0, 0, tzinfo=dt.timezone.utc)
+        now_epoch = int(now.timestamp())
+        old_ts = now_epoch - 40 * day
+        list_snaps_cmd = (
+            "zfs",
+            "list",
+            "-H",
+            "-p",
+            "-t",
+            "snapshot",
+            "-o",
+            "name,creation,referenced,org.elysian:gen,org.elysian:system,org.elysian:kernel,org.elysian:phase",
+            "-d",
+            "1",
+            "rpool/nixos/var",
+            "rpool/nixos/var/log",
+        )
+        # Even if a fake runner returns excluded descendant rows, create_snapshots must filter them out.
+        stdout = "\n".join(
+            [
+                _tsv_row("rpool/nixos/var/cache@elysian-rebuild-gen-1-20261101-000000", old_ts, gen="1"),
+                _tsv_row("rpool/nixos/var/cache/sub@elysian-rebuild-gen-1-20261101-000000", old_ts, gen="1"),
+                _tsv_row("rpool/nixos/var/log@elysian-rebuild-gen-1-20261101-000000", old_ts, gen="1"),
+            ]
+        )
+        runner = FakeRunner(
+            {
+                ("zfs", "list", "-H", "-r", "-o", "name", "rpool/nixos/var"): (
+                    0,
+                    "rpool/nixos/var\nrpool/nixos/var/log\nrpool/nixos/var/cache\nrpool/nixos/var/cache/sub\n",
+                    "",
+                ),
+                list_snaps_cmd: (0, stdout, ""),
+            }
+        )
+        res = zrs.create_snapshots(
+            runner,
+            datasets=["rpool/nixos/var"],
+            exclude_datasets=["rpool/nixos/var/cache"],
+            prefix="elysian-rebuild",
+            gen=2,
+            system_path="/nix/store/sys2",
+            kernel="6.18.2",
+            phase="switch",
+            apply=True,
+            prune=True,
+            retention_days=14,
+            min_keep=0,
+            now=now,
+        )
+        self.assertEqual(
+            res["pruned"],
+            ["rpool/nixos/var/log@elysian-rebuild-gen-1-20261101-000000"],
+        )
+        destroy_cmds = [c for c in runner.calls if c[:2] == ["zfs", "destroy"]]
+        self.assertEqual(
+            destroy_cmds,
+            [["zfs", "destroy", "rpool/nixos/var/log@elysian-rebuild-gen-1-20261101-000000"]],
+        )
+
     def test_cli_list_and_diff(self) -> None:
         list_cmd = (
             "zfs",

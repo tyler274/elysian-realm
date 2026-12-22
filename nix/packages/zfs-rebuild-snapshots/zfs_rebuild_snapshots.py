@@ -243,6 +243,7 @@ def list_snapshots(
     datasets: Optional[Sequence[str]] = None,
     prefix: str = DEFAULT_PREFIX,
     include_all: bool = False,
+    recursive: bool = True,
 ) -> list[SnapshotRecord]:
     """Query snapshots from ZFS and return sorted records."""
     validate_prefix(prefix)
@@ -259,7 +260,9 @@ def list_snapshots(
     )
     argv = ["zfs", "list", "-H", "-p", "-t", "snapshot", "-o", props]
     if datasets:
-        argv.append("-r")
+        argv.append("-r" if recursive else "-d")
+        if not recursive:
+            argv.append("1")
         for ds in datasets:
             argv.append(validate_dataset_name(ds))
     rc, out, err = runner(argv)
@@ -418,7 +421,14 @@ def create_snapshots(
     if prune and targets:
         now_dt = dt.datetime.now(dt.timezone.utc) if now is None else now
         now_epoch = int(now_dt.timestamp())
-        records = list_snapshots(runner, datasets=targets, prefix=prefix, include_all=False)
+        records = list_snapshots(
+            runner,
+            datasets=targets,
+            prefix=prefix,
+            include_all=False,
+            recursive=False,
+        )
+        records = [r for r in records if not is_dataset_excluded(r.dataset, exclude_datasets)]
         plan = plan_retention(
             records,
             prefix=prefix,
@@ -504,10 +514,10 @@ def run_rollback(
         f"{ZFS_PROP_PHASE}=pre-rollback",
         safety_snap,
     ]
-    rollback_cmd = ["zfs", "rollback"]
-    if allow_newer:
-        rollback_cmd.append("-r")
-    rollback_cmd.append(snapshot_ref)
+    # Because safety_snap is created strictly after snapshot_ref, OpenZFS
+    # requires `-r` to roll back past it; newer non-excluded user snapshots
+    # have already been guarded above unless allow_newer is True.
+    rollback_cmd = ["zfs", "rollback", "-r", snapshot_ref]
     commands = [safety_cmd, rollback_cmd]
 
     if apply:
@@ -528,10 +538,12 @@ def run_rollback(
         "safety_snapshot": safety_snap,
         "newer_snapshots": [r.full_name for r in newer],
         "recursive": allow_newer,
+        "rollback_flag_r": True,
         "note": (
-            "On OpenZFS, rolling back a dataset destroys snapshots newer than the target "
-            "(including @pre-rollback-* when using -r); use clone-boot or send the safety "
-            "snapshot off-dataset to keep it intact."
+            "WARNING: On OpenZFS, `zfs rollback -r` destroys snapshots newer than "
+            "the target, including the same-dataset @pre-rollback-* safety snapshot. "
+            "To preserve pre-rollback state and newer snapshots on-pool, use "
+            "`clone-boot` or `zfs send` the safety snapshot off-dataset first."
         ),
         "commands": commands,
     }
@@ -622,6 +634,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_prune = sub.add_parser("prune", help="Prune old rebuild snapshots while preserving min-keep.")
     p_prune.add_argument("--dataset", action="append", default=[], dest="datasets")
+    p_prune.add_argument("--exclude-dataset", action="append", default=[], dest="exclude_datasets")
     p_prune.add_argument("--prefix", default=DEFAULT_PREFIX)
     p_prune.add_argument("--retention-days", type=int, default=DEFAULT_RETENTION_DAYS)
     p_prune.add_argument("--min-keep", type=int, default=DEFAULT_MIN_KEEP)
@@ -691,6 +704,9 @@ def main(argv: Optional[Sequence[str]] = None, runner: Runner = default_runner) 
                 prefix=args.prefix,
                 include_all=False,
             )
+            records = [
+                r for r in records if not is_dataset_excluded(r.dataset, args.exclude_datasets)
+            ]
             plan = plan_retention(
                 records,
                 prefix=args.prefix,
@@ -761,6 +777,7 @@ def main(argv: Optional[Sequence[str]] = None, runner: Runner = default_runner) 
                 print(f"[{mode}] rollback {res['snapshot']} (safety={res['safety_snapshot']})")
                 for cmd in res["commands"]:
                     print("  " + " ".join(cmd))
+                print(str(res["note"]))
             return 0
 
         if args.command == "clone-boot":
