@@ -6,6 +6,7 @@
 
 pub mod dispatch;
 pub mod exec;
+pub mod parity;
 pub mod scheduler;
 
 #[cfg(kani)]
@@ -22,6 +23,11 @@ pub use dispatch::{
     validate_nixos_root, validate_nixos_root_bytes,
 };
 pub use exec::{CliOutput, execute_command, run_cli};
+pub use parity::{
+    CacheProbeResult, ClosureEntry, ClosureManifest, ParityError, ParityReport,
+    evaluate_cache_probe, has_cycle_3, hashes_equal_const, verify_closure_parity,
+    verify_narinfo_cache_entry,
+};
 pub use scheduler::{
     JOB_DONE, JOB_FAILED, JOB_PENDING, JOB_RUNNING, JobLedger, JobState, JobSummary,
 };
