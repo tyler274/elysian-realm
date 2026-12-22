@@ -1,24 +1,24 @@
 //! UAC2 clock-domain and lock-free SPSC isochronous ring models for Focusrite
-//! Scarlett 4i4 Gen 4 (`1235:8219`) and Realtek ALC408x (`0bda:4082`).
+//! Scarlett 4i4 Gen 4 (`1235:821a`) and Cyrene ALC408x (`26ce:0a0b`).
 
 use crate::sync::{AtomicUsize, Ordering};
 
-/// Focusrite Scarlett 4i4 Gen 4 USB vendor/product IDs.
+/// Focusrite Scarlett 4i4 Gen 4 USB vendor ID.
 pub const SCARLETT_4I4_GEN4_VID: u16 = 0x1235;
-/// Focusrite Scarlett 4i4 Gen 4 USB product ID.
-pub const SCARLETT_4I4_GEN4_PID: u16 = 0x8219;
+/// Focusrite Scarlett 4i4 Gen 4 USB product ID (`1235:821a`).
+pub const SCARLETT_4I4_GEN4_PID: u16 = 0x821a;
 
-/// Realtek ALC408x USB vendor ID.
-pub const ALC408X_VID: u16 = 0x0bda;
-/// Realtek ALC4082 representative USB product ID.
-pub const ALC4082_PID: u16 = 0x4082;
+/// Cyrene ALC408x (ASRock USB Audio) vendor ID (`26ce:0a0b`).
+pub const ALC408X_VID: u16 = 0x26ce;
+/// Cyrene ALC408x product ID (`26ce:0a0b`).
+pub const ALC408X_PID: u16 = 0x0a0b;
 
 /// Recognized Cyrene USB Audio Class 2.0 device families.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Uac2DeviceProfile {
-    /// Focusrite Scarlett 4i4 Gen 4 (`1235:8219`).
+    /// Focusrite Scarlett 4i4 Gen 4 (`1235:821a`).
     Scarlett4i4Gen4,
-    /// Realtek ALC408x motherboard USB codec family.
+    /// Realtek/Cyrene ALC408x motherboard USB codec (`26ce:0a0b`).
     RealtekAlc408x,
 }
 
@@ -28,7 +28,7 @@ impl Uac2DeviceProfile {
     pub const fn from_usb_id(vid: u16, pid: u16) -> Option<Self> {
         match (vid, pid) {
             (SCARLETT_4I4_GEN4_VID, SCARLETT_4I4_GEN4_PID) => Some(Self::Scarlett4i4Gen4),
-            (ALC408X_VID, 0x4080..=0x408f) => Some(Self::RealtekAlc408x),
+            (ALC408X_VID, ALC408X_PID) | (0x0bda, 0x4080..=0x408f) => Some(Self::RealtekAlc408x),
             _ => None,
         }
     }
@@ -191,9 +191,10 @@ mod tests {
             Some(Uac2DeviceProfile::Scarlett4i4Gen4)
         );
         assert_eq!(
-            Uac2DeviceProfile::from_usb_id(ALC408X_VID, ALC4082_PID),
+            Uac2DeviceProfile::from_usb_id(ALC408X_VID, ALC408X_PID),
             Some(Uac2DeviceProfile::RealtekAlc408x)
         );
+        assert_eq!(Uac2DeviceProfile::from_usb_id(0x1235, 0x8219), None);
         assert_eq!(Uac2DeviceProfile::from_usb_id(0xffff, 0x0001), None);
 
         let scarlett_ok = Uac2ClockDomain {

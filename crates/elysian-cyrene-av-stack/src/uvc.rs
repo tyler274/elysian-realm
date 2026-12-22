@@ -3,6 +3,17 @@
 /// Minimum valid UVC payload header size in bytes.
 pub const UVC_MIN_HEADER_LEN: usize = 2;
 
+/// Cyrene EMEET SmartCam C960 USB vendor ID (`328f:00e2`).
+pub const EMEET_C960_VID: u16 = 0x328f;
+/// Cyrene EMEET SmartCam C960 USB product ID (`328f:00e2`).
+pub const EMEET_C960_PID: u16 = 0x00e2;
+
+/// Returns `true` if `(vid, pid)` matches the Cyrene EMEET SmartCam C960 (`328f:00e2`).
+#[must_use]
+pub const fn is_emeet_c960(vid: u16, pid: u16) -> bool {
+    vid == EMEET_C960_VID && pid == EMEET_C960_PID
+}
+
 /// UVC header flag: Frame Identifier (toggles per video frame).
 pub const UVC_BM_FID: u8 = 1 << 0;
 /// UVC header flag: End of Frame.
@@ -126,6 +137,8 @@ mod tests {
 
     #[test]
     fn uvc_parser_and_bounded_accumulator() {
+        assert!(is_emeet_c960(EMEET_C960_VID, EMEET_C960_PID));
+        assert!(!is_emeet_c960(0x0000, 0x0000));
         let p1 = [2u8, UVC_BM_FID, 1, 2, 3];
         let p2 = [2u8, UVC_BM_FID | UVC_BM_EOF, 4, 5];
         let mut acc = UvcFrameAccumulator::new(5);

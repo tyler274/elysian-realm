@@ -5,6 +5,20 @@ pub const CORB_ENTRY_BYTES: usize = 4;
 /// Standard RIRB entry size in bytes.
 pub const RIRB_ENTRY_BYTES: usize = 8;
 
+/// Cyrene PCIe HDA controller IDs: NVIDIA (`10de:22ba`), AMD dGPU/iGPU (`1002:1640`),
+/// and AMD chipset/CPU HDA (`1022:15e3`).
+pub const CYRENE_HDA_PCI_IDS: [(u16, u16); 3] =
+    [(0x10de, 0x22ba), (0x1002, 0x1640), (0x1022, 0x15e3)];
+
+/// Returns `true` if `(vendor, device)` matches one of Cyrene's PCIe HDA controllers.
+#[must_use]
+pub const fn is_cyrene_hda_pci_id(vendor: u16, device: u16) -> bool {
+    matches!(
+        (vendor, device),
+        (0x10de, 0x22ba) | (0x1002, 0x1640) | (0x1022, 0x15e3)
+    )
+}
+
 /// Validated HDA verb command (`cad[31:28] | nid[27:20] | payload[19:0]`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HdaVerb {
@@ -167,6 +181,10 @@ mod tests {
     fn corb_rirb_roundtrip_and_wrap() {
         assert!(is_valid_hda_ring_size(256));
         assert!(!is_valid_hda_ring_size(32));
+        for (vid, pid) in CYRENE_HDA_PCI_IDS {
+            assert!(is_cyrene_hda_pci_id(vid, pid));
+        }
+        assert!(!is_cyrene_hda_pci_id(0xffff, 0x0000));
         let mut hda = CorbRirbState::<16>::new();
         let v = HdaVerb {
             codec_addr: 2,
