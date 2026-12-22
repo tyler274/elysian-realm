@@ -64,11 +64,11 @@ def build_suite_commands(args: argparse.Namespace) -> dict[str, list[str]]:
         cmds["race_torture"] = [args.redteam_bin, "--race-torture", *kernel_args, "--quiet"]
     if getattr(args, "include_zfs_redteam", False):
         if not args.moss_zfs_bin:
-            raise ValueError("--include-zfs-redteam requires --moss-zfs-bin <path> (or MOSS_ZFS_BIN)")
+            raise ValueError("--include-zfs-redteam requires --elysia-zfs-bin <path> (or --moss-zfs-bin / ELYSIA_ZFS_BIN / MOSS_ZFS_BIN)")
         cmds["zfs_redteam"] = [
             args.zfs_oracle_bin,
             "redteam-audit",
-            "--moss-zfs-bin",
+            "--elysia-zfs-bin",
             str(Path(args.moss_zfs_bin).resolve()),
         ]
     return cmds
@@ -362,7 +362,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--perf-bench-bin", default=os.environ.get("ELYSIAN_PERF_BENCH_BIN", "elysian-perf-bench"))
     ap.add_argument("--redteam-bin", default=os.environ.get("ELYSIAN_REDTEAM_BIN", "elysian-redteam"))
     ap.add_argument("--zfs-oracle-bin", default=os.environ.get("ELYSIAN_ZFS_ORACLE_BIN", "elysian-zfs-oracle"))
-    ap.add_argument("--moss-zfs-bin", default=os.environ.get("MOSS_ZFS_BIN"))
+    ap.add_argument("--elysia-zfs-bin", "--moss-zfs-bin", dest="moss_zfs_bin", default=os.environ.get("ELYSIA_ZFS_BIN") or os.environ.get("MOSS_ZFS_BIN"))
     ap.add_argument("--skip-abi", action="store_true", help="Skip 68-case ABI oracle")
     ap.add_argument("--skip-cap", action="store_true", help="Skip 4-case capability sandbox oracle")
     ap.add_argument("--skip-distro", action="store_true", help="Skip 4-distro profile matrix")
@@ -375,7 +375,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--include-desktop-runtime", action="store_true", help="Include .#elysian-abi-oracle --desktop-runtime-test (Wayland/Container/ntsync/DRM/uinput)")
     ap.add_argument("--include-redteam", action="store_true", help="Include .#elysian-redteam exploit-mitigation oracle")
     ap.add_argument("--include-race-torture", action="store_true", help="Include .#elysian-redteam --race-torture multi-threaded stress oracle")
-    ap.add_argument("--include-zfs-redteam", action="store_true", help="Include .#elysian-zfs-oracle redteam-audit (requires --moss-zfs-bin)")
+    ap.add_argument("--include-zfs-redteam", action="store_true", help="Include .#elysian-zfs-oracle redteam-audit (requires --elysia-zfs-bin)")
     ap.add_argument("--cyrene-m10-gate", action="store_true", help="Enable full M10 end-to-end Cyrene readiness gate (ZFS boot+RW, GPU/input, perf-bench, nested-vmm, desktop-runtime, redteam, race-torture)")
     ap.add_argument("--out", default=None, help="Optional path to write full JSON dashboard report")
     ap.add_argument("--markdown-summary", default=None, help="Optional path to write Markdown readiness summary")

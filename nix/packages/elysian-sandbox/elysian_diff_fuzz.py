@@ -197,7 +197,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--linux-oracle", action="store_true", help="Run against pinned Linux 6.18.67 guest")
     ap.add_argument("--kernel", default=None, help="Path to Moss kernel ELF")
     ap.add_argument("--diff", action="store_true", help="Run both Linux oracle and Moss and diff traces")
-    ap.add_argument("--zfs", action="store_true", help="Run differential RW ZFS VFS fuzzing (/zfs on OpenZFS 2.4.5 vs Moss-ZFS) + verify-image")
+    ap.add_argument("--zfs", action="store_true", help="Run differential RW ZFS VFS fuzzing (/zfs on OpenZFS 2.4.5 vs Elysia-ZFS) + verify-image")
     ap.add_argument("--guest-dir", default=os.environ.get("ELYSIAN_DIFF_FUZZ_GUEST"))
     ap.add_argument("--moss-rootfs", default=os.environ.get("ELYSIAN_DIFF_FUZZ_MOSS_ROOTFS"))
     ap.add_argument("--zfs-guest-dir", default=os.environ.get("ELYSIAN_DIFF_FUZZ_ZFS_GUEST"))
@@ -351,7 +351,7 @@ def _run_zfs_mode(args: argparse.Namespace, ap: argparse.ArgumentParser, only_in
         rw_rootfs = work / "moss-rootfs.ext4"
         shutil.copyfile(Path(args.moss_rootfs), rw_rootfs)
         os.chmod(rw_rootfs, 0o600)
-        m_log = work / "moss-zfs.log"
+        m_log = work / "elysia-zfs.log"
         m_cmd = [
             args.qemu_debug_bin,
             "--smoke",

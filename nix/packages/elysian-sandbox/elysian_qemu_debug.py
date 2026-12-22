@@ -394,7 +394,9 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     ap.add_argument(
+        "--elysia-zfs-boot-test",
         "--moss-zfs-boot-test",
+        dest="moss_zfs_boot_test",
         action="store_true",
         help=(
             "ZFS-M3b live QEMU ZFS mount/boot test: attaches --zfs-disk (or generates "
@@ -405,13 +407,13 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--zfs-rw",
         action="store_true",
-        help="With --moss-zfs-boot-test, write+fsync a file at /zfs and verify the mutated image via elysian-zfs-oracle verify-image",
+        help="With --elysia-zfs-boot-test (alias --moss-zfs-boot-test), write+fsync a file at /zfs and verify the mutated image via elysian-zfs-oracle verify-image",
     )
     ap.add_argument("--zfs-boot-moss-rootfs", default=os.environ.get("ELYSIAN_ZFS_BOOT_MOSS_ROOTFS"))
     ap.add_argument(
         "--zfs-oracle-bin",
         default=os.environ.get("ELYSIAN_ZFS_ORACLE_BIN", "elysian-zfs-oracle"),
-        help="Path to elysian-zfs-oracle binary for --moss-zfs-boot-test (when --zfs-disk is omitted)",
+        help="Path to elysian-zfs-oracle binary for --elysia-zfs-boot-test (when --zfs-disk is omitted)",
     )
     ap.add_argument(
         "--linux-oracle",

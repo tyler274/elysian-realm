@@ -30,7 +30,7 @@ publishing, with `tyler274/nixos` acting as the slim downstream host consumer:
 | Repository | Role | Domain Layout / Scope |
 | --- | --- | --- |
 | `tyler274/elysian-realm` | Control plane & tooling | `src/{oci,oci_edera,ctr,ctr_gui,ssh,privilege,ocap,rkmod,isolation_audit,live_ai,elysian_ai,tui,zero_c,oracle}`, `crates/{elysian-book-citations,elysian-cuda-p2p-oracle,elysian-install-gui,elysian-relibc,elysian-stage4-bench,elysian-zpool-compat}`, `nix/`, `docs/{book,papers,runbooks}`; live 3-cycle KVM soak merged (`#68`, `f0b111ac`) |
-| `tyler274/Elysia` | Multi-arch Rust kernel | Virtual root `Cargo.toml`, `kernel/`, 117 modular crates across `crates/{core,sched,fs,zfs,net,drivers,security,virt}/` + `crates/elysia` + `crates/zfs/moss-zfs` (`06461b07`, `24C` complete), `tools/`, `formal/`, `scripts/` (Wave 31 `#29`–`#32` open) |
+| `tyler274/Elysia` | Multi-arch Rust kernel | Virtual root `Cargo.toml`, `kernel/`, 117 modular crates across `crates/{core,sched,fs,zfs,net,drivers,security,virt}/` + `crates/elysia` + `crates/zfs/elysia-zfs` (renamed from `moss-zfs` in `Elysia#39`, `aee6af77`), `tools/`, `formal/`, `scripts/` |
 | `tyler274/PhiLia093` | UEFI bootloader | `boot`, `bls`, `config`, `eficore`, `parsing`, `menu-core`, `build`, `nixos-tool`; live OVMF/TPM2 PCR `5`/`11`/`12` verified (`#8`, `8d84b9c4`) |
 | `tyler274/ElyLD` | Fast Rust ELF linker | Standalone linker workspace; E2E reproducible Linux + dual-arch UEFI PE32+ CI (`#8`, `d2460faa`) |
 | `tyler274/ElyMalloc` | Hardened `no_std` allocator | `elymalloc-core`, `elymalloc`, `elymalloc-c`, `vma-core`; live integration + Kani `5/5` + Miri `10/10` (`#7`, `5c2f8df2`) |

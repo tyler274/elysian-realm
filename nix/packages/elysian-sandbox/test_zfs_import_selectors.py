@@ -4,10 +4,10 @@ From the repo root with a tyler274/Elysia checkout at $MOSS:
 
     work=$(mktemp -d)
     git -C "$MOSS" archive d83757a4ccd075d2b70f3e9c12e3f462c62efc93 \
-        crates/moss-zfs{,-cli,-ioctl,-simd} | tar -x -C "$work"
-    cargo +nightly build --manifest-path "$work/crates/moss-zfs-cli/Cargo.toml"
+        crates/zfs/elysia-zfs{,-cli,-ioctl,-simd} | tar -x -C "$work"
+    cargo +nightly build --manifest-path "$work/crates/zfs/elysia-zfs-cli/Cargo.toml"
     ELYSIAN_ZFS_ORACLE=$(nix build --no-link --print-out-paths .#elysian-zfs-oracle)/bin/elysian-zfs-oracle \
-    MOSS_ZFS_BIN="$work/crates/moss-zfs-cli/target/debug/moss-zfs" \
+    MOSS_ZFS_BIN="$work/crates/zfs/elysia-zfs-cli/target/debug/elysia-zfs" \
     nix shell nixpkgs#python3 -c python3 packages/elysian-sandbox/test_zfs_import_selectors.py
 """
 

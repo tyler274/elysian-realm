@@ -287,7 +287,7 @@ class ZfsOracleTests(unittest.TestCase):
 
             buf_rt = io.StringIO()
             with redirect_stdout(buf_rt):
-                rc_rt = czo.main(["--dry-run", "redteam-audit", "--moss-zfs-bin", "/tmp/moss-zfs"])
+                rc_rt = czo.main(["--dry-run", "redteam-audit", "--elysia-zfs-bin", "/tmp/elysia-zfs"])
             self.assertEqual(rc_rt, 0)
             rt_plan = json.loads(buf_rt.getvalue())
             self.assertEqual(rt_plan["mode"], "redteam-audit")

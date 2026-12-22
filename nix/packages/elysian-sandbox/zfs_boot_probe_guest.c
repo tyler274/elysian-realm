@@ -1,7 +1,7 @@
 /*
  * Elysian ZFS-M3b Guest Boot Probe (`elysian-zfs-boot-probe-guest`).
  *
- * 100% static musl /sbin/init for `--moss-zfs-boot-test`: verifies that
+ * 100% static musl /sbin/init for `--elysia-zfs-boot-test` (alias `--moss-zfs-boot-test`): verifies that
  * `--automount=/zfs,zfs` mounted a real OpenZFS pool at `/zfs`
  * (`ZFS_SUPER_MAGIC = 0x2fc12fc1`), lists `/zfs`, and reads `/zfs/hello.txt`.
  */
