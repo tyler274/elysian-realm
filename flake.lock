@@ -165,11 +165,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797990983,
-        "narHash": "sha256-LxIb39t7ryGDGZ7gpoS56C+VouV0GsJn+ymVH8aplPk=",
+        "lastModified": 1798000083,
+        "narHash": "sha256-jjkKxC0iA43cUryOB5H8/TwAs34o7oiDV/RvFHrcmt4=",
         "owner": "tyler274",
         "repo": "Elysia",
-        "rev": "bebf8143d7550cd7063e80c9d4af37e08dd3f87f",
+        "rev": "0d2801a7dd55fa81b4ebffced989e0b637afe583",
         "type": "github"
       },
       "original": {
@@ -370,11 +370,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797989077,
-        "narHash": "sha256-NMLOAWCI970LFcSwUDzXqlzzS306dx8zsPcv4k32A14=",
+        "lastModified": 1797997784,
+        "narHash": "sha256-/IW4Ov3l+Dc/QlxRrqLTsAXIqCMhAQLEnh2r+u6hzlE=",
         "owner": "tyler274",
         "repo": "PhiLia093",
-        "rev": "d7aaf881a7d240bf9b87f20d7bfa84712c9569cf",
+        "rev": "ad77c31a303ed398cce0ffb61addce398a58498c",
         "type": "github"
       },
       "original": {

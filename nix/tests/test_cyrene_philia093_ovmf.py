@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import importlib.util
 
 spec = importlib.util.spec_from_file_location(
-    "cyrene_sprout_ovmf", Path(__file__).resolve().with_name("cyrene-sprout-ovmf.py")
+    "cyrene_philia093_ovmf", Path(__file__).resolve().with_name("cyrene-philia093-ovmf.py")
 )
 assert spec and spec.loader
 cso = importlib.util.module_from_spec(spec)

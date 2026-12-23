@@ -1,4 +1,4 @@
-# Full-stack bootable Elysian Realm example E2E (`DAB-774`).
+# Full-stack bootable Elysian Realm example E2E (`DAB-774` / `DAB-777`).
 #
 # Reuses `cyrene-vm-e2e-soak` (`live_bringup`, `qmp_helper`, safety guards)
 # and `hid-app-e2e` (HID event helpers) rather than forking copies.
@@ -13,6 +13,8 @@
   elysiaNixosRootfsCombined,
   elysiaElyldProbe,
   exampleDesktop,
+  liveIso,
+  flakeLock,
   nixpkgs,
   system ? "x86_64-linux",
 }:
@@ -22,6 +24,19 @@ let
   initrd = exampleDesktop.config.system.build.initialRamdisk;
   kernelParams = builtins.concatStringsSep " " exampleDesktop.config.boot.kernelParams;
   closure = pkgs.closureInfo { rootPaths = [ toplevel ]; };
+  lockHash = builtins.substring 0 16 (builtins.hashFile "sha256" flakeLock);
+  desktopSeed =
+    pkgs.runCommand "example-desktop-seed.squashfs"
+      {
+        nativeBuildInputs = [ pkgs.squashfsTools ];
+      }
+      ''
+        mkdir -p stage/store
+        while IFS= read -r p; do
+          cp -a "$p" stage/store/
+        done < ${closure}/store-paths
+        mksquashfs stage "$out" -noappend -comp zstd -Xcompression-level 1 -all-root
+      '';
 in
 pkgs.writeShellScriptBin "elysian-examples-full-stack-e2e" ''
   set -euo pipefail
@@ -62,6 +77,9 @@ pkgs.writeShellScriptBin "elysian-examples-full-stack-e2e" ''
     --desktop-initrd "${initrd}/initrd" \
     --desktop-kernel-params ${lib.escapeShellArg "init=${toplevel}/init ${kernelParams}"} \
     --desktop-closure "${closure}" \
+    --desktop-seed "${desktopSeed}" \
+    --live-iso-dir "${liveIso}/iso" \
+    --cache-key "${lockHash}" \
     --uki-stub "${exampleDesktop.config.systemd.package}/lib/systemd/boot/efi/linuxx64.efi.stub" \
     "$@"
 ''

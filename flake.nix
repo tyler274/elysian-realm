@@ -281,6 +281,8 @@
         elysiaNixosRootfsCombined = elysia-nixos-guest.elysia-nixos-rootfs-combined;
         elysiaElyldProbe = elysia-nixos-guest.elysia-elyld-probe;
         exampleDesktop = example-full-stack-desktop;
+        liveIso = elysian-live-usb.config.system.build.isoImage;
+        flakeLock = ./flake.lock;
         inherit nixpkgs system;
       };
 
@@ -498,10 +500,10 @@
           {
             targetSystem ? system,
           }:
-          import ./nix/tests/cyrene-sprout-eval.nix {
+          import ./nix/tests/cyrene-philia093-eval.nix {
             inherit pkgs nixpkgs;
             inputs = inputs // {
-              sprout = philia093;
+              sprout = philia093; # deprecated compat alias
             };
             system = targetSystem;
           };
