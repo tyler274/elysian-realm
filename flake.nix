@@ -15,6 +15,14 @@
       url = "github:tyler274/ElyLD";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    elysia = {
+      url = "github:tyler274/Elysia";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    elymalloc = {
+      url = "github:tyler274/ElyMalloc/main3";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -24,6 +32,8 @@
       lanzaboote,
       philia093,
       elyld,
+      elysia,
+      elymalloc,
     }@inputs:
     let
       system = "x86_64-linux";
@@ -228,15 +238,50 @@
           "$@"
       '';
 
+      elysia-nixos-guest = import ./nix/packages/elysian-sandbox/elysia-nixos-guest.nix {
+        inherit pkgs nixpkgs inputs system;
+      };
+      elysia-nixos-systemd = import ./nix/packages/elysian-sandbox/elysia-nixos-systemd.nix {
+        inherit pkgs nixpkgs inputs system;
+        elysianFirecracker = elysian-sandbox.elysian-firecracker;
+        elysiaElyldProbe = elysia-nixos-guest.elysia-elyld-probe;
+      };
+
       elysian-live-usb = nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
+          elymalloc.nixosModules.memoryAllocator
           ./nix/modules/live-usb.nix
           {
-            nixpkgs.pkgs = pkgs;
+            nixpkgs.config.allowUnfree = true;
+            elysian.liveUsb.elysiaDemoEfi = "${elysia.packages.${system}.elysia-uefi}/share/elysia/elysia-x86_64.efi";
+            environment.systemPackages = [ elysia-nixos-guest.elysia-elyld-probe ];
             system.stateVersion = "25.11";
           }
         ];
+      };
+
+      example-full-stack-desktop = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = { inherit inputs; };
+        modules = [
+          ./nix/examples/example-full-stack-desktop.nix
+          {
+            nixpkgs.config.allowUnfree = true;
+          }
+        ];
+      };
+
+      elysian-examples-full-stack-e2e = pkgs.callPackage ./nix/packages/examples-full-stack-e2e {
+        philiaNixosTool = philia093.packages.${system}.philia093-nixos-tool;
+        philiaEfi = philia093.packages.${system}.philia093-efi;
+        elysiaUefi = elysia.packages.${system}.elysia-uefi;
+        elysiaNixosRootfs = elysia-nixos-guest.elysia-nixos-rootfs;
+        elysiaNixosSquashfs = elysia-nixos-guest.elysia-nixos-squashfs;
+        elysiaNixosRootfsCombined = elysia-nixos-guest.elysia-nixos-rootfs-combined;
+        elysiaElyldProbe = elysia-nixos-guest.elysia-elyld-probe;
+        exampleDesktop = example-full-stack-desktop;
+        inherit nixpkgs system;
       };
 
       mkApp = drv: {
@@ -248,9 +293,9 @@
       nixosModules = {
         live-usb = ./nix/modules/live-usb.nix;
         polkit = ./nix/modules/polkit.nix;
-        philia093 = ./nix/modules/sprout.nix;
+        philia093 = ./nix/modules/philia093.nix;
         # Compatibility alias for pre-PhiLia093 consumers.
-        sprout = ./nix/modules/sprout.nix;
+        sprout = ./nix/modules/philia093.nix;
         elysia-dualboot = ./nix/modules/elysia-dualboot.nix;
         zfsRebuildSnapshots = ./nix/modules/zfs-rebuild-snapshots.nix;
         sshd = ./nix/modules/sshd.nix;
@@ -271,6 +316,7 @@
 
       nixosConfigurations = {
         elysian-live-usb = elysian-live-usb;
+        example-full-stack-desktop = example-full-stack-desktop;
       };
 
       packages.${system} = {
@@ -336,7 +382,15 @@
           vodka-oracle
           cuda-vk-hw-bench
           vk-hw-accel-oracle
+          elysian-examples-full-stack-e2e
           ;
+        elysia-nixos-rootfs = elysia-nixos-guest.elysia-nixos-rootfs;
+        elysia-nixos-squashfs = elysia-nixos-guest.elysia-nixos-squashfs;
+        elysia-nixos-rootfs-combined = elysia-nixos-guest.elysia-nixos-rootfs-combined;
+        elysia-nixos-manifest = elysia-nixos-guest.elysia-nixos-manifest;
+        elysia-elyld-probe = elysia-nixos-guest.elysia-elyld-probe;
+        elysia-nixos-systemd-rootfs = elysia-nixos-systemd.elysia-nixos-systemd-rootfs;
+        elysia-nixos-systemd-squashfs = elysia-nixos-systemd.elysia-nixos-systemd-squashfs;
       };
 
       apps.${system} = {
@@ -383,6 +437,7 @@
         elysian-zfs-rollback = mkApp elysian-zfs-rollback;
         elysian-scratch-hw-torture = mkApp elysian-scratch-hw-torture;
         philia-rebuild-oracle = mkApp philia-rebuild-oracle;
+        elysian-examples-full-stack-e2e = mkApp elysian-examples-full-stack-e2e;
       };
 
       devShells.${system}.default =

@@ -225,3 +225,21 @@ unbootable primary BLS generation, and a locked encrypted pool; booting the
 minimal recovery kernel/initrd independently; performing read-only forensics;
 unlocking and importing under `-R /mnt`; repairing the boot entry; confirming
 zero data loss by SHA-256 on the user dataset; and cleanly rebooting.
+
+## 3.8 Full-Stack Bootable Examples (`nix/examples/`)
+
+`nix/examples/example-full-stack-desktop.nix` demonstrates the complete stack
+wired together in a single NixOS configuration: `PhiLia093` Secure Boot with
+VM-only test keys, dual-boot `Elysia` x86_64 EFI chainloading, system-wide
+`ElyMalloc` allocation (`elymalloc.nixosModules.memoryAllocator`),
+`elysia-elyld-probe` linked with `ElyLD`, OpenZFS `rpool` with
+`elysian.zfs.rebuildSnapshots`, and branded KDE Plasma 6 Wayland with SDDM.
+The `elysian-live-usb` ISO configuration layers `ElyMalloc`,
+`elysia-elyld-probe`, and the staged `Elysia` EFI demo binary onto the
+existing hybrid UEFI LiveUSB image without altering the ISO bootloader.
+
+`nix/packages/examples-full-stack-e2e/` exercises the desktop example under
+QEMU `q35` with OVMF enforcing Secure Boot, `swtpm`, and KVM (with a `--fast`
+CI mode skipping KDE/HID steps) and checks menu rendering, `SecureBoot`,
+`LoaderInfo`, `ElyMalloc` mappings, `elysia-elyld-probe`, ZFS health and
+rebuild snapshots, and `Elysia` kernel boot over serial.
