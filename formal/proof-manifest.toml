@@ -4,7 +4,7 @@
 
 [ratchet]
 max_unbound_proofs = 0
-max_orphan_crates = 49
+max_orphan_crates = 43
 
 [[entry]]
 proof = "crates/elysian-browser-compat-oracle/verus/browser_compat_invariants.rs"
@@ -14,28 +14,9 @@ constants = { MAX_GPU_IPC_BYTES = 16777216 }
 binding = "model-bound"
 
 [[entry]]
-proof = "crates/elysian-cyrene-av-stack/verus/cyrene_av_stack_invariants.rs"
-targets = ["crates/elysian-cyrene-av-stack/src/hda.rs", "crates/elysian-cyrene-av-stack/src/uvc.rs"]
-symbols = ["CORB_ENTRY_BYTES", "CYRENE_HDA_PCI_IDS"]
-binding = "model-bound"
-
-[[entry]]
 proof = "crates/elysian-darwin-metal-bridge/verus/darwin_metal_invariants.rs"
 targets = ["crates/elysian-darwin-metal-bridge/src/darwin_abi.rs", "crates/elysian-darwin-metal-bridge/src/metal_vk.rs"]
 symbols = ["DARWIN_CLASS_BSD", "DARWIN_CLASS_MACH"]
-binding = "model-bound"
-
-[[entry]]
-proof = "crates/elysian-ebpf74-verifier/verus/ebpf74_verifier_invariants.rs"
-targets = ["crates/elysian-ebpf74-verifier/src/callx.rs", "crates/elysian-ebpf74-verifier/src/loader.rs"]
-symbols = ["BPF_INSN_BYTES", "validate_callx_target"]
-constants = { SLOT_EMPTY = 0, SLOT_LOADED = 3, SLOT_REJECTED = 4, SLOT_VERIFIED = 2, SLOT_VERIFYING = 1 }
-binding = "model-bound"
-
-[[entry]]
-proof = "crates/elysian-hvci-gmet-proofs/verus/hvci_gmet_npt_invariants.rs"
-targets = ["crates/elysian-hvci-gmet-proofs/src/lib.rs", "crates/elysian-hvci-gmet-proofs/src/gmet_2m.rs"]
-symbols = ["gmet_2m", "kani_proofs"]
 binding = "model-bound"
 
 [[entry]]
@@ -52,21 +33,9 @@ constants = { MAX_MBA_DELAY_PCT = 90, PERMILLE_SCALE = 1000 }
 binding = "model-bound"
 
 [[entry]]
-proof = "crates/elysian-uring74-dmabuf/verus/uring74_dmabuf_invariants.rs"
-targets = ["crates/elysian-uring74-dmabuf/src/ring_close.rs", "crates/elysian-uring74-dmabuf/src/vsock_hint.rs"]
-symbols = ["COUNT_MASK", "CloseError"]
-binding = "model-bound"
-
-[[entry]]
 proof = "crates/elysian-vmm-cow-oracle/verus/vmm_cow_svm_invariants.rs"
 targets = ["crates/elysian-vmm-cow-oracle/src/lib.rs", "crates/elysian-vmm-cow-oracle/src/cow_checkpoint.rs"]
 symbols = ["cow_checkpoint", "kani_proofs"]
-binding = "model-bound"
-
-[[entry]]
-proof = "crates/elysian-zswap-crypto-proofs/verus/zswap_vaes_slab_invariants.rs"
-targets = ["crates/elysian-zswap-crypto-proofs/src/slab_slot.rs", "crates/elysian-zswap-crypto-proofs/src/swap_crypto.rs"]
-symbols = ["SlabSlot", "check_swappable"]
 binding = "model-bound"
 
 [[entry]]
@@ -194,10 +163,4 @@ binding = "model-bound"
 proof = "formal/verus/vbs_compat_profile_invariants.rs"
 targets = ["crates/elysian-compat-vbs/src/lib.rs"]
 symbols = ["binary_compat", "vbs_profile"]
-binding = "model-bound"
-
-[[entry]]
-proof = "formal/verus/zswap_mglru_oracle_invariants.rs"
-targets = ["crates/elysian-zswap-oracle/src/lib.rs"]
-symbols = ["chaos", "kani_proofs"]
 binding = "model-bound"
