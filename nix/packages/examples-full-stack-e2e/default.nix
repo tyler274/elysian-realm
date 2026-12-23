@@ -49,6 +49,7 @@ pkgs.writeShellScriptBin "elysian-examples-full-stack-e2e" ''
   }:$PATH"
   export OVMF_CODE_PATH="''${OVMF_CODE_PATH:-${pkgs.OVMFFull.fd}/FV/OVMF_CODE.fd}"
   export OVMF_VARS_PATH="''${OVMF_VARS_PATH:-${pkgs.OVMFFull.fd}/FV/OVMF_VARS.fd}"
+  export PYTHONPATH="${../cyrene-vm-e2e-soak}:${../hid-app-e2e}''${PYTHONPATH:+:$PYTHONPATH}"
   exec ${pkgs.python3}/bin/python3 -B ${./examples_full_stack_e2e.py} \
     --philia-efi "${philiaEfi}/share/philia093/philia093-x86_64.efi" \
     --elysia-efi "${elysiaUefi}/share/elysia/elysia-x86_64.efi" \
