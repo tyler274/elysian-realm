@@ -377,6 +377,7 @@ def _build_qemu_argv(
     mem_mib: int = 4096,
     cpus: int = 4,
     gpu_hostmem_bytes: int = 1073741824,
+    debugcon_log: Path | None = None,
     watch: str | None = None,
 ) -> list[str]:
     argv = [
@@ -420,11 +421,24 @@ def _build_qemu_argv(
         "emulator,id=tpm0,chardev=chrtpm",
         "-device",
         "tpm-crb,tpmdev=tpm0",
-        "-drive",
-        f"if=none,id=esp,format=raw,readonly=on,file={esp_img}",
-        "-device",
-        "virtio-blk-pci,drive=esp,bootindex=1",
     ]
+    if debugcon_log is not None:
+        argv.extend(
+            [
+                "-debugcon",
+                f"file:{debugcon_log}",
+                "-global",
+                "isa-debugcon.iobase=0x402",
+            ]
+        )
+    argv.extend(
+        [
+            "-drive",
+            f"if=none,id=esp,format=raw,readonly=on,file={esp_img}",
+            "-device",
+            "virtio-blk-pci,drive=esp,bootindex=1",
+        ]
+    )
     if rpool_img is not None:
         argv.extend(
             [
@@ -716,11 +730,16 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
                 _record(checks, "elymalloc-active", em_ok, em_detail)
         finally:
             con1.poweroff_and_wait(timeout_s=10.0)
+            if con1.proc is not None and con1.proc.poll() is None:
+                con1.proc.kill()
+                con1.proc.wait(timeout=5.0)
             tpm1.stop()
+            if tpm1.proc is not None and tpm1.proc.poll() is None:
+                tpm1.proc.wait(timeout=5.0)
 
         # Boot 2: PhiLia093 -> Elysia x86_64 EFI kernel
-        # Give Boot 2 ample RAM + bounded GPU hostmem and retry once if OVMF
-        # emits zero serial bytes on nested-KVM CI runners.
+        # Match passing Boot 1's QEMU resources identically and capture OVMF debugcon,
+        # swtpm log, and a diagnostic screenshot on failure/timeout.
         esp_elysia_dir = work / "esp-elysia"
         build_esp_tree(
             esp_elysia_dir,
@@ -737,6 +756,8 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
         esp_elysia_img = work / "esp-elysia.img"
         pack_gpt_fat32_esp(esp_elysia_dir, esp_elysia_img, work)
 
+        debugcon_log = results_dir / "ovmf-boot2-debug.log"
+        swtpm_diag_log = results_dir / "swtpm-boot2.log"
         el_ok = False
         el_issues: list[str] = []
         for attempt in (1, 2):
@@ -753,9 +774,10 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
                 esp_img=esp_elysia_img,
                 rpool_img=None,
                 elysia_combined=elysia_combined,
-                mem_mib=2048,
-                cpus=2,
-                gpu_hostmem_bytes=268435456,
+                mem_mib=4096,
+                cpus=4,
+                gpu_hostmem_bytes=1073741824,
+                debugcon_log=debugcon_log,
             )
             con2 = lb.QemuConsole(argv2, results_dir / "elysia-serial.log", [])
             try:
@@ -766,17 +788,33 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
                     txt = con2.text_since(0)
                     if "ELYSIA_EXIT=0" in txt:
                         break
-                    # If OVMF produces zero bytes for 35s, retry cleanly with fresh swtpm/vars.
+                    # If OVMF produces zero bytes for 35s, capture diag screenshot and retry once.
                     if attempt == 1 and not txt.strip() and (time.monotonic() - start_t) >= 35.0:
+                        try:
+                            lb.capture_screenshot(qmp2, results_dir, "boot2-diag")
+                        except Exception:
+                            pass
                         print("[boot2] zero serial bytes after 35s; retrying once with fresh swtpm/OVMF_VARS", flush=True)
                         break
                     time.sleep(0.5)
                 el_ok, el_issues = parse_elysia_boot_serial(con2.text_since(0))
+                if not el_ok:
+                    try:
+                        lb.capture_screenshot(qmp2, results_dir, "boot2-diag")
+                    except Exception:
+                        pass
                 if el_ok or attempt == 2 or con2.text_since(0).strip():
                     break
             finally:
                 con2.poweroff_and_wait(timeout_s=5.0)
+                if con2.proc is not None and con2.proc.poll() is None:
+                    con2.proc.kill()
+                    con2.proc.wait(timeout=5.0)
                 tpm2.stop()
+                if tpm2.proc is not None and tpm2.proc.poll() is None:
+                    tpm2.proc.wait(timeout=5.0)
+                if tpm2.log_path.is_file():
+                    shutil.copyfile(tpm2.log_path, swtpm_diag_log)
         _record(checks, "elysia-kernel-boot", el_ok, "Elysia banner + ELYSIA_NIXOS_SMOKE_PASS + ELYSIA_EXIT=0" if el_ok else "; ".join(el_issues))
 
     report = {
