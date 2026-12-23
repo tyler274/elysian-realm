@@ -4,7 +4,7 @@
 
 [ratchet]
 max_unbound_proofs = 0
-max_orphan_crates = 43
+max_orphan_crates = 33
 
 [[entry]]
 proof = "crates/elysian-browser-compat-oracle/verus/browser_compat_invariants.rs"
@@ -17,31 +17,6 @@ binding = "model-bound"
 proof = "crates/elysian-darwin-metal-bridge/verus/darwin_metal_invariants.rs"
 targets = ["crates/elysian-darwin-metal-bridge/src/darwin_abi.rs", "crates/elysian-darwin-metal-bridge/src/metal_vk.rs"]
 symbols = ["DARWIN_CLASS_BSD", "DARWIN_CLASS_MACH"]
-binding = "model-bound"
-
-[[entry]]
-proof = "crates/elysian-net74-oracle/verus/net74_oracle_invariants.rs"
-targets = ["crates/elysian-net74-oracle/src/coredump.rs", "crates/elysian-net74-oracle/src/lib.rs"]
-symbols = ["CORE_PAGE_SIZE", "CoreError"]
-binding = "model-bound"
-
-[[entry]]
-proof = "crates/elysian-power-cat-oracle/verus/power_cat_invariants.rs"
-targets = ["crates/elysian-power-cat-oracle/src/lib.rs"]
-symbols = ["AmuFieSample", "CatAllocator"]
-constants = { MAX_MBA_DELAY_PCT = 90, PERMILLE_SCALE = 1000 }
-binding = "model-bound"
-
-[[entry]]
-proof = "crates/elysian-vmm-cow-oracle/verus/vmm_cow_svm_invariants.rs"
-targets = ["crates/elysian-vmm-cow-oracle/src/lib.rs", "crates/elysian-vmm-cow-oracle/src/cow_checkpoint.rs"]
-symbols = ["cow_checkpoint", "kani_proofs"]
-binding = "model-bound"
-
-[[entry]]
-proof = "formal/verus/asym_assurance_invariants.rs"
-targets = ["crates/elysian-asym-assurance/src/lib.rs"]
-symbols = ["assurance", "kani_proofs"]
 binding = "model-bound"
 
 [[entry]]
@@ -112,12 +87,6 @@ symbols = ["accessibility", "inference"]
 binding = "model-bound"
 
 [[entry]]
-proof = "formal/verus/rdma_nvirt_oracle_invariants.rs"
-targets = ["crates/elysian-rdma-nvirt-oracle/src/lib.rs"]
-symbols = ["kani_proofs", "loom_tests"]
-binding = "model-bound"
-
-[[entry]]
 proof = "formal/verus/relibc_ldso_invariants.rs"
 targets = ["crates/elysian-relibc/src/lib.rs"]
 symbols = ["alloc_hook", "conformance"]
@@ -139,10 +108,4 @@ binding = "model-bound"
 proof = "formal/verus/tts_bench_policy_invariants.rs"
 targets = ["crates/elysian-ai-copilot/src/lib.rs"]
 symbols = ["accessibility", "inference"]
-binding = "model-bound"
-
-[[entry]]
-proof = "formal/verus/vbs_compat_profile_invariants.rs"
-targets = ["crates/elysian-compat-vbs/src/lib.rs"]
-symbols = ["binary_compat", "vbs_profile"]
 binding = "model-bound"
