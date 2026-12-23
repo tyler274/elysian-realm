@@ -20,17 +20,10 @@ import sys
 from pathlib import Path
 
 # Shrink-only ceiling. Lower this number whenever a migration PR removes crates.
-MAX_LEGACY_KERNEL_CRATES = 2
+MAX_LEGACY_KERNEL_CRATES = 0
 
 # Explicit allowlist of legacy kernel-domain crates awaiting migration (48B/48C).
-LEGACY_KERNEL_CRATES: frozenset[str] = frozenset(
-    {
-        # Batch 48B (migrating to tyler274/Elysia under DAB-770)
-        # Batch 48C (remaining legacy kernel-domain crates)
-        "elysian-darwin-metal-bridge",
-        "elysian-media-drm",
-    }
-)
+LEGACY_KERNEL_CRATES: frozenset[str] = frozenset()
 
 # Umbrella, userspace, tooling, GPU, packaging, and documentation crates owned here.
 ALLOWED_REALM_CRATES: frozenset[str] = frozenset(

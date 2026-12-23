@@ -4,19 +4,13 @@
 
 [ratchet]
 max_unbound_proofs = 0
-max_orphan_crates = 33
+max_orphan_crates = 31
 
 [[entry]]
 proof = "crates/elysian-browser-compat-oracle/verus/browser_compat_invariants.rs"
 targets = ["crates/elysian-browser-compat-oracle/src/lib.rs", "crates/elysian-browser-compat-oracle/src/ipc_gate.rs"]
 symbols = ["ipc_gate", "kani_proofs"]
 constants = { MAX_GPU_IPC_BYTES = 16777216 }
-binding = "model-bound"
-
-[[entry]]
-proof = "crates/elysian-darwin-metal-bridge/verus/darwin_metal_invariants.rs"
-targets = ["crates/elysian-darwin-metal-bridge/src/darwin_abi.rs", "crates/elysian-darwin-metal-bridge/src/metal_vk.rs"]
-symbols = ["DARWIN_CLASS_BSD", "DARWIN_CLASS_MACH"]
 binding = "model-bound"
 
 [[entry]]
