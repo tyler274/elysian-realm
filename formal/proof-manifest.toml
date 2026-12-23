@@ -1,0 +1,203 @@
+# Proof-to-code manifest for elysian-realm (DAB-769).
+# Verified by scripts/check-proof-drift.py in CI (ci.yml).
+# binding values: "direct" | "extracted" | "model-bound"
+
+[ratchet]
+max_unbound_proofs = 0
+max_orphan_crates = 49
+
+[[entry]]
+proof = "crates/elysian-browser-compat-oracle/verus/browser_compat_invariants.rs"
+targets = ["crates/elysian-browser-compat-oracle/src/lib.rs", "crates/elysian-browser-compat-oracle/src/ipc_gate.rs"]
+symbols = ["ipc_gate", "kani_proofs"]
+constants = { MAX_GPU_IPC_BYTES = 16777216 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-cyrene-av-stack/verus/cyrene_av_stack_invariants.rs"
+targets = ["crates/elysian-cyrene-av-stack/src/hda.rs", "crates/elysian-cyrene-av-stack/src/uvc.rs"]
+symbols = ["CORB_ENTRY_BYTES", "CYRENE_HDA_PCI_IDS"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-darwin-metal-bridge/verus/darwin_metal_invariants.rs"
+targets = ["crates/elysian-darwin-metal-bridge/src/darwin_abi.rs", "crates/elysian-darwin-metal-bridge/src/metal_vk.rs"]
+symbols = ["DARWIN_CLASS_BSD", "DARWIN_CLASS_MACH"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-ebpf74-verifier/verus/ebpf74_verifier_invariants.rs"
+targets = ["crates/elysian-ebpf74-verifier/src/callx.rs", "crates/elysian-ebpf74-verifier/src/loader.rs"]
+symbols = ["BPF_INSN_BYTES", "validate_callx_target"]
+constants = { SLOT_EMPTY = 0, SLOT_LOADED = 3, SLOT_REJECTED = 4, SLOT_VERIFIED = 2, SLOT_VERIFYING = 1 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-hvci-gmet-proofs/verus/hvci_gmet_npt_invariants.rs"
+targets = ["crates/elysian-hvci-gmet-proofs/src/lib.rs", "crates/elysian-hvci-gmet-proofs/src/gmet_2m.rs"]
+symbols = ["gmet_2m", "kani_proofs"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-net74-oracle/verus/net74_oracle_invariants.rs"
+targets = ["crates/elysian-net74-oracle/src/coredump.rs", "crates/elysian-net74-oracle/src/lib.rs"]
+symbols = ["CORE_PAGE_SIZE", "CoreError"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-power-cat-oracle/verus/power_cat_invariants.rs"
+targets = ["crates/elysian-power-cat-oracle/src/lib.rs"]
+symbols = ["AmuFieSample", "CatAllocator"]
+constants = { MAX_MBA_DELAY_PCT = 90, PERMILLE_SCALE = 1000 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-uring74-dmabuf/verus/uring74_dmabuf_invariants.rs"
+targets = ["crates/elysian-uring74-dmabuf/src/ring_close.rs", "crates/elysian-uring74-dmabuf/src/vsock_hint.rs"]
+symbols = ["COUNT_MASK", "CloseError"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-vmm-cow-oracle/verus/vmm_cow_svm_invariants.rs"
+targets = ["crates/elysian-vmm-cow-oracle/src/lib.rs", "crates/elysian-vmm-cow-oracle/src/cow_checkpoint.rs"]
+symbols = ["cow_checkpoint", "kani_proofs"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-zswap-crypto-proofs/verus/zswap_vaes_slab_invariants.rs"
+targets = ["crates/elysian-zswap-crypto-proofs/src/slab_slot.rs", "crates/elysian-zswap-crypto-proofs/src/swap_crypto.rs"]
+symbols = ["SlabSlot", "check_swappable"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/asym_assurance_invariants.rs"
+targets = ["crates/elysian-asym-assurance/src/lib.rs"]
+symbols = ["assurance", "kani_proofs"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/bt_macho_invariants.rs"
+targets = ["crates/elysian-bt-macho/src/lib.rs"]
+symbols = ["bt_planner", "dyld_commpage"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/cve_e2e_closure_invariants.rs"
+targets = ["crates/elysian-cve-e2e-harness/src/lib.rs"]
+symbols = ["cve_ledger", "hid_planner"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/elynix_cli_invariants.rs"
+targets = ["crates/elynix/elynix-cli/src/lib.rs"]
+symbols = ["dispatch", "kani_proofs"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/elynix_closure_parity_invariants.rs"
+targets = ["crates/elynix/elynix-store/src/lib.rs"]
+symbols = ["StoreError", "StoreResult"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/elysian_realm_invariants.rs"
+targets = ["src/privilege.rs", "src/ssh/policy.rs"]
+symbols = ["ALL_ACTIONS", "Action"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/gpu_compute_rt_invariants.rs"
+targets = ["crates/elysian-cuda-vk-core/src/lib.rs"]
+symbols = ["spirv"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/gpu_conformance_invariants.rs"
+targets = ["crates/elysian-gpu-conformance/src/lib.rs"]
+symbols = ["spirv_val"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/gpu_driver_selector_invariants.rs"
+targets = ["crates/elysian-gpu-compat-oracle/src/lib.rs"]
+symbols = ["coop_matrix", "kani_proofs"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/hw_profile_invariants.rs"
+targets = ["crates/elysian-hw-profiles/src/lib.rs"]
+symbols = ["BusKind", "CYRENE_CLUSTERS"]
+constants = { MAX_DMA_BITS = 57, MAX_LOGICAL_CORES = 256, MAX_TJ_MAX_C = 115, MIN_DMA_BITS = 32, MIN_TJ_MAX_C = 65 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/mitigation_wcet_invariants.rs"
+targets = ["crates/elysian-redteam-wcet/src/lib.rs"]
+symbols = ["EMPTY", "ExploitProbeKind"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/oci_breakout_oracle_invariants.rs"
+targets = ["crates/elysian-oci-oracle/src/lib.rs"]
+symbols = ["isolation", "kani_proofs"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/oci_zfs_containment_invariants.rs"
+targets = ["crates/elysian-oci-containment/src/lib.rs"]
+symbols = ["ContainmentError", "dataset"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/omnivoice_invariants.rs"
+targets = ["crates/elysian-ai-copilot/src/lib.rs"]
+symbols = ["accessibility", "inference"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/qwen3_tts_invariants.rs"
+targets = ["crates/elysian-ai-copilot/src/lib.rs"]
+symbols = ["accessibility", "inference"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/rdma_nvirt_oracle_invariants.rs"
+targets = ["crates/elysian-rdma-nvirt-oracle/src/lib.rs"]
+symbols = ["kani_proofs", "loom_tests"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/relibc_ldso_invariants.rs"
+targets = ["crates/elysian-relibc/src/lib.rs"]
+symbols = ["alloc_hook", "conformance"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/rtm_fuzz_promoter_invariants.rs"
+targets = ["crates/elysian-rtm-fuzz/src/lib.rs"]
+symbols = ["corpus", "elysiatrace"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/skydive_a11y_invariants.rs"
+targets = ["crates/elysian-skydive-a11y/src/lib.rs"]
+symbols = ["focus_tree", "kani_proofs"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/tts_bench_policy_invariants.rs"
+targets = ["crates/elysian-ai-copilot/src/lib.rs"]
+symbols = ["accessibility", "inference"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/vbs_compat_profile_invariants.rs"
+targets = ["crates/elysian-compat-vbs/src/lib.rs"]
+symbols = ["binary_compat", "vbs_profile"]
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/verus/zswap_mglru_oracle_invariants.rs"
+targets = ["crates/elysian-zswap-oracle/src/lib.rs"]
+symbols = ["chaos", "kani_proofs"]
+binding = "model-bound"
