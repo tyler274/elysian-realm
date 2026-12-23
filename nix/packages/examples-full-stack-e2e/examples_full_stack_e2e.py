@@ -72,12 +72,12 @@ def parse_utf16le_efivar(raw_bytes: bytes) -> str:
 
 
 def check_loader_identity(loader_info: str) -> tuple[bool, str]:
-    """Validate `LoaderInfo` identifies PhiLia093 (including upstream 0.0.31 string)."""
+    """Strictly validate `LoaderInfo` reports `PhiLia093` and never legacy naming."""
     cleaned = loader_info.strip()
-    if re.match(r"^PhiLia093\b", cleaned, re.IGNORECASE):
+    if re.search(r"\bsprout\b", cleaned, re.IGNORECASE):
+        return False, f"legacy loader name rejected: {cleaned!r}"
+    if re.match(r"^PhiLia093\b", cleaned):
         return True, f"exact ({cleaned})"
-    if re.match(r"^Sprout\s+\d+\.\d+", cleaned):
-        return True, f"upstream-philia093-0.0.31-compat ({cleaned})"
     return False, f"unexpected LoaderInfo: {cleaned!r}"
 
 
@@ -124,12 +124,14 @@ def parse_zfs_health(zpool_status_x: str, snapshots_out: str, prefix: str = "ely
 
 
 def parse_elysia_boot_serial(serial_text: str) -> tuple[bool, list[str]]:
-    """Verify Elysia EFI banner and `ELYSIA_NIXOS_SMOKE_PASS` appear on serial."""
+    """Verify Elysia EFI banner, `ELYSIA_NIXOS_SMOKE_PASS`, and `ELYSIA_EXIT=0` appear on serial."""
     issues: list[str] = []
     if not re.search(r"\[elysia-uefi\]|Elysia\s+x86_64", serial_text, re.IGNORECASE):
         issues.append("missing Elysia boot banner on serial")
     if "ELYSIA_NIXOS_SMOKE_PASS" not in serial_text:
-        issues.append("missing ELYSIAN/ELYSIA_NIXOS_SMOKE_PASS marker on serial")
+        issues.append("missing ELYSIA_NIXOS_SMOKE_PASS marker on serial")
+    if "ELYSIA_EXIT=0" not in serial_text:
+        issues.append("missing ELYSIA_EXIT=0 marker on serial")
     return (len(issues) == 0), issues
 
 
@@ -445,22 +447,111 @@ def _build_qemu_argv(
 def _provision_rpool_image(
     *,
     work_dir: Path,
-    seed_squashfs: Path,
-    kernel: Path,
-    initrd: Path,
+    live_iso_dir: Path,
+    desktop_seed: Path,
+    ovmf_code: Path,
+    ovmf_vars: Path,
     rpool_img: Path,
     toplevel: str,
-    timeout_s: float = 180.0,
+    timeout_s: float = 360.0,
 ) -> None:
     """Create a real ZFS `rpool` disk image inside an ephemeral KVM guest."""
-    with rpool_img.open("wb") as fh:
-        fh.truncate(12 * 1024 * 1024 * 1024)
-    # Build minimal provisioning initrd script not required when booting via kernel+initrd
-    # with rd.break or custom script; run via existing live_bringup helper when available.
-    raise RuntimeError(
-        "ZFS rpool image provisioning requires --rpool-image or --desktop-seed-iso "
-        "(see nix/examples/README.md)"
-    )
+    isos = sorted(live_iso_dir.glob("*.iso"))
+    if not isos:
+        raise RuntimeError(f"No *.iso found in --live-iso-dir {live_iso_dir}")
+    iso_path = isos[0]
+    rpool_img.parent.mkdir(parents=True, exist_ok=True)
+    tmp_img = rpool_img.with_suffix(".raw.tmp")
+    with tmp_img.open("wb") as fh:
+        fh.truncate(14 * 1024 * 1024 * 1024)
+    ovars = work_dir / "prov-OVMF_VARS.fd"
+    shutil.copyfile(ovmf_vars, ovars)
+    argv = [
+        "qemu-system-x86_64",
+        "-M",
+        "q35",
+        "-accel",
+        "kvm",
+        "-cpu",
+        "host",
+        "-smp",
+        "4",
+        "-m",
+        "4096",
+        "-display",
+        "none",
+        "-serial",
+        "stdio",
+        "-no-reboot",
+        "-drive",
+        f"if=pflash,format=raw,readonly=on,file={ovmf_code}",
+        "-drive",
+        f"if=pflash,format=raw,file={ovars}",
+        "-drive",
+        f"if=none,id=cd,format=raw,readonly=on,file={iso_path}",
+        "-device",
+        "virtio-blk-pci,drive=cd,bootindex=1",
+        "-drive",
+        f"if=none,id=tgt,format=raw,file={tmp_img}",
+        "-device",
+        "virtio-blk-pci,drive=tgt",
+        "-drive",
+        f"if=none,id=seed,format=raw,readonly=on,file={desktop_seed}",
+        "-device",
+        "virtio-blk-pci,drive=seed",
+    ]
+    con = lb.QemuConsole(argv, work_dir / "prov-serial.log", [])
+    try:
+        con.start()
+        con.wait_for(r"(?:nixos|root)@elysian-live[^\n]*[\$#]", timeout_s=180.0, label="live-prompt")
+        con.send_line("sudo -i")
+        con.wait_for(r"root@elysian-live[^\n]*#", timeout_s=30.0, label="root-prompt")
+        con.run_cmd(
+            f"""set -euo pipefail
+udevadm settle || true
+sleep 2
+for d in /dev/vda /dev/vdb /dev/vdc; do
+  sz=$(blockdev --getsize64 "$d" 2>/dev/null || echo 0)
+  if [ "$sz" -gt 10000000000 ]; then TGT="$d"; fi
+  if blkid "$d" 2>/dev/null | grep -q squashfs; then SEED="$d"; fi
+done
+wipefs -af "$TGT"
+sgdisk -Z "$TGT"
+sgdisk -n 1:2048:0 -t 1:bf00 -c 1:ELYSIAN_RPOOL "$TGT"
+partprobe "$TGT" || true
+udevadm settle || true
+sleep 2
+zpool create -f -o ashift=12 -o cachefile=none -O mountpoint=none -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl rpool "${{TGT}}1"
+zfs create -o mountpoint=legacy rpool/nixos
+zfs create -o mountpoint=legacy rpool/nixos/root
+zfs create -o mountpoint=legacy rpool/nixos/nix
+zfs create -o mountpoint=legacy rpool/nixos/var
+zfs create -o mountpoint=legacy rpool/nixos/home
+mkdir -p /mnt /seed
+mount -t zfs rpool/nixos/root /mnt
+mkdir -p /mnt/nix /mnt/var /mnt/home /mnt/boot /mnt/etc
+mount -t zfs rpool/nixos/nix /mnt/nix
+mount -t zfs rpool/nixos/var /mnt/var
+mount -t zfs rpool/nixos/home /mnt/home
+mkdir -p /mnt/nix/store /mnt/nix/var/nix/profiles
+mount -t squashfs -o ro "$SEED" /seed
+cp -a /seed/store/. /mnt/nix/store/
+ln -sfn {toplevel} /mnt/nix/var/nix/profiles/system
+touch /mnt/etc/NIXOS
+zfs snapshot -r rpool/nixos/root@elysian-rebuild-gen-1-initial
+umount /seed
+umount /mnt/home /mnt/var /mnt/nix /mnt
+zpool sync rpool
+zpool export rpool
+""",
+            timeout_s=timeout_s,
+            label="provision-rpool",
+        )
+        tmp_img.replace(rpool_img)
+    finally:
+        con.poweroff_and_wait(timeout_s=10.0)
+        if tmp_img.exists():
+            tmp_img.unlink(missing_ok=True)
 
 
 def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
@@ -499,9 +590,27 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
         shutil.copyfile(args.elysia_rootfs_combined, elysia_combined)
         elysia_combined.chmod(0o644)
 
-        rpool_img = Path(args.rpool_image) if args.rpool_image else None
-        if rpool_img is None:
-            raise RuntimeError("Missing --rpool-image (pre-provisioned ZFS rpool raw image)")
+        if args.rpool_image:
+            rpool_img = Path(args.rpool_image)
+        else:
+            if not args.live_iso_dir or not args.desktop_seed:
+                raise RuntimeError("Cold rpool provisioning requires --live-iso-dir and --desktop-seed")
+            cache_root = Path(args.cache_dir) if args.cache_dir else (Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "elysian-e2e")
+            cache_key = args.cache_key or "nocache"
+            rpool_img = cache_root / f"rpool-{cache_key}.raw"
+            if not rpool_img.is_file():
+                print(f"[provision] creating cold ZFS rpool image at {rpool_img}", flush=True)
+                _provision_rpool_image(
+                    work_dir=work,
+                    live_iso_dir=Path(args.live_iso_dir),
+                    desktop_seed=Path(args.desktop_seed),
+                    ovmf_code=Path(args.ovmf_code),
+                    ovmf_vars=Path(args.ovmf_vars),
+                    rpool_img=rpool_img,
+                    toplevel=args.desktop_toplevel,
+                )
+            else:
+                print(f"[provision] reusing cached rpool image {rpool_img}", flush=True)
 
         # Boot 1: PhiLia093 -> NixOS desktop
         tpm1 = lb.SwtpmProc("swtpm", work / "tpm1")
@@ -646,11 +755,11 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
             con2.start()
             deadline = time.monotonic() + min(args.timeout, 90.0)
             while time.monotonic() < deadline:
-                if "ELYSIA_NIXOS_SMOKE_PASS" in con2.text_since(0):
+                if "ELYSIA_EXIT=0" in con2.text_since(0):
                     break
                 time.sleep(0.5)
             el_ok, el_issues = parse_elysia_boot_serial(con2.text_since(0))
-            _record(checks, "elysia-kernel-boot", el_ok, "Elysia banner + ELYSIAN smoke pass" if el_ok else "; ".join(el_issues))
+            _record(checks, "elysia-kernel-boot", el_ok, "Elysia banner + ELYSIA_NIXOS_SMOKE_PASS + ELYSIA_EXIT=0" if el_ok else "; ".join(el_issues))
         finally:
             con2.poweroff_and_wait(timeout_s=5.0)
             tpm2.stop()
@@ -679,6 +788,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--desktop-kernel-params", required=True)
     ap.add_argument("--desktop-closure", required=True)
     ap.add_argument("--uki-stub", default=None)
+    ap.add_argument("--desktop-seed", default=None)
+    ap.add_argument("--live-iso-dir", default=None)
+    ap.add_argument("--cache-key", default=None)
+    ap.add_argument("--cache-dir", default=None)
     ap.add_argument("--rpool-image", default=None)
     ap.add_argument("--ovmf-code", default=os.environ.get("OVMF_CODE_PATH"))
     ap.add_argument("--ovmf-vars", default=os.environ.get("OVMF_VARS_PATH"))

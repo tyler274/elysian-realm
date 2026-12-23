@@ -4,11 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       rpool_image:
-        description: "Path to pre-provisioned ZFS rpool raw image (cold auto-provisioning lands in DAB-777)"
+        description: "Optional pre-provisioned ZFS rpool raw image (omitted uses cold KVM auto-provisioning)"
         required: false
         type: string
   schedule:
     - cron: "17 6 * * *"
+  pull_request:
+    paths:
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/examples/**"
+      - "nix/modules/**"
+      - "nix/packages/examples-full-stack-e2e/**"
+      - ".github/workflows/examples-e2e.yml"
 
 permissions:
   contents: read
@@ -19,6 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Free runner disk space for Nix closure and ephemeral VM images
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
       - uses: DeterminateSystems/nix-installer-action@v16
       - uses: DeterminateSystems/magic-nix-cache-action@v9
       - name: Require /dev/kvm (fail loudly if unavailable)
@@ -35,12 +47,14 @@ jobs:
         run: |
           nix eval .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath
           nix eval .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath
-      - name: Run full-stack boot E2E (--fast)
+      - name: Run full-stack boot E2E (--fast, cold rpool provisioning by default)
+        env:
+          RPOOL_IMAGE: ${{ inputs.rpool_image }}
         run: |
           mkdir -p results
           extra_args=()
-          if [ -n "${{ inputs.rpool_image }}" ]; then
-            extra_args+=(--rpool-image "${{ inputs.rpool_image }}")
+          if [ -n "${RPOOL_IMAGE:-}" ]; then
+            extra_args+=(--rpool-image "${RPOOL_IMAGE}")
           fi
           nix run .#elysian-examples-full-stack-e2e -- --fast --results results "${extra_args[@]}"
       - name: Upload E2E results and screenshots

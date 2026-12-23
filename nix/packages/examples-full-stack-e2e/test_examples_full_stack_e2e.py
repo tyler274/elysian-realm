@@ -26,9 +26,9 @@ class TestExamplesFullStackE2E(unittest.TestCase):
         self.assertEqual(mod.parse_utf16le_efivar(raw), "PhiLia093 0.0.32")
         ok, _ = mod.check_loader_identity("PhiLia093 0.0.32")
         self.assertTrue(ok)
-        ok_compat, detail = mod.check_loader_identity("Sprout 0.0.31")
-        self.assertTrue(ok_compat)
-        self.assertIn("compat", detail)
+        ok_legacy, detail = mod.check_loader_identity("Sprout 0.0.31")
+        self.assertFalse(ok_legacy)
+        self.assertIn("legacy", detail)
         ok_bad, _ = mod.check_loader_identity("systemd-boot 257")
         self.assertFalse(ok_bad)
 
@@ -78,9 +78,13 @@ class TestExamplesFullStackE2E(unittest.TestCase):
         self.assertFalse(ok_bad)
 
         el_ok, el_issues = mod.parse_elysia_boot_serial(
-            "[elysia-uefi] Elysia x86_64 UEFI EFI-stub starting\nELYSIA_NIXOS_SMOKE_PASS\n"
+            "[elysia-uefi] Elysia x86_64 UEFI EFI-stub starting\nELYSIA_NIXOS_SMOKE_PASS\nELYSIA_EXIT=0\n"
         )
         self.assertTrue(el_ok, el_issues)
+        el_missing_exit, _ = mod.parse_elysia_boot_serial(
+            "[elysia-uefi] Elysia x86_64 UEFI EFI-stub starting\nELYSIA_NIXOS_SMOKE_PASS\n"
+        )
+        self.assertFalse(el_missing_exit)
         el_bad, _ = mod.parse_elysia_boot_serial("Linux version 6.12\n")
         self.assertFalse(el_bad)
 

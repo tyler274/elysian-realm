@@ -129,7 +129,7 @@ nix run .#elysian-examples-full-stack-e2e -- --results /tmp/w49a-results
 - `nix/packages/live-usb-oracle/`: QEMU + OVMF Live-USB and installer oracle
 - `nix/packages/zfs-provision/`: reference Python ZFS provisioner & unit tests
 - `nix/packages/sandbox/`: Firecracker/QEMU/ZTS/hardware oracle tooling
-- `nix/tests/cyrene-sprout-eval.nix`: PhiLia093 NixOS evaluation & OVMF tests
+- `nix/tests/cyrene-philia093-eval.nix`: PhiLia093 NixOS evaluation & OVMF tests
 
 ## Development
 

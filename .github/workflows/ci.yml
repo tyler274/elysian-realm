@@ -54,21 +54,15 @@ jobs:
       - run: python3 -W error -B -m unittest discover -s nix/packages/elysian-oracles -p 'test_*.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/packages/hw-oracles -p 'test_*.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/packages/examples-full-stack-e2e -p 'test_*.py' -v
-      - name: Enforce zero legacy branding refs on migrated paths
+      - name: Enforce zero stale-brand refs across tracked files
         run: |
-          ./scripts/check-no-curie-refs.sh --strict \
-            nix/packages/elysian-sandbox \
-            nix/packages/elysian-oracles \
-            nix/packages/hw-oracles \
-            nix/packages/live-usb-oracle \
-            nix/packages/zfs-provision \
-            flake.nix \
-            src \
-            nix/tests
+          ./scripts/check-no-stale-brand-refs.sh --self-test
+          ./scripts/check-no-stale-brand-refs.sh
       - name: Check proof-to-code manifest, drift, and repo ownership
         run: |
           python3 -W error -B scripts/test_check_proof_drift.py -v
           python3 -W error -B scripts/check-proof-drift.py
+          python3 -W error -B scripts/test_check_repo_ownership.py -v
           python3 -W error -B scripts/check-repo-ownership.py
 
   miri:

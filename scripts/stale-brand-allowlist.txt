@@ -1,0 +1,50 @@
+# Exact per-file stale-brand allowlist (ZERO directory globs).
+# Shrink-only: MAX_ALLOWLIST_ENTRIES in scripts/check-no-stale-brand-refs.sh is pinned to this exact count.
+# Permitted reasons: upstream attribution, deprecated compat alias, historical changelog entry, historical rename-plan doc.
+
+.github/workflows/zfs-torture.yml # deprecated compat alias
+README.md # upstream attribution
+docs/book/src/ch03-boot-and-handoff.md # upstream attribution
+docs/runbooks/rpool-dualboot-migration.md # upstream attribution
+docs/security/eac-v2-enrollment-dossier.md # upstream attribution
+flake.nix # deprecated compat alias
+mirrors.toml # historical rename-plan doc
+nix/modules/elysia-dualboot.nix # deprecated compat alias
+nix/modules/philia093.nix # deprecated compat alias
+nix/packages/cyrene-bootnext-preflight/elysian_cyrene_bootnext_preflight.py # deprecated compat alias
+nix/packages/cyrene-vm-e2e-soak/elysian_cyrene_vm_e2e_soak.py # deprecated compat alias
+nix/packages/elysian-sandbox/cyrene_stage0_preflight.py # deprecated compat alias
+nix/packages/elysian-sandbox/cyrene_stage1_preflight.py # deprecated compat alias
+nix/packages/elysian-sandbox/elysian_cyrene_vm_e2e.py # deprecated compat alias
+nix/packages/elysian-sandbox/elysian_stage1_oracle.py # deprecated compat alias
+nix/packages/elysian-sandbox/stage0-preflight.nix # deprecated compat alias
+nix/packages/elysian-sandbox/stage1-oracle.nix # deprecated compat alias
+nix/packages/elysian-sandbox/stage1-preflight.nix # deprecated compat alias
+nix/packages/elysian-sandbox/test_cyrene_vm_e2e.py # deprecated compat alias
+nix/packages/elysian-sandbox/test_stage0_preflight.py # deprecated compat alias
+nix/packages/elysian-sandbox/test_stage1_oracle.py # deprecated compat alias
+nix/packages/examples-full-stack-e2e/examples_full_stack_e2e.py # deprecated compat alias
+nix/packages/examples-full-stack-e2e/test_examples_full_stack_e2e.py # deprecated compat alias
+nix/packages/hw-oracles/elysian_cyrene_preflight.py # deprecated compat alias
+nix/packages/hw-oracles/test_cyrene_preflight.py # deprecated compat alias
+nix/packages/live-usb-oracle/elysian_live_usb_oracle.py # deprecated compat alias
+nix/packages/philia-rebuild-oracle/philia_rebuild_oracle.py # deprecated compat alias
+nix/packages/philia-rebuild-oracle/test_philia_rebuild_oracle.py # deprecated compat alias
+nix/packages/recovery-chaos-e2e/recovery_chaos_e2e.py # deprecated compat alias
+nix/packages/rpool-dualboot-gate/elysian_rpool_dualboot_gate.py # deprecated compat alias
+nix/packages/rpool-dualboot-gate/test_rpool_dualboot_gate.py # deprecated compat alias
+nix/packages/zfs-provision/provisioner.py # deprecated compat alias
+nix/packages/zfs-provision/test_provisioner.py # deprecated compat alias
+nix/profiles/workstations/cyrene/default.nix # deprecated compat alias
+nix/profiles/workstations/cyrene/philia093.nix # deprecated compat alias
+nix/profiles/workstations/surface-arm64/default.nix # deprecated compat alias
+nix/tests/cyrene-philia093-eval.nix # deprecated compat alias
+nix/tests/cyrene-philia093-ovmf.py # deprecated compat alias
+nix/tests/live_usb_zfs_harness.py # deprecated compat alias
+nix/tests/test_cyrene_philia093_ovmf.py # deprecated compat alias
+src/cli.rs # deprecated compat alias
+src/install.rs # deprecated compat alias
+src/lib.rs # deprecated compat alias
+src/live_ai/mcp_offline.rs # deprecated compat alias
+src/profiles.rs # deprecated compat alias
+src/provision.rs # deprecated compat alias

@@ -243,7 +243,7 @@ let
     export CYRENE_SPROUT_STATIC_JSON="''${CYRENE_SPROUT_STATIC_JSON:-${evalCheck}/sprout-nixos-static.json}"
     export OVMF_CODE_PATH="''${OVMF_CODE_PATH:-${pkgs.OVMFFull.fd}/FV/OVMF_CODE.fd}"
     export OVMF_VARS_PATH="''${OVMF_VARS_PATH:-${pkgs.OVMFFull.fd}/FV/OVMF_VARS.fd}"
-    exec ${pkgs.python3}/bin/python3 -B ${./cyrene-sprout-ovmf.py} "$@"
+    exec ${pkgs.python3}/bin/python3 -B ${./cyrene-philia093-ovmf.py} "$@"
   '';
 in
 {
