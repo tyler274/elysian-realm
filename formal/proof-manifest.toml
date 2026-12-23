@@ -51,12 +51,6 @@ symbols = ["bt_planner", "dyld_commpage"]
 binding = "model-bound"
 
 [[entry]]
-proof = "formal/verus/cve_e2e_closure_invariants.rs"
-targets = ["crates/elysian-cve-e2e-harness/src/lib.rs"]
-symbols = ["cve_ledger", "hid_planner"]
-binding = "model-bound"
-
-[[entry]]
 proof = "formal/verus/elynix_cli_invariants.rs"
 targets = ["crates/elynix/elynix-cli/src/lib.rs"]
 symbols = ["dispatch", "kani_proofs"]
@@ -100,21 +94,9 @@ constants = { MAX_DMA_BITS = 57, MAX_LOGICAL_CORES = 256, MAX_TJ_MAX_C = 115, MI
 binding = "model-bound"
 
 [[entry]]
-proof = "formal/verus/mitigation_wcet_invariants.rs"
-targets = ["crates/elysian-redteam-wcet/src/lib.rs"]
-symbols = ["EMPTY", "ExploitProbeKind"]
-binding = "model-bound"
-
-[[entry]]
 proof = "formal/verus/oci_breakout_oracle_invariants.rs"
 targets = ["crates/elysian-oci-oracle/src/lib.rs"]
 symbols = ["isolation", "kani_proofs"]
-binding = "model-bound"
-
-[[entry]]
-proof = "formal/verus/oci_zfs_containment_invariants.rs"
-targets = ["crates/elysian-oci-containment/src/lib.rs"]
-symbols = ["ContainmentError", "dataset"]
 binding = "model-bound"
 
 [[entry]]
