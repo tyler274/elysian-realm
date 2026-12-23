@@ -20,21 +20,15 @@ import sys
 from pathlib import Path
 
 # Shrink-only ceiling. Lower this number whenever a migration PR removes crates.
-MAX_LEGACY_KERNEL_CRATES = 8
+MAX_LEGACY_KERNEL_CRATES = 2
 
 # Explicit allowlist of legacy kernel-domain crates awaiting migration (48B/48C).
 LEGACY_KERNEL_CRATES: frozenset[str] = frozenset(
     {
         # Batch 48B (migrating to tyler274/Elysia under DAB-770)
         # Batch 48C (remaining legacy kernel-domain crates)
-        "elysian-asym-assurance",
-        "elysian-compat-vbs",
         "elysian-darwin-metal-bridge",
         "elysian-media-drm",
-        "elysian-net74-oracle",
-        "elysian-power-cat-oracle",
-        "elysian-rdma-nvirt-oracle",
-        "elysian-vmm-cow-oracle",
     }
 )
 
