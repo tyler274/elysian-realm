@@ -64,6 +64,11 @@ jobs:
             flake.nix \
             src \
             nix/tests
+      - name: Check proof-to-code manifest, drift, and repo ownership
+        run: |
+          python3 -W error -B scripts/test_check_proof_drift.py -v
+          python3 -W error -B scripts/check-proof-drift.py
+          python3 -W error -B scripts/check-repo-ownership.py
 
   miri:
     name: Miri (Tree Borrows)

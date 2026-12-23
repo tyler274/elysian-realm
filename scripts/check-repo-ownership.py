@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Enforce repository ownership boundaries for crates in elysian-realm (DAB-769).
+
+All kernel, bootloader, linker, and allocator specs and proofs belong in their
+owning repository alongside the implementation code (for example Elysia,
+PhiLia093, ElyLD, or ElyMalloc).
+
+This check maintains a shrink-only allowlist of the 18 legacy kernel-domain
+crates still awaiting migration to their owning repositories in waves 48B/48C.
+It fails CI if:
+1. The legacy allowlist grows above ``MAX_LEGACY_KERNEL_CRATES``.
+2. Any new unclassified crate is added under ``crates/``.
+3. A migrated legacy crate was deleted without shrinking ``LEGACY_KERNEL_CRATES``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+# Shrink-only ceiling. Lower this number whenever a migration PR removes crates.
+MAX_LEGACY_KERNEL_CRATES = 18
+
+# Explicit allowlist of legacy kernel-domain crates awaiting migration (48B/48C).
+LEGACY_KERNEL_CRATES: frozenset[str] = frozenset(
+    {
+        # Batch 48B (migrating to tyler274/Elysia under DAB-770)
+        "elysian-cyrene-av-stack",
+        "elysian-ebpf74-verifier",
+        "elysian-hvci-gmet-proofs",
+        "elysian-uring74-dmabuf",
+        "elysian-zswap-crypto-proofs",
+        "elysian-zswap-oracle",
+        # Batch 48C (remaining legacy kernel-domain crates)
+        "elysian-asym-assurance",
+        "elysian-compat-vbs",
+        "elysian-cve-e2e-harness",
+        "elysian-darwin-metal-bridge",
+        "elysian-media-drm",
+        "elysian-net74-oracle",
+        "elysian-oci-containment",
+        "elysian-power-cat-oracle",
+        "elysian-rdma-nvirt-oracle",
+        "elysian-redteam-wcet",
+        "elysian-rt-exec",
+        "elysian-vmm-cow-oracle",
+    }
+)
+
+# Umbrella, userspace, tooling, GPU, packaging, and documentation crates owned here.
+ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
+    {
+        "elynix",
+        "elynix-cargo-cas",
+        "elysian-ai-copilot",
+        "elysian-book-citations",
+        "elysian-browser-compat-oracle",
+        "elysian-bt-macho",
+        "elysian-cuda-p2p-oracle",
+        "elysian-cuda-vk",
+        "elysian-cuda-vk-core",
+        "elysian-gpu-compat-oracle",
+        "elysian-gpu-conformance",
+        "elysian-hw-profiles",
+        "elysian-install-gui",
+        "elysian-media-verify",
+        "elysian-oci-oracle",
+        "elysian-proof-referee",
+        "elysian-recovery-ctl",
+        "elysian-relibc",
+        "elysian-relibc-verify",
+        "elysian-rtm-fuzz",
+        "elysian-sandbox-policy",
+        "elysian-skydive-a11y",
+        "elysian-stage4-bench",
+        "elysian-vk-hw-accel",
+        "elysian-vodka-check",
+        "elysian-zpool-compat",
+    }
+)
+
+
+def check_ownership(
+    repo_root: Path,
+    *,
+    legacy: frozenset[str] = LEGACY_KERNEL_CRATES,
+    allowed: frozenset[str] = ALLOWED_REALM_CRATES,
+    max_legacy: int = MAX_LEGACY_KERNEL_CRATES,
+) -> tuple[list[str], dict[str, int]]:
+    """Validate crates/ ownership boundaries. Returns (errors, stats)."""
+    errors: list[str] = []
+    stats = {
+        "crates_on_disk": 0,
+        "legacy_remaining": 0,
+        "max_legacy": max_legacy,
+    }
+
+    overlap = sorted(legacy & allowed)
+    if overlap:
+        errors.append(f"crates listed in both legacy and allowed sets: {overlap}")
+
+    if len(legacy) > max_legacy:
+        errors.append(
+            f"LEGACY_KERNEL_CRATES size {len(legacy)} exceeds shrink-only ceiling {max_legacy}"
+        )
+
+    crates_dir = repo_root / "crates"
+    if not crates_dir.is_dir():
+        return ([f"missing crates/ directory under {repo_root}"], stats)
+
+    on_disk = {
+        p.name
+        for p in crates_dir.iterdir()
+        if p.is_dir() and (p / "Cargo.toml").is_file()
+    }
+    # Handle nested workspace dirs like crates/elynix that may hold sub-crates without root Cargo.toml.
+    for p in crates_dir.iterdir():
+        if p.is_dir() and not p.name.startswith("."):
+            on_disk.add(p.name)
+
+    stats["crates_on_disk"] = len(on_disk)
+    legacy_present = on_disk & legacy
+    stats["legacy_remaining"] = len(legacy_present)
+
+    unknown = sorted(on_disk - legacy - allowed)
+    if unknown:
+        errors.append(
+            "unclassified crate(s) in elysian-realm/crates/ (kernel-domain crates belong in "
+            f"their owning repo such as Elysia, PhiLia093, ElyLD, or ElyMalloc): {unknown}"
+        )
+
+    stale_legacy = sorted(legacy - on_disk)
+    if stale_legacy:
+        errors.append(
+            "migrated legacy crate(s) removed from disk; shrink LEGACY_KERNEL_CRATES and "
+            f"MAX_LEGACY_KERNEL_CRATES accordingly: {stale_legacy}"
+        )
+
+    return errors, stats
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check elysian-realm crate ownership boundaries.")
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent,
+        help="Repository root directory.",
+    )
+    args = parser.parse_args(argv)
+    errors, stats = check_ownership(args.repo_root.resolve())
+    if errors:
+        for err in errors:
+            print(f"ERROR: {err}", file=sys.stderr)
+        print(
+            f"repo-ownership: FAILED ({len(errors)} error(s), "
+            f"crates={stats['crates_on_disk']}, legacy={stats['legacy_remaining']}/{stats['max_legacy']})",
+            file=sys.stderr,
+        )
+        return 1
+    print(
+        f"repo-ownership: OK (crates={stats['crates_on_disk']}, "
+        f"legacy_remaining={stats['legacy_remaining']}/{stats['max_legacy']})"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
