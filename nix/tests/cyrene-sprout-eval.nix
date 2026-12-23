@@ -33,7 +33,7 @@ let
       modules = [
         inputs.lanzaboote.nixosModules.lanzaboote
         philiaInput.nixosModules.sprout
-        ../modules/sprout.nix
+        ../modules/philia093.nix
         (
           { config, lib, ... }:
           {

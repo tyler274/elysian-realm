@@ -103,14 +103,29 @@ elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
   arguments are refused fail-closed.
 - **Deadlock-free swap**: ZVOL swap is refused by default; profiles default to
   Tier-0 `zswap` (`zstd`/`zsmalloc`) + Tier-1 encrypted raw/RAID1 swap.
-- **PhiLia093 opt-in gate**: `nix/modules/sprout.nix` defaults
+- **PhiLia093 opt-in gate**: `nix/modules/philia093.nix` defaults
   `elysian.boot.usePhiLia093` (and its legacy `elysian.boot.useSprout`,
   `cyrene.boot.usePhiLia093`, and `cyrene.boot.useSprout` aliases) to `false`.
+
+## Examples
+
+Bootable NixOS example configurations live under [`nix/examples/`](nix/examples/README.md) and are exported from `nixosConfigurations`:
+
+- **`example-full-stack-desktop`**: `PhiLia093` (Secure Boot with VM-only test keys), dual-boot `Elysia` x86_64 EFI kernel menu entry, system-wide `ElyMalloc` allocator, `elysia-elyld-probe` (`ElyLD`), OpenZFS `rpool` with `elysian.zfs.rebuildSnapshots`, and branded KDE Plasma 6 Wayland with SDDM (`elysian` user).
+- **`elysian-live-usb`**: hybrid UEFI LiveUSB rescue/install ISO with `ElyMalloc`, `elysia-elyld-probe`, and the `Elysia` EFI demo binary staged at `/EFI/elysia/elysia-demo.efi`.
+
+```sh
+nix eval .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath
+nix eval .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath
+nix run .#elysian-examples-full-stack-e2e -- --results /tmp/w49a-results
+```
 
 ## Migrated Nix Definitions
 
 - `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias)
-- `nix/modules/sprout.nix`: portable PhiLia093 Boot-on-ZFS module (`elysian.boot.usePhiLia093` / `elysian.boot.philia093` + `cyrene.boot` and legacy `useSprout`/`sprout` aliases)
+- `nix/modules/philia093.nix`: portable PhiLia093 Boot-on-ZFS module (`elysian.boot.usePhiLia093` / `elysian.boot.philia093` + `cyrene.boot` and legacy `useSprout`/`sprout` aliases)
+- `nix/examples/example-full-stack-desktop.nix`: full-stack bootable NixOS desktop example (`PhiLia093` + `Elysia` + `ElyMalloc` + `ElyLD` + ZFS/KDE)
+- `nix/packages/examples-full-stack-e2e/`: automated QEMU/OVMF Secure Boot + `swtpm` + KVM boot E2E runner
 - `nix/packages/live-usb-oracle/`: QEMU + OVMF Live-USB and installer oracle
 - `nix/packages/zfs-provision/`: reference Python ZFS provisioner & unit tests
 - `nix/packages/sandbox/`: Firecracker/QEMU/ZTS/hardware oracle tooling

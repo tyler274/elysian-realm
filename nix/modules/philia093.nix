@@ -163,7 +163,7 @@ in
     # Explicitly disable Lanzaboote so only PhiLia093 owns `system.build.installBootLoader`.
     boot.lanzaboote.enable = lib.mkForce false;
 
-    boot.sprout = {
+    boot.philia093 = {
       enable = true;
       pkiBundle = philiaCfg.pkiBundle;
       configurationLimit = philiaCfg.configurationLimit;
@@ -173,8 +173,8 @@ in
       extraProfiles = philiaCfg.extraProfiles;
       settings = philiaCfg.settings;
     }
-    # Avoid nested `lib.mkIf` inside `boot.sprout` (which `PhiLia093` defines via
-    # `mkAliasOptionModule`), so raw `_type = "if"` values never reach option checks.
+    # Avoid nested `lib.mkIf` inside `boot.philia093` so raw `_type = "if"`
+    # values never reach option checks.
     // lib.optionalAttrs (philiaCfg.package != null) {
       package = philiaCfg.package;
     }

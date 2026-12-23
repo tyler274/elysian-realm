@@ -1,0 +1,52 @@
+name: Examples Boot E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      rpool_image:
+        description: "Path to pre-provisioned ZFS rpool raw image (cold auto-provisioning lands in DAB-777)"
+        required: false
+        type: string
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  examples-e2e-fast:
+    name: Full-stack bootable examples E2E (--fast, KVM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: DeterminateSystems/magic-nix-cache-action@v9
+      - name: Require /dev/kvm (fail loudly if unavailable)
+        run: |
+          if [ ! -e /dev/kvm ] || [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is missing or inaccessible on runner; refusing to skip KVM E2E" >&2
+            ls -la /dev/kvm 2>&1 || true
+            exit 1
+          fi
+      - name: Run unit tests for examples-full-stack-e2e driver
+        run: |
+          python3 -W error -B -m unittest discover -s nix/packages/examples-full-stack-e2e -p 'test_*.py' -v
+      - name: Evaluate example NixOS configurations
+        run: |
+          nix eval .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath
+          nix eval .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath
+      - name: Run full-stack boot E2E (--fast)
+        run: |
+          mkdir -p results
+          extra_args=()
+          if [ -n "${{ inputs.rpool_image }}" ]; then
+            extra_args+=(--rpool-image "${{ inputs.rpool_image }}")
+          fi
+          nix run .#elysian-examples-full-stack-e2e -- --fast --results results "${extra_args[@]}"
+      - name: Upload E2E results and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: examples-e2e-results
+          path: results/
+          if-no-files-found: warn

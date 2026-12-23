@@ -53,6 +53,7 @@ jobs:
               test_oci_oracle -v
       - run: python3 -W error -B -m unittest discover -s nix/packages/elysian-oracles -p 'test_*.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/packages/hw-oracles -p 'test_*.py' -v
+      - run: python3 -W error -B -m unittest discover -s nix/packages/examples-full-stack-e2e -p 'test_*.py' -v
       - name: Enforce zero legacy branding refs on migrated paths
         run: |
           ./scripts/check-no-curie-refs.sh --strict \
@@ -98,3 +99,14 @@ jobs:
           cargo kani --lib --harness 'tui::kani_proofs::' --solver cadical
           cargo kani --lib --harness 'ssh::kani_proofs::' --solver cadical
           cargo kani --lib --harness 'privilege::kani_proofs::' --solver cadical
+
+  examples-eval:
+    name: Nix example configurations eval
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: DeterminateSystems/magic-nix-cache-action@v9
+      - run: |
+          nix eval .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath
+          nix eval .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath
