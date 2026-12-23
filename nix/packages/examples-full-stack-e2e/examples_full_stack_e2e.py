@@ -376,6 +376,7 @@ def _build_qemu_argv(
     elysia_combined: Path,
     mem_mib: int = 4096,
     cpus: int = 4,
+    gpu_hostmem_bytes: int = 1073741824,
     watch: str | None = None,
 ) -> list[str]:
     argv = [
@@ -398,7 +399,7 @@ def _build_qemu_argv(
         "-no-reboot",
         *build_display_args(watch),
         "-device",
-        "virtio-gpu-pci,xres=1280,yres=800,max_hostmem=1073741824",
+        f"virtio-gpu-pci,xres=1280,yres=800,max_hostmem={gpu_hostmem_bytes}",
         "-device",
         "qemu-xhci,id=xhci",
         "-device",
@@ -718,6 +719,8 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
             tpm1.stop()
 
         # Boot 2: PhiLia093 -> Elysia x86_64 EFI kernel
+        # Give Boot 2 ample RAM + bounded GPU hostmem and retry once if OVMF
+        # emits zero serial bytes on nested-KVM CI runners.
         esp_elysia_dir = work / "esp-elysia"
         build_esp_tree(
             esp_elysia_dir,
@@ -734,35 +737,47 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
         esp_elysia_img = work / "esp-elysia.img"
         pack_gpt_fat32_esp(esp_elysia_dir, esp_elysia_img, work)
 
-        tpm2 = lb.SwtpmProc("swtpm", work / "tpm2")
-        tpm2.start()
-        vars2 = work / "OVMF_VARS.boot2.fd"
-        shutil.copyfile(enrolled_vars, vars2)
-        qmp2 = work / "qmp2.sock"
-        argv2 = _build_qemu_argv(
-            ovmf_code=Path(args.ovmf_code),
-            ovmf_vars=vars2,
-            tpm_sock=tpm2.sock_path,
-            qmp_sock=qmp2,
-            esp_img=esp_elysia_img,
-            rpool_img=None,
-            elysia_combined=elysia_combined,
-            mem_mib=1024,
-            cpus=2,
-        )
-        con2 = lb.QemuConsole(argv2, results_dir / "elysia-serial.log", [])
-        try:
-            con2.start()
-            deadline = time.monotonic() + min(args.timeout, 90.0)
-            while time.monotonic() < deadline:
-                if "ELYSIA_EXIT=0" in con2.text_since(0):
+        el_ok = False
+        el_issues: list[str] = []
+        for attempt in (1, 2):
+            tpm2 = lb.SwtpmProc("swtpm", work / f"tpm2-a{attempt}")
+            tpm2.start()
+            vars2 = work / f"OVMF_VARS.boot2-a{attempt}.fd"
+            shutil.copyfile(enrolled_vars, vars2)
+            qmp2 = work / f"qmp2-a{attempt}.sock"
+            argv2 = _build_qemu_argv(
+                ovmf_code=Path(args.ovmf_code),
+                ovmf_vars=vars2,
+                tpm_sock=tpm2.sock_path,
+                qmp_sock=qmp2,
+                esp_img=esp_elysia_img,
+                rpool_img=None,
+                elysia_combined=elysia_combined,
+                mem_mib=2048,
+                cpus=2,
+                gpu_hostmem_bytes=268435456,
+            )
+            con2 = lb.QemuConsole(argv2, results_dir / "elysia-serial.log", [])
+            try:
+                con2.start()
+                start_t = time.monotonic()
+                deadline = start_t + min(args.timeout, 90.0)
+                while time.monotonic() < deadline:
+                    txt = con2.text_since(0)
+                    if "ELYSIA_EXIT=0" in txt:
+                        break
+                    # If OVMF produces zero bytes for 35s, retry cleanly with fresh swtpm/vars.
+                    if attempt == 1 and not txt.strip() and (time.monotonic() - start_t) >= 35.0:
+                        print("[boot2] zero serial bytes after 35s; retrying once with fresh swtpm/OVMF_VARS", flush=True)
+                        break
+                    time.sleep(0.5)
+                el_ok, el_issues = parse_elysia_boot_serial(con2.text_since(0))
+                if el_ok or attempt == 2 or con2.text_since(0).strip():
                     break
-                time.sleep(0.5)
-            el_ok, el_issues = parse_elysia_boot_serial(con2.text_since(0))
-            _record(checks, "elysia-kernel-boot", el_ok, "Elysia banner + ELYSIA_NIXOS_SMOKE_PASS + ELYSIA_EXIT=0" if el_ok else "; ".join(el_issues))
-        finally:
-            con2.poweroff_and_wait(timeout_s=5.0)
-            tpm2.stop()
+            finally:
+                con2.poweroff_and_wait(timeout_s=5.0)
+                tpm2.stop()
+        _record(checks, "elysia-kernel-boot", el_ok, "Elysia banner + ELYSIA_NIXOS_SMOKE_PASS + ELYSIA_EXIT=0" if el_ok else "; ".join(el_issues))
 
     report = {
         "schema": SCHEMA,
