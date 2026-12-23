@@ -2,16 +2,13 @@ name: Examples Boot E2E
 
 on:
   workflow_dispatch:
+    inputs:
+      rpool_image:
+        description: "Path to pre-provisioned ZFS rpool raw image (cold auto-provisioning lands in DAB-777)"
+        required: false
+        type: string
   schedule:
     - cron: "17 6 * * *"
-  pull_request:
-    paths:
-      - "flake.nix"
-      - "flake.lock"
-      - "nix/examples/**"
-      - "nix/modules/**"
-      - "nix/packages/examples-full-stack-e2e/**"
-      - ".github/workflows/examples-e2e.yml"
 
 permissions:
   contents: read
@@ -41,7 +38,11 @@ jobs:
       - name: Run full-stack boot E2E (--fast)
         run: |
           mkdir -p results
-          nix run .#elysian-examples-full-stack-e2e -- --fast --results results
+          extra_args=()
+          if [ -n "${{ inputs.rpool_image }}" ]; then
+            extra_args+=(--rpool-image "${{ inputs.rpool_image }}")
+          fi
+          nix run .#elysian-examples-full-stack-e2e -- --fast --results results "${extra_args[@]}"
       - name: Upload E2E results and screenshots
         if: always()
         uses: actions/upload-artifact@v4
