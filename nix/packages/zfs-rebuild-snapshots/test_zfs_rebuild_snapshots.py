@@ -106,6 +106,16 @@ class ZfsRebuildSnapshotsTest(unittest.TestCase):
         self.assertEqual(recs[1].kind, "legacy-nixos")
         self.assertIsNone(recs[1].system)
 
+    def test_sanoid_snapshot_names_are_accepted(self) -> None:
+        name = "autosnap_2026-12-21_08:00:02_hourly"
+        raw = _tsv_row(f"rpool/nixos@{name}", 1700000000, 4096)
+        recs = zrs.parse_zfs_list_output(raw)
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(recs[0].snap_name, name)
+        self.assertEqual(recs[0].kind, "other")
+        _dataset, parsed = zrs.validate_snapshot_ref(f"rpool/nixos@{name}")
+        self.assertEqual(parsed, name)
+
     def test_exclude_datasets_filtering(self) -> None:
         excludes = ["rpool/nixos/var/cache", "rpool/nixos/var/tmp/"]
         self.assertTrue(zrs.is_dataset_excluded("rpool/nixos/var/cache", excludes))
