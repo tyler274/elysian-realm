@@ -41,6 +41,7 @@ jobs:
           chmod +x "$TMPBIN/cyrene-zfs-provision"
           PATH="$TMPBIN:$PATH" python3 -W error -B -m unittest discover -s nix/packages/live-usb-oracle -p 'test_*.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_live_usb_zfs_harness.py' -v
+      - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_zfs_rebuild_snapshot_activation.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_polkit_policy.py' -v
       - run: |
           PYTHONPATH=nix/packages/elysian-sandbox \
@@ -104,3 +105,25 @@ jobs:
       - run: |
           nix eval .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath
           nix eval .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath
+
+  zfs-rebuild-snapshot:
+    name: ZFS rebuild-snapshot activation integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: DeterminateSystems/magic-nix-cache-action@v9
+      # Renders the real activation snippet from the flake example and runs it
+      # in bash with a stub `zfs`, a sanoid pool, and no `sed`, like the PATH
+      # that NixOS gives activation scripts.
+      - name: Run the rendered snippet against a sanoid-style pool with no sed
+        run: |
+          python3 -W error -B nix/tests/zfs_rebuild_snapshot_activation.py \
+            --report-out "$RUNNER_TEMP/zfs-rebuild-snapshot.json"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zfs-rebuild-snapshot
+          path: ${{ runner.temp }}/zfs-rebuild-snapshot.json
+          if-no-files-found: ignore

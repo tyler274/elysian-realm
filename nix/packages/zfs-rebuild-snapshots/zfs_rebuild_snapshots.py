@@ -29,6 +29,10 @@ PRE_ROLLBACK_PREFIX = "pre-rollback"
 TIMESTAMP_FMT = "%Y%m%d-%H%M%S"
 
 _VALID_PREFIX_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+# Snapshot components may also carry ':'. Sanoid names (for example
+# `autosnap_2026-12-21_08:00:02_hourly`) use it to hold the time, and OpenZFS
+# accepts it, so reading the pool must not reject those snapshots.
+_VALID_SNAPSHOT_NAME_RE = re.compile(r"^[A-Za-z0-9._:-]+$")
 _VALID_DATASET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*(?:/[A-Za-z0-9][A-Za-z0-9._:-]*)*$")
 _TS_RE = r"\d{8}-\d{6}"
 _LEGACY_NIXOS_RE = re.compile(r"^nixos-(?:gen-(?P<gen>\d+)-)?(?P<rest>.*)$")
@@ -112,7 +116,7 @@ def validate_snapshot_ref(ref: str) -> tuple[str, str]:
         raise SnapshotError(f"invalid snapshot reference (expected dataset@name): {ref!r}")
     dataset, snap_name = ref.split("@", 1)
     validate_dataset_name(dataset)
-    if not snap_name or not _VALID_PREFIX_RE.fullmatch(snap_name):
+    if not snap_name or not _VALID_SNAPSHOT_NAME_RE.fullmatch(snap_name):
         raise SnapshotError(f"invalid snapshot name: {snap_name!r}")
     return dataset, snap_name
 

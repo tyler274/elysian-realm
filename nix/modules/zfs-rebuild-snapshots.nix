@@ -156,10 +156,15 @@ in
             gen_num=0
             if [ -L /nix/var/nix/profiles/system ]; then
               gen_link="$(readlink /nix/var/nix/profiles/system)"
-              gen_parsed="$(printf '%s' "$gen_link" | sed -n 's/.*system-\([0-9][0-9]*\)-link$/\1/p')"
-              if [ -n "$gen_parsed" ]; then
-                gen_num="$gen_parsed"
-              fi
+              # Parse the generation number with shell expansion only. The
+              # activation PATH has no sed, and adding one would be a new
+              # dependency for a single pattern match.
+              gen_parsed="''${gen_link##*system-}"
+              gen_parsed="''${gen_parsed%-link}"
+              case "$gen_parsed" in
+                "" | *[!0-9]*) ;;
+                *) gen_num="$gen_parsed" ;;
+              esac
             fi
             kernel_rel="$(uname -r 2>/dev/null || echo unknown)"
             # shellcheck disable=SC2086
