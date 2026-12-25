@@ -59,7 +59,9 @@ jobs:
         run: cargo build --release -p elysian-cuda-vk --target ${{ matrix.target }}
       - name: Run unit tests & ABI layout checks
         if: matrix.target != 'aarch64-unknown-linux-gnu'
-        run: cargo test -p elysian-cuda-vk -p elysian-cuda-vk-core --target ${{ matrix.target }}
+        run: |
+          cargo test --locked -p elysian-cuda-vk --lib --target ${{ matrix.target }}
+          cargo test --locked -p elysian-cuda-vk-core --target ${{ matrix.target }}
       - name: Verify ABI export tables
         if: matrix.lavapipe
         run: python3 crates/elysian-cuda-vk/tests/check_abi_exports.py
@@ -69,5 +71,6 @@ jobs:
           ELYSIAN_CUDA_VK_MODE: vulkan
           VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
         run: |
-          cargo test -p elysian-cuda-vk --test hw_gpu_cross_vendor -- --nocapture
-          cargo test -p elysian-cuda-vk --lib ml_runtime -- --nocapture
+          cargo test --locked -p elysian-cuda-vk --test c_abi_conformance -- --nocapture
+          cargo test --locked -p elysian-cuda-vk --test hw_gpu_cross_vendor -- --nocapture
+          cargo test --locked -p elysian-cuda-vk --lib ml_runtime -- --nocapture
