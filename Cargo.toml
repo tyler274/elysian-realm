@@ -34,6 +34,7 @@ members = [
     "crates/elysian-hsrforge-oracle",
     "crates/elysian-install-gui",
     "crates/elysian-llm-router",
+    "crates/elysian-nested-virt-oracle",
     "crates/elysian-onnx-cuda-conformance",
     "crates/elysian-pytorch-cuda-conformance",
     "crates/elysian-relibc",

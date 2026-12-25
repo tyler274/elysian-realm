@@ -868,6 +868,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-nested-virt-oracle"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-onnx-cuda-conformance"
 version = "0.1.0-alpha.1"
 dependencies = [
