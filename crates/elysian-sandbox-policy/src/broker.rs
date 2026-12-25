@@ -399,10 +399,10 @@ pub fn validate_api_route(route: &str) -> Result<(), BrokerError> {
         i += 1;
     }
 
-    // Block ungate and admin endpoints anywhere in the route.
-    if contains_ascii_ci(path, b"ungate")
-        || contains_ascii_ci(path, b"/admin")
-        || contains_ascii_ci(path, b"/internal/admin")
+    // Block ungate and admin endpoints anywhere in the route (including query strings).
+    if contains_ascii_ci(bytes, b"ungate")
+        || contains_ascii_ci(bytes, b"/admin")
+        || contains_ascii_ci(bytes, b"/internal/admin")
     {
         return Err(BrokerError::AdminRouteForbidden);
     }
@@ -641,7 +641,11 @@ pub fn scan_for_secrets(payload: &[u8]) -> Result<(), BrokerError> {
             }
             for marker in ACCESS_CODE_MARKERS {
                 if matches_prefix(payload, i, marker) {
-                    let tail = count_token_chars(payload, i + marker.len(), false);
+                    let mut val_start = i + marker.len();
+                    if matches!(payload.get(val_start), Some(b'"' | b'\'')) {
+                        val_start += 1;
+                    }
+                    let tail = count_token_chars(payload, val_start, false);
                     if tail >= 6 {
                         return Err(BrokerError::SecretDetected(SecretKind::AccessCode));
                     }
@@ -649,7 +653,11 @@ pub fn scan_for_secrets(payload: &[u8]) -> Result<(), BrokerError> {
             }
             for marker in SERIAL_MARKERS {
                 if matches_prefix(payload, i, marker) {
-                    let tail = count_token_chars(payload, i + marker.len(), false);
+                    let mut val_start = i + marker.len();
+                    if matches!(payload.get(val_start), Some(b'"' | b'\'')) {
+                        val_start += 1;
+                    }
+                    let tail = count_token_chars(payload, val_start, false);
                     if tail >= 8 {
                         return Err(BrokerError::SecretDetected(SecretKind::PersonalSerial));
                     }
@@ -1012,6 +1020,9 @@ mod tests {
             "/api/%75ngate",
             "/api/v1/pulls\n",
             "relative/path",
+            "/api/v1/proxy?target=/admin/users",
+            "/api/v1/call?service=ungate",
+            "/api/v1/call?next=/InTeRnAl/AdMiN/reset",
         ] {
             let mut r = ok;
             r.route = bad_route;
@@ -1108,10 +1119,24 @@ mod tests {
             Err(BrokerError::SecretDetected(SecretKind::AccessCode))
         );
 
+        let mut fake_code_quoted = String::from("BAMBU_ACCESS_CODE=");
+        fake_code_quoted.push_str("\"12345678\"");
+        assert_eq!(
+            scan_for_secrets(fake_code_quoted.as_bytes()),
+            Err(BrokerError::SecretDetected(SecretKind::AccessCode))
+        );
+
         let mut fake_serial = String::from("BAMBU_DEV_ID=");
         fake_serial.push_str("00M09A123456789");
         assert_eq!(
             scan_for_secrets(fake_serial.as_bytes()),
+            Err(BrokerError::SecretDetected(SecretKind::PersonalSerial))
+        );
+
+        let mut fake_serial_quoted = String::from("BAMBU_DEV_ID=");
+        fake_serial_quoted.push_str("\"00M09A123456789\"");
+        assert_eq!(
+            scan_for_secrets(fake_serial_quoted.as_bytes()),
             Err(BrokerError::SecretDetected(SecretKind::PersonalSerial))
         );
     }

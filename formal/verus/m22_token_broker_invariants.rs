@@ -196,3 +196,5 @@ pub proof fn lemma_audit_ring_append_strictly_bounded(len: usize, cap: usize)
 }
 
 } // verus!
+
+fn main() {}
