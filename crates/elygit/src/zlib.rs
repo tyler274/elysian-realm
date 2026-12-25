@@ -52,7 +52,7 @@ pub const fn validate_zlib_header(cmf: u8, flg: u8) -> Result<(), u8> {
         return Err(2);
     }
     let check = ((cmf as u16) << 8) | (flg as u16);
-    if check % 31 != 0 {
+    if !check.is_multiple_of(31) {
         return Err(3);
     }
     Ok(())
