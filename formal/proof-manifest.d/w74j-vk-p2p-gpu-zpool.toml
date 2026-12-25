@@ -1,0 +1,25 @@
+# Drop-in proof manifest entry for Wave 74 Track 74J (DAB-1301, DAB-1213).
+
+[[entry]]
+proof = "formal/verus/w74j_vk_p2p_gpu_zpool_invariants.rs"
+targets = [
+  "crates/elysian-gpu-conformance/src/spirv_val.rs",
+  "crates/elysian-gpu-conformance/src/cuda_sdk.rs",
+  "crates/elysian-gpu-conformance/src/vk_cts.rs",
+  "crates/elysian-gpu-conformance/src/igt_kms.rs",
+  "crates/elysian-cuda-p2p-oracle/src/p2p_dmabuf.rs",
+  "crates/elysian-gpu-compat-oracle/src/selector.rs",
+  "crates/elysian-zpool-compat/src/policy.rs",
+]
+symbols = [
+  "validate_spirv_module",
+  "validate_cuda_abi_compat",
+  "validate_push_constant_size",
+  "validate_kms_plane_bounds",
+  "validate_acs_p2p_isolation",
+  "plan_p2p_or_bounce",
+  "classify_gpu_tier",
+  "MountSafetyPolicy",
+]
+constants = { MAX_SPIRV_MINOR = 6, MAX_SPIRV_WORDS = 16777216, MIN_CUDA_MAJOR = 11, MAX_CUDA_MAJOR = 13, MAX_STATIC_SMEM_BYTES = 49152, MAX_DYNAMIC_SMEM_BYTES = 233472, MAX_DESCRIPTOR_BINDINGS = 1024, MAX_PUSH_CONSTANT_BYTES = 128, PCI_POISON_ID = 0xFFFF, PCI_INVALID_ID = 0x0000, P2P_PAGE_SIZE = 4096 }
+binding = "model-bound"

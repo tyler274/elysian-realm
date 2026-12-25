@@ -4,6 +4,21 @@
 pub const MAX_THREADS_PER_BLOCK: u32 = 1024;
 /// Default max static shared memory per block (48 KiB).
 pub const MAX_STATIC_SMEM_BYTES: u32 = 48 * 1024;
+/// Maximum opt-in dynamic shared memory per block (228 KiB, Ada/Hopper cap).
+pub const MAX_DYNAMIC_SMEM_BYTES: u32 = 228 * 1024;
+/// Oldest supported legacy CUDA major version.
+pub const MIN_CUDA_MAJOR: u16 = 11;
+/// Newest supported CUDA major version (`13.x`).
+pub const MAX_CUDA_MAJOR: u16 = 13;
+
+/// CUDA toolkit/driver ABI version pair (`major.minor`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CudaAbiVersion {
+    /// Major CUDA version (`11`, `12`, `13`).
+    pub major: u16,
+    /// Minor CUDA version.
+    pub minor: u16,
+}
 
 /// Errors returned by CUDA SDK conformance validators.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +31,37 @@ pub enum CudaSdkError {
     NonMonotonicEvent,
     /// Stream sequence violated FIFO order.
     StreamOrderViolation,
+    /// Compiled and runtime CUDA ABI versions drifted across an unsupported boundary.
+    AbiVersionDrift,
+}
+
+/// Validates CUDA `13.x` / legacy `11.x`-`12.x` ABI compatibility fail-closed.
+///
+/// Rejects unsupported major versions, runtime minor older than compiled minor
+/// within the same major, and cross-major jumps unless `major_bridge_enabled`.
+pub const fn validate_cuda_abi_compat(
+    compiled: CudaAbiVersion,
+    runtime: CudaAbiVersion,
+    major_bridge_enabled: bool,
+) -> Result<(), CudaSdkError> {
+    if compiled.major < MIN_CUDA_MAJOR
+        || compiled.major > MAX_CUDA_MAJOR
+        || runtime.major < MIN_CUDA_MAJOR
+        || runtime.major > MAX_CUDA_MAJOR
+    {
+        return Err(CudaSdkError::AbiVersionDrift);
+    }
+    if compiled.major == runtime.major {
+        if runtime.minor < compiled.minor {
+            return Err(CudaSdkError::AbiVersionDrift);
+        }
+        return Ok(());
+    }
+    if major_bridge_enabled && runtime.major > compiled.major {
+        Ok(())
+    } else {
+        Err(CudaSdkError::AbiVersionDrift)
+    }
 }
 
 /// Validates a CUDA kernel launch configuration.
@@ -91,6 +137,35 @@ mod tests {
         assert_eq!(
             validate_stream_fifo(2, 2),
             Err(CudaSdkError::StreamOrderViolation)
+        );
+        let c12 = CudaAbiVersion {
+            major: 12,
+            minor: 9,
+        };
+        let c13 = CudaAbiVersion {
+            major: 13,
+            minor: 1,
+        };
+        assert_eq!(validate_cuda_abi_compat(c12, c12, false), Ok(()));
+        assert_eq!(
+            validate_cuda_abi_compat(c12, c13, false),
+            Err(CudaSdkError::AbiVersionDrift)
+        );
+        assert_eq!(validate_cuda_abi_compat(c12, c13, true), Ok(()));
+        assert_eq!(
+            validate_cuda_abi_compat(c13, c12, true),
+            Err(CudaSdkError::AbiVersionDrift)
+        );
+        assert_eq!(
+            validate_cuda_abi_compat(
+                CudaAbiVersion {
+                    major: 10,
+                    minor: 2
+                },
+                c12,
+                true
+            ),
+            Err(CudaSdkError::AbiVersionDrift)
         );
     }
 }

@@ -1,6 +1,10 @@
 //! Pure-safe SPIR-V framing, SSA single-definition, structured CFG terminator,
 //! and `OpDecorate` target-ID validator.
 
+/// Maximum supported SPIR-V minor version (`1.6`).
+pub const MAX_SPIRV_MINOR: u32 = 6;
+/// Hard cap on SPIR-V module word count (64 MiB).
+pub const MAX_SPIRV_WORDS: usize = 16 * 1024 * 1024;
 /// SPIR-V magic word (`0x07230203`).
 pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 /// Opcode: `OpDecorate`.
@@ -41,6 +45,10 @@ pub enum SpirvValError {
     MissingTerminator,
     /// An instruction appeared after a terminator before the next `OpLabel` / `OpFunctionEnd`.
     CodeAfterTerminator,
+    /// Module exceeded [`MAX_SPIRV_WORDS`].
+    ModuleTooLarge,
+    /// `OpFunction` or `OpLabel` result ID is zero or `>= bound`.
+    InvalidResultId,
     /// An `OpFunction` was not closed with `OpFunctionEnd` or nested improperly.
     MalformedFunction,
 }
@@ -58,11 +66,15 @@ pub const fn validate_spirv_module(words: &[u32]) -> Result<(), SpirvValError> {
     if words.len() < 5 {
         return Err(SpirvValError::TooShort);
     }
+    if words.len() > MAX_SPIRV_WORDS {
+        return Err(SpirvValError::ModuleTooLarge);
+    }
     if words[0] != SPIRV_MAGIC {
         return Err(SpirvValError::BadMagic);
     }
     let major = (words[1] >> 16) & 0xFF;
-    if major != 1 {
+    let minor = (words[1] >> 8) & 0xFF;
+    if major != 1 || minor > MAX_SPIRV_MINOR {
         return Err(SpirvValError::UnsupportedVersion);
     }
     let bound = words[3];
@@ -95,6 +107,13 @@ pub const fn validate_spirv_module(words: &[u32]) -> Result<(), SpirvValError> {
                 if in_fn {
                     return Err(SpirvValError::MalformedFunction);
                 }
+                if wc < 5 {
+                    return Err(SpirvValError::TruncatedInstruction);
+                }
+                let result_id = words[i + 2];
+                if result_id == 0 || result_id >= bound {
+                    return Err(SpirvValError::InvalidResultId);
+                }
                 in_fn = true;
                 in_block = false;
                 terminated = false;
@@ -110,6 +129,13 @@ pub const fn validate_spirv_module(words: &[u32]) -> Result<(), SpirvValError> {
             OP_LABEL => {
                 if !in_fn || (in_block && !terminated) {
                     return Err(SpirvValError::MissingTerminator);
+                }
+                if wc < 2 {
+                    return Err(SpirvValError::TruncatedInstruction);
+                }
+                let label_id = words[i + 1];
+                if label_id == 0 || label_id >= bound {
+                    return Err(SpirvValError::InvalidResultId);
                 }
                 in_block = true;
                 terminated = false;
@@ -190,6 +216,18 @@ mod tests {
         assert_eq!(
             validate_spirv_module(&bad_dec),
             Err(SpirvValError::InvalidDecorationTarget)
+        );
+        let mut bad_minor = good;
+        bad_minor[1] = 0x0001_0700;
+        assert_eq!(
+            validate_spirv_module(&bad_minor),
+            Err(SpirvValError::UnsupportedVersion)
+        );
+        let mut bad_label = good;
+        bad_label[14] = 99;
+        assert_eq!(
+            validate_spirv_module(&bad_label),
+            Err(SpirvValError::InvalidResultId)
         );
     }
 }

@@ -37,3 +37,21 @@ fn loom_oracle_batch_latch_single_terminal_state() {
         assert!(latch.is_failed());
     });
 }
+
+#[test]
+fn loom_shard_prefetch_eviction_dominates_resident() {
+    use crate::qwen_prefetch::{AtomicShardPrefetchState, ShardPrefetchState};
+
+    loom::model(|| {
+        let slot = Arc::new(AtomicShardPrefetchState::new());
+        let s1 = Arc::clone(&slot);
+        let s2 = Arc::clone(&slot);
+        let t_res = thread::spawn(move || s1.advance_to(ShardPrefetchState::Resident));
+        let t_evict = thread::spawn(move || s2.fault_or_evict());
+        let r_res = t_res.join().unwrap();
+        let r_evict = t_evict.join().unwrap();
+        assert!((r_res as u8) >= (ShardPrefetchState::Resident as u8));
+        assert_eq!(r_evict, ShardPrefetchState::FaultedOrEvicted);
+        assert_eq!(slot.state(), ShardPrefetchState::FaultedOrEvicted);
+    });
+}

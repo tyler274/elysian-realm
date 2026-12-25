@@ -3,6 +3,10 @@
 
 /// Maximum permitted workgroup invocations in the CTS compute baseline.
 pub const MAX_WORKGROUP_INVOCATIONS: u32 = 1024;
+/// Hard cap on descriptor bindings validated within a single set.
+pub const MAX_DESCRIPTOR_BINDINGS: usize = 1024;
+/// Baseline Vulkan push-constant size cap in bytes.
+pub const MAX_PUSH_CONSTANT_BYTES: u32 = 128;
 /// `VK_ACCESS_2_SHADER_WRITE_BIT`.
 pub const ACCESS_SHADER_WRITE: u64 = 1 << 6;
 /// `VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT`.
@@ -19,6 +23,8 @@ pub enum VkCtsError {
     EmptyBarrierStage,
     /// Timeline semaphore signal attempted to regress or keep the current value.
     SemaphoreNonMonotonic,
+    /// Descriptor binding slice or push-constant block exceeded safe limits.
+    LimitExceeded,
 }
 
 /// Validates compute local workgroup dimensions `(x, y, z)`.
@@ -38,8 +44,11 @@ pub const fn validate_workgroup_size(x: u32, y: u32, z: u32) -> Result<u32, VkCt
     Ok(total)
 }
 
-/// Ensures descriptor binding numbers within one set are strictly unique.
+/// Ensures descriptor binding numbers within one set are strictly unique and bounded.
 pub const fn validate_unique_bindings(bindings: &[u32]) -> Result<(), VkCtsError> {
+    if bindings.len() > MAX_DESCRIPTOR_BINDINGS {
+        return Err(VkCtsError::LimitExceeded);
+    }
     let mut i = 0;
     while i < bindings.len() {
         let mut j = i + 1;
@@ -73,6 +82,14 @@ pub const fn validate_timeline_signal(current: u64, next: u64) -> Result<u64, Vk
         return Err(VkCtsError::SemaphoreNonMonotonic);
     }
     Ok(next)
+}
+
+/// Validates that a push-constant range stays within [`MAX_PUSH_CONSTANT_BYTES`].
+pub const fn validate_push_constant_size(bytes: u32) -> Result<u32, VkCtsError> {
+    if bytes > MAX_PUSH_CONSTANT_BYTES {
+        return Err(VkCtsError::LimitExceeded);
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]

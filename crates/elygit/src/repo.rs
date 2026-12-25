@@ -9,10 +9,8 @@
 
 use crate::CliError;
 use crate::signing::{embed_gpgsig, sign_commit_ssh};
-use crate::zlib::{zlib_compress_stored, zlib_decompress};
-use elygit_core::fsck::{
-    EntryMode, TreeEntry, git_tree_entry_cmp, validate_repo_path, validate_tree_entries,
-};
+use crate::zlib::{zlib_compress_stored_parts, zlib_decompress};
+use elygit_core::fsck::{EntryMode, TreeEntry, git_tree_entry_cmp, validate_tree_entries};
 use elygit_core::object::{
     HashAlgo, ObjectId, ObjectKind, format_object_header_into, parse_object_frame,
 };
@@ -23,7 +21,7 @@ use elygit_core::refs::validate_refname;
 use sha1::Digest as _;
 use sha2::Digest as _;
 use ssh_key::PrivateKey;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -181,6 +179,27 @@ pub fn hash_raw_bytes(algo: HashAlgo, data: &[u8]) -> ObjectId {
     }
 }
 
+/// Computes the raw SHA-1 or SHA-256 digest of `part_a || part_b` without
+/// allocating an intermediate contiguous buffer.
+fn hash_raw_parts(algo: HashAlgo, part_a: &[u8], part_b: &[u8]) -> ObjectId {
+    match algo {
+        HashAlgo::Sha1 => {
+            let mut h = sha1::Sha1::new();
+            h.update(part_a);
+            h.update(part_b);
+            let out: [u8; 20] = h.finalize().into();
+            ObjectId::Sha1(out)
+        }
+        HashAlgo::Sha256 => {
+            let mut h = sha2::Sha256::new();
+            h.update(part_a);
+            h.update(part_b);
+            let out: [u8; 32] = h.finalize().into();
+            ObjectId::Sha256(out)
+        }
+    }
+}
+
 /// Computes the canonical Git [`ObjectId`] for `kind` and `payload`.
 #[must_use]
 pub fn hash_object(algo: HashAlgo, kind: ObjectKind, payload: &[u8]) -> (ObjectId, Vec<u8>) {
@@ -197,17 +216,21 @@ pub fn hash_object(algo: HashAlgo, kind: ObjectKind, payload: &[u8]) -> (ObjectI
 pub fn encode_tree(mut entries: Vec<OwnedTreeEntry>) -> Result<Vec<u8>, CliError> {
     entries
         .sort_by(|a, b| git_tree_entry_cmp(&a.name, a.mode.is_tree(), &b.name, b.mode.is_tree()));
+    let mut total_bytes = 0usize;
     let borrowed: Vec<TreeEntry<'_>> = entries
         .iter()
-        .map(|e| TreeEntry {
-            mode: e.mode,
-            name: &e.name,
-            oid: e.oid,
+        .map(|e| {
+            total_bytes += 8 + e.name.len() + e.oid.as_bytes().len();
+            TreeEntry {
+                mode: e.mode,
+                name: &e.name,
+                oid: e.oid,
+            }
         })
         .collect();
     validate_tree_entries(&borrowed)?;
 
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(total_bytes);
     for entry in &entries {
         out.extend_from_slice(mode_tree_octal(entry.mode));
         out.push(b' ');
@@ -221,7 +244,7 @@ pub fn encode_tree(mut entries: Vec<OwnedTreeEntry>) -> Result<Vec<u8>, CliError
 /// Parses and strictly validates a raw Git binary tree object payload.
 pub fn decode_tree(algo: HashAlgo, payload: &[u8]) -> Result<Vec<OwnedTreeEntry>, CliError> {
     let oid_len = algo.digest_len();
-    let mut entries = Vec::new();
+    let mut entries = Vec::with_capacity((payload.len() / (oid_len + 8)).min(1_048_576));
     let mut pos = 0usize;
     while pos < payload.len() {
         let sp = payload[pos..]
@@ -300,13 +323,17 @@ pub fn format_commit_unsigned(
     committer: &str,
     message: &str,
 ) -> Vec<u8> {
-    let mut out = String::new();
+    let est = 128 + parents.len() * 72 + author.len() + committer.len() + message.len();
+    let mut out = String::with_capacity(est);
+    let mut hex_buf = [0u8; elygit_core::object::SHA256_LEN * 2];
     out.push_str("tree ");
-    out.push_str(&tree.to_hex_string());
+    let n = tree.to_hex_into(&mut hex_buf);
+    out.push_str(core::str::from_utf8(&hex_buf[..n]).expect("hex is ASCII"));
     out.push('\n');
     for parent in parents {
         out.push_str("parent ");
-        out.push_str(&parent.to_hex_string());
+        let n = parent.to_hex_into(&mut hex_buf);
+        out.push_str(core::str::from_utf8(&hex_buf[..n]).expect("hex is ASCII"));
         out.push('\n');
     }
     out.push_str("author ");
@@ -522,7 +549,9 @@ impl Repository {
 
     /// Writes a loose object atomically and returns its [`ObjectId`].
     pub fn write_object(&self, kind: ObjectKind, payload: &[u8]) -> Result<ObjectId, CliError> {
-        let (oid, frame) = hash_object(self.algo, kind, payload);
+        let mut hdr = [0u8; 32];
+        let hdr_len = format_object_header_into(kind, payload.len() as u64, &mut hdr);
+        let oid = hash_raw_parts(self.algo, &hdr[..hdr_len], payload);
         let obj_path = self.loose_object_path(oid);
         if obj_path.is_file() {
             return Ok(oid);
@@ -530,7 +559,7 @@ impl Repository {
         if let Some(parent) = obj_path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let compressed = zlib_compress_stored(&frame);
+        let compressed = zlib_compress_stored_parts(&hdr[..hdr_len], payload);
         atomic_write_file(&obj_path, &compressed)?;
         Ok(oid)
     }
@@ -545,7 +574,7 @@ impl Repository {
             )));
         }
         let compressed = fs::read(obj_path)?;
-        let frame = zlib_decompress(&compressed)?;
+        let mut frame = zlib_decompress(&compressed)?;
         let actual_oid = hash_raw_bytes(self.algo, &frame);
         if actual_oid != oid {
             return Err(CliError::Format(format!(
@@ -554,8 +583,11 @@ impl Repository {
                 actual_oid.to_hex_string()
             )));
         }
-        let (hdr, payload) = parse_object_frame(&frame)?;
-        Ok((hdr.kind, payload.to_vec()))
+        let (hdr, _) = parse_object_frame(&frame)?;
+        let payload_len = frame.len() - hdr.header_len;
+        frame.copy_within(hdr.header_len.., 0);
+        frame.truncate(payload_len);
+        Ok((hdr.kind, frame))
     }
 
     /// Reads raw contents of `HEAD` (trimmed).
@@ -812,7 +844,6 @@ impl Repository {
                 .position(|&b| b == 0)
                 .ok_or_else(|| CliError::Format("index entry missing path NUL".into()))?;
             let path_bytes = body[pos..pos + nul].to_vec();
-            validate_repo_path(&path_bytes)?;
             pos += nul + 1;
             let consumed = pos - entry_start;
             let pad = (8 - (consumed % 8)) % 8;
@@ -853,7 +884,15 @@ impl Repository {
             .collect();
         validate_index_entries(&borrowed)?;
 
-        let mut buf = Vec::new();
+        let digest_len = self.algo.digest_len();
+        let entry_bytes: usize = entries
+            .iter()
+            .map(|e| {
+                let raw = 40 + digest_len + 2 + e.path.len() + 1;
+                raw + ((8 - (raw % 8)) % 8)
+            })
+            .sum();
+        let mut buf = Vec::with_capacity(INDEX_HEADER_SIZE + entry_bytes + digest_len);
         buf.extend_from_slice(&INDEX_MAGIC);
         buf.extend_from_slice(&2u32.to_be_bytes());
         buf.extend_from_slice(&(entries.len() as u32).to_be_bytes());
@@ -891,50 +930,46 @@ impl Repository {
                 ));
             }
         }
-        let mut items: Vec<(Vec<u8>, EntryMode, ObjectId)> = entries
+        let items: Vec<(Vec<u8>, EntryMode, ObjectId)> = entries
             .into_iter()
             .map(|e| (e.path, e.mode, e.oid))
             .collect();
-        self.write_tree_dir(&mut items, b"")
+        // `read_index()` guarantees `items` is strictly sorted by path via `validate_index_entries`.
+        self.write_tree_dir(&items, 0)
     }
 
     fn write_tree_dir(
         &self,
-        items: &mut [(Vec<u8>, EntryMode, ObjectId)],
-        prefix: &[u8],
+        items: &[(Vec<u8>, EntryMode, ObjectId)],
+        prefix_len: usize,
     ) -> Result<ObjectId, CliError> {
         let mut direct: Vec<OwnedTreeEntry> = Vec::new();
-        let mut subdirs: BTreeSet<Vec<u8>> = BTreeSet::new();
-
-        for (path, mode, oid) in items.iter() {
-            let rel = if prefix.is_empty() {
-                path.as_slice()
-            } else if let Some(r) = path.strip_prefix(prefix) {
-                r
-            } else {
-                continue;
-            };
+        let mut i = 0usize;
+        while i < items.len() {
+            let rel = &items[i].0[prefix_len..];
             if let Some(slash) = rel.iter().position(|&b| b == b'/') {
-                subdirs.insert(rel[..slash].to_vec());
+                let dir_name = &rel[..slash];
+                let sub_prefix_len = prefix_len + slash + 1;
+                let dir_end_prefix = &items[i].0[..sub_prefix_len];
+                let start = i;
+                i += 1;
+                while i < items.len() && items[i].0.starts_with(dir_end_prefix) {
+                    i += 1;
+                }
+                let sub_oid = self.write_tree_dir(&items[start..i], sub_prefix_len)?;
+                direct.push(OwnedTreeEntry {
+                    mode: EntryMode::Tree,
+                    name: dir_name.to_vec(),
+                    oid: sub_oid,
+                });
             } else {
                 direct.push(OwnedTreeEntry {
-                    mode: *mode,
+                    mode: items[i].1,
                     name: rel.to_vec(),
-                    oid: *oid,
+                    oid: items[i].2,
                 });
+                i += 1;
             }
-        }
-
-        for dir_name in subdirs {
-            let mut sub_prefix = prefix.to_vec();
-            sub_prefix.extend_from_slice(&dir_name);
-            sub_prefix.push(b'/');
-            let sub_oid = self.write_tree_dir(items, &sub_prefix)?;
-            direct.push(OwnedTreeEntry {
-                mode: EntryMode::Tree,
-                name: dir_name,
-                oid: sub_oid,
-            });
         }
 
         let raw = encode_tree(direct)?;
@@ -1232,6 +1267,54 @@ mod tests {
         fs::write(repo.git_dir.join("refs/heads/a"), b"ref: refs/heads/b\n").unwrap();
         fs::write(repo.git_dir.join("refs/heads/b"), b"ref: refs/heads/a\n").unwrap();
         assert!(repo.read_ref("refs/heads/a").is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(not(miri))]
+    fn write_tree_from_index_handles_byte_order_neighbors_of_slash() {
+        let dir = std::env::temp_dir().join(format!("elygit-wt-order-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let repo = Repository::init(&dir, HashAlgo::Sha1, false, "main").unwrap();
+        let oid = repo.write_object(ObjectKind::Blob, b"x").unwrap();
+        let entries = vec![
+            OwnedIndexEntry {
+                path: b"a-b".to_vec(),
+                mode: EntryMode::Blob,
+                stage: 0,
+                oid,
+                size: 1,
+            },
+            OwnedIndexEntry {
+                path: b"a/c".to_vec(),
+                mode: EntryMode::Blob,
+                stage: 0,
+                oid,
+                size: 1,
+            },
+            OwnedIndexEntry {
+                path: b"a/d".to_vec(),
+                mode: EntryMode::Blob,
+                stage: 0,
+                oid,
+                size: 1,
+            },
+            OwnedIndexEntry {
+                path: b"a0".to_vec(),
+                mode: EntryMode::Blob,
+                stage: 0,
+                oid,
+                size: 1,
+            },
+        ];
+        repo.write_index(entries).unwrap();
+        let root = repo.write_tree_from_index().unwrap();
+        let flat = repo.flatten_tree(root).unwrap();
+        assert_eq!(flat.len(), 4);
+        assert!(flat.contains_key(b"a-b".as_slice()));
+        assert!(flat.contains_key(b"a/c".as_slice()));
+        assert!(flat.contains_key(b"a/d".as_slice()));
+        assert!(flat.contains_key(b"a0".as_slice()));
         let _ = fs::remove_dir_all(&dir);
     }
 }
