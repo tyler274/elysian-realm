@@ -16,20 +16,193 @@ pub const MAX_SHARED_BYTES: u32 = 64 * 1024;
 pub const NV_FATBIN_MAGIC: u32 = 0xBA55_ED50;
 /// NVIDIA fatbin entry kind for PTX text.
 pub const NV_FATBIN_KIND_PTX: u16 = 1;
+/// NVIDIA fatbin entry kind for SASS/ELF cubin binary.
+pub const NV_FATBIN_KIND_ELF: u16 = 2;
+/// Magic value for `__cudaRegisterFatBinary` wrapper structs (`0x466243B1`).
+pub const FATBINC_WRAPPER_MAGIC: u32 = 0x4662_43B1;
+/// Fatbin `bin_info` bit for legacy zlib or debug-info metadata.
+///
+/// Treated as zlib-compressed only when `uncompressed_size > 0` at entry offset
+/// `0x38`; otherwise treated as an uncompressed debug-info marker.
+pub const FATBIN_FLAG_DEBUG_OR_LEGACY_ZLIB: u64 = 0x0002;
+/// Fatbin `bin_info` bit for zlib/DEFLATE compression (`nvfatbin`).
+pub const FATBIN_FLAG_ZLIB: u64 = 0x1000;
+/// Fatbin `bin_info` bit for raw LZ4 block compression (`nvfatbin`).
+pub const FATBIN_FLAG_LZ4: u64 = 0x2000;
+/// Fatbin `bin_info` bit for alternate LZ4 block compression (`nvfatbin`).
+pub const FATBIN_FLAG_LZ4_V2: u64 = 0x4000;
+/// Fatbin `bin_info` bit for ZSTD compression (currently rejected fail-closed).
+pub const FATBIN_FLAG_ZSTD: u64 = 0x8000;
+/// CUDA Driver API error code `CUDA_ERROR_NO_BINARY_FOR_GPU` (`209`).
+pub const CUDA_ERROR_NO_BINARY_FOR_GPU: i32 = 209;
+/// Minimum supported PTX ISA version (`6.0`).
+pub const MIN_PTX_VERSION: (u32, u32) = (6, 0);
+/// Maximum supported PTX ISA version (`9.9`).
+pub const MAX_PTX_VERSION: (u32, u32) = (9, 9);
+/// Minimum supported virtual/real SM target number (`sm_50` / `compute_50`).
+pub const MIN_SM_ARCH: u32 = 50;
+/// Maximum supported virtual/real SM target number (`sm_120` / `compute_120`).
+pub const MAX_SM_ARCH: u32 = 120;
 
-/// Errors returned by [`parse_ptx`] and [`extract_ptx_from_image`].
+/// Errors returned by [`parse_ptx`], [`parse_fatbin_wrapper`], and
+/// [`extract_ptx_from_image`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PtxError {
     /// Input exceeded safety bound.
     LimitExceeded(&'static str),
     /// Malformed PTX syntax or unexpected token.
     SyntaxError(String),
-    /// Unsupported PTX feature or compressed fatbin payload.
+    /// Unsupported PTX feature, wrapper version, or compressed fatbin payload.
     Unsupported(String),
     /// Image did not contain valid PTX or fatbin data.
     NoPtxFound,
+    /// Image contained SASS/ELF cubin binary code with no embedded PTX
+    /// (`CUDA_ERROR_NO_BINARY_FOR_GPU = 209`; SASS lifting is tracked in `DAB-801`).
+    NoBinaryForGpu(String),
     /// Integer overflow computing parameter or shared-memory layout.
     Overflow,
+}
+
+impl PtxError {
+    /// Returns the mapped CUDA Driver API error code when this error has a
+    /// canonical code (currently [`CUDA_ERROR_NO_BINARY_FOR_GPU`] for
+    /// [`PtxError::NoBinaryForGpu`]).
+    #[must_use]
+    pub const fn cuda_error_code(&self) -> Option<i32> {
+        match self {
+            Self::NoBinaryForGpu(_) => Some(CUDA_ERROR_NO_BINARY_FOR_GPU),
+            _ => None,
+        }
+    }
+}
+
+/// Parsed header of a `__cudaRegisterFatBinary` wrapper (`0x4662_43B1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FatbinWrapperHeader {
+    /// Wrapper magic (`0x4662_43B1`).
+    pub magic: u32,
+    /// Wrapper ABI version (`1` or `2`).
+    pub version: u32,
+    /// Pointer to the embedded `.nv_fatbin` payload (`data` field).
+    pub data_ptr: u64,
+    /// Auxiliary filename / fatbin table pointer.
+    pub filename_or_fatbins: u64,
+}
+
+/// Returns `true` iff a fatbin wrapper `(magic, version)` pair is recognized
+/// (`FATBINC_WRAPPER_MAGIC` with ABI version `1` or `2`).
+#[must_use]
+pub const fn is_supported_fatbin_wrapper(magic: u32, version: u32) -> bool {
+    magic == FATBINC_WRAPPER_MAGIC && (version == 1 || version == 2)
+}
+
+/// Parses a 24-byte `__cudaRegisterFatBinary` wrapper header, accepting only
+/// ABI versions `1` and `2` and failing closed on unknown versions or magic.
+pub fn parse_fatbin_wrapper(bytes: &[u8]) -> Result<FatbinWrapperHeader, PtxError> {
+    if bytes.len() < 24 {
+        return Err(PtxError::SyntaxError(
+            "truncated fatbin wrapper header".to_owned(),
+        ));
+    }
+    let magic = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    let version = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    if !is_supported_fatbin_wrapper(magic, version) {
+        return if magic != FATBINC_WRAPPER_MAGIC {
+            Err(PtxError::SyntaxError(
+                "invalid fatbin wrapper magic".to_owned(),
+            ))
+        } else {
+            Err(PtxError::Unsupported(
+                "unsupported fatbin wrapper version (expected 1 or 2)".to_owned(),
+            ))
+        };
+    }
+    let data_ptr = u64::from_le_bytes([
+        bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15],
+    ]);
+    let filename_or_fatbins = u64::from_le_bytes([
+        bytes[16], bytes[17], bytes[18], bytes[19], bytes[20], bytes[21], bytes[22], bytes[23],
+    ]);
+    Ok(FatbinWrapperHeader {
+        magic,
+        version,
+        data_ptr,
+        filename_or_fatbins,
+    })
+}
+
+/// Returns `true` iff `bytes` begins with the 4-byte ELF magic (`\x7fELF`).
+#[must_use]
+pub const fn is_elf_cubin(bytes: &[u8]) -> bool {
+    bytes.len() >= 4 && bytes[0] == 0x7F && bytes[1] == b'E' && bytes[2] == b'L' && bytes[3] == b'F'
+}
+
+/// Returns `true` iff extraction found zero PTX entries while observing at
+/// least one SASS/ELF cubin entry.
+#[must_use]
+pub const fn is_sass_only_result(has_ptx: bool, saw_elf_cubin: bool) -> bool {
+    !has_ptx && saw_elf_cubin
+}
+
+/// Returns `true` iff a PTX ISA `(major, minor)` version is within the
+/// supported `6.0..=9.9` range.
+#[must_use]
+pub const fn is_supported_ptx_version(major: u32, minor: u32) -> bool {
+    major >= MIN_PTX_VERSION.0 && major <= MAX_PTX_VERSION.0 && minor <= MAX_PTX_VERSION.1
+}
+
+/// Returns `true` iff numeric SM architecture `arch` is within `50..=120`.
+#[must_use]
+pub const fn is_supported_sm_arch_num(arch: u32) -> bool {
+    arch >= MIN_SM_ARCH && arch <= MAX_SM_ARCH
+}
+
+/// Extracts the numeric SM architecture from `sm_<N>[a|f]` or
+/// `compute_<N>[a|f]` targets.
+#[must_use]
+pub fn parse_sm_arch_number(target: &str) -> Option<u32> {
+    let rest = target
+        .strip_prefix("sm_")
+        .or_else(|| target.strip_prefix("compute_"))?;
+    let digits = rest
+        .strip_suffix('a')
+        .or_else(|| rest.strip_suffix('f'))
+        .unwrap_or(rest);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u32>().ok()
+}
+
+/// Returns `true` iff `target` is a supported `sm_50..=sm_120` or
+/// `compute_50..=compute_120` target (with optional `a` / `f` suffix).
+#[must_use]
+pub fn is_supported_sm_target(target: &str) -> bool {
+    parse_sm_arch_number(target).is_some_and(is_supported_sm_arch_num)
+}
+
+/// Validates that a parsed [`PtxModule`] declares a supported PTX ISA version
+/// (`6.x`–`9.x`) and target architecture (`sm_50`–`sm_120` / `compute_50`–`compute_120`,
+/// with optional `a` or `f` suffix).
+pub fn validate_ptx_compatibility(module: &PtxModule) -> Result<(), PtxError> {
+    if !is_supported_ptx_version(module.version.0, module.version.1) {
+        return Err(PtxError::Unsupported(format!(
+            "unsupported PTX ISA version {}.{} (supported: {}.{}..={}.{})",
+            module.version.0,
+            module.version.1,
+            MIN_PTX_VERSION.0,
+            MIN_PTX_VERSION.1,
+            MAX_PTX_VERSION.0,
+            MAX_PTX_VERSION.1
+        )));
+    }
+    if !is_supported_sm_target(&module.target) {
+        return Err(PtxError::Unsupported(format!(
+            "unsupported PTX target '{}' (supported: sm_{MIN_SM_ARCH}..=sm_{MAX_SM_ARCH} / compute_{MIN_SM_ARCH}..=compute_{MAX_SM_ARCH} with optional a/f suffix)",
+            module.target
+        )));
+    }
+    Ok(())
 }
 
 /// PTX scalar/vector value type.
@@ -444,8 +617,12 @@ pub const fn f32_to_bf16(val: f32) -> u16 {
     f32_to_bf16_rn(val.to_bits())
 }
 
-/// Extracts raw PTX text from either plain PTX bytes (possibly NUL-terminated)
-/// or an NVIDIA `.nv_fatbin` container (`0xBA55ED50`).
+/// Extracts raw PTX text from plain PTX bytes (possibly NUL-terminated) or an
+/// NVIDIA `.nv_fatbin` container (`0xBA55ED50`), decompressing LZ4 and zlib
+/// PTX payloads.
+///
+/// Fails closed with [`PtxError::NoBinaryForGpu`] (`CUDA_ERROR_NO_BINARY_FOR_GPU = 209`)
+/// when given a raw ELF/cubin or a SASS-only fatbin with no embedded PTX.
 pub fn extract_ptx_from_image(data: &[u8]) -> Result<String, PtxError> {
     if data.len() > MAX_PTX_BYTES {
         return Err(PtxError::LimitExceeded("image size"));
@@ -454,10 +631,22 @@ pub fn extract_ptx_from_image(data: &[u8]) -> Result<String, PtxError> {
         return Err(PtxError::NoPtxFound);
     }
 
-    // Check NVIDIA fatbin magic (0xBA55ED50, little-endian).
-    if data.len() >= 16 {
+    if is_elf_cubin(data) {
+        return Err(PtxError::NoBinaryForGpu(
+            "SASS/ELF cubin image supplied without embedded PTX (CUDA_ERROR_NO_BINARY_FOR_GPU=209); SASS lifting is tracked in DAB-801".to_owned(),
+        ));
+    }
+
+    if data.len() >= 4 {
         let magic = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
-        if magic == NV_FATBIN_MAGIC {
+        if magic == FATBINC_WRAPPER_MAGIC {
+            let hdr = parse_fatbin_wrapper(data)?;
+            return Err(PtxError::Unsupported(format!(
+                "fatbin wrapper v{} passed directly; resolve data_ptr=0x{:x} before extraction",
+                hdr.version, hdr.data_ptr
+            )));
+        }
+        if magic == NV_FATBIN_MAGIC && data.len() >= 16 {
             return extract_ptx_from_fatbin(data);
         }
     }
@@ -473,24 +662,35 @@ pub fn extract_ptx_from_image(data: &[u8]) -> Result<String, PtxError> {
 }
 
 fn extract_ptx_from_fatbin(data: &[u8]) -> Result<String, PtxError> {
+    use crate::decompress::{decompress_lz4_block, decompress_zlib};
+
     let header_size = u16::from_le_bytes([data[6], data[7]]) as usize;
-    let payload_size = u64::from_le_bytes([
+    let total_payload_size = u64::from_le_bytes([
         data[8], data[9], data[10], data[11], data[12], data[13], data[14], data[15],
     ]) as usize;
     let payload_end = header_size
-        .checked_add(payload_size)
+        .checked_add(total_payload_size)
         .ok_or(PtxError::Overflow)?;
     if header_size < 16 || payload_end > data.len() {
         return Err(PtxError::SyntaxError("truncated fatbin header".to_owned()));
     }
 
     let mut pos = header_size;
+    let mut saw_elf_cubin = false;
+    let mut last_unsupported: Option<PtxError> = None;
+
     while pos + 16 <= payload_end {
+        // FatBinEntry layout:
+        //   0x00 kind (u16), 0x02 version (u16), 0x04 ent_hdr_size (u32),
+        //   0x08 padded_payload_size (u64), 0x10 payload_size (u32),
+        //   0x18 code_version_minor (u16), 0x1A code_version_major (u16),
+        //   0x1C sm_arch (u32), 0x20 identifier_offset (u32),
+        //   0x28 bin_info (u64), 0x38 uncompressed_size (u64).
         let kind = u16::from_le_bytes([data[pos], data[pos + 1]]);
         let ent_hdr_size =
             u32::from_le_bytes([data[pos + 4], data[pos + 5], data[pos + 6], data[pos + 7]])
                 as usize;
-        let ent_size = u64::from_le_bytes([
+        let padded_ent_size = u64::from_le_bytes([
             data[pos + 8],
             data[pos + 9],
             data[pos + 10],
@@ -502,35 +702,99 @@ fn extract_ptx_from_fatbin(data: &[u8]) -> Result<String, PtxError> {
         ]) as usize;
 
         let body_start = pos.checked_add(ent_hdr_size).ok_or(PtxError::Overflow)?;
-        let body_end = body_start.checked_add(ent_size).ok_or(PtxError::Overflow)?;
+        let body_end = body_start
+            .checked_add(padded_ent_size)
+            .ok_or(PtxError::Overflow)?;
         if ent_hdr_size < 16 || body_end > payload_end {
             return Err(PtxError::SyntaxError("truncated fatbin entry".to_owned()));
         }
 
+        if kind == NV_FATBIN_KIND_ELF {
+            saw_elf_cubin = true;
+            pos = body_end;
+            continue;
+        }
+
         if kind == NV_FATBIN_KIND_PTX {
-            let flags = if ent_hdr_size >= 40 {
+            let compressed_size = if ent_hdr_size >= 20 {
+                u32::from_le_bytes([
+                    data[pos + 0x10],
+                    data[pos + 0x11],
+                    data[pos + 0x12],
+                    data[pos + 0x13],
+                ]) as usize
+            } else {
+                0
+            };
+            let raw_len = if compressed_size > 0 {
+                if compressed_size > padded_ent_size {
+                    return Err(PtxError::SyntaxError(
+                        "fatbin payload_size exceeds padded_payload_size".to_owned(),
+                    ));
+                }
+                compressed_size
+            } else {
+                padded_ent_size
+            };
+            let bin_info = if ent_hdr_size >= 0x30 {
                 u64::from_le_bytes([
-                    data[pos + 32],
-                    data[pos + 33],
-                    data[pos + 34],
-                    data[pos + 35],
-                    data[pos + 36],
-                    data[pos + 37],
-                    data[pos + 38],
-                    data[pos + 39],
+                    data[pos + 0x28],
+                    data[pos + 0x29],
+                    data[pos + 0x2A],
+                    data[pos + 0x2B],
+                    data[pos + 0x2C],
+                    data[pos + 0x2D],
+                    data[pos + 0x2E],
+                    data[pos + 0x2F],
                 ])
             } else {
                 0
             };
-            // Bit 12 (0x1000) / bit 1 (0x02) denote LZ4/zlib compression in nvfatbin.
-            if (flags & 0x2000) != 0 || (flags & 0x02) != 0 {
-                return Err(PtxError::Unsupported(
-                    "compressed fatbin PTX entry is not supported".to_owned(),
-                ));
+            let uncompressed_size = if ent_hdr_size >= 0x40 {
+                u64::from_le_bytes([
+                    data[pos + 0x38],
+                    data[pos + 0x39],
+                    data[pos + 0x3A],
+                    data[pos + 0x3B],
+                    data[pos + 0x3C],
+                    data[pos + 0x3D],
+                    data[pos + 0x3E],
+                    data[pos + 0x3F],
+                ])
+            } else {
+                0
+            };
+            if uncompressed_size > MAX_PTX_BYTES as u64 {
+                return Err(PtxError::LimitExceeded("decompressed fatbin PTX size"));
             }
-            let slice = &data[body_start..body_end];
-            let nul = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
-            let ptx = std::str::from_utf8(&slice[..nul])
+            let expected_len = (uncompressed_size > 0).then_some(uncompressed_size as usize);
+            let raw_slice = &data[body_start..body_start + raw_len];
+
+            let decoded: std::borrow::Cow<'_, [u8]> = if (bin_info & FATBIN_FLAG_ZSTD) != 0 {
+                last_unsupported = Some(PtxError::Unsupported(
+                    "zstd-compressed fatbin PTX entry is not supported".to_owned(),
+                ));
+                pos = body_end;
+                continue;
+            } else if (bin_info & (FATBIN_FLAG_LZ4 | FATBIN_FLAG_LZ4_V2)) != 0 {
+                std::borrow::Cow::Owned(decompress_lz4_block(
+                    raw_slice,
+                    expected_len,
+                    MAX_PTX_BYTES,
+                )?)
+            } else if (bin_info & FATBIN_FLAG_ZLIB) != 0
+                || ((bin_info & FATBIN_FLAG_DEBUG_OR_LEGACY_ZLIB) != 0 && uncompressed_size > 0)
+            {
+                std::borrow::Cow::Owned(decompress_zlib(raw_slice, expected_len, MAX_PTX_BYTES)?)
+            } else {
+                std::borrow::Cow::Borrowed(raw_slice)
+            };
+
+            let nul = decoded
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(decoded.len());
+            let ptx = std::str::from_utf8(&decoded[..nul])
                 .map_err(|_| PtxError::SyntaxError("invalid UTF-8 in fatbin PTX".to_owned()))?;
             if ptx.contains(".version") || ptx.contains(".entry") {
                 return Ok(ptx.to_owned());
@@ -539,6 +803,14 @@ fn extract_ptx_from_fatbin(data: &[u8]) -> Result<String, PtxError> {
         pos = body_end;
     }
 
+    if let Some(err) = last_unsupported {
+        return Err(err);
+    }
+    if is_sass_only_result(false, saw_elf_cubin) {
+        return Err(PtxError::NoBinaryForGpu(
+            "SASS-only fatbin contains ELF/cubin entries but no embedded PTX (CUDA_ERROR_NO_BINARY_FOR_GPU=209); SASS lifting is tracked in DAB-801".to_owned(),
+        ));
+    }
     Err(PtxError::NoPtxFound)
 }
 
@@ -1384,5 +1656,199 @@ mod tests {
         assert!(!is_shared_offset_in_bounds(252, 8, 256));
         assert!(!is_shared_offset_in_bounds(u32::MAX, 4, MAX_SHARED_BYTES));
         assert!(!is_shared_offset_in_bounds(0, 4, MAX_SHARED_BYTES + 4));
+    }
+
+    fn build_fatbin_entry(
+        kind: u16,
+        bin_info: u64,
+        sm_arch: u32,
+        payload: &[u8],
+        uncompressed_size: u64,
+        pad_to_8: bool,
+    ) -> Vec<u8> {
+        let ent_hdr_size: u32 = 64;
+        let padded_len = if pad_to_8 {
+            payload.len().div_ceil(8) * 8
+        } else {
+            payload.len()
+        };
+        let mut ent = vec![0u8; ent_hdr_size as usize + padded_len];
+        ent[0x00..0x02].copy_from_slice(&kind.to_le_bytes());
+        ent[0x02..0x04].copy_from_slice(&0x0101u16.to_le_bytes());
+        ent[0x04..0x08].copy_from_slice(&ent_hdr_size.to_le_bytes());
+        ent[0x08..0x10].copy_from_slice(&(padded_len as u64).to_le_bytes());
+        ent[0x10..0x14].copy_from_slice(&(payload.len() as u32).to_le_bytes());
+        ent[0x18..0x1A].copy_from_slice(&0u16.to_le_bytes());
+        ent[0x1A..0x1C].copy_from_slice(&12u16.to_le_bytes());
+        ent[0x1C..0x20].copy_from_slice(&sm_arch.to_le_bytes());
+        // Deliberately populate identifier_offset (0x20) with bits matching compression
+        // flags to ensure we read bin_info from 0x28 and NOT 0x20.
+        ent[0x20..0x24].copy_from_slice(&0xFFFF_u32.to_le_bytes());
+        ent[0x28..0x30].copy_from_slice(&bin_info.to_le_bytes());
+        ent[0x38..0x40].copy_from_slice(&uncompressed_size.to_le_bytes());
+        ent[ent_hdr_size as usize..ent_hdr_size as usize + payload.len()].copy_from_slice(payload);
+        ent
+    }
+
+    fn wrap_fatbin(entries: &[Vec<u8>]) -> Vec<u8> {
+        let total_payload: usize = entries.iter().map(Vec::len).sum();
+        let mut buf = Vec::with_capacity(16 + total_payload);
+        buf.extend_from_slice(&NV_FATBIN_MAGIC.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&16u16.to_le_bytes());
+        buf.extend_from_slice(&(total_payload as u64).to_le_bytes());
+        for ent in entries {
+            buf.extend_from_slice(ent);
+        }
+        buf
+    }
+
+    #[test]
+    fn fatbin_reads_bin_info_at_0x28_and_decompresses_lz4_and_zlib() {
+        let ptx = b".version 8.5\n.target sm_90a\n.entry k() { ret; }\0";
+
+        // 1. Uncompressed PTX with misleading 0xFFFF in identifier_offset (0x20)
+        //    and debug flag 0x02 (uncompressed_size=0) in bin_info (0x28).
+        let e_plain = build_fatbin_entry(
+            NV_FATBIN_KIND_PTX,
+            FATBIN_FLAG_DEBUG_OR_LEGACY_ZLIB,
+            90,
+            ptx,
+            0,
+            true,
+        );
+        let got_plain = extract_ptx_from_image(&wrap_fatbin(&[e_plain])).unwrap();
+        assert!(got_plain.contains(".entry k()"));
+
+        // 2. LZ4-compressed PTX (0x2000) with padded entry size > compressed payload_size (0x10).
+        let mut lz4 = Vec::new();
+        lz4.push(15 << 4); // literal length >= 15
+        lz4.push((ptx.len() - 15) as u8);
+        lz4.extend_from_slice(ptx);
+        let e_lz4 = build_fatbin_entry(
+            NV_FATBIN_KIND_PTX,
+            FATBIN_FLAG_LZ4,
+            90,
+            &lz4,
+            ptx.len() as u64,
+            true,
+        );
+        let got_lz4 = extract_ptx_from_image(&wrap_fatbin(&[e_lz4])).unwrap();
+        assert!(got_lz4.contains(".target sm_90a"));
+
+        // 3. Zlib-compressed PTX (0x1000) using a stored DEFLATE block.
+        let mut stored = vec![0x01]; // BFINAL=1, BTYPE=00
+        let len = ptx.len() as u16;
+        stored.extend_from_slice(&len.to_le_bytes());
+        stored.extend_from_slice(&(!len).to_le_bytes());
+        stored.extend_from_slice(ptx);
+        let mut zlib = Vec::with_capacity(2 + stored.len() + 4);
+        zlib.extend_from_slice(&[0x78, 0x9C]);
+        zlib.extend_from_slice(&stored);
+        zlib.extend_from_slice(&crate::decompress::adler32(ptx).to_be_bytes());
+        let e_zlib = build_fatbin_entry(
+            NV_FATBIN_KIND_PTX,
+            FATBIN_FLAG_ZLIB,
+            100,
+            &zlib,
+            ptx.len() as u64,
+            true,
+        );
+        let got_zlib = extract_ptx_from_image(&wrap_fatbin(&[e_zlib])).unwrap();
+        assert!(got_zlib.contains(".version 8.5"));
+
+        // 4. ZSTD-compressed PTX (0x8000) fails closed as Unsupported.
+        let e_zstd =
+            build_fatbin_entry(NV_FATBIN_KIND_PTX, FATBIN_FLAG_ZSTD, 120, b"zstd", 16, true);
+        assert!(matches!(
+            extract_ptx_from_image(&wrap_fatbin(&[e_zstd])),
+            Err(PtxError::Unsupported(_))
+        ));
+    }
+
+    #[test]
+    fn fatbin_wrapper_v1_v2_and_sass_only_fail_closed() {
+        for version in [1u32, 2u32] {
+            let mut wrap = [0u8; 24];
+            wrap[0..4].copy_from_slice(&FATBINC_WRAPPER_MAGIC.to_le_bytes());
+            wrap[4..8].copy_from_slice(&version.to_le_bytes());
+            wrap[8..16].copy_from_slice(&0xDEAD_BEEFu64.to_le_bytes());
+            wrap[16..24].copy_from_slice(&0xCAFE_BABEu64.to_le_bytes());
+            let parsed = parse_fatbin_wrapper(&wrap).unwrap();
+            assert_eq!(parsed.magic, FATBINC_WRAPPER_MAGIC);
+            assert_eq!(parsed.version, version);
+            assert_eq!(parsed.data_ptr, 0xDEAD_BEEF);
+            assert_eq!(parsed.filename_or_fatbins, 0xCAFE_BABE);
+        }
+
+        // Unknown version 3 must fail closed.
+        let mut bad_ver = [0u8; 24];
+        bad_ver[0..4].copy_from_slice(&FATBINC_WRAPPER_MAGIC.to_le_bytes());
+        bad_ver[4..8].copy_from_slice(&3u32.to_le_bytes());
+        assert!(matches!(
+            parse_fatbin_wrapper(&bad_ver),
+            Err(PtxError::Unsupported(_))
+        ));
+
+        // Raw ELF cubin returns NoBinaryForGpu (209).
+        let err_elf =
+            extract_ptx_from_image(b"\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00")
+                .unwrap_err();
+        assert_eq!(
+            err_elf.cuda_error_code(),
+            Some(CUDA_ERROR_NO_BINARY_FOR_GPU)
+        );
+        assert!(matches!(err_elf, PtxError::NoBinaryForGpu(_)));
+
+        // SASS-only fatbin returns NoBinaryForGpu (209).
+        let e_elf = build_fatbin_entry(
+            NV_FATBIN_KIND_ELF,
+            0,
+            90,
+            b"\x7fELF\x02\x01\x01\x00",
+            0,
+            true,
+        );
+        let err_sass = extract_ptx_from_image(&wrap_fatbin(&[e_elf])).unwrap_err();
+        assert_eq!(
+            err_sass.cuda_error_code(),
+            Some(CUDA_ERROR_NO_BINARY_FOR_GPU)
+        );
+        assert!(matches!(err_sass, PtxError::NoBinaryForGpu(_)));
+    }
+
+    #[test]
+    fn ptx_versions_6_to_9_and_sm_50_to_120_supported() {
+        for (maj, min, target) in [
+            (6, 0, "sm_50"),
+            (6, 5, "compute_61"),
+            (7, 8, "sm_75"),
+            (8, 0, "sm_89"),
+            (8, 5, "sm_90a"),
+            (8, 7, "sm_100a"),
+            (9, 0, "sm_120f"),
+            (9, 9, "compute_120"),
+        ] {
+            let src = format!(
+                ".version {maj}.{min}\n.target {target}\n.address_size 64\n.entry k() {{ ret; }}\n"
+            );
+            let m = parse_ptx(&src).unwrap();
+            assert_eq!(m.version, (maj, min));
+            assert_eq!(m.target, target);
+            assert!(validate_ptx_compatibility(&m).is_ok());
+        }
+
+        for bad in [
+            "sm_40",
+            "sm_130",
+            "sm_90z",
+            "gfx1100",
+            "sm_",
+            "compute_12a_bad",
+        ] {
+            assert!(!is_supported_sm_target(bad), "expected reject for {bad}");
+        }
+        assert!(!is_supported_ptx_version(5, 9));
+        assert!(!is_supported_ptx_version(10, 0));
     }
 }

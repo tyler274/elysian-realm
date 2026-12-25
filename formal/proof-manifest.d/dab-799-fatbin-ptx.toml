@@ -1,0 +1,11 @@
+# Drop-in proof manifest entry for DAB-799 (fatbin decompression, wrapper, PTX/SM, SASS-only).
+
+[[entry]]
+proof = "formal/verus/cuda_vk_fatbin_ptx_invariants.rs"
+targets = [
+  "crates/elysian-cuda-vk-core/src/decompress.rs",
+  "crates/elysian-cuda-vk-core/src/ptx.rs",
+]
+symbols = ["decompress_lz4_block", "decompress_zlib", "is_valid_lz4_offset", "parse_fatbin_wrapper", "is_supported_ptx_version", "is_supported_sm_arch_num", "is_sass_only_result"]
+constants = { CUDA_ERROR_NO_BINARY_FOR_GPU = 209, MAX_PTX_BYTES = 16777216, MAX_SM_ARCH = 120, MIN_SM_ARCH = 50 }
+binding = "model-bound"
