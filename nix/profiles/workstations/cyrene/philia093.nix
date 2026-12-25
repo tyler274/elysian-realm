@@ -2,9 +2,9 @@
 # graphical bootmenu configuration module for Elysian workstation profiles.
 #
 # Attribution: Derived from Edera Sprout (Apache-2.0). GitHub remote URLs are
-# preserved unchanged. Both `usePhiLia093` and legacy `useSprout` default to
-# `false` so existing Lanzaboote deployments remain untouched until explicitly
-# opted in by the operator.
+# preserved unchanged. `elysian.philia093.enable` defaults to `true` in
+# `elysian-realm` workstation profiles; set `enable = false` to opt out (or
+# when enabling `legacyUseSprout`).
 {
   config,
   lib,
@@ -58,7 +58,11 @@ let
 in
 {
   options.elysian.philia093 = {
-    enable = lib.mkEnableOption "PhiLia093 (fork of Edera Sprout, Apache-2.0) UEFI bootloader";
+    enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "PhiLia093 (fork of Edera Sprout, Apache-2.0) UEFI bootloader (enabled by default; set to `false` to opt out).";
+    };
 
     legacyUseSprout = lib.mkEnableOption "legacy alias for PhiLia093 (do not combine with `enable`)";
 

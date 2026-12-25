@@ -183,12 +183,15 @@ enforcing-OVMF verification landed across three repositories:
   pass with ephemeral PK/KEK/db keys, unsigned `'Access Denied'` tamper refusal,
   boot-counting UKIs `+3`, `reboot-on-error auto`, `philia093 handoff table`,
   and real `elysia-x86_64.efi` handoff into 2-CPU SMP Elysia).
-- **Opt-in naming & alias facades (in flight):** `elysian-realm#78` (`DAB-709`,
-  open) introduces `elysian.boot.usePhiLia093` (default `false`) while keeping
+- **Default bootloader & alias facades (`DAB-709`, `DAB-1337`):**
+  `nix/modules/philia093.nix` enables `elysian.boot.usePhiLia093` (`default = true`)
+  so PhiLia093 is the default bootloader across `elysian-realm` (opt out to
+  Lanzaboote via `elysian.boot.usePhiLia093 = false`), while keeping
   `useSprout`/`sprout` compatibility via `lib.mkRenamedOptionModule` and
-  `lib.mkAliasOptionModule`. Track `34D` (`DAB-713`, queued) adds `#![no_std]`
-  `#![forbid(unsafe_code)]` `philia` and `demiurge` crates.io re-export facades
-  for `PhiLia093`.
+  `lib.mkAliasOptionModule`. Cyrene's separate `nixos` host configuration
+  retains its own bare-metal Stage 1 preflight gate (`usePhiLia093Default = false`).
+  The `#![no_std]` `#![forbid(unsafe_code)]` `philia` and `demiurge` crates.io
+  re-export facades mirror `PhiLia093`.
 
 For rollback beyond bootloader generation selection, the opt-in
 `elysian.zfs.rebuildSnapshots` module (`nix/modules/zfs-rebuild-snapshots.nix`)

@@ -1,7 +1,9 @@
-# Automated verification derivations for Cyrene's opt-in PhiLia093 switchover (TYL-155 / DAB-709):
+# Automated verification derivations for Cyrene's PhiLia093 default bootloader switchover (TYL-155 / DAB-709 / DAB-1337):
 #
 #   - `evalCheck`: evaluates Cyrene-shaped NixOS configurations with default
-#     `false` (Lanzaboote), `elysian.boot.usePhiLia093 = true`, legacy
+#     `true` (PhiLia093 enabled zero-config), explicit opt-out
+#     `elysian.boot.usePhiLia093 = false` and legacy `elysian.boot.useSprout = false`
+#     (Lanzaboote), `elysian.boot.usePhiLia093 = true`, legacy
 #     `elysian.boot.useSprout = true`, and legacy `cyrene.boot.useSprout = true`
 #     (PhiLia093 + ZFS rpool encryption + configurationLimit=20 + extraProfiles.elysia),
 #     asserting module contracts and exporting the evaluated `sprout-nixos-static.json`.
@@ -72,7 +74,15 @@ let
       ];
     };
 
-  defaultOffSystem = mkCyreneBootConfig { };
+  defaultOnSystem = mkCyreneBootConfig { };
+
+  explicitOffSystem = mkCyreneBootConfig {
+    elysian.boot.usePhiLia093 = false;
+  };
+
+  legacyOffSystem = mkCyreneBootConfig {
+    elysian.boot.useSprout = false;
+  };
 
   philiaEnabledSystem = mkCyreneBootConfig {
     elysian.boot = {
@@ -129,12 +139,22 @@ let
   };
 
   evalCheck =
-    assert defaultOffSystem.config.elysian.boot.usePhiLia093 == false;
-    assert defaultOffSystem.config.elysian.boot.useSprout == false;
-    assert defaultOffSystem.config.cyrene.boot.usePhiLia093 == false;
-    assert defaultOffSystem.config.cyrene.boot.useSprout == false;
-    assert defaultOffSystem.config.boot.lanzaboote.enable == true;
-    assert defaultOffSystem.config.boot.sprout.enable == false;
+    assert defaultOnSystem.config.elysian.boot.usePhiLia093 == true;
+    assert defaultOnSystem.config.elysian.boot.useSprout == true;
+    assert defaultOnSystem.config.cyrene.boot.usePhiLia093 == true;
+    assert defaultOnSystem.config.cyrene.boot.useSprout == true;
+    assert defaultOnSystem.config.boot.lanzaboote.enable == false;
+    assert defaultOnSystem.config.boot.loader.systemd-boot.enable == false;
+    assert defaultOnSystem.config.boot.sprout.enable == true;
+    assert explicitOffSystem.config.elysian.boot.usePhiLia093 == false;
+    assert explicitOffSystem.config.elysian.boot.useSprout == false;
+    assert explicitOffSystem.config.cyrene.boot.usePhiLia093 == false;
+    assert explicitOffSystem.config.cyrene.boot.useSprout == false;
+    assert explicitOffSystem.config.boot.lanzaboote.enable == true;
+    assert explicitOffSystem.config.boot.sprout.enable == false;
+    assert legacyOffSystem.config.elysian.boot.usePhiLia093 == false;
+    assert legacyOffSystem.config.boot.lanzaboote.enable == true;
+    assert legacyOffSystem.config.boot.sprout.enable == false;
     assert philiaEnabledSystem.config.elysian.boot.usePhiLia093 == true;
     assert philiaEnabledSystem.config.boot.lanzaboote.enable == false;
     assert philiaEnabledSystem.config.boot.sprout.enable == true;
@@ -173,8 +193,8 @@ let
         import sys
 
         installer_text = Path(sys.argv[1]).read_text(encoding="utf-8")
-        m = re.search(r"(/nix/store/[a-z0-9]+-sprout-nixos-static\.json)", installer_text)
-        assert m, "Could not locate sprout-nixos-static.json reference in installBootLoader"
+        m = re.search(r"(/nix/store/[a-z0-9]+-(?:philia093|sprout)-nixos-static\.json)", installer_text)
+        assert m, "Could not locate philia093/sprout-nixos-static.json reference in installBootLoader"
         static_path = Path(m.group(1))
         data = json.loads(static_path.read_text(encoding="utf-8"))
         assert data["arch"] == "x86_64", data
