@@ -1,9 +1,9 @@
 //! Idempotent canonical-outward + safe-inbound anti-loop mirroring state
 //! machine and concurrent epoch fence (`DAB-1013`, `DAB-1012`).
 
-#[cfg(loom)]
+#[cfg(all(test, loom))]
 use loom::sync::atomic::{AtomicU64, Ordering};
-#[cfg(not(loom))]
+#[cfg(not(all(test, loom)))]
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::entities::{ContentHash, EntityId};
