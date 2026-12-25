@@ -756,6 +756,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-companion-oracle"
+version = "0.1.0"
+
+[[package]]
 name = "elysian-cri-runtime"
 version = "0.1.0"
 dependencies = [
