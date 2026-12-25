@@ -1885,59 +1885,95 @@ impl VulkanBackend {
         Ok(pool)
     }
 
+    fn evict_one_desc_set(&mut self, skip_id: Option<u64>) -> bool {
+        let victim = self
+            .pipelines
+            .iter()
+            .find(|&(&id, p)| Some(id) != skip_id && p.desc_set != 0 && p.desc_pool != 0)
+            .map(|(&id, _)| id);
+        let Some(victim_id) = victim else {
+            return false;
+        };
+        if let Some(p) = self.pipelines.get_mut(&victim_id) {
+            let pool = p.desc_pool;
+            let set = p.desc_set;
+            // SAFETY: Runtime Mutex serializes dispatch and every dispatch waits on
+            // `self.fence`, so every other pipeline's cached descriptor set is idle.
+            unsafe {
+                let _ = (self.fns.free_desc_sets)(self.device, pool, 1, &set);
+            }
+            p.desc_set = 0;
+            p.desc_pool = 0;
+            p.cached_bindings.clear();
+            return true;
+        }
+        false
+    }
+
     fn alloc_pipeline_desc_set(
         &mut self,
         set_layout: VkDescriptorSetLayout,
         buffer_bindings: u32,
+        skip_evict_id: Option<u64>,
     ) -> Result<(VkDescriptorPool, VkDescriptorSet), String> {
         if buffer_bindings > MAX_PIPELINE_BINDINGS {
             return Err(format!(
                 "pipeline binding count {buffer_bindings} exceeds max {MAX_PIPELINE_BINDINGS}"
             ));
         }
-        let mut last_err = VK_ERROR_OUT_OF_POOL_MEMORY;
-        for &pool in &self.desc_pools {
-            let ds_alloc = VkDescriptorSetAllocateInfo {
-                s_type: VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                p_next: ptr::null(),
-                descriptor_pool: pool,
-                descriptor_set_count: 1,
-                p_set_layouts: &set_layout,
-            };
-            let mut desc_set: VkDescriptorSet = 0;
-            // SAFETY: Valid descriptor pool and set layout; owned by pipeline until destroyed.
-            let res = unsafe { (self.fns.alloc_desc_sets)(self.device, &ds_alloc, &mut desc_set) };
-            if res == VK_SUCCESS {
-                return Ok((pool, desc_set));
+        // Try existing pools, growing up to MAX_DESC_POOLS, then evict idle cached
+        // sets so arbitrarily many pipelines never hit VK_ERROR_OUT_OF_POOL_MEMORY.
+        for attempt in 0..2 {
+            let mut last_err = VK_ERROR_OUT_OF_POOL_MEMORY;
+            for &pool in &self.desc_pools {
+                let ds_alloc = VkDescriptorSetAllocateInfo {
+                    s_type: VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                    p_next: ptr::null(),
+                    descriptor_pool: pool,
+                    descriptor_set_count: 1,
+                    p_set_layouts: &set_layout,
+                };
+                let mut desc_set: VkDescriptorSet = 0;
+                // SAFETY: Valid descriptor pool and set layout; owned by pipeline until freed.
+                let res =
+                    unsafe { (self.fns.alloc_desc_sets)(self.device, &ds_alloc, &mut desc_set) };
+                if res == VK_SUCCESS {
+                    return Ok((pool, desc_set));
+                }
+                last_err = res;
+                if !matches!(res, VK_ERROR_OUT_OF_POOL_MEMORY | VK_ERROR_FRAGMENTED_POOL) {
+                    return Err(format!("vkAllocateDescriptorSets failed: {res}"));
+                }
             }
-            last_err = res;
-            if !matches!(res, VK_ERROR_OUT_OF_POOL_MEMORY | VK_ERROR_FRAGMENTED_POOL) {
-                return Err(format!("vkAllocateDescriptorSets failed: {res}"));
+            if can_grow_desc_pool(last_err, self.desc_pools.len(), buffer_bindings) {
+                let new_pool = self.create_desc_pool_chunk(buffer_bindings)?;
+                let ds_alloc = VkDescriptorSetAllocateInfo {
+                    s_type: VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                    p_next: ptr::null(),
+                    descriptor_pool: new_pool,
+                    descriptor_set_count: 1,
+                    p_set_layouts: &set_layout,
+                };
+                let mut desc_set: VkDescriptorSet = 0;
+                // SAFETY: Valid newly created descriptor pool and set layout.
+                let res =
+                    unsafe { (self.fns.alloc_desc_sets)(self.device, &ds_alloc, &mut desc_set) };
+                if res != VK_SUCCESS {
+                    unsafe { (self.fns.destroy_desc_pool)(self.device, new_pool, ptr::null()) };
+                    return Err(format!("vkAllocateDescriptorSets failed: {res}"));
+                }
+                self.desc_pools.push(new_pool);
+                return Ok((new_pool, desc_set));
             }
-        }
-        if !can_grow_desc_pool(last_err, self.desc_pools.len(), buffer_bindings) {
+            if attempt == 0 && self.evict_one_desc_set(skip_evict_id) {
+                continue;
+            }
             return Err(format!(
                 "descriptor pool capacity exhausted after {} pools (last error {last_err})",
                 self.desc_pools.len()
             ));
         }
-        let new_pool = self.create_desc_pool_chunk(buffer_bindings)?;
-        let ds_alloc = VkDescriptorSetAllocateInfo {
-            s_type: VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            p_next: ptr::null(),
-            descriptor_pool: new_pool,
-            descriptor_set_count: 1,
-            p_set_layouts: &set_layout,
-        };
-        let mut desc_set: VkDescriptorSet = 0;
-        // SAFETY: Valid newly created descriptor pool and set layout.
-        let res = unsafe { (self.fns.alloc_desc_sets)(self.device, &ds_alloc, &mut desc_set) };
-        if res != VK_SUCCESS {
-            unsafe { (self.fns.destroy_desc_pool)(self.device, new_pool, ptr::null()) };
-            return Err(format!("vkAllocateDescriptorSets failed: {res}"));
-        }
-        self.desc_pools.push(new_pool);
-        Ok((new_pool, desc_set))
+        Err("descriptor pool capacity exhausted".to_owned())
     }
 
     /// Creates a compute pipeline from validated SPIR-V 1.5 words.
@@ -2064,19 +2100,19 @@ impl VulkanBackend {
             return Err(format!("vkCreateComputePipelines failed: {r4}"));
         }
 
-        let (desc_pool, desc_set) = match self.alloc_pipeline_desc_set(set_layout, buffer_bindings)
-        {
-            Ok(pair) => pair,
-            Err(err) => {
-                unsafe {
-                    (self.fns.destroy_pipeline)(self.device, pipeline, ptr::null());
-                    (self.fns.destroy_pipeline_layout)(self.device, layout, ptr::null());
-                    (self.fns.destroy_desc_set_layout)(self.device, set_layout, ptr::null());
-                    (self.fns.destroy_shader_module)(self.device, module, ptr::null());
+        let (desc_pool, desc_set) =
+            match self.alloc_pipeline_desc_set(set_layout, buffer_bindings, None) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    unsafe {
+                        (self.fns.destroy_pipeline)(self.device, pipeline, ptr::null());
+                        (self.fns.destroy_pipeline_layout)(self.device, layout, ptr::null());
+                        (self.fns.destroy_desc_set_layout)(self.device, set_layout, ptr::null());
+                        (self.fns.destroy_shader_module)(self.device, module, ptr::null());
+                    }
+                    return Err(err);
                 }
-                return Err(err);
-            }
-        };
+            };
 
         let id = self.next_pipeline_id;
         self.next_pipeline_id += 1;
@@ -2137,7 +2173,9 @@ impl VulkanBackend {
         if bindings.len() < pipe.buffer_bindings as usize {
             return Err("not enough buffer bindings for pipeline".to_owned());
         }
-        let desc_set = pipe.desc_set;
+        let pipe_set_layout = pipe.set_layout;
+        let pipe_buf_bindings = pipe.buffer_bindings;
+        let mut desc_set = pipe.desc_set;
         let pipe_handle = pipe.pipeline;
         let pipe_layout = pipe.layout;
         let pipe_pc_size = pipe.push_constant_size;
@@ -2163,7 +2201,7 @@ impl VulkanBackend {
             &mut heap_buf_infos[..n_bind]
         };
 
-        let mut bindings_match = pipe.cached_bindings.len() == n_bind;
+        let mut bindings_match = desc_set != 0 && pipe.cached_bindings.len() == n_bind;
         for (idx, &(id, off, range)) in bindings.iter().enumerate() {
             let b = self.buffers.get(&id).ok_or("unknown bound buffer id")?;
             let clamped = validate_descriptor_buffer_range(b.size, off, range)?;
@@ -2175,6 +2213,22 @@ impl VulkanBackend {
             if bindings_match && pipe.cached_bindings[idx] != (b.buffer, off, clamped) {
                 bindings_match = false;
             }
+        }
+
+        // Lazily re-allocate descriptor set if evicted under pool pressure,
+        // only after all bindings pass validation.
+        if desc_set == 0 {
+            let (new_pool, new_set) = self.alloc_pipeline_desc_set(
+                pipe_set_layout,
+                pipe_buf_bindings,
+                Some(pipeline_id),
+            )?;
+            if let Some(pipe_mut) = self.pipelines.get_mut(&pipeline_id) {
+                pipe_mut.desc_pool = new_pool;
+                pipe_mut.desc_set = new_set;
+                pipe_mut.cached_bindings.clear();
+            }
+            desc_set = new_set;
         }
 
         if bindings_match {
@@ -2499,5 +2553,56 @@ mod tests {
             MAX_PIPELINE_BINDINGS + 1
         ));
         assert!(!can_grow_desc_pool(-2, 1, 8));
+    }
+
+    #[cfg(not(miri))]
+    #[test]
+    fn pipeline_desc_pool_grows_past_128_without_exhaustion() {
+        use elysian_cuda_vk_core::ptx::parse_ptx;
+        use elysian_cuda_vk_core::spirv::{CompileOptions, compile_entry};
+        let mut backend = match VulkanBackend::init() {
+            Ok(b) => b,
+            Err(err) => {
+                eprintln!("skipping live pool growth test (no Vulkan ICD): {err}");
+                return;
+            }
+        };
+        let ptx = ".version 8.0\n.target sm_80\n.address_size 64\n.visible .entry noop(.param .u64 p) { ret; }\n";
+        let module = parse_ptx(ptx).expect("parse noop ptx");
+        let compiled = compile_entry(
+            &module,
+            "noop",
+            CompileOptions {
+                local_size: [1, 1, 1],
+                dynamic_shared_bytes: 0,
+            },
+        )
+        .expect("compile noop spirv");
+        let mut ids = Vec::with_capacity(160);
+        for i in 0..160u32 {
+            let id = backend
+                .create_pipeline(
+                    &compiled.spirv_words,
+                    "main",
+                    compiled.storage_binding_count,
+                    compiled.push_constant_size,
+                )
+                .unwrap_or_else(|e| panic!("pipeline {i} failed: {e}"));
+            ids.push(id);
+        }
+        assert_eq!(ids.len(), 160);
+        assert!(
+            (1..=MAX_DESC_POOLS).contains(&backend.desc_pools.len()),
+            "unexpected descriptor pool count: {}",
+            backend.desc_pools.len()
+        );
+        eprintln!(
+            "160 pipelines created cleanly on {} using {} desc pool(s)",
+            backend.active_device_info().name,
+            backend.desc_pools.len()
+        );
+        for id in ids {
+            backend.destroy_pipeline(id);
+        }
     }
 }

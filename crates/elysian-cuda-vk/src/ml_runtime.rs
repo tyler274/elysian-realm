@@ -455,12 +455,25 @@ impl CudaGraphManager {
     }
 }
 
-/// Validates GEMM dimensions and checks `m*n`, `m*k`, `k*n` against `u32` overflow.
+/// Validates GEMM dimensions against tile-rounding overflow (`+31` / `+7`)
+/// and `u32` element/byte-offset overflow (`m*n*4`, `m*k*4`, `k*n*4`).
 pub const fn validate_gemm_shapes(m: u32, n: u32, k: u32, batch: u32) -> Result<(), CUresult> {
     if m == 0 || n == 0 || k == 0 || batch == 0 {
         return Err(CUDA_ERROR_INVALID_VALUE);
     }
-    if m.checked_mul(n).is_none() || m.checked_mul(k).is_none() || k.checked_mul(n).is_none() {
+    if m.checked_add(31).is_none() || n.checked_add(31).is_none() || k.checked_add(7).is_none() {
+        return Err(CUDA_ERROR_INVALID_VALUE);
+    }
+    let Some(mn) = m.checked_mul(n) else {
+        return Err(CUDA_ERROR_INVALID_VALUE);
+    };
+    let Some(mk) = m.checked_mul(k) else {
+        return Err(CUDA_ERROR_INVALID_VALUE);
+    };
+    let Some(kn) = k.checked_mul(n) else {
+        return Err(CUDA_ERROR_INVALID_VALUE);
+    };
+    if mn.checked_mul(4).is_none() || mk.checked_mul(4).is_none() || kn.checked_mul(4).is_none() {
         return Err(CUDA_ERROR_INVALID_VALUE);
     }
     Ok(())
