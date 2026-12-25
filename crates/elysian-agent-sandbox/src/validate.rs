@@ -282,7 +282,7 @@ mod tests {
         for bad in [
             "",
             "rpool/root",
-            "agents/coda/curie/base",
+            "agents/legacy/other/base",
             "agents/elysian/",
             "agents/elysian-evil/workers/w1",
             "agents/elysian/workers/../audit",

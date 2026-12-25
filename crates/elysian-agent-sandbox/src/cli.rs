@@ -634,6 +634,6 @@ mod tests {
         );
         assert!(parse_args(&s(&["checkpoint", "w1", ".zfs"])).is_err());
         assert!(parse_args(&s(&["doctor", "--spool-mode", "0777"])).is_err());
-        assert!(parse_args(&s(&["init", "--root", "agents/coda/curie"])).is_err());
+        assert!(parse_args(&s(&["init", "--root", "agents/legacy/other"])).is_err());
     }
 }
