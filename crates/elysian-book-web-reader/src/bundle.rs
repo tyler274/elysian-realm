@@ -16,7 +16,8 @@ use crate::escape::{escape_html_strict, sanitize_href};
 pub const WEB_READER_ROUTE_BASE: &str = "/elysian/book";
 
 /// Validates that a reader route prefix starts with a single `'/'`, contains
-/// no traversal (`..`), and carries no control/quote/whitespace characters.
+/// no traversal (`..`, `%2e`, `%2f`, `%5c`), and carries no query/fragment,
+/// control, quote, or whitespace characters.
 #[must_use]
 pub fn is_valid_route_base(route: &str) -> bool {
     let b = route.as_bytes();
@@ -26,11 +27,21 @@ pub fn is_valid_route_base(route: &str) -> bool {
     let mut i = 0usize;
     while i < b.len() {
         let ch = b[i];
-        if ch <= 0x20 || ch == 0x7F || matches!(ch, b'"' | b'\'' | b'<' | b'>' | b'\\' | b'`') {
+        if ch <= 0x20
+            || ch == 0x7F
+            || matches!(ch, b'"' | b'\'' | b'<' | b'>' | b'\\' | b'`' | b'?' | b'#')
+        {
             return false;
         }
         if i + 1 < b.len() && ch == b'.' && b[i + 1] == b'.' {
             return false;
+        }
+        if ch == b'%' && i + 2 < b.len() {
+            let hi = b[i + 1].to_ascii_lowercase();
+            let lo = b[i + 2].to_ascii_lowercase();
+            if matches!((hi, lo), (b'2', b'e') | (b'2', b'f') | (b'5', b'c')) {
+                return false;
+            }
         }
         i += 1;
     }
