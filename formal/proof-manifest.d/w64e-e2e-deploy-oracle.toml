@@ -1,0 +1,19 @@
+[[entry]]
+proof = "formal/verus/e2e_deploy_oracle_invariants.rs"
+targets = [
+    "crates/elysian-e2e-deploy-oracle/src/stages.rs",
+    "crates/elysian-e2e-deploy-oracle/src/latch.rs",
+    "crates/elysian-e2e-deploy-oracle/src/report.rs",
+]
+symbols = [
+    "OracleStage",
+    "stage_transition_valid",
+    "run_e2e_scenario",
+    "LatchPhase",
+    "SnapshotRollbackLatch",
+    "pack_latch",
+    "unpack_latch",
+    "render_oracle_report_json",
+]
+constants = { STAGE_COUNT = 9, REPORT_SCHEMA_VERSION = 1, MAX_LATCH_SNAPSHOT_ID = 4294967295 }
+binding = "model-bound"
