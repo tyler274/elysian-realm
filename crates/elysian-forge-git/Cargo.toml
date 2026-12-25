@@ -1,0 +1,38 @@
+[package]
+name = "elysian-forge-git"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-Rust Git server contracts and Smart HTTP/SSH transport with fail-closed ED25519/DCO pre-receive verification and ZFS snapshot-on-push"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[features]
+default = ["transport-http", "transport-ssh"]
+transport-http = ["dep:axum", "dep:tokio"]
+transport-ssh = ["dep:russh", "dep:tokio"]
+
+[dependencies]
+elysian-forge-schema = { path = "../elysian-forge-schema" }
+gix-hash = "0.19"
+gix-object = "0.50"
+ssh-key = { version = "0.7.1", default-features = false, features = ["std", "ed25519"] }
+axum = { version = "0.8", optional = true }
+russh = { version = "0.66.2", default-features = false, features = ["ring", "kex-mlkem", "cipher-aes-gcm"], optional = true }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "macros", "sync", "time", "io-util", "process"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "macros", "sync", "time", "io-util", "process"] }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
