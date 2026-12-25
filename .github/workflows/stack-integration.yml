@@ -1,0 +1,179 @@
+name: Full-Stack OS Integration
+
+on:
+  repository_dispatch:
+    types:
+      - stack-updated
+      - elysia-updated
+      - philia093-updated
+      - elyld-updated
+      - elymalloc-updated
+  workflow_dispatch:
+    inputs:
+      elysia_rev:
+        description: "Optional Elysia commit/branch/tag override"
+        required: false
+        type: string
+      philia093_rev:
+        description: "Optional PhiLia093 commit/branch/tag override"
+        required: false
+        type: string
+      elyld_rev:
+        description: "Optional ElyLD commit/branch/tag override"
+        required: false
+        type: string
+      elymalloc_rev:
+        description: "Optional ElyMalloc commit/branch/tag override"
+        required: false
+        type: string
+      rpool_image:
+        description: "Optional pre-provisioned ZFS rpool raw image (omitted uses cold KVM auto-provisioning)"
+        required: false
+        type: string
+  schedule:
+    - cron: "41 7 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  stack-integration:
+    name: Full-stack 5-repo live OS integration (KVM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free runner disk space for Nix closures and ephemeral VM images
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: DeterminateSystems/magic-nix-cache-action@v9
+
+      - name: Optional Cachix binary cache (skipped when secret unset)
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          CACHIX_CACHE_NAME: ${{ secrets.CACHIX_CACHE_NAME }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CACHIX_AUTH_TOKEN:-}" ] || [ -z "${CACHIX_CACHE_NAME:-}" ]; then
+            echo "::notice::Cachix secrets not configured; continuing with default substituters and Magic Nix Cache."
+            exit 0
+          fi
+          nix profile install nixpkgs#cachix
+          cachix use "${CACHIX_CACHE_NAME}"
+
+      - name: Optional Attic binary cache (skipped when secrets unset)
+        env:
+          ATTIC_SERVER: ${{ secrets.ATTIC_SERVER }}
+          ATTIC_CACHE: ${{ secrets.ATTIC_CACHE }}
+          ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ATTIC_SERVER:-}" ] || [ -z "${ATTIC_CACHE:-}" ] || [ -z "${ATTIC_TOKEN:-}" ]; then
+            echo "::notice::Attic secrets not configured; continuing without Attic cache."
+            exit 0
+          fi
+          nix profile install nixpkgs#attic-client
+          attic login stack "${ATTIC_SERVER}" "${ATTIC_TOKEN}"
+          attic use "stack:${ATTIC_CACHE}"
+
+      - name: Require /dev/kvm (fail loudly if unavailable)
+        run: |
+          if [ ! -e /dev/kvm ] || [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            echo "ERROR: /dev/kvm is missing or inaccessible on runner; refusing to skip live OS integration" >&2
+            ls -la /dev/kvm 2>&1 || true
+            exit 1
+          fi
+
+      - name: Build flake override-input arguments
+        id: overrides
+        env:
+          ELYSIA_REV: ${{ inputs.elysia_rev || github.event.client_payload.elysia_rev }}
+          PHILIA093_REV: ${{ inputs.philia093_rev || github.event.client_payload.philia093_rev }}
+          ELYLD_REV: ${{ inputs.elyld_rev || github.event.client_payload.elyld_rev }}
+          ELYMALLOC_REV: ${{ inputs.elymalloc_rev || github.event.client_payload.elymalloc_rev }}
+        run: |
+          set -euo pipefail
+          validate_rev() {
+            local name="$1"
+            local val="$2"
+            if [[ ! "${val}" =~ ^[0-9A-Za-z._/-]+$ ]]; then
+              echo "::error::Invalid revision characters for ${name}: ${val}"
+              exit 1
+            fi
+          }
+          args=()
+          if [ -n "${ELYSIA_REV:-}" ]; then
+            validate_rev elysia_rev "${ELYSIA_REV}"
+            args+=(--override-input elysia "github:tyler274/Elysia/${ELYSIA_REV}")
+          fi
+          if [ -n "${PHILIA093_REV:-}" ]; then
+            validate_rev philia093_rev "${PHILIA093_REV}"
+            args+=(--override-input philia093 "github:tyler274/PhiLia093/${PHILIA093_REV}")
+          fi
+          if [ -n "${ELYLD_REV:-}" ]; then
+            validate_rev elyld_rev "${ELYLD_REV}"
+            args+=(--override-input elyld "github:tyler274/ElyLD/${ELYLD_REV}")
+          fi
+          if [ -n "${ELYMALLOC_REV:-}" ]; then
+            validate_rev elymalloc_rev "${ELYMALLOC_REV}"
+            args+=(--override-input elymalloc "github:tyler274/ElyMalloc/${ELYMALLOC_REV}")
+          fi
+          echo "flags=${args[*]}" >> "$GITHUB_OUTPUT"
+          echo "Resolved override flags: ${args[*]:-(none)}"
+
+      - name: Evaluate example NixOS configurations with overrides
+        env:
+          OVERRIDE_FLAGS: ${{ steps.overrides.outputs.flags }}
+        run: |
+          set -euo pipefail
+          read -r -a override_args <<< "${OVERRIDE_FLAGS:-}"
+          nix eval "${override_args[@]}" .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath
+          nix eval "${override_args[@]}" .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath
+
+      - name: Run full desktop E2E (cold rpool provisioning by default)
+        env:
+          OVERRIDE_FLAGS: ${{ steps.overrides.outputs.flags }}
+          RPOOL_IMAGE: ${{ inputs.rpool_image || github.event.client_payload.rpool_image }}
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          read -r -a override_args <<< "${OVERRIDE_FLAGS:-}"
+          extra_args=()
+          if [ -n "${RPOOL_IMAGE:-}" ]; then
+            extra_args+=(--rpool-image "${RPOOL_IMAGE}")
+          fi
+          nix run "${override_args[@]}" .#elysian-examples-full-stack-e2e -- --results results "${extra_args[@]}"
+
+      - name: Run selfhost-gap-oracle and selfhost-fixpoint hooks (if present on ref)
+        env:
+          OVERRIDE_FLAGS: ${{ steps.overrides.outputs.flags }}
+        run: |
+          set -euo pipefail
+          read -r -a override_args <<< "${OVERRIDE_FLAGS:-}"
+          if [ -d nix/packages/selfhost-gap-oracle ]; then
+            python3 -W error -B -m unittest discover -s nix/packages/selfhost-gap-oracle -p 'test_*.py' -v
+          else
+            echo "::notice::nix/packages/selfhost-gap-oracle not yet present on this ref; skipping hook."
+          fi
+          if [ -d nix/packages/selfhost-fixpoint ]; then
+            python3 -W error -B -m unittest discover -s nix/packages/selfhost-fixpoint -p 'test_*.py' -v
+            nix run "${override_args[@]}" .#selfhost-fixpoint -- ladder --allow-xfail > results/selfhost-fixpoint.json
+          else
+            echo "::notice::nix/packages/selfhost-fixpoint not yet present on this ref; skipping hook."
+          fi
+
+      - name: Upload stack integration results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stack-integration-results
+          path: results/
+          if-no-files-found: warn
