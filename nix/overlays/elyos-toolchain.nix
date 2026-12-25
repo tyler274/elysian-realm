@@ -121,21 +121,17 @@ let
         ])
         ++ lib.attrValues elyosPackages;
 
-      # Rebuild glibc-2.44 and its runtime IDN dependency chain
-      # (libunistring -> libidn2 -> glibc) explicitly through ElyLD.
-      # `w.glibc` is built in the bootstrap stage, so rewriting
-      # `LIBIDN2_SONAME` in `postPatch` ensures the runtime dlopen target is
-      # the ElyLD-linked `libidn2Elyld` (and its `libunistringElyld`).
-      libunistringElyld = linkWithElyld w.libunistring;
-      libidn2Elyld = linkWithElyld (
-        w.callPackage (nixpkgs + "/pkgs/development/libraries/libidn2") {
-          libunistring = libunistringElyld;
-        }
-      );
-      glibcElyld = (linkWithElyld w.glibc).overrideAttrs (old: {
+      # Rebuilds glibc-2.44 explicitly through ElyLD (glibc's own derivation
+      # ignores NIX_CFLAGS_LINK/LD from bootstrap-stage2-gcc-wrapper unless
+      # `-B<elyld-ld>/ld-prefix` is passed via CC/CXX).
+      glibcElyld = w.glibc.overrideAttrs (old: {
         pname = "glibc-elyld";
-        postPatch = (old.postPatch or "") + ''
-          sed -i 's|#define LIBIDN2_SONAME ".*"|#define LIBIDN2_SONAME "${lib.getLib libidn2Elyld}/lib/libidn2.so.0"|' inet/idna.c
+        nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ w.elyld ];
+        preConfigure = (old.preConfigure or "") + ''
+          export CC="gcc -B${w.elyld-ld}/ld-prefix"
+          export CXX="g++ -B${w.elyld-ld}/ld-prefix"
+          export LD="${w.elyld}/bin/ld"
+          export PATH="${w.elyld-ld}/ld-prefix:${w.elyld}/bin:$PATH"
         '';
       });
 
