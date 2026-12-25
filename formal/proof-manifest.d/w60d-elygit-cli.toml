@@ -1,0 +1,20 @@
+# Drop-in proof manifest entry for DAB-1051 and DAB-1049 (elygit CLI).
+
+[[entry]]
+proof = "formal/verus/elygit_cli_invariants.rs"
+targets = [
+  "crates/elygit/src/lib.rs",
+  "crates/elygit/src/zlib.rs",
+  "crates/elygit/src/repo.rs",
+  "crates/elygit/src/signing.rs",
+  "crates/elygit/src/cli.rs",
+]
+symbols = [
+  "CliError",
+  "IndexLockFence",
+  "adler32",
+  "execute_cli",
+  "validate_zlib_header",
+]
+constants = { EXIT_OK = 0, EXIT_FAILURE = 1, EXIT_FATAL = 128, EXIT_USAGE = 129, MAX_DECOMPRESSED_BYTES = 268435456, MAX_STORED_BLOCK_BYTES = 65535 }
+binding = "model-bound"
