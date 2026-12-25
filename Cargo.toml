@@ -10,6 +10,7 @@ members = [
     "crates/elysian-acp-agent",
     "crates/elysian-agent-guardrails",
     "crates/elysian-ai-copilot",
+    "crates/elysian-assurance-gate",
     "crates/elysian-bench-suite",
     "crates/elysian-book-audiobook",
     "crates/elysian-book-citations",
