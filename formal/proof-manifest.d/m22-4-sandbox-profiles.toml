@@ -1,0 +1,12 @@
+[[entry]]
+proof = "formal/verus/m22_sandbox_profiles_invariants.rs"
+targets = ["crates/elysian-hw-profiles/src/sandbox_profiles.rs"]
+symbols = [
+    "GpuAccessMode",
+    "BudgetStatus",
+    "validate_sandbox_profile",
+    "resolve_gpu_mode",
+    "evaluate_dx_budget",
+]
+constants = { MIN_SANDBOX_VCPUS = 1, MAX_SANDBOX_VCPUS = 64, MIN_SANDBOX_MEMORY_MIB = 256, MAX_SANDBOX_MEMORY_MIB = 131072, SPAWN_TARGET_MS = 1000, ROLLBACK_TARGET_MS = 200, CANONICAL_SANDBOX_PROFILE_COUNT = 9 }
+binding = "model-bound"
