@@ -887,6 +887,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-sass-lifter"
+version = "0.1.0"
+
+[[package]]
 name = "elysian-skydive-overlay"
 version = "0.1.0"
 dependencies = [
