@@ -1,0 +1,19 @@
+[[entry]]
+proof = "formal/verus/firstparty_gpu_invariants.rs"
+targets = [
+    "crates/elysian-firstparty-gpu-conformance/src/catalog.rs",
+    "crates/elysian-firstparty-gpu-conformance/src/policy.rs",
+    "crates/elysian-firstparty-gpu-conformance/src/ledger.rs",
+    "crates/elysian-firstparty-gpu-conformance/src/report.rs",
+]
+symbols = [
+    "FirstPartyWorkload",
+    "LicenseClass",
+    "LicenseMode",
+    "check_license_allowed",
+    "evaluate_workload",
+    "AtomicRunLedger",
+    "render_conformance_report_json",
+]
+constants = { WORKLOAD_COUNT = 9, REPORT_SCHEMA_VERSION = 1, MAX_LEDGER_COUNT = 2147483647 }
+binding = "model-bound"

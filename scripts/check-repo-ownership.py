@@ -49,6 +49,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-cuda-p2p-oracle",
         "elysian-cuda-vk",
         "elysian-cuda-vk-core",
+        "elysian-firstparty-gpu-conformance",
         "elysian-forge-ci",
         "elysian-forge-git",
         "elysian-forge-mirror",
