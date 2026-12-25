@@ -116,6 +116,28 @@ class TestExamplesFullStackE2E(unittest.TestCase):
         self.assertTrue(ok3)
         self.assertEqual(detail3, "pid=2051 elymalloc_maps=10")
 
+    def test_record_timing_and_serial_milestones(self) -> None:
+        timings: dict[str, float] = {}
+        val = mod.record_timing(timings, "boot1_menu_s", 10.0, 12.3456)
+        self.assertEqual(val, 2.346)
+        self.assertEqual(timings["boot1_menu_s"], 2.346)
+        self.assertEqual(mod.record_timing(timings, "clamped_s", 5.0, 4.0), 0.0)
+
+        milestones = mod.parse_serial_timing_markers(
+            "[   91.849876] reboot: Power down\n",
+            "[    0.249556] drivers::virtio::blk: virtio-blk online\n"
+            "[    0.295352] drivers::platform::live: platform: detected ACPI TPM2\n"
+            "[    0.302990] drivers::platform::live: platform: verified philia093 handoff\n"
+            "[    0.310982] elysia: Mounted x86_64 root FS (ext4fs)\n"
+            "[    2.365786] process::exit: Init process (PID 1) exited cleanly with status 0\n",
+        )
+        self.assertEqual(milestones["desktop_poweroff_s"], 91.849876)
+        self.assertEqual(milestones["elysia_virtio_blk_s"], 0.249556)
+        self.assertEqual(milestones["elysia_tpm2_s"], 0.295352)
+        self.assertEqual(milestones["elysia_philia_handoff_s"], 0.30299)
+        self.assertEqual(milestones["elysia_root_mounted_s"], 0.310982)
+        self.assertEqual(milestones["elysia_init_exit_s"], 2.365786)
+
 
 if __name__ == "__main__":
     unittest.main()
