@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "ticket": "DAB-1084",
+  "epic": "DAB-1081",
+  "hardware_blocked_ticket": "DAB-638",
+  "max_xfail": 0,
+  "max_fail": 0,
+  "suites": [
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/matmul", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/gemm", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/conv", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/attention", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/layernorm", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/softmax", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/elementwise", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/reduce", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/fft", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/rng", "backend": "lavapipe", "status": "pass", "detail": "CPU reference verified; live GPU EP pending DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/matmul", "backend": "nvidia-vulkan", "status": "skipped", "detail": "hardware-blocked: DAB-638"},
+    {"domain": "onnxruntime", "suite_id": "cuda-ep/matmul", "backend": "amd-radv", "status": "skipped", "detail": "hardware-blocked: DAB-638"}
+  ]
+}

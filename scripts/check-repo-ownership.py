@@ -61,6 +61,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-llm-router",
         "elysian-media-verify",
         "elysian-oci-oracle",
+        "elysian-onnx-cuda-conformance",
         "elysian-proof-referee",
         "elysian-recovery-ctl",
         "elysian-relibc",

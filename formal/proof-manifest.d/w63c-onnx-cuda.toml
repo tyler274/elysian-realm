@@ -1,0 +1,6 @@
+[[entry]]
+proof = "formal/verus/onnx_cuda_conformance_invariants.rs"
+targets = ["crates/elysian-onnx-cuda-conformance/src/catalog.rs", "crates/elysian-onnx-cuda-conformance/src/ledger.rs"]
+symbols = ["OnnxOpKind", "OpSuiteSpec", "OrtRunLedger", "ort_ledger_step"]
+constants = { ORT_OPERATOR_COUNT = 10, ORT_MIN_OPSET = 13, ORT_LEDGER_BITS = 15, ORT_LEDGER_MAX = 32767, ORT_LEDGER_FINALIZED_SHIFT = 63 }
+binding = "model-bound"
