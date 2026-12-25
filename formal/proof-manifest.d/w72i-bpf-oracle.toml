@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/w72i_bpf_oracle_invariants.rs"
+targets = [
+    "crates/elysian-bpf-oracle/src/conformance.rs",
+    "crates/elysian-bpf-oracle/src/pcc.rs",
+    "crates/elysian-bpf-oracle/src/ledger.rs",
+]
+symbols = [
+    "pass_rate_bps",
+    "pcc_cert_valid_raw",
+    "mldsa_envelope_lengths_valid",
+    "classify_verdict_code",
+    "AtomicSoundnessLedger",
+    "pack_ledger",
+    "unpack_ledger",
+]
+constants = { MAX_PASS_RATE_BPS = 10000, MAX_BPF_INSNS = 1000000, MAX_BPF_STACK_BYTES = 512, PCC_CERT_VERSION = 1, MLDSA44_PK_LEN = 1312, MLDSA44_SIG_LEN = 2420, MLDSA65_PK_LEN = 1952, MLDSA65_SIG_LEN = 3309, MLDSA87_PK_LEN = 2592, MLDSA87_SIG_LEN = 4627 }
+binding = "model-bound"
