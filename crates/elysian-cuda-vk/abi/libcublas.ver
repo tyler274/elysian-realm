@@ -23,3 +23,9 @@ LIBCUBLAS_12.0 {
   local:
     *;
 };
+
+LIBCUBLAS_11.0 {
+};
+
+LIBCUBLAS_13.0 {
+} LIBCUBLAS_12.0;

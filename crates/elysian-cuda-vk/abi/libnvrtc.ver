@@ -12,3 +12,9 @@ LIBNVRTC_12.0 {
   local:
     *;
 };
+
+LIBNVRTC_11.2 {
+};
+
+LIBNVRTC_13.0 {
+} LIBNVRTC_12.0;

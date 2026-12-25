@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Verify every symbol declared in crates/elysian-cuda-vk/abi/* is exported by src/*.rs."""
+"""Verify every symbol declared in crates/elysian-cuda-vk/abi/* is exported by src/*.rs
+and validate committed CUDA ABI snapshots under abi/snapshots/cuda-*/.
+"""
 
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import sys
@@ -10,10 +13,13 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SRC_DIR = ROOT / "crates" / "elysian-cuda-vk" / "src"
 ABI_DIR = ROOT / "crates" / "elysian-cuda-vk" / "abi"
+SNAP_DIR = ABI_DIR / "snapshots"
 
 EXPORT_RE = re.compile(
     r"#\[unsafe\(no_mangle\)\](?:\s*#\[[^\]]*\])*\s*pub\s+(?:unsafe\s+)?extern\s+\"C\"\s+fn\s+([A-Za-z0-9_]+)\s*\("
 )
+MACRO_STUB_RE = re.compile(r"\bunsupported_(?:cu|cuda)!\(\s*([A-Za-z0-9_]+)\s*\(")
+
 REQUIRED_VER = (
     "libcuda.ver",
     "libcudart.ver",
@@ -23,9 +29,15 @@ REQUIRED_VER = (
 )
 REQUIRED_DEF = (
     "nvcuda.def",
+    "cudart64_110.def",
     "cudart64_12.def",
+    "cudart64_13.def",
+    "cublas64_11.def",
     "cublas64_12.def",
+    "cublas64_13.def",
+    "nvrtc64_112_0.def",
     "nvrtc64_120_0.def",
+    "nvrtc64_130_0.def",
     "nvml.def",
 )
 
@@ -33,7 +45,9 @@ REQUIRED_DEF = (
 def collect_rust_exports() -> set[str]:
     found: set[str] = set()
     for path in sorted(SRC_DIR.glob("*.rs")):
-        found.update(EXPORT_RE.findall(path.read_text(encoding="utf-8")))
+        text = path.read_text(encoding="utf-8")
+        found.update(EXPORT_RE.findall(text))
+        found.update(MACRO_STUB_RE.findall(text))
     return found
 
 
@@ -45,7 +59,7 @@ def parse_ver(path: pathlib.Path) -> set[str]:
         if line == "global:":
             in_global = True
             continue
-        if line == "local:":
+        if line == "local:" or line.startswith("}"):
             in_global = False
             continue
         if in_global and line.endswith(";"):
@@ -78,6 +92,40 @@ def parse_macos(path: pathlib.Path) -> set[str]:
             raise ValueError(f"macOS export missing leading underscore: {line}")
         syms.add(line[1:])
     return syms
+
+
+def check_snapshots() -> int:
+    if not SNAP_DIR.is_dir():
+        print(f"error: missing snapshot directory {SNAP_DIR}", file=sys.stderr)
+        return 1
+    dirs = sorted(p for p in SNAP_DIR.iterdir() if p.is_dir() and p.name.startswith("cuda-"))
+    if not dirs:
+        print("error: no cuda-* snapshots found", file=sys.stderr)
+        return 1
+    checked = 0
+    for d in dirs:
+        source_md = d / "SOURCE.md"
+        if not source_md.is_file():
+            print(f"error: missing {source_md}", file=sys.stderr)
+            return 1
+        layouts_p = d / "layouts.json"
+        syms_p = d / "symbols.txt"
+        if layouts_p.is_file():
+            data = json.loads(layouts_p.read_text(encoding="utf-8"))
+            size = int(data["cudaDeviceProp_size"])
+            ver = int(data["cudart_version"])
+            if ver >= 13000 and size != 1008:
+                print(f"error: {d.name} expected cudaDeviceProp=1008, got {size}", file=sys.stderr)
+                return 1
+            if 12000 <= ver < 13000 and size != 1032:
+                print(f"error: {d.name} expected cudaDeviceProp=1032, got {size}", file=sys.stderr)
+                return 1
+            if not syms_p.is_file() or not syms_p.read_text(encoding="utf-8").strip():
+                print(f"error: {d.name} missing or empty symbols.txt", file=sys.stderr)
+                return 1
+            checked += 1
+    print(f"check_abi_exports: snapshots ok ({checked} measured, {len(dirs) - checked} documented unavailable)")
+    return 0
 
 
 def main() -> int:
@@ -130,6 +178,8 @@ def main() -> int:
             missing_total += len(extra)
 
     if missing_total:
+        return 1
+    if check_snapshots() != 0:
         return 1
     print(f"check_abi_exports: ok ({len(rust_exports)} symbols matched across .ver, .def, and macos_exports.txt)")
     return 0

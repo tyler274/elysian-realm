@@ -1,0 +1,11 @@
+LIBRARY nvrtc64_120_0
+EXPORTS
+  nvrtcCompileProgram
+  nvrtcCreateProgram
+  nvrtcDestroyProgram
+  nvrtcGetErrorString
+  nvrtcGetPTX
+  nvrtcGetPTXSize
+  nvrtcGetProgramLog
+  nvrtcGetProgramLogSize
+  nvrtcVersion

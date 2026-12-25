@@ -217,16 +217,32 @@ fn proc_address_v2_end_to_end_vec_add_and_runtime_abi() {
         assert_eq!(active_dev, 0);
         let mut rt_ver: c_int = 0;
         assert_eq!(cudaRuntimeGetVersion(&mut rt_ver), CUDA_SUCCESS);
-        assert_eq!(rt_ver, 12040);
+        assert_eq!(
+            rt_ver,
+            elysian_cuda_vk::abi_version::configured_driver_version()
+        );
 
         let mut prop = CudaDeviceProp::default();
         assert_eq!(
-            cudaGetDeviceProperties((&raw mut prop).cast::<c_void>(), 0),
+            elysian_cuda_vk::cudaGetDeviceProperties_v2((&raw mut prop).cast::<c_void>(), 0),
             CUDA_SUCCESS
         );
         assert_eq!(offset_of!(CudaDeviceProp, warp_size), 308);
         assert!(prop.warp_size >= 1);
-        assert!(prop.max_threads_per_block == 1024);
+        assert_eq!(prop.max_threads_per_block, 1024);
+        assert_eq!(prop.major, 8);
+        assert_eq!(prop.minor, 0);
+        assert!(prop.multi_processor_count >= 1);
+
+        let mut prop_v13 = elysian_cuda_vk::CudaDevicePropV13::default();
+        assert_eq!(
+            cudaGetDeviceProperties((&raw mut prop_v13).cast::<c_void>(), 0),
+            CUDA_SUCCESS
+        );
+        assert!(prop_v13.warp_size >= 1);
+        assert_eq!(prop_v13.major, 8);
+        assert_eq!(prop_v13.minor, 0);
+        assert!(prop_v13.multi_processor_count >= 1);
 
         // Context push/pop round-trip.
         let mut ctx: CUcontext = ptr::null_mut();

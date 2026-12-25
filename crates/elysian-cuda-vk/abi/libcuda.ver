@@ -88,3 +88,29 @@ LIBCUDA_12.0 {
   local:
     *;
 };
+
+LIBCUDA_13.0 {
+  global:
+    cuCheckpointOperationComplete;
+    cuDeviceGetCliqueCount;
+    cuDeviceGetCliqueInfo;
+    cuDeviceGetFabricClusterUuid;
+    cuFabricCpyBatchAsync;
+    cuGraphAddNode_v3;
+    cuGraphNodeSetParams_v2;
+    cuLogicalEndpointAddDevice;
+    cuLogicalEndpointBindAddr;
+    cuLogicalEndpointBindMem;
+    cuLogicalEndpointCreate;
+    cuLogicalEndpointDestroy;
+    cuLogicalEndpointExport;
+    cuLogicalEndpointGetLimits;
+    cuLogicalEndpointIdRelease;
+    cuLogicalEndpointIdReserve;
+    cuLogicalEndpointImport;
+    cuLogicalEndpointQuery;
+    cuLogicalEndpointUnbind;
+    cuMemGetLocationInfo;
+    cuStreamBeginRecaptureToGraph;
+    cuTensorMapSetAllocationClass;
+} LIBCUDA_12.0;

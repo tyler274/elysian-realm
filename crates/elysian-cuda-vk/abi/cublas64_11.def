@@ -1,0 +1,22 @@
+LIBRARY cublas64_12
+EXPORTS
+  cublasCreate_v2
+  cublasDestroy_v2
+  cublasGemmEx
+  cublasGemmStridedBatchedEx
+  cublasGetStream_v2
+  cublasGetVersion_v2
+  cublasHgemm
+  cublasLtCreate
+  cublasLtDestroy
+  cublasLtMatmul
+  cublasLtMatmulDescCreate
+  cublasLtMatmulDescDestroy
+  cublasLtMatmulDescSetAttribute
+  cublasLtMatmulPreferenceCreate
+  cublasLtMatmulPreferenceDestroy
+  cublasLtMatrixLayoutCreate
+  cublasLtMatrixLayoutDestroy
+  cublasSetStream_v2
+  cublasSgemmStridedBatched
+  cublasSgemm_v2

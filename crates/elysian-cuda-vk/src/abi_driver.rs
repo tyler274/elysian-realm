@@ -4,6 +4,16 @@
 use core::ffi::{CStr, c_char, c_int, c_uchar, c_uint, c_void};
 use core::ptr;
 
+use crate::abi_cuda13::{
+    cuCheckpointOperationComplete, cuDeviceGetCliqueCount, cuDeviceGetCliqueInfo,
+    cuDeviceGetFabricClusterUuid, cuFabricCpyBatchAsync, cuGraphAddNode_v3,
+    cuGraphNodeSetParams_v2, cuLogicalEndpointAddDevice, cuLogicalEndpointBindAddr,
+    cuLogicalEndpointBindMem, cuLogicalEndpointCreate, cuLogicalEndpointDestroy,
+    cuLogicalEndpointExport, cuLogicalEndpointGetLimits, cuLogicalEndpointIdRelease,
+    cuLogicalEndpointIdReserve, cuLogicalEndpointImport, cuLogicalEndpointQuery,
+    cuLogicalEndpointUnbind, cuMemGetLocationInfo, cuStreamBeginRecaptureToGraph,
+    cuTensorMapSetAllocationClass,
+};
 use crate::abi_types::{
     CU_FUNC_ATTRIBUTE_BINARY_VERSION, CU_FUNC_ATTRIBUTE_CACHE_MODE_CA,
     CU_FUNC_ATTRIBUTE_CONST_SIZE_BYTES, CU_FUNC_ATTRIBUTE_LOCAL_SIZE_BYTES,
@@ -186,6 +196,29 @@ static PROC_TABLE: &[ProcEntry] = &[
     proc_entry!("cuLinkAddData", cuLinkAddData_v2, 5050),
     proc_entry!(cuLinkComplete, 5050),
     proc_entry!(cuLinkDestroy, 5050),
+    // CUDA 13.5 fail-closed entry points
+    proc_entry!(cuCheckpointOperationComplete, 13050),
+    proc_entry!(cuDeviceGetCliqueCount, 13050),
+    proc_entry!(cuDeviceGetCliqueInfo, 13050),
+    proc_entry!(cuDeviceGetFabricClusterUuid, 13050),
+    proc_entry!(cuFabricCpyBatchAsync, 13050),
+    proc_entry!(cuGraphAddNode_v3, 13050),
+    proc_entry!(cuGraphNodeSetParams_v2, 13050),
+    proc_entry!(cuLogicalEndpointAddDevice, 13050),
+    proc_entry!(cuLogicalEndpointBindAddr, 13050),
+    proc_entry!(cuLogicalEndpointBindMem, 13050),
+    proc_entry!(cuLogicalEndpointCreate, 13050),
+    proc_entry!(cuLogicalEndpointDestroy, 13050),
+    proc_entry!(cuLogicalEndpointExport, 13050),
+    proc_entry!(cuLogicalEndpointGetLimits, 13050),
+    proc_entry!(cuLogicalEndpointIdRelease, 13050),
+    proc_entry!(cuLogicalEndpointIdReserve, 13050),
+    proc_entry!(cuLogicalEndpointImport, 13050),
+    proc_entry!(cuLogicalEndpointQuery, 13050),
+    proc_entry!(cuLogicalEndpointUnbind, 13050),
+    proc_entry!(cuMemGetLocationInfo, 13050),
+    proc_entry!(cuStreamBeginRecaptureToGraph, 13050),
+    proc_entry!(cuTensorMapSetAllocationClass, 13050),
 ];
 
 /// Returns all symbol names exposed through [`cuGetProcAddress_v2`].
@@ -1220,7 +1253,7 @@ mod tests {
             let mut status: c_int = -1;
             // SAFETY: Stack pointers and NUL-terminated symbol string.
             let rc =
-                unsafe { cuGetProcAddress_v2(cname.as_ptr(), &mut pfn, 12040, 0, &mut status) };
+                unsafe { cuGetProcAddress_v2(cname.as_ptr(), &mut pfn, 13050, 0, &mut status) };
             assert_eq!(rc, CUDA_SUCCESS, "symbol {name} failed");
             assert_eq!(status, CU_GET_PROC_ADDRESS_SUCCESS, "symbol {name} status");
             assert!(!pfn.is_null(), "symbol {name} returned null");

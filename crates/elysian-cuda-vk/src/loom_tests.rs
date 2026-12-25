@@ -100,6 +100,37 @@ fn loom_rt_then_ml_lock_order_no_deadlock_or_double_capture() {
 }
 
 #[test]
+fn loom_driver_version_cache_consistent() {
+    use loom::sync::atomic::{AtomicI32, Ordering};
+    loom::model(|| {
+        let cache = Arc::new(AtomicI32::new(0));
+        let c1 = Arc::clone(&cache);
+        let c2 = Arc::clone(&cache);
+        let t1 = thread::spawn(move || {
+            let v = c1.load(Ordering::Acquire);
+            if v == 0 {
+                c1.store(13050, Ordering::Release);
+                13050
+            } else {
+                v
+            }
+        });
+        let t2 = thread::spawn(move || {
+            let v = c2.load(Ordering::Acquire);
+            if v == 0 {
+                c2.store(13050, Ordering::Release);
+                13050
+            } else {
+                v
+            }
+        });
+        assert_eq!(t1.join().unwrap(), 13050);
+        assert_eq!(t2.join().unwrap(), 13050);
+        assert_eq!(cache.load(Ordering::Acquire), 13050);
+    });
+}
+
+#[test]
 fn loom_nvml_refcount_balanced_acquire_release() {
     use crate::abi_libs::NvmlRefcount;
 

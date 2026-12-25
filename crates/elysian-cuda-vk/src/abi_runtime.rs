@@ -12,9 +12,9 @@ use crate::abi_driver::{
 };
 use crate::{
     CUDA_ERROR_INVALID_DEVICE, CUDA_ERROR_INVALID_VALUE, CUDA_ERROR_NOT_FOUND, CUDA_SUCCESS,
-    CUdeviceptr, CUevent, CUfunction, CUstream, Dim3, REPORTED_DRIVER_VERSION,
-    cuDeviceGetAttribute, cuEventDestroy_v2, cuEventSynchronize, cuModuleUnload, cuStreamCreate,
-    cuStreamDestroy_v2, cudaError_t, error_name_cstr, lock_rt, ptr_to_handle,
+    CUdeviceptr, CUevent, CUfunction, CUstream, Dim3, cuDeviceGetAttribute, cuEventDestroy_v2,
+    cuEventSynchronize, cuModuleUnload, cuStreamCreate, cuStreamDestroy_v2, cudaError_t,
+    error_name_cstr, lock_rt, ptr_to_handle,
 };
 
 // CUDA Runtime API memcpy directions.
@@ -66,7 +66,7 @@ pub unsafe extern "C" fn cudaRuntimeGetVersion(runtime_version: *mut c_int) -> c
         return CUDA_ERROR_INVALID_VALUE;
     }
     // SAFETY: Non-null caller-supplied output pointer.
-    unsafe { *runtime_version = REPORTED_DRIVER_VERSION };
+    unsafe { *runtime_version = crate::abi_version::configured_driver_version() };
     CUDA_SUCCESS
 }
 
@@ -80,7 +80,7 @@ pub unsafe extern "C" fn cudaDriverGetVersion(driver_version: *mut c_int) -> cud
         return CUDA_ERROR_INVALID_VALUE;
     }
     // SAFETY: Non-null caller-supplied output pointer.
-    unsafe { *driver_version = REPORTED_DRIVER_VERSION };
+    unsafe { *driver_version = crate::abi_version::configured_driver_version() };
     CUDA_SUCCESS
 }
 
@@ -387,8 +387,9 @@ mod tests {
             assert_eq!(cudaRuntimeGetVersion(&mut ver), CUDA_SUCCESS);
             assert_eq!(cudaDriverGetVersion(&mut drv), CUDA_SUCCESS);
         }
-        assert_eq!(ver, REPORTED_DRIVER_VERSION);
-        assert_eq!(drv, REPORTED_DRIVER_VERSION);
+        let want_ver = crate::abi_version::configured_driver_version();
+        assert_eq!(ver, want_ver);
+        assert_eq!(drv, want_ver);
 
         lock_rt().set_last_error(CUDA_ERROR_INVALID_VALUE);
         assert_eq!(cudaPeekAtLastError(), CUDA_ERROR_INVALID_VALUE);
