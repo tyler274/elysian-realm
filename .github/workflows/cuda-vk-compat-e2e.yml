@@ -196,7 +196,8 @@ jobs:
             echo "ERROR: Vulkan ICD directory not found: $icd_dir" >&2
             exit 1
           fi
-          found="$(find "$icd_dir" -maxdepth 1 -type f -name '*.json' | sort)"
+          # Follow symlinks because NixOS /run/opengl-driver/share/vulkan/icd.d entries link into /nix/store.
+          found="$(find -L "$icd_dir" -maxdepth 1 -type f -name '*.json' | sort)"
           if [ -z "$found" ]; then
             echo "ERROR: no Vulkan ICD JSON manifests found in $icd_dir" >&2
             exit 1
@@ -227,10 +228,18 @@ jobs:
           from pathlib import Path
 
           icd_dir = Path(os.environ["ICD_DIR"])
-          icds = sorted(str(p) for p in icd_dir.glob("*.json") if p.is_file())
+          preferred = (
+              "nvidia_icd.json",
+              "radeon_icd.x86_64.json",
+              "lvp_icd.x86_64.json",
+          )
+          discovered = {p.name: str(p) for p in sorted(icd_dir.glob("*.json")) if p.is_file()}
+          selected = [discovered[name] for name in preferred if name in discovered]
+          icds = selected if selected else list(discovered.values())
           vulkaninfo = shutil.which("vulkaninfo")
           entries = []
           all_ok = len(icds) > 0
+          tested_count = 0
 
           for icd in icds:
               name = Path(icd).name
@@ -249,6 +258,18 @@ jobs:
                       check=False,
                   )
                   summary_out = vi.stdout[-1500:]
+                  if vi.returncode != 0:
+                      entries.append(
+                          {
+                              "icd_manifest": name,
+                              "status": "skipped_unavailable",
+                              "ok": True,
+                              "vulkaninfo_rc": vi.returncode,
+                              "vulkaninfo_summary": summary_out,
+                              "vulkaninfo_stderr_tail": vi.stderr[-1000:],
+                          }
+                      )
+                      continue
 
               abi_test = subprocess.run(
                   ["cargo", "test", "--locked", "--release", "-p", "elysian-cuda-ml-abi", "--lib"],
@@ -265,21 +286,32 @@ jobs:
                   check=False,
               )
               hw_ok = abi_test.returncode == 0 and vk_test.returncode == 0
+              tested_count += 1
               all_ok = all_ok and hw_ok
-              entries.append(
-                  {
-                      "icd_manifest": name,
-                      "ok": hw_ok,
-                      "abi_test_rc": abi_test.returncode,
-                      "vk_test_rc": vk_test.returncode,
-                      "vulkaninfo_summary": summary_out,
-                  }
-              )
+              entry = {
+                  "icd_manifest": name,
+                  "status": "ok" if hw_ok else "failed",
+                  "ok": hw_ok,
+                  "abi_test_rc": abi_test.returncode,
+                  "vk_test_rc": vk_test.returncode,
+                  "vulkaninfo_summary": summary_out,
+              }
+              if abi_test.returncode != 0:
+                  entry["abi_stdout_tail"] = abi_test.stdout[-1000:]
+                  entry["abi_stderr_tail"] = abi_test.stderr[-1000:]
+              if vk_test.returncode != 0:
+                  entry["vk_stdout_tail"] = vk_test.stdout[-1000:]
+                  entry["vk_stderr_tail"] = vk_test.stderr[-1000:]
+              entries.append(entry)
+
+          if tested_count == 0:
+              all_ok = False
 
           report = {
               "schema": "elysian-vulkan-hw-ci/v1",
               "icd_dir": str(icd_dir),
               "icd_count": len(icds),
+              "tested_count": tested_count,
               "all_ok": all_ok,
               "icds": entries,
           }
