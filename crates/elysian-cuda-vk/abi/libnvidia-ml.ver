@@ -1,0 +1,15 @@
+LIBNVIDIA_ML_12.0 {
+  global:
+    nvmlDeviceGetCount_v2;
+    nvmlDeviceGetHandleByIndex_v2;
+    nvmlDeviceGetMemoryInfo;
+    nvmlDeviceGetName;
+    nvmlDeviceGetUUID;
+    nvmlErrorString;
+    nvmlInitWithFlags;
+    nvmlInit_v2;
+    nvmlShutdown;
+    nvmlSystemGetDriverVersion;
+  local:
+    *;
+};

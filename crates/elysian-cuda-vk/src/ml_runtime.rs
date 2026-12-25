@@ -622,6 +622,16 @@ pub(crate) fn is_managed_ptr(addr: u64) -> bool {
     false
 }
 
+/// Returns the stream handle associated with `cublas` handle `id`, if valid.
+pub(crate) fn cublas_get_stream(id: u64) -> Option<u64> {
+    lock_ml().cublas_handles.get(&id).copied()
+}
+
+/// Returns `true` if `id` is a live `cublas` handle.
+pub(crate) fn cublas_has_handle(id: u64) -> bool {
+    lock_ml().cublas_handles.contains_key(&id)
+}
+
 #[inline]
 const fn map_cublas_err(e: CUresult) -> c_int {
     match e {

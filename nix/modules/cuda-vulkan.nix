@@ -57,7 +57,7 @@ in
     package = lib.mkOption {
       type = lib.types.nullOr lib.types.package;
       default = null;
-      description = "Package providing lib/libcuda.so.1 and lib/libcudart.so from elysian-cuda-vk.";
+      description = "Package providing libcuda.so.1, libcudart.so.12, libcublas.so.12, libcublasLt.so.12, libnvrtc.so.12, and libnvidia-ml.so.1 from elysian-cuda-vk.";
     };
 
     deviceSelector = lib.mkOption {

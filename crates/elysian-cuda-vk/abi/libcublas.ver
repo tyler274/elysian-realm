@@ -1,0 +1,25 @@
+LIBCUBLAS_12.0 {
+  global:
+    cublasCreate_v2;
+    cublasDestroy_v2;
+    cublasGemmEx;
+    cublasGemmStridedBatchedEx;
+    cublasGetStream_v2;
+    cublasGetVersion_v2;
+    cublasHgemm;
+    cublasLtCreate;
+    cublasLtDestroy;
+    cublasLtMatmul;
+    cublasLtMatmulDescCreate;
+    cublasLtMatmulDescDestroy;
+    cublasLtMatmulDescSetAttribute;
+    cublasLtMatmulPreferenceCreate;
+    cublasLtMatmulPreferenceDestroy;
+    cublasLtMatrixLayoutCreate;
+    cublasLtMatrixLayoutDestroy;
+    cublasSetStream_v2;
+    cublasSgemmStridedBatched;
+    cublasSgemm_v2;
+  local:
+    *;
+};

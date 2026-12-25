@@ -1,0 +1,14 @@
+LIBNVRTC_12.0 {
+  global:
+    nvrtcCompileProgram;
+    nvrtcCreateProgram;
+    nvrtcDestroyProgram;
+    nvrtcGetErrorString;
+    nvrtcGetPTX;
+    nvrtcGetPTXSize;
+    nvrtcGetProgramLog;
+    nvrtcGetProgramLogSize;
+    nvrtcVersion;
+  local:
+    *;
+};
