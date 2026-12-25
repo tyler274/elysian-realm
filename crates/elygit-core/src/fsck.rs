@@ -74,12 +74,22 @@ pub const fn is_hfs_ignorable(ch: char) -> bool {
 /// ignorable-codepoint stripping, NTFS trailing dots/spaces, or NTFS `git~1`.
 #[must_use]
 pub fn is_git_dot_component(name: &str) -> bool {
+    // Fast path: pure ASCII never contains HFS+ ignorable codepoints (U+200C..=U+FEFF),
+    // and non-ASCII names without ignorable codepoints also avoid heap allocation.
+    if name.is_ascii() || !name.chars().any(is_hfs_ignorable) {
+        return is_git_dot_component_cleaned(name);
+    }
     let mut cleaned = String::with_capacity(name.len());
     for ch in name.chars() {
         if !is_hfs_ignorable(ch) {
             cleaned.push(ch);
         }
     }
+    is_git_dot_component_cleaned(&cleaned)
+}
+
+#[inline]
+fn is_git_dot_component_cleaned(cleaned: &str) -> bool {
     let ntfs_trimmed = cleaned.trim_end_matches(['.', ' ']);
     if ntfs_trimmed.eq_ignore_ascii_case(".git") {
         return true;
