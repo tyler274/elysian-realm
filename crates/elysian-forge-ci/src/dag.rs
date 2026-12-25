@@ -1,14 +1,16 @@
 //! Workflow DAG parser (`.github/workflows/*.yml` subset and native Rust
 //! pipeline specs) with deterministic cycle detection and topological ordering.
 
-use std::collections::BTreeMap;
-
 /// Maximum number of jobs accepted in a single workflow DAG.
 pub const MAX_JOBS: usize = 32;
 /// Maximum number of steps permitted in a single job.
 pub const MAX_STEPS_PER_JOB: usize = 32;
 /// Maximum number of `needs` dependencies permitted on a single job.
 pub const MAX_DEPS_PER_JOB: usize = 16;
+/// Maximum total dependency edges permitted across a single workflow DAG (`CWE-400`).
+pub const MAX_TOTAL_EDGES: usize = 128;
+/// Maximum permitted single-job timeout in seconds (`2 hours`).
+pub const MAX_JOB_TIMEOUT_SECS: u64 = 7_200;
 /// Maximum byte length for a job identifier.
 pub const MAX_JOB_ID_LEN: usize = 64;
 
@@ -92,6 +94,13 @@ pub enum DagError {
         /// Offending job ID.
         job_id: String,
     },
+    /// Total dependency edge count exceeded [`MAX_TOTAL_EDGES`].
+    TooManyEdges,
+    /// Job timeout was zero or exceeded [`MAX_JOB_TIMEOUT_SECS`].
+    InvalidTimeout {
+        /// Offending job ID.
+        job_id: String,
+    },
     /// Job ID failed strict ASCII identifier validation or length cap.
     InvalidJobId {
         /// Offending raw identifier.
@@ -157,18 +166,20 @@ pub fn validate_native_pipeline(dag: &WorkflowDag) -> Result<Vec<usize>, DagErro
     detect_cycle_and_topo_order(dag)
 }
 
-/// Checks bounds, job ID uniqueness, dependency resolution, and acyclicity,
-/// returning a deterministic lexicographic topological order using Kahn's
-/// algorithm.
+/// Checks bounds, quotas, job ID uniqueness, dependency resolution, and
+/// acyclicity, returning a deterministic lexicographic topological order using
+/// bitmask Kahn's algorithm (`O(V + E)` with zero intermediate heap
+/// allocations).
 pub fn detect_cycle_and_topo_order(dag: &WorkflowDag) -> Result<Vec<usize>, DagError> {
-    if dag.jobs.is_empty() {
+    let n = dag.jobs.len();
+    if n == 0 {
         return Err(DagError::EmptyJobs);
     }
-    if dag.jobs.len() > MAX_JOBS {
+    if n > MAX_JOBS {
         return Err(DagError::TooManyJobs);
     }
 
-    let mut id_to_idx: BTreeMap<&str, usize> = BTreeMap::new();
+    // Validate all jobs, uniqueness, step/dep/timeout quotas with zero heap allocs.
     for (idx, job) in dag.jobs.iter().enumerate() {
         if !is_valid_job_id(&job.id) {
             return Err(DagError::InvalidJobId {
@@ -185,50 +196,75 @@ pub fn detect_cycle_and_topo_order(dag: &WorkflowDag) -> Result<Vec<usize>, DagE
                 job_id: job.id.clone(),
             });
         }
-        if id_to_idx.insert(job.id.as_str(), idx).is_some() {
-            return Err(DagError::DuplicateJobId {
+        if job.timeout_secs == 0 || job.timeout_secs > MAX_JOB_TIMEOUT_SECS {
+            return Err(DagError::InvalidTimeout {
                 job_id: job.id.clone(),
             });
         }
+        for prev in &dag.jobs[..idx] {
+            if prev.id == job.id {
+                return Err(DagError::DuplicateJobId {
+                    job_id: job.id.clone(),
+                });
+            }
+        }
     }
 
-    let n = dag.jobs.len();
-    let mut in_degree = vec![0usize; n];
-    let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut in_degree = [0u8; MAX_JOBS];
+    let mut adj_mask = [0u32; MAX_JOBS];
+    let mut total_edges = 0usize;
 
     for (idx, job) in dag.jobs.iter().enumerate() {
-        let mut seen_deps: Vec<usize> = Vec::with_capacity(job.needs.len());
+        let idx_bit = 1u32 << idx;
         for dep in &job.needs {
             if dep == &job.id {
                 return Err(DagError::SelfDependency {
                     job_id: job.id.clone(),
                 });
             }
-            let Some(&dep_idx) = id_to_idx.get(dep.as_str()) else {
+            let Some(dep_idx) = dag.jobs.iter().position(|j| j.id == *dep) else {
                 return Err(DagError::UnknownDependency {
                     job_id: job.id.clone(),
                     dependency: dep.clone(),
                 });
             };
-            if !seen_deps.contains(&dep_idx) {
-                seen_deps.push(dep_idx);
+            if (adj_mask[dep_idx] & idx_bit) == 0 {
+                total_edges += 1;
+                if total_edges > MAX_TOTAL_EDGES {
+                    return Err(DagError::TooManyEdges);
+                }
+                adj_mask[dep_idx] |= idx_bit;
                 in_degree[idx] += 1;
-                dependents[dep_idx].push(idx);
             }
         }
     }
 
+    let mut ready_mask = 0u32;
+    for (i, &deg) in in_degree[..n].iter().enumerate() {
+        if deg == 0 {
+            ready_mask |= 1u32 << i;
+        }
+    }
+
     let mut order = Vec::with_capacity(n);
-    let mut emitted = vec![false; n];
     while order.len() < n {
-        let next = (0..n).find(|&i| !emitted[i] && in_degree[i] == 0);
-        let Some(curr) = next else {
+        if ready_mask == 0 {
             return Err(DagError::CycleDetected);
-        };
-        emitted[curr] = true;
+        }
+        // Always picks the lexicographically smallest ready index (`tzcnt`),
+        // matching the previous `(0..n).find(...)` order deterministically.
+        let curr = ready_mask.trailing_zeros() as usize;
+        ready_mask &= ready_mask - 1;
         order.push(curr);
-        for &dep in &dependents[curr] {
-            in_degree[dep] = in_degree[dep].saturating_sub(1);
+
+        let mut deps = adj_mask[curr];
+        while deps != 0 {
+            let target = deps.trailing_zeros() as usize;
+            deps &= deps - 1;
+            in_degree[target] -= 1;
+            if in_degree[target] == 0 {
+                ready_mask |= 1u32 << target;
+            }
         }
     }
 
@@ -236,35 +272,27 @@ pub fn detect_cycle_and_topo_order(dag: &WorkflowDag) -> Result<Vec<usize>, DagE
 }
 
 /// Verifies that `order` is a permutation of `0..dag.jobs.len()` respecting
-/// every `needs` dependency edge.
+/// every `needs` dependency edge with zero heap allocations.
 #[must_use]
 pub fn verify_topo_order(dag: &WorkflowDag, order: &[usize]) -> bool {
     let n = dag.jobs.len();
-    if order.len() != n {
+    if n > MAX_JOBS || order.len() != n {
         return false;
     }
-    let mut rank: Vec<Option<usize>> = vec![None; n];
+    let mut rank = [u8::MAX; MAX_JOBS];
     for (r, &idx) in order.iter().enumerate() {
-        if idx >= n || rank[idx].is_some() {
+        if idx >= n || rank[idx] != u8::MAX {
             return false;
         }
-        rank[idx] = Some(r);
-    }
-    let mut id_to_idx: BTreeMap<&str, usize> = BTreeMap::new();
-    for (idx, job) in dag.jobs.iter().enumerate() {
-        id_to_idx.insert(job.id.as_str(), idx);
+        rank[idx] = r as u8;
     }
     for (job_idx, job) in dag.jobs.iter().enumerate() {
-        let Some(job_rank) = rank[job_idx] else {
-            return false;
-        };
+        let job_rank = rank[job_idx] as usize;
         for dep in &job.needs {
-            let Some(&dep_idx) = id_to_idx.get(dep.as_str()) else {
+            let Some(dep_idx) = dag.jobs.iter().position(|j| j.id == *dep) else {
                 return false;
             };
-            let Some(dep_rank) = rank[dep_idx] else {
-                return false;
-            };
+            let dep_rank = rank[dep_idx] as usize;
             if !is_valid_topo_rank(dep_rank, job_rank) {
                 return false;
             }
@@ -677,6 +705,56 @@ jobs:
                 job_id: "a".to_owned(),
                 runner: "host-shell".to_owned(),
             })
+        );
+    }
+
+    #[test]
+    fn enforces_timeout_and_edge_quotas() {
+        let mut bad_timeout = WorkflowDag {
+            name: "t".to_owned(),
+            triggers: vec![TriggerEvent::Push],
+            jobs: vec![JobSpec {
+                id: "j0".to_owned(),
+                name: "j0".to_owned(),
+                runner: JobRunnerKind::FirecrackerKvm,
+                needs: vec![],
+                steps: vec![],
+                requires_cas: false,
+                timeout_secs: 0,
+            }],
+        };
+        assert!(matches!(
+            detect_cycle_and_topo_order(&bad_timeout),
+            Err(DagError::InvalidTimeout { .. })
+        ));
+        bad_timeout.jobs[0].timeout_secs = MAX_JOB_TIMEOUT_SECS + 1;
+        assert!(matches!(
+            detect_cycle_and_topo_order(&bad_timeout),
+            Err(DagError::InvalidTimeout { .. })
+        ));
+
+        // 20-node DAG with > 128 edges triggers TooManyEdges fail-closed.
+        let mut jobs = Vec::new();
+        for i in 0..20usize {
+            let needs = (0..i.min(10)).map(|k| format!("j{k}")).collect();
+            jobs.push(JobSpec {
+                id: format!("j{i}"),
+                name: format!("j{i}"),
+                runner: JobRunnerKind::FirecrackerKvm,
+                needs,
+                steps: vec![],
+                requires_cas: false,
+                timeout_secs: 60,
+            });
+        }
+        let dag = WorkflowDag {
+            name: "dense".to_owned(),
+            triggers: vec![TriggerEvent::Push],
+            jobs,
+        };
+        assert_eq!(
+            detect_cycle_and_topo_order(&dag),
+            Err(DagError::TooManyEdges)
         );
     }
 }

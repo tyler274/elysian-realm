@@ -79,3 +79,25 @@ fn loom_runner_fence_cleanup_retry_retains_until_torn_down() {
         assert!(cancelled);
     });
 }
+
+#[test]
+fn loom_webhook_accept_fence_single_winner() {
+    use crate::auth::WebhookAcceptFence;
+
+    loom::model(|| {
+        let fence = Arc::new(WebhookAcceptFence::new(7));
+        let f1 = Arc::clone(&fence);
+        let f2 = Arc::clone(&fence);
+
+        let t1 = thread::spawn(move || f1.try_claim_delivery(7));
+        let t2 = thread::spawn(move || f2.try_claim_delivery(7));
+
+        let r1 = t1.join().expect("t1 join");
+        let r2 = t2.join().expect("t2 join");
+        match (r1, r2) {
+            (Some(8), None) | (None, Some(8)) => {}
+            other => panic!("expected single winner claiming delivery 8, got {other:?}"),
+        }
+        assert_eq!(fence.current_epoch(), 8);
+    });
+}

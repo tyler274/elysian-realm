@@ -170,3 +170,40 @@ fn kani_next_snapshot_seq_monotonic_no_overflow() {
         }
     }
 }
+
+#[kani::proof]
+fn kani_pack_expansion_safe_no_overflow() {
+    use crate::policy::is_pack_expansion_safe;
+
+    let compressed: u64 = kani::any();
+    let declared: u64 = kani::any();
+    let max_ratio: u64 = kani::any();
+    let ok = is_pack_expansion_safe(compressed, declared, max_ratio);
+    if compressed == 0 {
+        assert_eq!(ok, declared == 0);
+    } else {
+        assert_eq!(
+            ok,
+            (declared as u128) <= (compressed as u128) * (max_ratio as u128)
+        );
+    }
+}
+
+#[kani::proof]
+fn kani_validate_packfile_header_bounds() {
+    use crate::policy::{MIN_PACKFILE_BYTES, PackfileReject, validate_packfile_limits};
+
+    let buf: [u8; 40] = kani::any();
+    let len = (kani::any::<u8>() as usize) % (buf.len() + 1);
+    let max_bytes: usize = 64;
+    let max_objects: u32 = 8;
+    let res = validate_packfile_limits(&buf[..len], max_bytes, max_objects, 64);
+    if len < MIN_PACKFILE_BYTES {
+        assert_eq!(res, Err(PackfileReject::Truncated));
+    } else if let Ok(count) = res {
+        assert!(count <= max_objects);
+        assert!(&buf[0..4] == b"PACK");
+        let ver = u32::from_be_bytes([buf[4], buf[5], buf[6], buf[7]]);
+        assert!(ver == 2 || ver == 3);
+    }
+}

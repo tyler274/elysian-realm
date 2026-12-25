@@ -16,7 +16,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use ssh_key::PublicKey;
 
-use crate::policy::{MAX_PUSH_UPDATES, PushUpdateFence, is_valid_repo_slug};
+use crate::policy::{
+    MAX_PACK_EXPANSION_RATIO, MAX_PACK_OBJECTS, MAX_PUSH_UPDATES, MAX_RECEIVE_PACK_BYTES,
+    PushUpdateFence, find_pack_offset_in_receive_pack, is_valid_repo_slug,
+    validate_packfile_limits,
+};
 use crate::pre_receive::{is_zero_oid, verify_push_range_in_repo};
 use crate::snapshot::{SnapshotMode, SnapshotOutcome, trigger_post_push_snapshot};
 
@@ -136,23 +140,29 @@ pub fn pkt_line(payload: &[u8]) -> Vec<u8> {
 }
 
 /// Parses `(old_oid, new_oid, ref_name)` commands from the leading pkt-lines of
-/// a `git-receive-pack` request body.
+/// a `git-receive-pack` request body using checked arithmetic and rejecting
+/// duplicate ref updates in one batch.
 #[must_use]
 pub fn parse_receive_pack_commands(body: &[u8]) -> Option<Vec<RefUpdateCommand>> {
     let mut pos = 0usize;
-    let mut commands = Vec::new();
-    while pos + 4 <= body.len() {
-        let len_str = std::str::from_utf8(&body[pos..pos + 4]).ok()?;
+    let mut commands: Vec<RefUpdateCommand> = Vec::new();
+    while let Some(hdr_end) = pos.checked_add(4) {
+        if hdr_end > body.len() {
+            break;
+        }
+        let len_str = std::str::from_utf8(&body[pos..hdr_end]).ok()?;
         let pkt_len = usize::from_str_radix(len_str, 16).ok()?;
-        pos += 4;
+        pos = hdr_end;
         if pkt_len == 0 {
             break;
         }
-        if pkt_len < 4 || pos + (pkt_len - 4) > body.len() {
+        let payload_len = pkt_len.checked_sub(4)?;
+        let line_end = pos.checked_add(payload_len)?;
+        if line_end > body.len() {
             return None;
         }
-        let line = &body[pos..pos + pkt_len - 4];
-        pos += pkt_len - 4;
+        let line = &body[pos..line_end];
+        pos = line_end;
         // Strip capabilities suffix after first NUL byte on the initial command.
         let before_nul = line.split(|&b| b == 0).next().unwrap_or(line);
         let text = std::str::from_utf8(before_nul).ok()?.trim_end_matches('\n');
@@ -162,7 +172,7 @@ pub fn parse_receive_pack_commands(body: &[u8]) -> Option<Vec<RefUpdateCommand>>
         else {
             return None;
         };
-        if commands.len() >= MAX_PUSH_UPDATES {
+        if commands.len() >= MAX_PUSH_UPDATES || commands.iter().any(|c| c.ref_name == ref_name) {
             return None;
         }
         commands.push(RefUpdateCommand {
@@ -482,6 +492,24 @@ async fn handle_receive_pack(
     };
     if commands.is_empty() {
         return (StatusCode::BAD_REQUEST, "empty receive-pack command list").into_response();
+    }
+    if body.len() > MAX_RECEIVE_PACK_BYTES {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "receive-pack body too large").into_response();
+    }
+    if let Some(pack_off) = find_pack_offset_in_receive_pack(&body)
+        && validate_packfile_limits(
+            &body[pack_off..],
+            MAX_RECEIVE_PACK_BYTES,
+            MAX_PACK_OBJECTS,
+            MAX_PACK_EXPANSION_RATIO,
+        )
+        .is_err()
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            "packfile rejected by size or integrity guard",
+        )
+            .into_response();
     }
 
     let Ok(staging) = create_staging_bare_repo(&real_repo) else {

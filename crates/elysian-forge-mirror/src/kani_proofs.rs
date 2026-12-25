@@ -125,3 +125,30 @@ fn kani_external_inbound_never_grants_control_plane() {
     );
     assert_eq!(effect, EFFECT_NONE);
 }
+
+#[kani::proof]
+fn kani_mirror_hop_overflow_flagged_noop() {
+    let origin: u8 = kani::any();
+    let hop_count: u8 = kani::any();
+    let incoming_epoch: u64 = kani::any();
+    let canonical_epoch: u64 = kani::any();
+    let external_epoch: u64 = kani::any();
+    let content_hash: u64 = kani::any();
+    let last_synced_hash: u64 = kani::any();
+    let is_echo_marker = hop_count > MAX_MIRROR_HOPS;
+
+    let (dir, effect) = decide_reconcile_raw(
+        origin,
+        is_echo_marker,
+        hop_count,
+        incoming_epoch,
+        canonical_epoch,
+        external_epoch,
+        content_hash,
+        last_synced_hash,
+    );
+    if hop_count >= MAX_MIRROR_HOPS {
+        assert_eq!(dir, DIR_NO_OP);
+        assert_eq!(effect, EFFECT_NONE);
+    }
+}
