@@ -1,0 +1,25 @@
+[package]
+name = "elysian-book-render"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe OmniVoice/Voicebox license-gated narration renderer, Whisper STT QA gate, Whispersync M4B/ReadAlongBundle aligner, and SHA-256 build manifest emitter"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+
+[dependencies]
+elysian-book-audiobook = { path = "../elysian-book-audiobook" }
+elysian-book-director = { path = "../elysian-book-director" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"

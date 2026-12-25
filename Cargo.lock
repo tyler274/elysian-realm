@@ -700,6 +700,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-book-render"
+version = "0.1.0"
+dependencies = [
+ "elysian-book-audiobook",
+ "elysian-book-director",
+ "loom",
+]
+
+[[package]]
 name = "elysian-cuda-ecosystem"
 version = "0.1.0-alpha.1"
 dependencies = [

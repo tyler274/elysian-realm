@@ -12,6 +12,7 @@ members = [
     "crates/elysian-book-audiobook",
     "crates/elysian-book-citations",
     "crates/elysian-book-director",
+    "crates/elysian-book-render",
     "crates/elysian-cuda-ecosystem",
     "crates/elysian-cuda-ml-abi",
     "crates/elysian-cuda-ml-libs",

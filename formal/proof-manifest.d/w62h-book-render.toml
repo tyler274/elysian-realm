@@ -1,0 +1,12 @@
+# Drop-in proof manifest entry for DAB-1028 / DAB-1023 (elysian-book-render).
+
+[[entry]]
+proof = "formal/verus/book_render_invariants.rs"
+targets = [
+  "crates/elysian-book-render/src/policy.rs",
+  "crates/elysian-book-render/src/qa.rs",
+  "crates/elysian-book-render/src/align.rs",
+]
+symbols = ["check_voice_backend_allowed", "qa_gate_allows", "verify_drift_sla", "is_valid_chapter_span"]
+constants = { MAX_QA_RETRIES = 3, MAX_WER_BPS = 500, MAX_WHISPERSYNC_DRIFT_MS = 150 }
+binding = "model-bound"
