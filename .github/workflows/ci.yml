@@ -73,7 +73,7 @@ jobs:
 
   miri:
     name: Miri (Tree Borrows)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((vars.CYRENE_KVM_ENABLED == 'true' && github.actor == 'tyler274' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","linux","x64","cyrene-kvm"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
@@ -93,7 +93,7 @@ jobs:
 
   kani:
     name: Kani formal verification
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((vars.CYRENE_KVM_ENABLED == 'true' && github.actor == 'tyler274' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","linux","x64","cyrene-kvm"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -126,11 +126,13 @@ jobs:
 
   nix-examples-and-zfs-snapshot:
     name: Nix examples eval & ZFS rebuild-snapshot activation
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON((vars.CYRENE_KVM_ENABLED == 'true' && github.actor == 'tyler274' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","linux","x64","cyrene-kvm"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v4
-      - uses: DeterminateSystems/nix-installer-action@v16
-      - uses: DeterminateSystems/magic-nix-cache-action@v9
+      - if: runner.environment == 'github-hosted'
+        uses: DeterminateSystems/nix-installer-action@v16
+      - if: runner.environment == 'github-hosted'
+        uses: DeterminateSystems/magic-nix-cache-action@v9
       - name: Evaluate example NixOS configurations
         run: |
           nix eval .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath
