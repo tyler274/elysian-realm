@@ -5,6 +5,7 @@
 
 pub mod abi_cuda13;
 pub mod abi_driver;
+pub mod abi_export_table;
 pub mod abi_libs;
 pub mod abi_runtime;
 pub mod abi_types;

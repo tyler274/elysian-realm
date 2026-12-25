@@ -10,6 +10,8 @@ Part of the **Elysian Systems Stack**: [PhiLia093](https://github.com/tyler274/P
 - Exports 37 CUDA Driver API (`cu*`) and 18 CUDA Runtime API (`cuda*` / `__cuda*`) symbols as both `cdylib` and `rlib`, backed by the pure-safe `elysian-cuda-vk-core` PTX-to-SPIR-V 1.5 compiler.
 - ML runtime shims (`ml_runtime`, `ml_kernels`) for `libcublas`, `libcublasLt`, `libcudnn`, CUDA Graphs, and managed memory tracking.
 - Dual-track `NVIDIA/cuda-rust` compatibility layer (`cuda_rust`) covering `cuda_oxide` disjoint slices and `cuTile` tile-IR descriptors.
+- Clean-room `cuGetExportTable` UUID registry (`abi_export_table`) for static `cudart` (`11.x`-`13.x`), documented strictly as observed behavior (zero copied proprietary code/headers). Registers the publicly observed `cudart_interface` GUID `{6BD5FB6C-5BF4-E74A-8987-D93912FD9DF9}` with fail-closed slots pending live `nvcc -cudart=static` traces; unknown UUIDs return `CUDA_ERROR_NOT_SUPPORTED` and log the requested hex UUID to `stderr`.
+- Per-thread default stream (`_ptds` / `_ptsz`) driver variants (`cudaStreamLegacy = 0x1`, `cudaStreamPerThread = 0x2`) and legacy unversioned aliases forwarding to `_v2` exports.
 
 ## Usage
 
