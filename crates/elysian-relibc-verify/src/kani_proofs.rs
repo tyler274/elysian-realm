@@ -110,3 +110,22 @@ fn kani_bounded_ring_never_exceeds_capacity() {
         step += 1;
     }
 }
+
+#[kani::proof]
+fn kani_elyld_pie_relro_wx_rejects_wx_and_overflow() {
+    let seg = ldso::LoadSegmentMeta {
+        vaddr: kani::any(),
+        memsz: kani::any(),
+        flags: kani::any(),
+    };
+    let image_size: u64 = kani::any();
+    if ldso::validate_elyld_pie_relro_wx(&[seg], None, image_size).is_ok() {
+        assert!(seg.memsz > 0);
+        assert_ne!(
+            seg.flags & (ldso::PF_W | ldso::PF_X),
+            ldso::PF_W | ldso::PF_X
+        );
+        let end = seg.vaddr.checked_add(seg.memsz).unwrap();
+        assert!(end <= image_size);
+    }
+}

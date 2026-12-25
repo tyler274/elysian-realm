@@ -200,43 +200,93 @@ pub fn encode_jsonrpc_result(id: u64, result_json: &str) -> String {
     format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result_json}}}"#)
 }
 
-/// Encodes a JSON-RPC 2.0 error response.
+/// Encodes a JSON-RPC 2.0 error response into a single pre-sized allocation.
 #[must_use]
 pub fn encode_jsonrpc_error(id: u64, code: JsonRpcErrorCode, message: &str) -> String {
-    format!(
-        r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":{},"message":"{}"}}}}"#,
-        code as i32,
-        json_escape(message)
-    )
+    use std::fmt::Write;
+    let mut out = String::with_capacity(message.len() + 64);
+    let _ = write!(
+        out,
+        r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":{},"message":""#,
+        code as i32
+    );
+    json_escape_into(message, &mut out);
+    out.push_str(r#""}}"}"#);
+    out
 }
 
-/// Encodes a JSON-RPC 2.0 server notification.
+/// Encodes a JSON-RPC 2.0 server notification into a single pre-sized allocation.
 #[must_use]
 pub fn encode_jsonrpc_notification(method: &str, params_json: &str) -> String {
-    format!(
-        r#"{{"jsonrpc":"2.0","method":"{}","params":{params_json}}}"#,
-        json_escape(method)
-    )
+    let mut out = String::with_capacity(method.len() + params_json.len() + 40);
+    out.push_str(r#"{"jsonrpc":"2.0","method":""#);
+    json_escape_into(method, &mut out);
+    out.push_str(r#"","params":"#);
+    out.push_str(params_json);
+    out.push('}');
+    out
 }
 
-/// Minimal RFC 8259 JSON string escaper.
+/// Appends RFC 8259 JSON-escaped `input` into `out` using bulk slice copies
+/// for unescaped spans (zero per-character UTF-8 decoding on clean text).
+pub fn json_escape_into(input: &str, out: &mut String) {
+    let bytes = input.as_bytes();
+    let mut span_start = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let esc = match b {
+            b'"' => Some(r#"\""#),
+            b'\\' => Some(r#"\\"#),
+            b'\n' => Some(r#"\n"#),
+            b'\r' => Some(r#"\r"#),
+            b'\t' => Some(r#"\t"#),
+            _ if b < 0x20 => {
+                if span_start < i {
+                    out.push_str(&input[span_start..i]);
+                }
+                const HEX: &[u8; 16] = b"0123456789abcdef";
+                let buf = [
+                    b'\\',
+                    b'u',
+                    b'0',
+                    b'0',
+                    HEX[(b >> 4) as usize],
+                    HEX[(b & 0x0f) as usize],
+                ];
+                // SAFETY-FREE: all bytes in `buf` are guaranteed ASCII hex/backslash.
+                if let Ok(s) = core::str::from_utf8(&buf) {
+                    out.push_str(s);
+                }
+                span_start = i + 1;
+                i += 1;
+                continue;
+            }
+            _ => None,
+        };
+        if let Some(seq) = esc {
+            if span_start < i {
+                out.push_str(&input[span_start..i]);
+            }
+            out.push_str(seq);
+            span_start = i + 1;
+        }
+        i += 1;
+    }
+    if span_start < bytes.len() {
+        out.push_str(&input[span_start..]);
+    }
+}
+
+/// Minimal RFC 8259 JSON string escaper with zero-branch fast path for clean input.
 #[must_use]
 pub fn json_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                use std::fmt::Write;
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
+    let bytes = input.as_bytes();
+    if !bytes.iter().any(|&b| b == b'"' || b == b'\\' || b < 0x20) {
+        return input.to_owned();
     }
+    let mut out = String::with_capacity(input.len() + 8);
+    json_escape_into(input, &mut out);
     out
 }
 
@@ -281,5 +331,14 @@ mod tests {
         assert!(err.contains(r#"barge \"in\""#));
         let ok = encode_jsonrpc_result(7, r#"{"ok":true}"#);
         assert_eq!(ok, r#"{"jsonrpc":"2.0","id":7,"result":{"ok":true}}"#);
+        assert_eq!(
+            json_escape("a\x07b\\c\"d\ne\tf\r\u{001f}é"),
+            r#"a\u0007b\\c\"d\ne\tf\r\u001fé"#
+        );
+        let notif = encode_jsonrpc_notification("session/update", r#"{"seq":1}"#);
+        assert_eq!(
+            notif,
+            r#"{"jsonrpc":"2.0","method":"session/update","params":{"seq":1}}"#
+        );
     }
 }

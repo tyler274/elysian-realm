@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::path::Path;
 
 use elynix_compat::Sha256;
@@ -203,19 +203,121 @@ impl HashSink {
     }
 }
 
+const TOK_MAGIC: &[u8] = b"\x0d\0\0\0\0\0\0\0nix-archive-1\0\0\0";
+const TOK_LPAREN: &[u8] = b"\x01\0\0\0\0\0\0\0(\0\0\0\0\0\0\0";
+const TOK_RPAREN: &[u8] = b"\x01\0\0\0\0\0\0\0)\0\0\0\0\0\0\0";
+const TOK_EMPTY: &[u8] = b"\0\0\0\0\0\0\0\0";
+const TOK_TYPE: &[u8] = b"\x04\0\0\0\0\0\0\0type\0\0\0\0";
+const TOK_REGULAR: &[u8] = b"\x07\0\0\0\0\0\0\0regular\0";
+const TOK_EXECUTABLE: &[u8] = b"\x0a\0\0\0\0\0\0\0executable\0\0\0\0\0\0";
+const TOK_CONTENTS: &[u8] = b"\x08\0\0\0\0\0\0\0contents";
+const TOK_SYMLINK: &[u8] = b"\x07\0\0\0\0\0\0\0symlink\0";
+const TOK_TARGET: &[u8] = b"\x06\0\0\0\0\0\0\0target\0\0";
+const TOK_DIRECTORY: &[u8] = b"\x09\0\0\0\0\0\0\0directory\0\0\0\0\0\0\0";
+const TOK_ENTRY: &[u8] = b"\x05\0\0\0\0\0\0\0entry\0\0\0";
+const TOK_NAME: &[u8] = b"\x04\0\0\0\0\0\0\0name\0\0\0\0";
+const TOK_NODE: &[u8] = b"\x04\0\0\0\0\0\0\0node\0\0\0\0";
+
 fn write_token<F>(mut sink: F, data: &[u8]) -> Result<(), NarError>
 where
     F: FnMut(&[u8]) -> Result<(), NarError>,
 {
     let len = data.len() as u64;
+    let rem = data.len() % 8;
+    let pad = if rem == 0 { 0 } else { 8 - rem };
+    let frame_len = 8 + data.len() + pad;
+    if frame_len <= 128 {
+        let mut frame = [0u8; 128];
+        frame[..8].copy_from_slice(&len.to_le_bytes());
+        frame[8..8 + data.len()].copy_from_slice(data);
+        sink(&frame[..frame_len])?;
+        return Ok(());
+    }
     sink(&len.to_le_bytes())?;
     sink(data)?;
-    let rem = data.len() % 8;
-    if rem != 0 {
+    if pad != 0 {
         let zeros = [0u8; 8];
-        sink(&zeros[..8 - rem])?;
+        sink(&zeros[..pad])?;
     }
     Ok(())
+}
+
+fn token_wire_len(len: usize) -> Option<u64> {
+    let padded = padded_len(len as u64)?;
+    padded.checked_add(8)
+}
+
+fn node_encoded_len(node: &NarNode, depth: usize, limits: NarLimits) -> Result<u64, NarError> {
+    if depth > limits.max_depth {
+        return Err(NarError::DepthExceeded);
+    }
+    let mut total = (TOK_LPAREN.len() + TOK_RPAREN.len() + TOK_TYPE.len()) as u64;
+    match node {
+        NarNode::Regular {
+            executable,
+            contents,
+        } => {
+            if (contents.len() as u64) > limits.max_node_bytes {
+                return Err(NarError::LengthOverflow(contents.len() as u64));
+            }
+            total = total
+                .checked_add((TOK_REGULAR.len() + TOK_CONTENTS.len()) as u64)
+                .ok_or(NarError::LengthOverflow(total))?;
+            if *executable {
+                total = total
+                    .checked_add((TOK_EXECUTABLE.len() + TOK_EMPTY.len()) as u64)
+                    .ok_or(NarError::LengthOverflow(total))?;
+            }
+            let body = token_wire_len(contents.len())
+                .ok_or(NarError::LengthOverflow(contents.len() as u64))?;
+            total = total
+                .checked_add(body)
+                .ok_or(NarError::LengthOverflow(total))?;
+        }
+        NarNode::Symlink { target } => {
+            if (target.len() as u64) > limits.max_node_bytes {
+                return Err(NarError::LengthOverflow(target.len() as u64));
+            }
+            let body = token_wire_len(target.len())
+                .ok_or(NarError::LengthOverflow(target.len() as u64))?;
+            total = total
+                .checked_add((TOK_SYMLINK.len() + TOK_TARGET.len()) as u64)
+                .and_then(|v| v.checked_add(body))
+                .ok_or(NarError::LengthOverflow(total))?;
+        }
+        NarNode::Directory { entries } => {
+            if entries.len() > limits.max_entries {
+                return Err(NarError::TooManyEntries);
+            }
+            total = total
+                .checked_add(TOK_DIRECTORY.len() as u64)
+                .ok_or(NarError::LengthOverflow(total))?;
+            let overhead = (TOK_ENTRY.len()
+                + TOK_LPAREN.len()
+                + TOK_NAME.len()
+                + TOK_NODE.len()
+                + TOK_RPAREN.len()) as u64;
+            for entry in entries {
+                let name_len = token_wire_len(entry.name.len())
+                    .ok_or(NarError::LengthOverflow(entry.name.len() as u64))?;
+                let child_len = node_encoded_len(&entry.node, depth + 1, limits)?;
+                total = total
+                    .checked_add(overhead)
+                    .and_then(|v| v.checked_add(name_len))
+                    .and_then(|v| v.checked_add(child_len))
+                    .ok_or(NarError::LengthOverflow(total))?;
+            }
+        }
+    }
+    Ok(total)
+}
+
+/// Compute the exact canonical encoded byte length of `node` (checked for overflow and limits).
+pub fn encoded_nar_len(node: &NarNode) -> Result<u64, NarError> {
+    let body = node_encoded_len(node, 0, NarLimits::default())?;
+    (TOK_MAGIC.len() as u64)
+        .checked_add(body)
+        .ok_or(NarError::LengthOverflow(body))
 }
 
 fn write_node<F>(
@@ -230,7 +332,7 @@ where
     if depth > limits.max_depth {
         return Err(NarError::DepthExceeded);
     }
-    write_token(&mut *sink, b"(")?;
+    sink(TOK_LPAREN)?;
     match node {
         NarNode::Regular {
             executable,
@@ -239,30 +341,30 @@ where
             if (contents.len() as u64) > limits.max_node_bytes {
                 return Err(NarError::LengthOverflow(contents.len() as u64));
             }
-            write_token(&mut *sink, b"type")?;
-            write_token(&mut *sink, b"regular")?;
+            sink(TOK_TYPE)?;
+            sink(TOK_REGULAR)?;
             if *executable {
-                write_token(&mut *sink, b"executable")?;
-                write_token(&mut *sink, b"")?;
+                sink(TOK_EXECUTABLE)?;
+                sink(TOK_EMPTY)?;
             }
-            write_token(&mut *sink, b"contents")?;
+            sink(TOK_CONTENTS)?;
             write_token(&mut *sink, contents)?;
         }
         NarNode::Symlink { target } => {
             if (target.len() as u64) > limits.max_node_bytes {
                 return Err(NarError::LengthOverflow(target.len() as u64));
             }
-            write_token(&mut *sink, b"type")?;
-            write_token(&mut *sink, b"symlink")?;
-            write_token(&mut *sink, b"target")?;
+            sink(TOK_TYPE)?;
+            sink(TOK_SYMLINK)?;
+            sink(TOK_TARGET)?;
             write_token(&mut *sink, target)?;
         }
         NarNode::Directory { entries } => {
             if entries.len() > limits.max_entries {
                 return Err(NarError::TooManyEntries);
             }
-            write_token(&mut *sink, b"type")?;
-            write_token(&mut *sink, b"directory")?;
+            sink(TOK_TYPE)?;
+            sink(TOK_DIRECTORY)?;
             let mut prev: Option<&[u8]> = None;
             for entry in entries {
                 validate_entry_name(&entry.name)?;
@@ -275,28 +377,30 @@ where
                     });
                 }
                 prev = Some(&entry.name);
-                write_token(&mut *sink, b"entry")?;
-                write_token(&mut *sink, b"(")?;
-                write_token(&mut *sink, b"name")?;
+                sink(TOK_ENTRY)?;
+                sink(TOK_LPAREN)?;
+                sink(TOK_NAME)?;
                 write_token(&mut *sink, &entry.name)?;
-                write_token(&mut *sink, b"node")?;
+                sink(TOK_NODE)?;
                 write_node(sink, &entry.node, depth + 1, limits)?;
-                write_token(&mut *sink, b")")?;
+                sink(TOK_RPAREN)?;
             }
         }
     }
-    write_token(&mut *sink, b")")?;
+    sink(TOK_RPAREN)?;
     Ok(())
 }
 
 /// Encode a [`NarNode`] into its canonical `nix-archive-1` byte representation.
 pub fn encode_nar(node: &NarNode) -> Result<Vec<u8>, NarError> {
-    let mut out = Vec::new();
+    let total = encoded_nar_len(node)?;
+    let cap = usize::try_from(total).map_err(|_| NarError::LengthOverflow(total))?;
+    let mut out = Vec::with_capacity(cap);
     let mut sink = |bytes: &[u8]| -> Result<(), NarError> {
-        out.write_all(bytes)?;
+        out.extend_from_slice(bytes);
         Ok(())
     };
-    write_token(&mut sink, NAR_MAGIC)?;
+    sink(TOK_MAGIC)?;
     write_node(&mut sink, node, 0, NarLimits::default())?;
     Ok(out)
 }
@@ -305,7 +409,7 @@ pub fn encode_nar(node: &NarNode) -> Result<Vec<u8>, NarError> {
 pub fn hash_nar_node(node: &NarNode) -> Result<NarStats, NarError> {
     let mut hasher = HashSink::new();
     let mut sink = |bytes: &[u8]| hasher.write_all(bytes);
-    write_token(&mut sink, NAR_MAGIC)?;
+    sink(TOK_MAGIC)?;
     write_node(&mut sink, node, 0, NarLimits::default())?;
     Ok(hasher.finish())
 }
@@ -318,6 +422,33 @@ fn read_exact_or_eof<R: Read>(reader: &mut R, buf: &mut [u8]) -> Result<(), NarE
             NarError::Io(e.to_string())
         }
     })
+}
+
+fn read_token_into<R: Read, const N: usize>(
+    reader: &mut R,
+    max_bytes: u64,
+    buf: &mut [u8; N],
+) -> Result<usize, NarError> {
+    let mut len_buf = [0u8; 8];
+    read_exact_or_eof(reader, &mut len_buf)?;
+    let len = u64::from_le_bytes(len_buf);
+    if len > max_bytes || len > (N as u64) {
+        return Err(NarError::LengthOverflow(len));
+    }
+    let usize_len = len as usize;
+    if usize_len > 0 {
+        read_exact_or_eof(reader, &mut buf[..usize_len])?;
+    }
+    let rem = usize_len % 8;
+    if rem != 0 {
+        let mut pad = [0u8; 8];
+        let pad_len = 8 - rem;
+        read_exact_or_eof(reader, &mut pad[..pad_len])?;
+        if pad[..pad_len].iter().any(|&b| b != 0) {
+            return Err(NarError::NonZeroPadding);
+        }
+    }
+    Ok(usize_len)
 }
 
 fn read_token<R: Read>(reader: &mut R, max_bytes: u64) -> Result<Vec<u8>, NarError> {
@@ -345,6 +476,16 @@ fn read_token<R: Read>(reader: &mut R, max_bytes: u64) -> Result<Vec<u8>, NarErr
 }
 
 fn expect_token<R: Read>(reader: &mut R, expected: &[u8]) -> Result<(), NarError> {
+    if expected.len() <= 16 {
+        let mut buf = [0u8; 16];
+        let n = read_token_into(reader, expected.len() as u64, &mut buf)?;
+        if &buf[..n] != expected {
+            return Err(NarError::UnexpectedToken(
+                String::from_utf8_lossy(&buf[..n]).into_owned(),
+            ));
+        }
+        return Ok(());
+    }
     let got = read_token(reader, expected.len() as u64)?;
     if got.as_slice() != expected {
         return Err(NarError::UnexpectedToken(
@@ -364,20 +505,22 @@ fn read_node<R: Read>(
     }
     expect_token(reader, b"(")?;
     expect_token(reader, b"type")?;
-    let node_type = read_token(reader, 16)?;
-    match node_type.as_slice() {
+    let mut type_buf = [0u8; 16];
+    let type_len = read_token_into(reader, 16, &mut type_buf)?;
+    match &type_buf[..type_len] {
         b"regular" => {
-            let mut next = read_token(reader, 16)?;
-            let executable = if next.as_slice() == b"executable" {
+            let mut next_buf = [0u8; 16];
+            let mut next_len = read_token_into(reader, 16, &mut next_buf)?;
+            let executable = if &next_buf[..next_len] == b"executable" {
                 expect_token(reader, b"")?;
-                next = read_token(reader, 16)?;
+                next_len = read_token_into(reader, 16, &mut next_buf)?;
                 true
             } else {
                 false
             };
-            if next.as_slice() != b"contents" {
+            if &next_buf[..next_len] != b"contents" {
                 return Err(NarError::UnexpectedToken(
-                    String::from_utf8_lossy(&next).into_owned(),
+                    String::from_utf8_lossy(&next_buf[..next_len]).into_owned(),
                 ));
             }
             let contents = read_token(reader, limits.max_node_bytes)?;
@@ -394,16 +537,17 @@ fn read_node<R: Read>(
             Ok(NarNode::Symlink { target })
         }
         b"directory" => {
-            let mut entries = Vec::new();
-            let mut prev_name: Option<Vec<u8>> = None;
+            let mut entries: Vec<DirEntry> = Vec::new();
+            let mut tag_buf = [0u8; 16];
             loop {
-                let tag = read_token(reader, 16)?;
-                if tag.as_slice() == b")" {
+                let tag_len = read_token_into(reader, 16, &mut tag_buf)?;
+                let tag = &tag_buf[..tag_len];
+                if tag == b")" {
                     break;
                 }
-                if tag.as_slice() != b"entry" {
+                if tag != b"entry" {
                     return Err(NarError::UnexpectedToken(
-                        String::from_utf8_lossy(&tag).into_owned(),
+                        String::from_utf8_lossy(tag).into_owned(),
                     ));
                 }
                 if entries.len() >= limits.max_entries {
@@ -413,18 +557,17 @@ fn read_node<R: Read>(
                 expect_token(reader, b"name")?;
                 let name = read_token(reader, limits.max_node_bytes)?;
                 validate_entry_name(&name)?;
-                if let Some(prev) = &prev_name
-                    && name <= *prev
+                if let Some(last) = entries.last()
+                    && name <= last.name
                 {
                     return Err(NarError::UnsortedOrDuplicateEntry {
-                        prev: String::from_utf8_lossy(prev).into_owned(),
+                        prev: String::from_utf8_lossy(&last.name).into_owned(),
                         current: String::from_utf8_lossy(&name).into_owned(),
                     });
                 }
                 expect_token(reader, b"node")?;
                 let node = read_node(reader, depth + 1, limits)?;
                 expect_token(reader, b")")?;
-                prev_name = Some(name.clone());
                 entries.push(DirEntry { name, node });
             }
             Ok(NarNode::Directory { entries })
@@ -443,8 +586,9 @@ pub fn decode_nar(bytes: &[u8]) -> Result<NarNode, NarError> {
 /// Strictly decode a canonical NAR byte slice using caller-provided limits.
 pub fn decode_nar_with_limits(bytes: &[u8], limits: NarLimits) -> Result<NarNode, NarError> {
     let mut cursor = io::Cursor::new(bytes);
-    let magic = read_token(&mut cursor, NAR_MAGIC.len() as u64)?;
-    if magic.as_slice() != NAR_MAGIC {
+    let mut magic_buf = [0u8; 16];
+    let magic_len = read_token_into(&mut cursor, NAR_MAGIC.len() as u64, &mut magic_buf)?;
+    if &magic_buf[..magic_len] != NAR_MAGIC {
         return Err(NarError::InvalidMagic);
     }
     let root = read_node(&mut cursor, 0, limits)?;
@@ -458,7 +602,7 @@ pub fn decode_nar_with_limits(bytes: &[u8], limits: NarLimits) -> Result<NarNode
 pub fn dump_path_stats(path: &Path) -> Result<NarStats, NarError> {
     let mut hasher = HashSink::new();
     let mut sink = |bytes: &[u8]| hasher.write_all(bytes);
-    write_token(&mut sink, NAR_MAGIC)?;
+    sink(TOK_MAGIC)?;
     dump_fs_node(&mut sink, path, 0, NarLimits::default())?;
     Ok(hasher.finish())
 }
@@ -476,28 +620,28 @@ where
         return Err(NarError::DepthExceeded);
     }
     let meta = fs::symlink_metadata(path)?;
-    write_token(&mut *sink, b"(")?;
+    sink(TOK_LPAREN)?;
     if meta.file_type().is_symlink() {
         use std::os::unix::ffi::OsStrExt;
         let target = fs::read_link(path)?;
-        write_token(&mut *sink, b"type")?;
-        write_token(&mut *sink, b"symlink")?;
-        write_token(&mut *sink, b"target")?;
+        sink(TOK_TYPE)?;
+        sink(TOK_SYMLINK)?;
+        sink(TOK_TARGET)?;
         write_token(&mut *sink, target.as_os_str().as_bytes())?;
     } else if meta.file_type().is_file() {
         use std::os::unix::fs::PermissionsExt;
         let executable = (meta.permissions().mode() & 0o111) != 0;
         let len = meta.len();
-        write_token(&mut *sink, b"type")?;
-        write_token(&mut *sink, b"regular")?;
+        sink(TOK_TYPE)?;
+        sink(TOK_REGULAR)?;
         if executable {
-            write_token(&mut *sink, b"executable")?;
-            write_token(&mut *sink, b"")?;
+            sink(TOK_EXECUTABLE)?;
+            sink(TOK_EMPTY)?;
         }
-        write_token(&mut *sink, b"contents")?;
+        sink(TOK_CONTENTS)?;
         sink(&len.to_le_bytes())?;
         let mut f = fs::File::open(path)?;
-        let mut buf = [0u8; 8192];
+        let mut buf = [0u8; 32_768];
         let mut remaining = len;
         while remaining > 0 {
             let n = f.read(&mut buf)?;
@@ -522,16 +666,16 @@ where
             items.push((name, entry.path()));
         }
         items.sort_by(|a, b| a.0.cmp(&b.0));
-        write_token(&mut *sink, b"type")?;
-        write_token(&mut *sink, b"directory")?;
+        sink(TOK_TYPE)?;
+        sink(TOK_DIRECTORY)?;
         for (name, child) in items {
-            write_token(&mut *sink, b"entry")?;
-            write_token(&mut *sink, b"(")?;
-            write_token(&mut *sink, b"name")?;
+            sink(TOK_ENTRY)?;
+            sink(TOK_LPAREN)?;
+            sink(TOK_NAME)?;
             write_token(&mut *sink, &name)?;
-            write_token(&mut *sink, b"node")?;
+            sink(TOK_NODE)?;
             dump_fs_node(sink, &child, depth + 1, limits)?;
-            write_token(&mut *sink, b")")?;
+            sink(TOK_RPAREN)?;
         }
     } else {
         return Err(NarError::InvalidNodeType(format!(
@@ -539,6 +683,6 @@ where
             path.display()
         )));
     }
-    write_token(&mut *sink, b")")?;
+    sink(TOK_RPAREN)?;
     Ok(())
 }

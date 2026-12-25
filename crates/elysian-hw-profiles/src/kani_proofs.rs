@@ -96,3 +96,95 @@ fn hw_profile_canonical_matrix_verified() {
     assert!(!cmp.same_arch);
     assert!(cmp.firmware_compatible);
 }
+
+#[kani::proof]
+fn sandbox_profile_gpu_and_socket_isolation() {
+    use crate::sandbox_profiles::{
+        CANONICAL_SANDBOX_PROFILES, GpuAccessMode, HostSocketPolicy, SandboxCacheLayout,
+        SandboxProfile, SandboxProfileError, resolve_gpu_mode, validate_sandbox_policy,
+    };
+
+    let allow_x11: bool = kani::any();
+    let allow_wayland: bool = kani::any();
+    let allow_primary: bool = kani::any();
+    let allow_nix_daemon: bool = kani::any();
+    let opt_in: bool = kani::any();
+    let mode_raw: u8 = kani::any();
+    let gpu_mode = match mode_raw % 4 {
+        0 => GpuAccessMode::HeadlessLavapipe,
+        1 => GpuAccessMode::RenderNodeOptIn,
+        2 => GpuAccessMode::VulkanVenusOptIn,
+        _ => GpuAccessMode::PrimaryCardExplicit,
+    };
+    let vcpus: u16 = kani::any();
+    let memory_mib: u32 = kani::any();
+    let sockets = HostSocketPolicy {
+        allow_x11_socket: allow_x11,
+        allow_wayland_socket: allow_wayland,
+        allow_primary_card: allow_primary,
+        allow_nix_daemon,
+    };
+
+    let profile = SandboxProfile {
+        id: "sym-profile",
+        description: "symbolic",
+        repo: "tyler274/elysian-realm",
+        gpu_mode,
+        sockets,
+        vcpus,
+        memory_mib,
+        caches: SandboxCacheLayout::canonical(),
+        components: &["comp"],
+        dx_budget: CANONICAL_SANDBOX_PROFILES[0].dx_budget,
+        supports_render_node_opt_in: opt_in,
+    };
+
+    if validate_sandbox_policy(sockets, gpu_mode, opt_in, vcpus, memory_mib).is_ok() {
+        assert!(!allow_x11 && !allow_wayland && !allow_nix_daemon);
+        assert!(vcpus >= 1 && vcpus <= 64);
+        assert!(memory_mib >= 256 && memory_mib <= 131_072);
+        if matches!(gpu_mode, GpuAccessMode::PrimaryCardExplicit) {
+            assert!(allow_primary);
+        }
+        if matches!(
+            gpu_mode,
+            GpuAccessMode::RenderNodeOptIn | GpuAccessMode::VulkanVenusOptIn
+        ) {
+            assert!(opt_in);
+        }
+    }
+
+    if !allow_primary {
+        assert_eq!(
+            resolve_gpu_mode(&profile, GpuAccessMode::PrimaryCardExplicit),
+            Err(SandboxProfileError::PrimaryCardDenied)
+        );
+    }
+    assert_eq!(
+        resolve_gpu_mode(&profile, GpuAccessMode::HeadlessLavapipe),
+        Ok(GpuAccessMode::HeadlessLavapipe)
+    );
+}
+
+#[kani::proof]
+fn sandbox_dx_budget_strict_comparison() {
+    use crate::sandbox_profiles::{
+        BudgetStatus, DxLatencyBudget, ROLLBACK_TARGET_MS, SPAWN_TARGET_MS, evaluate_dx_budget,
+    };
+    let spawn_ms: u32 = kani::any();
+    let rollback_ms: u32 = kani::any();
+    let report = evaluate_dx_budget(DxLatencyBudget {
+        spawn_target_ms: SPAWN_TARGET_MS,
+        rollback_target_ms: ROLLBACK_TARGET_MS,
+        measured_spawn_ms: Some(spawn_ms),
+        measured_rollback_ms: Some(rollback_ms),
+    });
+    assert_eq!(
+        report.spawn == BudgetStatus::Pass,
+        spawn_ms < SPAWN_TARGET_MS
+    );
+    assert_eq!(
+        report.rollback == BudgetStatus::Pass,
+        rollback_ms < ROLLBACK_TARGET_MS
+    );
+}

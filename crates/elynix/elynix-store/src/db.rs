@@ -138,15 +138,20 @@ impl StoreDb {
         self.referrers.get(path).cloned().unwrap_or_default()
     }
 
+    /// Validates that `path` is a well-formed store path under `self.store_dir` without allocating.
+    pub fn check_path(&self, path: &str) -> StoreResult<()> {
+        Ok(StorePath::validate_in(&self.store_dir, path)?)
+    }
+
     /// Registers a valid path entry, validating store path syntax and updating
     /// the reverse referrer index.
     pub fn register_valid_path(&mut self, info: ValidPathInfo) -> StoreResult<()> {
-        let _ = self.validate_path(&info.path)?;
+        self.check_path(&info.path)?;
         if let Some(ref drv) = info.deriver {
-            let _ = self.validate_path(drv)?;
+            self.check_path(drv)?;
         }
         for r in &info.references {
-            let _ = self.validate_path(r)?;
+            self.check_path(r)?;
         }
         if self.paths.contains_key(&info.path) {
             return Err(StoreError::AlreadyExists(info.path));
@@ -183,8 +188,8 @@ impl StoreDb {
 
     /// Records a content-addressed output realization.
     pub fn register_realization(&mut self, realization: CaRealization) -> StoreResult<()> {
-        let _ = self.validate_path(&realization.key.drv_path)?;
-        let _ = self.validate_path(&realization.out_path)?;
+        self.check_path(&realization.key.drv_path)?;
+        self.check_path(&realization.out_path)?;
         if !self.paths.contains_key(&realization.out_path) {
             return Err(StoreError::PathNotFound(realization.out_path));
         }
@@ -276,46 +281,47 @@ impl StoreTx {
 /// Serializes `db` into a deterministic, SHA-256-authenticated binary snapshot.
 #[must_use]
 pub fn encode_snapshot(db: &StoreDb) -> Vec<u8> {
-    let mut payload = Vec::new();
-    put_u32(&mut payload, SNAPSHOT_VERSION);
-    put_u64(&mut payload, db.tx_seq);
-    put_str(&mut payload, &db.store_dir);
+    let est = 64 + db.paths.len().saturating_mul(256) + db.realizations.len().saturating_mul(192);
+    let mut out = Vec::with_capacity(est);
+    // Reserve the 8-byte magic + 32-byte SHA-256 header and fill in-place after encoding.
+    out.extend_from_slice(&[0u8; 40]);
+    put_u32(&mut out, SNAPSHOT_VERSION);
+    put_u64(&mut out, db.tx_seq);
+    put_str(&mut out, &db.store_dir);
 
-    put_u64(&mut payload, db.paths.len() as u64);
+    put_u64(&mut out, db.paths.len() as u64);
     for info in db.paths.values() {
-        put_str(&mut payload, &info.path);
-        put_opt_str(&mut payload, info.deriver.as_deref());
-        payload.extend_from_slice(&info.nar_hash);
-        put_u64(&mut payload, info.nar_size);
-        put_u64(&mut payload, info.registration_time);
-        put_u64(&mut payload, info.references.len() as u64);
+        put_str(&mut out, &info.path);
+        put_opt_str(&mut out, info.deriver.as_deref());
+        out.extend_from_slice(&info.nar_hash);
+        put_u64(&mut out, info.nar_size);
+        put_u64(&mut out, info.registration_time);
+        put_u64(&mut out, info.references.len() as u64);
         for r in &info.references {
-            put_str(&mut payload, r);
+            put_str(&mut out, r);
         }
-        payload.push(u8::from(info.ultimate));
-        put_u64(&mut payload, info.sigs.len() as u64);
+        out.push(u8::from(info.ultimate));
+        put_u64(&mut out, info.sigs.len() as u64);
         for s in &info.sigs {
-            put_str(&mut payload, s);
+            put_str(&mut out, s);
         }
-        put_opt_str(&mut payload, info.ca.as_deref());
+        put_opt_str(&mut out, info.ca.as_deref());
     }
 
-    put_u64(&mut payload, db.realizations.len() as u64);
+    put_u64(&mut out, db.realizations.len() as u64);
     for real in db.realizations.values() {
-        put_str(&mut payload, &real.key.drv_path);
-        put_str(&mut payload, &real.key.output_name);
-        put_str(&mut payload, &real.out_path);
-        put_u64(&mut payload, real.signatures.len() as u64);
+        put_str(&mut out, &real.key.drv_path);
+        put_str(&mut out, &real.key.output_name);
+        put_str(&mut out, &real.out_path);
+        put_u64(&mut out, real.signatures.len() as u64);
         for s in &real.signatures {
-            put_str(&mut payload, s);
+            put_str(&mut out, s);
         }
     }
 
-    let digest = Sha256::digest(&payload);
-    let mut out = Vec::with_capacity(8 + 32 + payload.len());
-    out.extend_from_slice(SNAPSHOT_MAGIC);
-    out.extend_from_slice(&digest);
-    out.extend_from_slice(&payload);
+    let digest = Sha256::digest(&out[40..]);
+    out[..8].copy_from_slice(SNAPSHOT_MAGIC);
+    out[8..40].copy_from_slice(&digest);
     out
 }
 
@@ -374,7 +380,7 @@ pub fn decode_snapshot(bytes: &[u8]) -> StoreResult<StoreDb> {
             sigs.push(cur.get_str()?);
         }
         let ca = cur.get_opt_str()?;
-        let _ = db.validate_path(&path)?;
+        db.check_path(&path)?;
         db.paths.insert(
             path.clone(),
             ValidPathInfo {

@@ -1,0 +1,27 @@
+[[entry]]
+proof = "formal/verus/m22_token_broker_invariants.rs"
+targets = [
+    "crates/elysian-sandbox-policy/src/broker.rs",
+]
+symbols = [
+    "PeerIdentity",
+    "WorkerBinding",
+    "verify_peer_identity",
+    "advance_packed_state",
+    "WorkerSessionState",
+    "ApiRequest",
+    "validate_api_route",
+    "check_api_token_request",
+    "GitRefOp",
+    "SignRequest",
+    "validate_worker_branch",
+    "has_valid_dco_signoff",
+    "scan_for_secrets",
+    "check_sign_request",
+    "AuditAction",
+    "AuditRecord",
+    "compute_audit_digest",
+    "AuditRing",
+]
+constants = { MIN_GUEST_VSOCK_CID = 3, MAX_TOKEN_TTL_SECS = 900, MAX_PACKED_SEQ = 9223372036854775807, REVOKED_BIT = 9223372036854775808, SCOPE_ADMIN_UNGATE = 32768 }
+binding = "model-bound"

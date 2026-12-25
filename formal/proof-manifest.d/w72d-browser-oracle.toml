@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/w72d_browser_oracle_invariants.rs"
+targets = [
+    "crates/elysian-browser-compat-oracle/src/sandbox_jit.rs",
+    "crates/elysian-browser-compat-oracle/src/wayland_cdp.rs",
+    "crates/elysian-browser-compat-oracle/src/zswap_pressure.rs",
+]
+symbols = [
+    "validate_sandbox_jit_policy",
+    "pack_jit_word",
+    "unpack_jit_word",
+    "validate_dmabuf_frame",
+    "validate_cdp_session",
+    "used_ratio_bps",
+]
+constants = { MAX_FRAME_WIDTH = 16384, MAX_FRAME_HEIGHT = 16384, MAX_DMABUF_SIZE_BYTES = 268435456, MAX_ZSWAP_RATIO_BPS = 10000, HIGH_PRESSURE_BPS = 7500, CRITICAL_PRESSURE_BPS = 9000 }
+binding = "model-bound"

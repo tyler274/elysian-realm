@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod headless;
 pub mod layout;
 pub mod render;
 pub mod state;
@@ -26,6 +27,15 @@ pub mod theme;
 
 #[cfg(kani)]
 mod kani_proofs;
+
+pub use headless::{
+    CAPACITY_POISON_32, CAPACITY_POISON_64, DeviceProbe, HeadlessError, HeadlessInstaller,
+    LiveUsbStage, MAX_MIRROR_URL_LEN, MAX_PARTITIONS, MAX_VOICE_CMD_LEN, MIN_INSTALL_DISK_BYTES,
+    PartitionKind, PartitionSpec, SECTOR_ALIGN_BYTES, SecureBootConfig, VoiceCommand,
+    VoiceDispatchOutcome, VoiceRejectReason, ZfsPoolPlan, parse_voice_dictation, ranges_overlap,
+    validate_device_probe, validate_mirror_url, validate_partition_layout,
+    validate_secure_boot_config, validate_zfs_pool_plan,
+};
 
 pub use layout::{ControlId, ControlRect, Layout, Rect, Viewport};
 pub use state::{

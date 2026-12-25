@@ -82,3 +82,107 @@ fn kani_microvm_policy_enforces_all_gates() {
         assert!(vm.seccomp_jailed && vm.iommu_isolated && vm.guest_isolated);
     }
 }
+
+fn any_verdict() -> VectorVerdict {
+    match kani::any::<u8>() {
+        0 => VectorVerdict::Contained,
+        1 => VectorVerdict::GapDetected,
+        _ => VectorVerdict::Unverified,
+    }
+}
+
+#[kani::proof]
+fn kani_escape_audit_summary_fail_closed() {
+    let verdicts = [
+        any_verdict(),
+        any_verdict(),
+        any_verdict(),
+        any_verdict(),
+        any_verdict(),
+        any_verdict(),
+        any_verdict(),
+        any_verdict(),
+    ];
+    let s = evaluate_escape_audit(verdicts);
+    assert_eq!(
+        s.contained + s.gaps + s.unverified,
+        ESCAPE_VECTOR_COUNT as u8
+    );
+    if s.release_allowed {
+        assert_eq!(s.contained, ESCAPE_VECTOR_COUNT as u8);
+        assert_eq!(s.gaps, 0);
+        assert_eq!(s.unverified, 0);
+    }
+}
+
+#[kani::proof]
+fn kani_vectors_1_to_4_fail_closed() {
+    let sock_mnt: bool = kani::any();
+    let sock_wrw: bool = kani::any();
+    let sock_proxy: bool = kani::any();
+    if audit_nix_daemon_socket(sock_mnt, sock_wrw, sock_proxy) == VectorVerdict::Contained {
+        assert!(!sock_mnt || (!sock_wrw && sock_proxy));
+    }
+
+    let sym: bool = kani::any();
+    let snap: bool = kani::any();
+    let ro: bool = kani::any();
+    if audit_zfs_cache_traversal(sym, snap, ro) == VectorVerdict::Contained {
+        assert!(!sym && !snap && ro);
+    }
+
+    let u: bool = kani::any();
+    let sc: bool = kani::any();
+    let ll: bool = kani::any();
+    let iu: bool = kani::any();
+    let eb: bool = kani::any();
+    if audit_confinement_gates(u, sc, ll, iu, eb) == VectorVerdict::Contained {
+        assert!(u && sc && ll && iu && eb);
+    }
+
+    let lan: bool = kani::any();
+    let ts: bool = kani::any();
+    let ug: bool = kani::any();
+    let vc: bool = kani::any();
+    if audit_network_ssrf(lan, ts, ug, vc) == VectorVerdict::Contained {
+        assert!(lan && ts && ug && vc);
+    }
+}
+
+#[kani::proof]
+fn kani_vectors_5_to_8_fail_closed() {
+    let pc: bool = kani::any();
+    let pp: bool = kani::any();
+    let seq: bool = kani::any();
+    let rep: bool = kani::any();
+    if audit_pod_sock_auth(pc, pp, seq, rep) == VectorVerdict::Contained {
+        assert!(pc && pp && seq && rep);
+    }
+
+    let d: u8 = kani::any();
+    let max_d: u8 = kani::any();
+    let npt: bool = kani::any();
+    let l0: bool = kani::any();
+    if audit_nested_virt_isolation(d, max_d, npt, l0) == VectorVerdict::Contained {
+        assert!(d <= max_d && npt && l0);
+    }
+
+    let card: bool = kani::any();
+    let rnd: bool = kani::any();
+    let disp: bool = kani::any();
+    let fence: bool = kani::any();
+    if audit_gpu_drm_isolation(card, rnd, disp, fence) == VectorVerdict::Contained {
+        assert!(card && rnd && disp && fence);
+    }
+
+    let pids: u32 = kani::any();
+    let mem: u64 = kani::any();
+    let zfs: u64 = kani::any();
+    let cpu: u32 = kani::any();
+    if audit_resource_quotas(pids, mem, zfs, cpu) == VectorVerdict::Contained {
+        assert!(pids >= 1 && pids <= MAX_WORKER_PIDS);
+        assert!(mem >= 16 && mem <= MAX_WORKER_MEM_MIB);
+        assert!(zfs >= 16 && zfs <= MAX_WORKER_ZFS_QUOTA_MIB);
+        assert!(cpu >= 1 && cpu <= MAX_WORKER_CPU_QUOTA_PCT);
+    }
+}
