@@ -241,6 +241,79 @@ class TestScratchHwTorture(unittest.TestCase):
             kit.main(["torture-scratch", "--dry-run", "--execute"])
         self.assertEqual(ctx.exception.code, 2)
 
+    def test_probe_usb_gen2_uas_ok_and_never_recommends_pcie_p2p(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            usb_dev = root / "usb1"
+            iface = usb_dev / "1-1:1.0"
+            iface.mkdir(parents=True)
+            (usb_dev / "speed").write_text("10000\n", encoding="utf-8")
+            (iface / "driver").symlink_to("/sys/bus/usb/drivers/uas")
+            res = kit.probe_usb_link_and_uas(iface, stop_root=root)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["speed_mbps"], 10000)
+            self.assertTrue(res["usb3_ok"])
+            self.assertTrue(res["gen2_10gbps"])
+            self.assertEqual(res["driver"], "uas")
+            self.assertTrue(res["driver_is_uas"])
+            self.assertEqual(res["recommended_transport"], "usb-uasp-staged")
+            self.assertEqual(res["writes_performed"], 0)
+            self.assertTrue(res["read_only"])
+
+    def test_probe_usb_gen1_uas_and_rejects_usb2_or_usb_storage(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            gen1 = root / "gen1"
+            gen1.mkdir()
+            (gen1 / "speed").write_text("5000\n", encoding="utf-8")
+            (gen1 / "driver_name").write_text("uas\n", encoding="utf-8")
+            r1 = kit.probe_usb_link_and_uas(gen1, stop_root=root)
+            self.assertTrue(r1["ok"])
+            self.assertTrue(r1["usb3_ok"])
+            self.assertFalse(r1["gen2_10gbps"])
+            self.assertEqual(r1["recommended_transport"], "usb-uasp-staged")
+
+            usb2 = root / "usb2"
+            usb2.mkdir()
+            (usb2 / "speed").write_text("480\n", encoding="utf-8")
+            (usb2 / "driver_name").write_text("usb-storage\n", encoding="utf-8")
+            r2 = kit.probe_usb_link_and_uas(usb2, stop_root=root)
+            self.assertFalse(r2["ok"])
+            self.assertFalse(r2["usb3_ok"])
+            self.assertFalse(r2["driver_is_uas"])
+            self.assertEqual(r2["recommended_transport"], "cpu-staged")
+            self.assertIn("usb-speed-below-5000:480", r2["reasons"])
+            self.assertIn("driver-not-uas:usb-storage", r2["reasons"])
+
+    def test_probe_usb_refuses_forbidden_path_and_cli_schema(self) -> None:
+        bad = kit.probe_usb_link_and_uas(pathlib.Path("/var/lib/sbctl/keys"))
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["recommended_transport"], "denied")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            dev = root / "usb"
+            dev.mkdir()
+            (dev / "speed").write_text("10000\n", encoding="utf-8")
+            (dev / "driver_name").write_text("uas\n", encoding="utf-8")
+            out_file = root / "bench.json"
+            rc = kit.main([
+                "probe-usb-llm-bench",
+                "--sysfs-path",
+                str(dev),
+                "--payload-bytes",
+                str(4096 * 16),
+                "--out",
+                str(out_file),
+            ])
+            self.assertEqual(rc, 0)
+            data = kit.json.loads(out_file.read_text(encoding="utf-8"))
+            self.assertTrue(data["ok"])
+            self.assertTrue(data["read_only"])
+            self.assertEqual(data["writes_performed"], 0)
+            self.assertEqual(data["bench_plan"]["schema"], kit.LLM_BENCH_SCHEMA)
+            self.assertEqual(data["bench_plan"]["transport"], "usb-uasp-staged")
+
 
 if __name__ == "__main__":
     unittest.main()

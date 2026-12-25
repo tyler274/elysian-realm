@@ -21,6 +21,9 @@ from collections.abc import Callable
 from typing import Any
 
 SCHEMA = "elysian-scratch-hw-torture/v1"
+LLM_BENCH_SCHEMA = "elysian-gds-llm-bench/v1"
+USB3_MIN_SPEED_MBPS = 5000
+USB3_GEN2_SPEED_MBPS = 10000
 
 FORBIDDEN_HOST_DIR_PREFIXES: tuple[str, ...] = (
     "/var/lib/sbctl",
@@ -398,6 +401,142 @@ def _merge_protected(manifest: dict[str, Any], cli_vals: list[str]) -> tuple[str
     return tuple(vals)
 
 
+def probe_usb_link_and_uas(
+    sysfs_device_dir: pathlib.Path,
+    *,
+    max_depth: int = 8,
+    stop_root: pathlib.Path | None = None,
+) -> dict[str, Any]:
+    """Strictly read-only probe for USB 3.x link speed and `uas` driver binding.
+
+    Walks up the sysfs parent chain (bounded by `max_depth` and optional `stop_root`)
+    without performing any writes. Never recommends `pcie-p2p` for USB paths.
+    """
+    raw_str = str(sysfs_device_dir)
+    if _is_forbidden_secret_path(raw_str) or _is_forbidden_host_path(raw_str):
+        return {
+            "ok": False,
+            "speed_mbps": None,
+            "usb3_ok": False,
+            "gen2_10gbps": False,
+            "driver": None,
+            "driver_is_uas": False,
+            "recommended_transport": "denied",
+            "read_only": True,
+            "writes_performed": 0,
+            "reasons": ["forbidden-host-path"],
+        }
+
+    stop_resolved = stop_root.resolve() if stop_root is not None else None
+    cur = sysfs_device_dir
+    speed_mbps: int | None = None
+    driver_name: str | None = None
+
+    for _ in range(max_depth):
+        if speed_mbps is None:
+            speed_file = cur / "speed"
+            if speed_file.is_file():
+                try:
+                    raw_speed = speed_file.read_text(encoding="utf-8", errors="replace").strip()
+                    val = int(raw_speed)
+                    if val > 0:
+                        speed_mbps = val
+                except (OSError, ValueError):
+                    pass
+        if driver_name is None:
+            drv_link = cur / "driver"
+            if drv_link.is_symlink():
+                try:
+                    target = os.readlink(drv_link)
+                    base = pathlib.Path(target).name
+                    if base:
+                        driver_name = base
+                except OSError:
+                    pass
+            elif (cur / "driver_name").is_file():
+                try:
+                    val_d = (cur / "driver_name").read_text(encoding="utf-8", errors="replace").strip()
+                    if val_d:
+                        driver_name = val_d
+                except OSError:
+                    pass
+        if speed_mbps is not None and driver_name is not None:
+            break
+        parent = cur.parent
+        if parent == cur:
+            break
+        if stop_resolved is not None:
+            try:
+                cur_res = cur.resolve()
+                if cur_res == stop_resolved:
+                    break
+            except OSError:
+                break
+        cur = parent
+
+    reasons: list[str] = []
+    if speed_mbps is None:
+        reasons.append("usb-speed-unreadable")
+        usb3_ok = False
+        gen2_10gbps = False
+    else:
+        usb3_ok = speed_mbps >= USB3_MIN_SPEED_MBPS
+        gen2_10gbps = speed_mbps >= USB3_GEN2_SPEED_MBPS
+        if not usb3_ok:
+            reasons.append(f"usb-speed-below-5000:{speed_mbps}")
+
+    if driver_name is None:
+        reasons.append("usb-driver-unreadable")
+        driver_is_uas = False
+    else:
+        driver_is_uas = driver_name == "uas"
+        if not driver_is_uas:
+            reasons.append(f"driver-not-uas:{driver_name}")
+
+    recommended = "usb-uasp-staged" if (usb3_ok and driver_is_uas) else "cpu-staged"
+    return {
+        "ok": not reasons,
+        "speed_mbps": speed_mbps,
+        "usb3_ok": usb3_ok,
+        "gen2_10gbps": gen2_10gbps,
+        "driver": driver_name,
+        "driver_is_uas": driver_is_uas,
+        "recommended_transport": recommended,
+        "read_only": True,
+        "writes_performed": 0,
+        "reasons": reasons,
+    }
+
+
+def build_llm_weight_bench_plan(
+    resolved_dev: str,
+    *,
+    payload_bytes: int = 1024 * 1024 * 1024,
+    transport: str = "usb-uasp-staged",
+) -> dict[str, Any]:
+    """Build a strictly read-only staged LLM weight-streaming benchmark schema."""
+    valid_transports = ("pcie-p2p", "usb-uasp-staged", "cpu-staged")
+    if transport not in valid_transports:
+        raise ValueError(f"unsupported-transport:{transport}")
+    if payload_bytes <= 0 or (payload_bytes % 4096) != 0:
+        raise ValueError("payload-bytes-must-be-positive-4k-aligned")
+    return {
+        "schema": LLM_BENCH_SCHEMA,
+        "device": resolved_dev,
+        "transport": transport,
+        "payload_bytes": payload_bytes,
+        "read_only": True,
+        "writes_performed": 0,
+        "metrics": [
+            "cold_load_ns",
+            "moe_expert_fault_ns",
+            "ttft_ns",
+            "decode_tps_x100",
+        ],
+        "comparison_baselines": list(valid_transports),
+    }
+
+
 def cmd_plan() -> dict[str, Any]:
     return {
         "schema": SCHEMA,
@@ -407,6 +546,7 @@ def cmd_plan() -> dict[str, Any]:
         "hardcoded_serials": False,
         "commands": [
             {"name": "probe-agents-ro", "mutates": False, "guards": ["readonly=on,snapshot=on", "sectors_written_delta==0", "zpool status"]},
+            {"name": "probe-usb-llm-bench", "mutates": False, "guards": ["read-only-sysfs", "usb-speed>=5000", "driver==uas", "no-pcie-p2p-over-usb"]},
             {"name": "torture-scratch", "mutates_with_execute": True, "guards": ["realpath", "by-id", "not-mounted", "not-active-zpool", "not-protected-serial", "exact-serial-confirm"]},
             {"name": "flash-liveusb", "mutates_with_execute": True, "guards": ["realpath", "by-id", "not-mounted", "not-active-zpool", "not-protected-serial", "exact-serial-confirm", "TRAN=usb"]},
         ],
@@ -473,6 +613,13 @@ def main(argv: list[str] | None = None) -> int:
     p_ro_mode.add_argument("--execute", action="store_true")
     p_ro.add_argument("--out", default=None)
 
+    p_usb = sub.add_parser("probe-usb-llm-bench")
+    p_usb.add_argument("--sysfs-path", required=True)
+    p_usb.add_argument("--device-by-id", default="/dev/null")
+    p_usb.add_argument("--payload-bytes", type=int, default=1024 * 1024 * 1024)
+    p_usb.add_argument("--dry-run", action="store_true", default=True)
+    p_usb.add_argument("--out", default=None)
+
     for name in ("torture-scratch", "flash-liveusb"):
         p_t = sub.add_parser(name)
         p_t.add_argument("--manifest", default=None)
@@ -494,6 +641,31 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if cmd == "self-test":
         payload = cmd_self_test()
+        _emit(payload, args.out)
+        return 0 if payload["ok"] else 1
+    if cmd == "probe-usb-llm-bench":
+        usb_probe = probe_usb_link_and_uas(pathlib.Path(args.sysfs_path))
+        bench_plan: dict[str, Any] | None = None
+        if usb_probe["recommended_transport"] != "denied":
+            try:
+                bench_plan = build_llm_weight_bench_plan(
+                    args.device_by_id,
+                    payload_bytes=args.payload_bytes,
+                    transport=usb_probe["recommended_transport"],
+                )
+            except ValueError as exc:
+                usb_probe["ok"] = False
+                usb_probe["reasons"].append(str(exc))
+        payload = {
+            "schema": SCHEMA,
+            "mode": cmd,
+            "dry_run": True,
+            "read_only": True,
+            "writes_performed": 0,
+            "usb_probe": usb_probe,
+            "bench_plan": bench_plan,
+            "ok": usb_probe["ok"],
+        }
         _emit(payload, args.out)
         return 0 if payload["ok"] else 1
     if cmd == "probe-agents-ro":

@@ -1,0 +1,17 @@
+[package]
+name = "elysian-gds-llm-oracle"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Pure-safe differential PcieP2p vs UsbUaspStaged vs CpuStaged LLM weight-streaming oracle verifier aligned with Elysia dmabuf-nvme"
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
