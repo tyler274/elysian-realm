@@ -16,6 +16,7 @@
 
 pub mod audit;
 pub mod doi;
+pub mod proof_narration;
 pub mod source_ref;
 
 #[cfg(kani)]
@@ -26,6 +27,11 @@ pub use audit::{
     validate_bib_key, validate_paper_id,
 };
 pub use doi::{MAX_DOI_LEN, canonical_doi_url, normalize_doi, validate_doi};
+pub use proof_narration::{
+    CANONICAL_CH27_29_CONCEPTS, MAX_COVERAGE_BPS, ProofCitationCoverageReport,
+    ProofNarrationConcept, audit_proof_narration_coverage, coverage_bps,
+    render_proof_concept_tooltip,
+};
 pub use source_ref::{
     MAX_PATH_LEN, MAX_REPO_LEN, SHA1_HEX_LEN, SourceRef, escape_tooltip_html,
     validate_commit_sha_hex, validate_repo_slug, validate_source_path,

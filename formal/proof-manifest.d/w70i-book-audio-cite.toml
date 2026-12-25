@@ -1,0 +1,18 @@
+# Drop-in proof manifest entry for Wave 70 Track 70I Part 1 (DAB-1252 / DAB-586).
+
+[[entry]]
+proof = "formal/verus/w70i_book_proof_narration_invariants.rs"
+targets = [
+  "crates/elysian-book-audiobook/src/alignment.rs",
+  "crates/elysian-book-citations/src/proof_narration.rs",
+]
+symbols = [
+  "WhispersyncCue",
+  "is_cue_span_valid",
+  "is_cue_pair_monotonic_non_overlapping",
+  "validate_whispersync_sequence",
+  "coverage_bps",
+  "audit_proof_narration_coverage",
+]
+constants = { MAX_PROOF_CUES = 512, MAX_TIMESTAMP_MS = 86400000, MAX_COVERAGE_BPS = 10000 }
+binding = "model-bound"
