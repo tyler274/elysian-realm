@@ -48,6 +48,72 @@ pub const DMA_BUF_SYNC_RW: u64 = DMA_BUF_SYNC_READ | DMA_BUF_SYNC_WRITE;
 pub const P2P_PAGE_SIZE: u64 = 4096;
 /// Fixed slot capacity for registered `dma-buf` descriptors.
 pub const MAX_DMABUF_SLOTS: usize = 16;
+/// PCIe/MMIO poison address value (all-ones 64-bit read on hot-unplug/bus fault).
+pub const IOVA_POISON_U64: u64 = u64::MAX;
+
+/// PCIe Access Control Services (ACS) isolation bits gating direct P2P DMA.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AcsIsolationFlags {
+    /// ACS Source Validation (`SV`) enabled.
+    pub source_validation: bool,
+    /// ACS Translation Blocking (`TB`) enabled.
+    pub translation_blocking: bool,
+    /// ACS P2P Redirect / Request Redirect enforced.
+    pub request_redirect: bool,
+    /// ACS Upstream Forwarding disabled for unisolated peers.
+    pub upstream_forwarding_off: bool,
+}
+
+/// Validates fail-closed PCIe ACS isolation for NVMe<->GPU P2P DMA (`DAB-1213`).
+#[must_use]
+pub const fn validate_acs_p2p_isolation(acs: AcsIsolationFlags) -> bool {
+    acs.source_validation
+        && acs.translation_blocking
+        && acs.request_redirect
+        && acs.upstream_forwarding_off
+}
+
+/// Outcome of planning a transfer under BAR1 availability and ACS isolation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum P2pTransferPlan {
+    /// Direct zero-copy NVMe<->GPU BAR1 transfer using `target_iova`.
+    DirectZeroCopy {
+        /// Bytes transferred directly over P2P BAR1.
+        bytes: u64,
+    },
+    /// Bounded host bounce-buffer fallback engaged when BAR1 cannot fit `len`.
+    BounceFallback {
+        /// Bytes routed through bounded bounce pool.
+        bounce_bytes: u64,
+    },
+}
+
+/// Plans direct P2P BAR1 transfer when ACS-isolated and BAR1 has headroom,
+/// falling back cleanly to a bounded host bounce buffer on BAR1 exhaustion.
+pub const fn plan_p2p_or_bounce(
+    len: u64,
+    bar1_free_bytes: u64,
+    acs: AcsIsolationFlags,
+    bounce_cap_bytes: u64,
+) -> Result<P2pTransferPlan, P2pError> {
+    if len == 0 {
+        return Err(P2pError::ZeroLength);
+    }
+    if (len & (P2P_PAGE_SIZE - 1)) != 0 {
+        return Err(P2pError::Unaligned);
+    }
+    if !validate_acs_p2p_isolation(acs) {
+        return Err(P2pError::PeerDomainMismatch);
+    }
+    if bar1_free_bytes != IOVA_POISON_U64 && len <= bar1_free_bytes {
+        return Ok(P2pTransferPlan::DirectZeroCopy { bytes: len });
+    }
+    if len <= bounce_cap_bytes {
+        Ok(P2pTransferPlan::BounceFallback { bounce_bytes: len })
+    } else {
+        Err(P2pError::ApertureExceeded)
+    }
+}
 
 /// PCIe Bus:Device.Function address for peer isolation checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,6 +261,9 @@ impl DmabufRsrcTable {
         }
         if desc.total_size == 0 {
             return Err(P2pError::ZeroLength);
+        }
+        if desc.iova_base == 0 || desc.iova_base == IOVA_POISON_U64 {
+            return Err(P2pError::ApertureExceeded);
         }
         if !range_valid_page_aligned(0, desc.total_size, desc.total_size)
             || (desc.iova_base & (P2P_PAGE_SIZE - 1)) != 0

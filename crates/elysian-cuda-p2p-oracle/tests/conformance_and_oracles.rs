@@ -8,10 +8,11 @@ use elysian_cuda_p2p_oracle::diff_oracle::{
     summarize_sorted_latencies,
 };
 use elysian_cuda_p2p_oracle::p2p_dmabuf::{
-    DMA_BUF_SYNC_READ, DMA_BUF_SYNC_WRITE, DmabufDescriptor, DmabufRsrcTable,
+    AcsIsolationFlags, DMA_BUF_SYNC_READ, DMA_BUF_SYNC_WRITE, DmabufDescriptor, DmabufRsrcTable,
     IO_REGBUF_TYPE_DMABUF, IO_REGBUF_TYPE_EMPTY, IO_REGBUF_TYPE_UADDR, IO_URING_REGBUF_DESC_SIZE,
-    IORING_RSRC_REGISTER_SPARSE, IORING_RSRC_UPDATE_EXTENDED, IoUringRegbufDesc, P2P_PAGE_SIZE,
-    P2pError, P2pTransfer, PcieBdf,
+    IORING_RSRC_REGISTER_SPARSE, IORING_RSRC_UPDATE_EXTENDED, IOVA_POISON_U64, IoUringRegbufDesc,
+    P2P_PAGE_SIZE, P2pError, P2pTransfer, P2pTransferPlan, PcieBdf, plan_p2p_or_bounce,
+    validate_acs_p2p_isolation,
 };
 use elysian_cuda_p2p_oracle::tts_audio::{
     DEFAULT_TTS_SAMPLE_RATE_HZ, WAV_HEADER_BYTES, WavError, analyze_wav_signal,
@@ -295,4 +296,86 @@ fn qwen3_tts_wav_roundtrip_signal_and_corrupt_rejection() {
     silent[WAV_HEADER_BYTES..].fill(0);
     let silent_stats = analyze_wav_signal(&silent).unwrap();
     assert!(!signal_is_healthy_cue(silent_stats));
+}
+
+#[test]
+fn w74j_acs_isolation_poison_iova_and_bar1_bounce_fallback() {
+    let isolated = AcsIsolationFlags {
+        source_validation: true,
+        translation_blocking: true,
+        request_redirect: true,
+        upstream_forwarding_off: true,
+    };
+    assert!(validate_acs_p2p_isolation(isolated));
+    assert!(!validate_acs_p2p_isolation(AcsIsolationFlags {
+        translation_blocking: false,
+        ..isolated
+    }));
+    assert_eq!(
+        plan_p2p_or_bounce(8192, 16384, isolated, 65536),
+        Ok(P2pTransferPlan::DirectZeroCopy { bytes: 8192 })
+    );
+    // BAR1 exhaustion or poisoned BAR1 falls back cleanly to bounded bounce buffer.
+    assert_eq!(
+        plan_p2p_or_bounce(16384, 8192, isolated, 65536),
+        Ok(P2pTransferPlan::BounceFallback {
+            bounce_bytes: 16384
+        })
+    );
+    assert_eq!(
+        plan_p2p_or_bounce(8192, IOVA_POISON_U64, isolated, 65536),
+        Ok(P2pTransferPlan::BounceFallback { bounce_bytes: 8192 })
+    );
+    assert_eq!(
+        plan_p2p_or_bounce(16384, 8192, isolated, 4096),
+        Err(P2pError::ApertureExceeded)
+    );
+    assert_eq!(
+        plan_p2p_or_bounce(
+            8192,
+            16384,
+            AcsIsolationFlags {
+                request_redirect: false,
+                ..isolated
+            },
+            65536
+        ),
+        Err(P2pError::PeerDomainMismatch)
+    );
+
+    let mut table = DmabufRsrcTable::new(u64::MAX);
+    let bdf = PcieBdf {
+        domain: 0,
+        bus: 1,
+        device: 0,
+        function: 0,
+    };
+    assert_eq!(
+        table.register(
+            0,
+            DmabufDescriptor {
+                buf_id: 1,
+                total_size: P2P_PAGE_SIZE,
+                iova_base: 0,
+                nvme_bdf: bdf,
+                gpu_bdf: bdf,
+                peer_accessible_bar: true,
+            }
+        ),
+        Err(P2pError::ApertureExceeded)
+    );
+    assert_eq!(
+        table.register(
+            0,
+            DmabufDescriptor {
+                buf_id: 2,
+                total_size: P2P_PAGE_SIZE,
+                iova_base: IOVA_POISON_U64,
+                nvme_bdf: bdf,
+                gpu_bdf: bdf,
+                peer_accessible_bar: true,
+            }
+        ),
+        Err(P2pError::ApertureExceeded)
+    );
 }
