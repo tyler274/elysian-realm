@@ -38,6 +38,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-book-audiobook",
         "elysian-book-citations",
         "elysian-book-director",
+        "elysian-book-render",
         "elysian-browser-compat-oracle",
         "elysian-bt-macho",
         "elysian-cuda-ecosystem",
