@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     ".",
+    "crates/elygit",
     "crates/elygit-core",
     "crates/elysian-agent-guardrails",
     "crates/elysian-ai-copilot",

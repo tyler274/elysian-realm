@@ -28,6 +28,7 @@ LEGACY_KERNEL_CRATES: frozenset[str] = frozenset()
 # Umbrella, userspace, tooling, GPU, packaging, and documentation crates owned here.
 ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
     {
+        "elygit",
         "elygit-core",
         "elynix",
         "elynix-cargo-cas",
