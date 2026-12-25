@@ -269,3 +269,27 @@ fn uberblock_and_label_fingerprinting_locks_existing_pools() {
     assert!(parse_uberblock_at(&bad[..16]).is_none());
     assert!(detect_existing_zpool_in_uberblock_ring(&bad).is_none());
 }
+
+#[test]
+fn w74j_for_write_gate_is_hard_floor_and_import_matrix_fails_closed() {
+    // Even if a caller misconfigures verified_rw_mask = u32::MAX, FOR_WRITE_GATE_MASK
+    // must still unconditionally block ReadWriteAllowed.
+    let lax_policy = MountSafetyPolicy {
+        verified_rw_mask: FeatureBitmask(u32::MAX),
+        verified_ro_mask: FeatureBitmask(u32::MAX),
+    };
+    let dec = lax_policy.evaluate(FeatureBitmask(FeatureId::BlockCloning.bit()), 0);
+    assert_eq!(dec.access, MountAccess::ReadOnlyOnly);
+    assert!(dec.authorize_mount(true).is_err());
+
+    let default_policy = MountSafetyPolicy::elysia_default();
+    assert!(matches!(
+        default_policy.check_import_matrix(["org.openzfs:unknown_future"], true),
+        Err(MountDeniedReason::UnknownActiveFeatures { count: 1 })
+    ));
+    assert!(
+        default_policy
+            .check_import_matrix(["empty_bpobj", "lz4_compress"], true)
+            .is_ok()
+    );
+}

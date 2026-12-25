@@ -14,6 +14,8 @@ use loom::sync::atomic::{AtomicU8, Ordering};
 #[cfg(not(all(test, loom)))]
 use core::sync::atomic::{AtomicU8, Ordering};
 
+pub mod qwen_prefetch;
+
 #[cfg(kani)]
 mod kani_proofs;
 

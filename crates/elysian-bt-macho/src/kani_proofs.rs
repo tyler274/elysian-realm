@@ -97,3 +97,95 @@ fn kani_translation_planner_rejects_same_arch_and_sets_tso() {
     assert!(plan.request_hw_tso);
     assert_eq!(plan.vector_plan.slices_per_op, 4);
 }
+
+#[kani::proof]
+fn kani_tb_wx_invariant_and_overlap_symmetry() {
+    use crate::tb_cache::{TbEntry, TbState, can_transition_tb};
+
+    let raw_state: u8 = kani::any();
+    let st = match raw_state % 5 {
+        0 => TbState::Empty,
+        1 => TbState::Compiling,
+        2 => TbState::Executable,
+        3 => TbState::Invalidating,
+        _ => TbState::Reclaimable,
+    };
+    let perm = st.wx_perm();
+    assert!(!(perm.writable && perm.executable));
+    if can_transition_tb(st, TbState::Executable) {
+        assert_eq!(st, TbState::Compiling);
+    }
+
+    let g_pc: u64 = kani::any();
+    let g_len: u64 = kani::any();
+    let s: u64 = kani::any();
+    let l: u64 = kani::any();
+    let e = TbEntry {
+        guest_arch: Arch::X86_64,
+        host_arch: Arch::Arm64,
+        guest_pc: g_pc,
+        guest_len: g_len,
+        host_pc: 0,
+        host_len: 4,
+        epoch: 1,
+    };
+    let other = TbEntry {
+        guest_pc: s,
+        guest_len: l,
+        ..e
+    };
+    assert_eq!(
+        e.overlaps_guest_range(s, l),
+        other.overlaps_guest_range(g_pc, g_len)
+    );
+}
+
+#[kani::proof]
+fn kani_mem_barrier_tso_on_weak_inserts_ordering() {
+    use crate::mem_barrier::{Arm64Barrier, GuestMemOp, lower_mem_op_to_arm64};
+
+    let ld = lower_mem_op_to_arm64(GuestMemOp::PlainLoad, MemModel::Tso, MemModel::Weak);
+    assert_eq!(ld.host_op, Arm64Barrier::Ldar);
+    assert!(ld.needs_acquire);
+    let st = lower_mem_op_to_arm64(GuestMemOp::PlainStore, MemModel::Tso, MemModel::Weak);
+    assert_eq!(st.host_op, Arm64Barrier::Stlr);
+    assert!(st.needs_release);
+    let mf = lower_mem_op_to_arm64(GuestMemOp::Mfence, MemModel::Tso, MemModel::Weak);
+    assert_eq!(mf.host_op, Arm64Barrier::DmbIsh);
+    assert!(mf.needs_full_fence);
+}
+
+#[kani::proof]
+fn kani_syscall_marshal_wx_rejected_and_errno_roundtrips() {
+    use crate::flags_syscall::{
+        PROT_EXEC, PROT_WRITE, SyscallAbi, SyscallError, SyscallFrame, marshal_syscall_frame,
+        translate_errno_return,
+    };
+
+    let prot: u64 = kani::any();
+    let frame = SyscallFrame {
+        abi: SyscallAbi::LinuxX86_64,
+        num: 9,
+        args: [0, 4096, prot, 0, 0, 0],
+    };
+    let res = marshal_syscall_frame(frame, SyscallAbi::DarwinArm64);
+    if (prot & PROT_WRITE) != 0 && (prot & PROT_EXEC) != 0 {
+        assert_eq!(res, Err(SyscallError::WxViolation));
+    } else {
+        assert!(res.is_ok());
+    }
+
+    let errno: i64 = kani::any();
+    if (-4095..0).contains(&errno) {
+        let (pos, carry) = translate_errno_return(
+            SyscallAbi::LinuxX86_64,
+            SyscallAbi::DarwinArm64,
+            errno,
+            false,
+        );
+        assert!(carry && pos == -errno);
+        let (neg, carry2) =
+            translate_errno_return(SyscallAbi::DarwinArm64, SyscallAbi::LinuxX86_64, pos, carry);
+        assert!(!carry2 && neg == errno);
+    }
+}

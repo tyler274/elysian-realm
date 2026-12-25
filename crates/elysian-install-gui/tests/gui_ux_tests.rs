@@ -202,3 +202,167 @@ fn svg_ppm_tui_and_json_renders_are_deterministic_and_complete() {
     assert!(meta.contains("\"locked_zpool_count\":2"));
     assert!(meta.contains("\"scale\":2"));
 }
+
+#[test]
+fn headless_liveusb_state_machine_and_hw_safeguards() {
+    use elysian_install_gui::headless::{
+        CAPACITY_POISON_32, CAPACITY_POISON_64, DeviceProbe, HeadlessError, HeadlessInstaller,
+        LiveUsbStage, MIN_INSTALL_DISK_BYTES, PartitionKind, PartitionSpec, SecureBootConfig,
+        VoiceCommand, VoiceDispatchOutcome, VoiceRejectReason, ZfsPoolPlan,
+    };
+
+    let good_probe = DeviceProbe {
+        capacity_bytes: MIN_INSTALL_DISK_BYTES * 4,
+        sector_size: 4096,
+        has_existing_zpool: false,
+        read_only: false,
+    };
+    let good_parts = [
+        PartitionSpec {
+            start_byte: 4096,
+            len_byte: 512 * 1024 * 1024,
+            kind: PartitionKind::Esp,
+        },
+        PartitionSpec {
+            start_byte: 512 * 1024 * 1024 + 4096,
+            len_byte: 32 * 1024 * 1024 * 1024,
+            kind: PartitionKind::ZfsRoot,
+        },
+    ];
+
+    let mut inst = HeadlessInstaller::new();
+    // Out-of-order stage call fails closed.
+    assert_eq!(
+        inst.run_install(true),
+        Err(HeadlessError::InvalidStageTransition)
+    );
+
+    // Poisoned capacities (0xFFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF) rejected (DAB-1213).
+    for cap in [CAPACITY_POISON_32, CAPACITY_POISON_64] {
+        let poison = DeviceProbe {
+            capacity_bytes: cap,
+            ..good_probe
+        };
+        assert_eq!(
+            inst.apply_disk_layout(&poison, &good_parts),
+            Err(HeadlessError::PoisonedCapacity)
+        );
+    }
+
+    // Existing ZPool and read-only target rejected.
+    assert_eq!(
+        inst.apply_disk_layout(
+            &DeviceProbe {
+                has_existing_zpool: true,
+                ..good_probe
+            },
+            &good_parts
+        ),
+        Err(HeadlessError::ProtectedTarget)
+    );
+
+    // Overlapping partitions rejected.
+    let overlap_parts = [
+        PartitionSpec {
+            start_byte: 4096,
+            len_byte: 8192,
+            kind: PartitionKind::Esp,
+        },
+        PartitionSpec {
+            start_byte: 8192,
+            len_byte: 8192,
+            kind: PartitionKind::ZfsRoot,
+        },
+    ];
+    assert_eq!(
+        inst.apply_disk_layout(&good_probe, &overlap_parts),
+        Err(HeadlessError::OverlappingPartitions)
+    );
+
+    // Full valid linear progression: DiskLayout -> ZfsPool -> SecureBootKeys -> NetworkMirror -> Install -> Verify.
+    assert_eq!(
+        inst.apply_disk_layout(&good_probe, &good_parts),
+        Ok(LiveUsbStage::ZfsPool)
+    );
+    assert_eq!(
+        inst.apply_zfs_pool(&ZfsPoolPlan {
+            pool_name: "rpool",
+            ashift: 12,
+            encrypted: true,
+        }),
+        Err(HeadlessError::InvalidZfsPoolPlan)
+    );
+    assert_eq!(
+        inst.apply_zfs_pool(&ZfsPoolPlan {
+            pool_name: "elysia-scratch",
+            ashift: 12,
+            encrypted: true,
+        }),
+        Ok(LiveUsbStage::SecureBootKeys)
+    );
+    assert_eq!(
+        inst.apply_secure_boot(&SecureBootConfig {
+            pk_enrolled: true,
+            kek_enrolled: true,
+            db_enrolled: true,
+            require_signed_uki: true,
+        }),
+        Ok(LiveUsbStage::NetworkMirror)
+    );
+    assert_eq!(
+        inst.apply_network_mirror("http://mirror.example/elysia"),
+        Err(HeadlessError::InvalidMirrorUrl)
+    );
+    assert_eq!(
+        inst.apply_network_mirror("https://user:pass@mirror.example/elysia"),
+        Err(HeadlessError::InvalidMirrorUrl)
+    );
+    assert_eq!(
+        inst.apply_network_mirror("https://cache.elysia.example/nix"),
+        Ok(LiveUsbStage::Install)
+    );
+    assert_eq!(
+        inst.run_install(false),
+        Err(HeadlessError::MissingInstallAck)
+    );
+    assert_eq!(inst.run_install(true), Ok(LiveUsbStage::Verify));
+    assert_eq!(
+        inst.run_verify(false, true),
+        Err(HeadlessError::VerificationFailed)
+    );
+    assert_eq!(inst.run_verify(true, true), Ok(LiveUsbStage::Verify));
+    assert!(inst.verified);
+
+    // Skydive voice-dictation hooks: gated, non-destructive, cannot bypass confirmations.
+    assert_eq!(
+        inst.dispatch_voice_command("status", 7, 7, false),
+        VoiceDispatchOutcome::Rejected(VoiceRejectReason::HookDisabled)
+    );
+    inst.voice_hook_enabled = true;
+    assert_eq!(
+        inst.dispatch_voice_command("status", 7, 7, true),
+        VoiceDispatchOutcome::Rejected(VoiceRejectReason::KillSwitchTripped)
+    );
+    assert_eq!(
+        inst.dispatch_voice_command("status", 6, 7, false),
+        VoiceDispatchOutcome::Rejected(VoiceRejectReason::StaleEpoch)
+    );
+    assert_eq!(
+        inst.dispatch_voice_command("format disk now", 7, 7, false),
+        VoiceDispatchOutcome::Rejected(VoiceRejectReason::DestructiveVoiceCommandBlocked)
+    );
+    assert_eq!(
+        inst.dispatch_voice_command("confirm install", 7, 7, false),
+        VoiceDispatchOutcome::Rejected(VoiceRejectReason::DestructiveVoiceCommandBlocked)
+    );
+    assert_eq!(
+        inst.dispatch_voice_command("narrate", 7, 7, false),
+        VoiceDispatchOutcome::Executed(VoiceCommand::ToggleNarration)
+    );
+    assert!(inst.narration_active);
+    assert_eq!(
+        inst.dispatch_voice_command("abort", 7, 7, false),
+        VoiceDispatchOutcome::Executed(VoiceCommand::AbortToSafeHold)
+    );
+    assert_eq!(inst.last_error, Some(HeadlessError::AbortedByOperator));
+}

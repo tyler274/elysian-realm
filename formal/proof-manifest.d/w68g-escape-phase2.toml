@@ -1,0 +1,19 @@
+# Drop-in proof manifest entry for Wave 68 Track 68G (DAB-1195, DAB-1185).
+
+[[entry]]
+proof = "formal/verus/w68g_escape_phase2_invariants.rs"
+targets = [
+  "crates/elysian-oci-oracle/tests/escape_phase2.rs",
+]
+symbols = [
+  "AtomicPhase2AuditLatch",
+  "validate_pfn_byte_range",
+  "validate_nested_quota_matches_frames",
+  "verify_vmcb02_bitmap_disjoint",
+  "is_safe_audit_path_p2",
+  "is_safe_rel_cache_path_p2",
+  "validate_api_route_p2",
+  "validate_worker_branch_p2",
+]
+constants = { PAGE_BYTES = 4096, SVM_IOPM_BYTES = 12288, SVM_MSRPM_BYTES = 8192, MAX_NESTED_DEPTH_P2 = 2, MAX_BRANCH_BYTES_P2 = 128, DROP_ONLY_SPOOL_MODE_P2 = 0o1733 }
+binding = "model-bound"

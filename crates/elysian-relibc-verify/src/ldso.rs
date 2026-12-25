@@ -93,6 +93,9 @@ pub fn sanitize_rpath_entry(entry: &[u8]) -> Result<(), LdsoError> {
     if entry.contains(&0) || entry.contains(&b':') || entry.contains(&b'\\') {
         return Err(LdsoError::UnsafeRpath);
     }
+    if entry.iter().any(|&b| b < 0x20 || b == 0x7f) {
+        return Err(LdsoError::UnsafeRpath);
+    }
     let tail = if let Some(rest) = entry.strip_prefix(b"$ORIGIN/") {
         rest
     } else if entry == b"$ORIGIN" {
@@ -103,9 +106,74 @@ pub fn sanitize_rpath_entry(entry: &[u8]) -> Result<(), LdsoError> {
         return Err(LdsoError::UnsafeRpath);
     };
 
-    for seg in tail.split(|&b| b == b'/') {
-        if seg == b".." || seg == b"." {
-            return Err(LdsoError::UnsafeRpath);
+    if !tail.is_empty() {
+        for seg in tail.split(|&b| b == b'/') {
+            if seg.is_empty() || seg == b".." || seg == b"." {
+                return Err(LdsoError::UnsafeRpath);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// ELF `PT_LOAD` segment permission flag: executable.
+pub const PF_X: u32 = 1;
+/// ELF `PT_LOAD` segment permission flag: writable.
+pub const PF_W: u32 = 2;
+/// ELF `PT_LOAD` segment permission flag: readable.
+pub const PF_R: u32 = 4;
+
+/// Metadata for a single `PT_LOAD` segment checked during `ld_so` + `ElyLD` PIE load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoadSegmentMeta {
+    /// Start virtual offset relative to load bias.
+    pub vaddr: u64,
+    /// Segment memory size in bytes (`> 0`).
+    pub memsz: u64,
+    /// Segment `PF_*` flags (`PF_X`, `PF_W`, `PF_R`).
+    pub flags: u32,
+}
+
+/// Validates `PT_LOAD` W^X invariants, overflow-free bounds, and that any
+/// `PT_GNU_RELRO` segment is non-executable and contained within a loaded segment.
+pub fn validate_elyld_pie_relro_wx(
+    loads: &[LoadSegmentMeta],
+    relro: Option<RelroSegment>,
+    image_size: u64,
+) -> Result<(), LdsoError> {
+    for seg in loads {
+        if seg.memsz == 0 {
+            return Err(LdsoError::InvalidRelro);
+        }
+        if (seg.flags & (PF_W | PF_X)) == (PF_W | PF_X) {
+            return Err(LdsoError::InvalidRelro);
+        }
+        let Some(end) = seg.vaddr.checked_add(seg.memsz) else {
+            return Err(LdsoError::InvalidRelro);
+        };
+        if end > image_size {
+            return Err(LdsoError::InvalidRelro);
+        }
+    }
+    if let Some(r) = relro {
+        let (r_start, r_end) = check_relro_protection(r, image_size)?;
+        let raw_end = r
+            .vaddr
+            .checked_add(r.memsz)
+            .ok_or(LdsoError::InvalidRelro)?;
+        let mut contained = false;
+        for seg in loads {
+            if let Some(s_end) = seg.vaddr.checked_add(seg.memsz)
+                && (seg.flags & PF_X) == 0
+                && r.vaddr >= seg.vaddr
+                && raw_end <= s_end
+            {
+                contained = true;
+                break;
+            }
+        }
+        if !contained || r_end <= r_start {
+            return Err(LdsoError::InvalidRelro);
         }
     }
     Ok(())
@@ -280,6 +348,59 @@ mod tests {
             Err(LdsoError::UnsafeRpath)
         );
         assert_eq!(sanitize_rpath_entry(b""), Err(LdsoError::UnsafeRpath));
+        assert_eq!(sanitize_rpath_entry(b"//lib"), Err(LdsoError::UnsafeRpath));
+        assert_eq!(
+            sanitize_rpath_entry(b"/lib//sub"),
+            Err(LdsoError::UnsafeRpath)
+        );
+        assert_eq!(
+            sanitize_rpath_entry(b"/lib/\nfoo"),
+            Err(LdsoError::UnsafeRpath)
+        );
+        assert_eq!(sanitize_rpath_entry(b"/lib/"), Err(LdsoError::UnsafeRpath));
+    }
+
+    #[test]
+    fn elyld_pie_relro_wx_blocks_wx_and_uncontained_relro() {
+        let loads = [
+            LoadSegmentMeta {
+                vaddr: 0x0,
+                memsz: 0x1000,
+                flags: PF_R | PF_X,
+            },
+            LoadSegmentMeta {
+                vaddr: 0x1000,
+                memsz: 0x2000,
+                flags: PF_R | PF_W,
+            },
+        ];
+        let relro_ok = RelroSegment {
+            vaddr: 0x1000,
+            memsz: 0x400,
+            executable: false,
+        };
+        assert_eq!(
+            validate_elyld_pie_relro_wx(&loads, Some(relro_ok), 0x4000),
+            Ok(())
+        );
+        let wx_load = [LoadSegmentMeta {
+            vaddr: 0x0,
+            memsz: 0x1000,
+            flags: PF_R | PF_W | PF_X,
+        }];
+        assert_eq!(
+            validate_elyld_pie_relro_wx(&wx_load, None, 0x4000),
+            Err(LdsoError::InvalidRelro)
+        );
+        let relro_in_exec = RelroSegment {
+            vaddr: 0x0,
+            memsz: 0x400,
+            executable: false,
+        };
+        assert_eq!(
+            validate_elyld_pie_relro_wx(&loads, Some(relro_in_exec), 0x4000),
+            Err(LdsoError::InvalidRelro)
+        );
     }
 
     #[test]
