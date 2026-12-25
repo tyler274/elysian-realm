@@ -6,6 +6,8 @@ on:
     - cron: "43 5 * * *"
   pull_request:
     paths:
+      - "crates/elysian-cuda-ml-abi/**"
+      - "crates/elysian-cuda-ml-libs/**"
       - "crates/elysian-cuda-vk/**"
       - "crates/elysian-cuda-vk-core/**"
       - "nix/packages/cuda-vk-compat-e2e/**"
@@ -175,4 +177,121 @@ jobs:
         with:
           name: cuda-vk-compat-nightly-results
           path: results/
+          if-no-files-found: warn
+
+  vulkan-hw:
+    name: Multi-ICD hardware Vulkan validation (RTX 4090, AMD RADV, Lavapipe)
+    if: vars.CYRENE_KVM_ENABLED == 'true' && github.actor == 'tyler274' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: [self-hosted, linux, x64, cyrene-gpu, vulkan-hw]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Discover available Vulkan ICDs under ELYSIAN_VULKAN_ICD_DIR
+        id: icds
+        run: |
+          set -euo pipefail
+          icd_dir="${ELYSIAN_VULKAN_ICD_DIR:-/run/opengl-driver/share/vulkan/icd.d}"
+          echo "icd_dir=$icd_dir" >> "$GITHUB_OUTPUT"
+          if [ ! -d "$icd_dir" ]; then
+            echo "ERROR: Vulkan ICD directory not found: $icd_dir" >&2
+            exit 1
+          fi
+          found="$(find "$icd_dir" -maxdepth 1 -type f -name '*.json' | sort)"
+          if [ -z "$found" ]; then
+            echo "ERROR: no Vulkan ICD JSON manifests found in $icd_dir" >&2
+            exit 1
+          fi
+          echo "Discovered Vulkan ICD manifests:"
+          echo "$found"
+          {
+            echo "icd_list<<EOF"
+            echo "$found"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build elysian-cuda-ml-abi and elysian-cuda-vk
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p elysian-cuda-ml-abi -p elysian-cuda-vk
+          cargo test --locked --release --no-run -p elysian-cuda-ml-abi -p elysian-cuda-vk
+      - name: Run per-ICD hardware validation and emit JSON report
+        env:
+          ICD_DIR: ${{ steps.icds.outputs.icd_dir }}
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          python3 - <<'PY'
+          import json
+          import os
+          import shutil
+          import subprocess
+          from pathlib import Path
+
+          icd_dir = Path(os.environ["ICD_DIR"])
+          icds = sorted(str(p) for p in icd_dir.glob("*.json") if p.is_file())
+          vulkaninfo = shutil.which("vulkaninfo")
+          entries = []
+          all_ok = len(icds) > 0
+
+          for icd in icds:
+              name = Path(icd).name
+              env = os.environ.copy()
+              # Set VK_ICD_FILENAMES strictly per-subprocess (never globally).
+              env["VK_ICD_FILENAMES"] = icd
+              env["VK_DRIVER_FILES"] = icd
+
+              summary_out = ""
+              if vulkaninfo:
+                  vi = subprocess.run(
+                      [vulkaninfo, "--summary"],
+                      env=env,
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+                  summary_out = vi.stdout[-1500:]
+
+              abi_test = subprocess.run(
+                  ["cargo", "test", "--locked", "--release", "-p", "elysian-cuda-ml-abi", "--lib"],
+                  env=env,
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              vk_test = subprocess.run(
+                  ["cargo", "test", "--locked", "--release", "-p", "elysian-cuda-vk", "--lib"],
+                  env=env,
+                  capture_output=True,
+                  text=True,
+                  check=False,
+              )
+              hw_ok = abi_test.returncode == 0 and vk_test.returncode == 0
+              all_ok = all_ok and hw_ok
+              entries.append(
+                  {
+                      "icd_manifest": name,
+                      "ok": hw_ok,
+                      "abi_test_rc": abi_test.returncode,
+                      "vk_test_rc": vk_test.returncode,
+                      "vulkaninfo_summary": summary_out,
+                  }
+              )
+
+          report = {
+              "schema": "elysian-vulkan-hw-ci/v1",
+              "icd_dir": str(icd_dir),
+              "icd_count": len(icds),
+              "all_ok": all_ok,
+              "icds": entries,
+          }
+          out_path = Path("results/vulkan-hw-report.json")
+          out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(report, indent=2))
+          raise SystemExit(0 if all_ok else 1)
+          PY
+      - name: Upload vulkan-hw JSON report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulkan-hw-results
+          path: results/vulkan-hw-report.json
           if-no-files-found: warn
