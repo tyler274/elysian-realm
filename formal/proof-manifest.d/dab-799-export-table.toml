@@ -1,0 +1,7 @@
+# Drop-in proof manifest entry for DAB-799 (cuGetExportTable registry and per-thread default stream isolation).
+
+[[entry]]
+proof = "formal/verus/cuda_vk_export_table_invariants.rs"
+targets = ["crates/elysian-cuda-vk/src/abi_export_table.rs"]
+symbols = ["ExportTableRegistry", "StreamKind", "resolve_stream_id", "classify_stream_addr"]
+binding = "model-bound"
