@@ -39,6 +39,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-book-director",
         "elysian-browser-compat-oracle",
         "elysian-bt-macho",
+        "elysian-cuda-ml-libs",
         "elysian-cuda-p2p-oracle",
         "elysian-cuda-vk",
         "elysian-cuda-vk-core",

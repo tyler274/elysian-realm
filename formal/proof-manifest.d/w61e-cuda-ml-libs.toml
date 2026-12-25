@@ -1,0 +1,6 @@
+[[entry]]
+proof = "formal/verus/cuda_ml_libs_invariants.rs"
+targets = ["crates/elysian-cuda-ml-libs/src/abi.rs", "crates/elysian-cuda-ml-libs/src/blas.rs", "crates/elysian-cuda-ml-libs/src/nvrtc.rs"]
+symbols = ["MlLibraryKind", "MlDispatchLedger", "ml_ledger_step", "GemmDesc", "validate_gemm_desc", "NvrtcCompileOptions", "validate_nvrtc_options"]
+constants = { ML_LIBRARY_COUNT = 8, DEFAULT_CUDA_ML_API_VERSION = 13050, MAX_GEMM_DIM = 16384, MAX_NVRTC_SOURCE_BYTES = 1048576, LEDGER_COUNTER_BITS = 20, LEDGER_COUNTER_MAX = 1048575, LEDGER_FINALIZED_SHIFT = 63 }
+binding = "model-bound"

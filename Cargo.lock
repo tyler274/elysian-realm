@@ -672,6 +672,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-cuda-ml-libs"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-cuda-vk-core",
+ "loom",
+]
+
+[[package]]
 name = "elysian-cuda-p2p-oracle"
 version = "0.1.0-alpha.2"
 
