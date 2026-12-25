@@ -338,6 +338,9 @@ def find_lavapipe_icd() -> str | None:
 
 
 def find_vulkan_loader_dir() -> str | None:
+    override = os.environ.get("ELYSIAN_VK_LOADER_DIR")
+    if override and (Path(override) / "libvulkan.so.1").is_file():
+        return override
     for path in sorted(
         glob.glob("/nix/store/*-vulkan-loader-*/lib/libvulkan.so.1"), reverse=True
     ):

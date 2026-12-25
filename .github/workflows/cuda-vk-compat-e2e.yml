@@ -37,18 +37,28 @@ jobs:
           df -h
       - uses: DeterminateSystems/nix-installer-action@v16
       - uses: DeterminateSystems/magic-nix-cache-action@v9
-      - name: Install Mesa Lavapipe (fail loudly if unavailable)
+      - name: Build Nix Mesa Lavapipe and Vulkan loader (matching shim glibc)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers vulkan-tools
-          LVP_ICD="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n1 || true)"
+          nix build --impure .#cuda-vk-compat-e2e.mesa -o result-mesa
+          nix build --impure .#cuda-vk-compat-e2e.vulkan-loader -o result-vk-loader
+          LVP_ICD="$(ls result-mesa/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n1 || true)"
           if [[ -z "$LVP_ICD" ]]; then
-            echo "ERROR: Mesa Lavapipe ICD (lvp_icd*.json) not found; refusing to skip" >&2
-            ls -la /usr/share/vulkan/icd.d/ >&2 || true
+            echo "ERROR: Mesa Lavapipe ICD (lvp_icd*.json) not found in result-mesa; refusing to skip" >&2
+            ls -la result-mesa/share/vulkan/icd.d/ >&2 || true
             exit 1
           fi
-          echo "VK_ICD_FILENAMES=$LVP_ICD" >> "$GITHUB_ENV"
-          echo "VK_DRIVER_FILES=$LVP_ICD" >> "$GITHUB_ENV"
+          VK_DIR="$(readlink -f result-vk-loader/lib)"
+          if [[ ! -f "$VK_DIR/libvulkan.so.1" ]]; then
+            echo "ERROR: libvulkan.so.1 missing in $VK_DIR; refusing to skip" >&2
+            exit 1
+          fi
+          LVP_REAL="$(readlink -f "$LVP_ICD")"
+          echo "Using Nix Lavapipe ICD: $LVP_REAL"
+          echo "Using Nix Vulkan loader dir: $VK_DIR"
+          echo "VK_ICD_FILENAMES=$LVP_REAL" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=$LVP_REAL" >> "$GITHUB_ENV"
+          echo "ELYSIAN_LVP_ICD=$LVP_REAL" >> "$GITHUB_ENV"
+          echo "ELYSIAN_VK_LOADER_DIR=$VK_DIR" >> "$GITHUB_ENV"
       - name: Run Python unit tests for compat runner and ratchet
         run: |
           python3 -W error -B -m unittest discover -s nix/packages/cuda-vk-compat-e2e -p 'test_*.py' -v
@@ -88,18 +98,28 @@ jobs:
           df -h
       - uses: DeterminateSystems/nix-installer-action@v16
       - uses: DeterminateSystems/magic-nix-cache-action@v9
-      - name: Install Mesa Lavapipe (fail loudly if unavailable)
+      - name: Build Nix Mesa Lavapipe and Vulkan loader (matching shim glibc)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers vulkan-tools
-          LVP_ICD="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n1 || true)"
+          nix build --impure .#cuda-vk-compat-e2e.mesa -o result-mesa
+          nix build --impure .#cuda-vk-compat-e2e.vulkan-loader -o result-vk-loader
+          LVP_ICD="$(ls result-mesa/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n1 || true)"
           if [[ -z "$LVP_ICD" ]]; then
-            echo "ERROR: Mesa Lavapipe ICD (lvp_icd*.json) not found; refusing to skip" >&2
-            ls -la /usr/share/vulkan/icd.d/ >&2 || true
+            echo "ERROR: Mesa Lavapipe ICD (lvp_icd*.json) not found in result-mesa; refusing to skip" >&2
+            ls -la result-mesa/share/vulkan/icd.d/ >&2 || true
             exit 1
           fi
-          echo "VK_ICD_FILENAMES=$LVP_ICD" >> "$GITHUB_ENV"
-          echo "VK_DRIVER_FILES=$LVP_ICD" >> "$GITHUB_ENV"
+          VK_DIR="$(readlink -f result-vk-loader/lib)"
+          if [[ ! -f "$VK_DIR/libvulkan.so.1" ]]; then
+            echo "ERROR: libvulkan.so.1 missing in $VK_DIR; refusing to skip" >&2
+            exit 1
+          fi
+          LVP_REAL="$(readlink -f "$LVP_ICD")"
+          echo "Using Nix Lavapipe ICD: $LVP_REAL"
+          echo "Using Nix Vulkan loader dir: $VK_DIR"
+          echo "VK_ICD_FILENAMES=$LVP_REAL" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=$LVP_REAL" >> "$GITHUB_ENV"
+          echo "ELYSIAN_LVP_ICD=$LVP_REAL" >> "$GITHUB_ENV"
+          echo "ELYSIAN_VK_LOADER_DIR=$VK_DIR" >> "$GITHUB_ENV"
       - name: Run Python unit tests for compat runner and ratchet
         run: |
           python3 -W error -B -m unittest discover -s nix/packages/cuda-vk-compat-e2e -p 'test_*.py' -v
