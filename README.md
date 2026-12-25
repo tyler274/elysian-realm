@@ -163,7 +163,17 @@ cargo publish --dry-run
 
 ## Showcase Demo (`DAB-1214`)
 
-Real, unmocked QEMU/KVM end-to-end boot-to-desktop footage (`PhiLia093` UEFI -> `Elysia` kernel -> ZFS -> SDDM/Wayland -> video/music playback -> live IDE edit-compile-test loop) is being captured under Track `68L` (`DAB-1214`). Once published, the poster, manifest, and release-asset video link will live under `assets/demos/`.
+![Elysian Realm end-to-end boot-to-desktop showcase poster](assets/demos/elysian-desktop-showcase-poster.png)
+
+Real, unmocked QEMU/KVM end-to-end boot-to-desktop capture (`1280x800`, `99.9s`, with continuous guest `ich9-intel-hda` audio: `-20.6 dB` mean / `-9.1 dB` max during playback; manifest at [`assets/demos/elysian-desktop-showcase-manifest.json`](assets/demos/elysian-desktop-showcase-manifest.json)):
+
+- **Scene 1 (Boot to Desktop):** `PhiLia093` UEFI Secure Boot -> OpenZFS `rpool` -> SDDM -> KDE Plasma 6 Wayland.
+- **Scene 2 (Video Playback):** `mpv 0.42.0` playing video inside the desktop.
+- **Scene 3 (Music Playback):** KDE Elisa `26.12.0` with captured non-silent guest audio.
+- **Scene 4 (Live Dev Loop):** `zed-editor 1.27.0` + Konsole edit + `cargo test --offline` pass.
+- **Recorded media assets (published outside git):**
+  - `elysian-desktop-showcase.mp4` (`1,628,859` B, H.264/AAC, SHA-256 `13260196e5e3c24dd83f8d8aae312c9b20b54263963494850c4f4804b009af2c`)
+  - `elysian-desktop-showcase.webm` (`1,886,400` B, VP9/Opus, SHA-256 `c249650a8e4e42c3f9da596eba60a4e6b314ae0f73de4e2bde44796738294a7c`)
 
 ## License
 
