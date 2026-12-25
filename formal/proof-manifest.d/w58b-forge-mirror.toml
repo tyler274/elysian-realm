@@ -1,0 +1,12 @@
+# Drop-in proof manifest entry for DAB-1017 and DAB-1012 (elysian-forge-mirror).
+
+[[entry]]
+proof = "formal/verus/forge_mirror_invariants.rs"
+targets = [
+  "crates/elysian-forge-mirror/src/redact.rs",
+  "crates/elysian-forge-mirror/src/transport.rs",
+  "crates/elysian-forge-mirror/src/engine.rs",
+]
+symbols = ["evaluate_redaction_gate", "compute_backoff_ms", "MirrorSyncCounters"]
+constants = { REDACT_ALLOW = 0, REDACT_DENY_PRIVATE_SNAPSHOT = 1, REDACT_DENY_SECRET = 2, REDACT_DENY_EMPTY_URL = 3, REDACT_DENY_NON_HTTPS = 4, REDACT_DENY_OVERSIZED = 5, MAX_OUTBOUND_BYTES = 1048576 }
+binding = "model-bound"

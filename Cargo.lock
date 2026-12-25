@@ -497,6 +497,14 @@ name = "elysian-cuda-vk-core"
 version = "0.1.0-alpha.2"
 
 [[package]]
+name = "elysian-forge-mirror"
+version = "0.1.0"
+dependencies = [
+ "elysian-forge-schema",
+ "loom",
+]
+
+[[package]]
 name = "elysian-forge-schema"
 version = "0.1.0"
 dependencies = [
