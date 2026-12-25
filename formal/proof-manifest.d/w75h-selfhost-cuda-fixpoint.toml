@@ -1,0 +1,14 @@
+[[entry]]
+proof = "formal/verus/w75h_selfhost_cuda_fixpoint_invariants.rs"
+targets = [
+    "crates/elysian-cuda-ecosystem/src/selfhost_fixpoint.rs",
+    "crates/elysian-onnx-cuda-conformance/src/runtime_matrix.rs",
+    "crates/elysian-pytorch-cuda-conformance/src/abi_compat.rs",
+    "crates/elysian-firstparty-gpu-conformance/src/fixpoint_matrix.rs",
+]
+symbols = [
+    "evaluate_fixpoint_ladder",
+    "evaluate_firstparty_release_gate",
+]
+constants = { FIXPOINT_REQUIRED_MASK = 31, FIXPOINT_STACK_MASK = 31, ORT_VENDOR_NVIDIA = 1, ORT_VENDOR_RADV = 2, ORT_VENDOR_LAVAPIPE = 4, ORT_MAX_TENSOR_BYTES = 17179869184, TORCH_VENDOR_LAVAPIPE = 4 }
+binding = "model-bound"

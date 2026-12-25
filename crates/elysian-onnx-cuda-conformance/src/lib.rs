@@ -8,11 +8,14 @@ pub mod catalog;
 pub mod determinism;
 pub mod ledger;
 pub mod runner;
+pub mod runtime_matrix;
 
 #[cfg(kani)]
 mod kani_determinism;
 #[cfg(kani)]
 mod kani_proofs;
+#[cfg(kani)]
+mod kani_runtime_matrix;
 #[cfg(all(test, loom))]
 mod loom_tests;
 

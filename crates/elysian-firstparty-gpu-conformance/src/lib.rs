@@ -13,12 +13,15 @@
 
 pub mod catalog;
 pub mod cross_vendor;
+pub mod fixpoint_matrix;
 pub mod ledger;
 pub mod policy;
 pub mod report;
 
 #[cfg(kani)]
 mod kani_cross_vendor;
+#[cfg(kani)]
+mod kani_fixpoint_matrix;
 #[cfg(kani)]
 mod kani_proofs;
 #[cfg(all(test, loom))]

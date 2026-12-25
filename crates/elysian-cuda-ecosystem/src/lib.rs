@@ -9,6 +9,7 @@ pub mod backends;
 pub mod cuda13_coopmat;
 pub mod ledger;
 pub mod registry;
+pub mod selfhost_fixpoint;
 pub mod suites;
 pub mod tolerance;
 
@@ -16,6 +17,8 @@ pub mod tolerance;
 mod kani_cuda13_coopmat;
 #[cfg(kani)]
 mod kani_proofs;
+#[cfg(kani)]
+mod kani_selfhost_fixpoint;
 #[cfg(all(test, loom))]
 mod loom_tests;
 
