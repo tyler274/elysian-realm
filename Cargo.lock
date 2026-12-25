@@ -652,6 +652,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "elygit-transport"
+version = "0.1.0"
+dependencies = [
+ "elygit-core",
+ "elygit-merge",
+ "loom",
+]
+
+[[package]]
 name = "elysian-acp-agent"
 version = "0.1.0"
 dependencies = [

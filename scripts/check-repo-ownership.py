@@ -31,6 +31,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elygit",
         "elygit-core",
         "elygit-merge",
+        "elygit-transport",
         "elynix",
         "elynix-cargo-cas",
         "elysian-acp-agent",

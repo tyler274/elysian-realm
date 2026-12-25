@@ -5,6 +5,7 @@ members = [
     "crates/elygit",
     "crates/elygit-core",
     "crates/elygit-merge",
+    "crates/elygit-transport",
     "crates/elysian-acp-agent",
     "crates/elysian-agent-guardrails",
     "crates/elysian-ai-copilot",
