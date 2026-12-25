@@ -1,0 +1,20 @@
+# Drop-in proof manifest entry for DAB-1052 and DAB-1049 (elygit-merge).
+
+[[entry]]
+proof = "formal/verus/elygit_merge_invariants.rs"
+targets = [
+  "crates/elygit-merge/src/ort.rs",
+  "crates/elygit-merge/src/sequencer.rs",
+  "crates/elygit-merge/src/patch.rs",
+  "crates/elygit-merge/src/extras.rs",
+]
+symbols = [
+  "BisectSession",
+  "SequencerFence",
+  "SequencerState",
+  "encode_pkt_line",
+  "merge_trees_3way",
+  "similarity_percent",
+]
+constants = { DEFAULT_RENAME_THRESHOLD_PCT = 50 }
+binding = "model-bound"

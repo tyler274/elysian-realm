@@ -29,6 +29,7 @@ LEGACY_KERNEL_CRATES: frozenset[str] = frozenset()
 ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
     {
         "elygit-core",
+        "elygit-merge",
         "elynix",
         "elynix-cargo-cas",
         "elysian-acp-agent",
