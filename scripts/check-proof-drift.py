@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Verify proof-to-code co-location, real symbol bindings, and constant parity.
 
-Reads ``formal/proof-manifest.toml`` (stdlib ``tomllib`` only) and checks:
+Reads ``formal/proof-manifest.toml`` and any drop-in manifests under
+``formal/proof-manifest.d/*.toml`` (stdlib ``tomllib`` only) and checks:
 1. Every ``formal/verus/*.rs`` and ``formal/lean/**/*.lean`` file (plus any
    ``crates/*/verus/*.rs`` when present) is registered in the manifest with no
    duplicate or stale entries.
@@ -347,12 +348,37 @@ def check_manifest(repo_root: Path, manifest_path: Path) -> tuple[list[str], dic
     if not isinstance(entries, list):
         return (["[[entry]] must be a list of tables"], stats)
 
+    # Load optional drop-in manifests (sorted deterministically) to avoid
+    # parallel-PR merge conflicts on formal/proof-manifest.toml.
+    entry_sources: list[tuple[str, object]] = [
+        (manifest_path.name, entry) for entry in entries
+    ]
+    dropin_dir = manifest_path.parent / "proof-manifest.d"
+    if dropin_dir.is_dir():
+        for dropin_path in sorted(dropin_dir.glob("*.toml")):
+            rel_dropin = f"proof-manifest.d/{dropin_path.name}"
+            try:
+                dropin_data = tomllib.loads(dropin_path.read_text(encoding="utf-8"))
+            except tomllib.TOMLDecodeError as exc:
+                errors.append(f"invalid TOML in {rel_dropin}: {exc}")
+                continue
+            if "ratchet" in dropin_data:
+                errors.append(
+                    f"{rel_dropin}: [ratchet] is only permitted in {manifest_path.name}"
+                )
+            dropin_entries = dropin_data.get("entry", [])
+            if not isinstance(dropin_entries, list):
+                errors.append(f"{rel_dropin}: [[entry]] must be a list of tables")
+                continue
+            for entry in dropin_entries:
+                entry_sources.append((rel_dropin, entry))
+
     on_disk = discover_proof_files(repo_root)
     on_disk_set = set(on_disk)
     stats["proofs_on_disk"] = len(on_disk)
-    stats["manifest_entries"] = len(entries)
+    stats["manifest_entries"] = len(entry_sources)
 
-    seen_proofs: set[str] = set()
+    seen_proofs: dict[str, str] = {}
     target_text_cache: dict[Path, str] = {}
     const_cache: dict[Path, dict[str, list[int]]] = {}
 
@@ -368,18 +394,21 @@ def check_manifest(repo_root: Path, manifest_path: Path) -> tuple[list[str], dic
         return const_cache[p]
 
     unbound_count = 0
-    for idx, entry in enumerate(entries):
+    for idx, (source_name, entry) in enumerate(entry_sources):
         if not isinstance(entry, dict):
-            errors.append(f"entry[{idx}] must be a table")
+            errors.append(f"{source_name}: entry[{idx}] must be a table")
             continue
         proof_rel = entry.get("proof")
         if not isinstance(proof_rel, str) or not proof_rel:
-            errors.append(f"entry[{idx}].proof must be a non-empty string")
+            errors.append(f"{source_name}: entry[{idx}].proof must be a non-empty string")
             continue
         if proof_rel in seen_proofs:
-            errors.append(f"duplicate manifest entry for proof: {proof_rel}")
+            errors.append(
+                f"duplicate manifest entry for proof: {proof_rel} "
+                f"({seen_proofs[proof_rel]} and {source_name})"
+            )
             continue
-        seen_proofs.add(proof_rel)
+        seen_proofs[proof_rel] = source_name
 
         proof_path = repo_root / proof_rel
         if not proof_path.is_file():
@@ -471,7 +500,7 @@ def check_manifest(repo_root: Path, manifest_path: Path) -> tuple[list[str], dic
                         f"{proof_rel}: mirrored constant '{cname}' not found in targets {targets}"
                     )
 
-    uncovered = sorted(on_disk_set - seen_proofs)
+    uncovered = sorted(on_disk_set - set(seen_proofs))
     for rel in uncovered:
         errors.append(f"uncovered proof file (missing from manifest): {rel}")
 

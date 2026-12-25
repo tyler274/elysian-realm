@@ -177,6 +177,92 @@ binding = "extracted"
             errors, _ = MOD.check_manifest(root, manifest)
             self.assertTrue(any("duplicate manifest entry" in e for e in errors))
 
+    def test_dropin_manifest_valid_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._build_valid_tree(root)
+            write(root, "formal/verus/dropin_inv.rs", "pub spec const X_LIM: u32 = 7;\nfn main() {}\n")
+            write(
+                root,
+                "crates/core/demo/src/dropin.rs",
+                "pub const X_LIM: u32 = 7;\npub fn check_dropin() {}\n",
+            )
+            write(
+                root,
+                "formal/proof-manifest.d/10-dropin.toml",
+                """
+[[entry]]
+proof = "formal/verus/dropin_inv.rs"
+targets = ["crates/core/demo/src/dropin.rs"]
+symbols = ["check_dropin"]
+constants = { X_LIM = 7 }
+binding = "model-bound"
+""",
+            )
+            errors, stats = MOD.check_manifest(root, manifest)
+            self.assertEqual(errors, [])
+            self.assertEqual(stats["proofs_on_disk"], 3)
+            self.assertEqual(stats["manifest_entries"], 3)
+            self.assertEqual(stats["symbols_checked"], 4)
+            self.assertEqual(stats["constants_checked"], 4)
+
+    def test_dropin_duplicate_proof_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._build_valid_tree(root)
+            write(
+                root,
+                "formal/proof-manifest.d/dup.toml",
+                """
+[[entry]]
+proof = "formal/verus/demo_invariants.rs"
+targets = ["crates/core/demo/src/lib.rs"]
+symbols = []
+binding = "model-bound"
+""",
+            )
+            errors, _ = MOD.check_manifest(root, manifest)
+            self.assertTrue(any("duplicate manifest entry" in e and "dup.toml" in e for e in errors))
+
+    def test_dropin_ratchet_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._build_valid_tree(root)
+            write(
+                root,
+                "formal/proof-manifest.d/bad-ratchet.toml",
+                "[ratchet]\nmax_unbound_proofs = 99\n",
+            )
+            errors, _ = MOD.check_manifest(root, manifest)
+            self.assertTrue(any("[ratchet]" in e and "bad-ratchet.toml" in e for e in errors))
+
+    def test_dropin_invalid_toml_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._build_valid_tree(root)
+            write(root, "formal/proof-manifest.d/broken.toml", "[[entry]\nbad =\n")
+            errors, _ = MOD.check_manifest(root, manifest)
+            self.assertTrue(any("invalid TOML" in e and "broken.toml" in e for e in errors))
+
+    def test_dropin_symbol_drift_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._build_valid_tree(root)
+            write(root, "formal/verus/drift.rs", "fn main() {}\n")
+            write(
+                root,
+                "formal/proof-manifest.d/drift.toml",
+                """
+[[entry]]
+proof = "formal/verus/drift.rs"
+targets = ["crates/core/demo/src/lib.rs"]
+symbols = ["nonexistent_fn"]
+binding = "model-bound"
+""",
+            )
+            errors, _ = MOD.check_manifest(root, manifest)
+            self.assertTrue(any("nonexistent_fn" in e for e in errors))
+
 
 if __name__ == "__main__":
     unittest.main()

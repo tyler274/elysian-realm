@@ -11,15 +11,23 @@ on:
     - cron: "17 6 * * *"
   pull_request:
     paths:
-      - "flake.nix"
       - "flake.lock"
       - "nix/examples/**"
       - "nix/modules/**"
+      - "nix/hardware/**"
+      - "nix/profiles/**"
       - "nix/packages/examples-full-stack-e2e/**"
+      - "nix/packages/philia-rebuild-oracle/**"
+      - "nix/packages/zfs-rebuild-snapshots/**"
+      - "nix/packages/zfs-provision/**"
       - ".github/workflows/examples-e2e.yml"
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   examples-e2e-fast:
