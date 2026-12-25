@@ -1,0 +1,24 @@
+[package]
+name = "elysian-book-director"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe formal-proof narration translator, cross-LLM judge panel, and calibre-studio StudioSnapshot emitter for the Elysian Realm book"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+
+[dependencies]
+elysian-book-audiobook = { path = "../elysian-book-audiobook" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
