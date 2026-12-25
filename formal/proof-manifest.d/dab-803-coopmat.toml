@@ -1,0 +1,11 @@
+# Drop-in proof manifest entry for DAB-803 (SPV_KHR_cooperative_matrix).
+
+[[entry]]
+proof = "formal/verus/coopmat_spirv_invariants.rs"
+targets = [
+  "crates/elysian-cuda-vk-core/src/coopmat.rs",
+  "crates/elysian-cuda-vk/src/coopmat_negot.rs",
+]
+symbols = ["emit_op_type_cooperative_matrix_khr", "emit_op_cooperative_matrix_mul_add_khr", "negotiate_coop_matrix"]
+constants = { OP_TYPE_COOPERATIVE_MATRIX_KHR = 4456, OP_COOPERATIVE_MATRIX_MUL_ADD_KHR = 4459, MAX_COOP_TILE_DIM = 256 }
+binding = "model-bound"

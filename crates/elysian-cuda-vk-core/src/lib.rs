@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod coopmat;
 pub mod ptx;
 pub mod spirv;
 pub mod state;
