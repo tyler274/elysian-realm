@@ -115,10 +115,21 @@ pub fn parse_v2_server_greeting(frames: &[PktFrame]) -> Result<ProtoV2Caps, Tran
     Ok(caps)
 }
 
+/// Returns `true` if `s` contains NUL, CR, LF, or any ASCII control byte.
+#[must_use]
+pub fn has_protocol_control_byte(s: &str) -> bool {
+    s.bytes().any(|b| b < 0x20 || b == 0x7f)
+}
+
 /// Formats a canonical Protocol v2 server capability advertisement.
 pub fn format_v2_server_greeting(caps: &ProtoV2Caps) -> Result<Vec<u8>, TransportError> {
     let mut frames = vec![PktFrame::Data(b"version 2\n".to_vec())];
     if let Some(agent) = &caps.agent {
+        if has_protocol_control_byte(agent) {
+            return Err(TransportError::Protocol(
+                "agent string contains control character".into(),
+            ));
+        }
         frames.push(PktFrame::Data(format!("agent={agent}\n").into_bytes()));
     }
     if caps.ls_refs {
@@ -197,6 +208,11 @@ pub fn encode_ls_refs_request(
         frames.push(PktFrame::Data(b"unborn\n".to_vec()));
     }
     for prefix in ref_prefixes {
+        if has_protocol_control_byte(prefix) {
+            return Err(TransportError::Protocol(
+                "ref-prefix contains control character".into(),
+            ));
+        }
         frames.push(PktFrame::Data(
             format!("ref-prefix {prefix}\n").into_bytes(),
         ));
@@ -410,5 +426,25 @@ mod tests {
         let pack = parse_fetch_packfile_response(&decode_pkt_stream(&fetch_resp).unwrap()).unwrap();
         assert_eq!(pack.pack_bytes, b"PACKDATA");
         assert_eq!(pack.progress_messages, vec!["counting\n"]);
+    }
+
+    #[test]
+    fn v2_rejects_control_injection_in_ref_prefixes_and_agent() {
+        for bad in [
+            "refs/heads/\nwant deadbeef",
+            "refs/heads/main\r\n",
+            "refs/heads/main\0extra",
+            "refs/heads/\x1bmain",
+        ] {
+            assert!(
+                encode_ls_refs_request(HashAlgo::Sha1, false, false, false, &[bad]).is_err(),
+                "expected reject for ref-prefix {bad:?}"
+            );
+        }
+        let bad_caps = ProtoV2Caps {
+            agent: Some("elygit/0.1\nfetch".into()),
+            ..ProtoV2Caps::default()
+        };
+        assert!(format_v2_server_greeting(&bad_caps).is_err());
     }
 }
