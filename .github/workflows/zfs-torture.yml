@@ -51,4 +51,4 @@ jobs:
           python3 -W error -B nix/packages/zfs-torture/elysian_zfs_torture.py validate \
             --report "$RUNNER_TEMP/zfs-torture-report.json"
       - name: Check strict naming hygiene in new files
-        run: ./scripts/check-no-curie-refs.sh --strict nix/packages/zfs-torture
+        run: ./scripts/check-no-stale-brand-refs.sh
