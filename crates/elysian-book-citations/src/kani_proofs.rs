@@ -2,6 +2,7 @@
 
 use crate::audit::validate_bib_key;
 use crate::doi::{validate_registrant_bytes, validate_suffix_bytes};
+use crate::proof_narration::{MAX_COVERAGE_BPS, coverage_bps};
 use crate::source_ref::{SHA1_HEX_LEN, validate_commit_sha_bytes, validate_source_path_bytes};
 
 #[kani::proof]
@@ -68,4 +69,26 @@ fn kani_bib_key_starts_alpha_and_safe_chars() {
     let expected = b0.is_ascii_alphabetic()
         && (b1.is_ascii_alphanumeric() || matches!(b1, b':' | b'_' | b'-' | b'.'));
     assert_eq!(ok, expected);
+}
+
+#[kani::proof]
+fn kani_coverage_bps_bounded_and_monotone() {
+    let a: usize = kani::any();
+    let b: usize = kani::any();
+    // Avoid symbolic 128-bit division blowup in CBMC by checking representative
+    // denominators (including 0, prime, non-divisor, and 10_000). The general
+    // unbounded (a, b, total) proof lives in
+    // formal/verus/w70i_book_proof_narration_invariants.rs.
+    for total in [0usize, 1, 3, 6, 7, 100, 10_000] {
+        let ba = coverage_bps(a, total);
+        let bb = coverage_bps(b, total);
+        assert!(ba <= MAX_COVERAGE_BPS);
+        assert!(bb <= MAX_COVERAGE_BPS);
+        if total == 0 {
+            assert_eq!(ba, 0);
+            assert_eq!(bb, 0);
+        } else if a <= b {
+            assert!(ba <= bb);
+        }
+    }
 }
