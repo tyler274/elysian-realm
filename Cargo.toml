@@ -30,6 +30,7 @@ members = [
     "crates/elysian-forge-mirror",
     "crates/elysian-forge-schema",
     "crates/elysian-gds-llm-oracle",
+    "crates/elysian-hsrforge-oracle",
     "crates/elysian-install-gui",
     "crates/elysian-llm-router",
     "crates/elysian-onnx-cuda-conformance",
