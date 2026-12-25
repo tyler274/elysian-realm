@@ -13,7 +13,7 @@ use elysian_realm::privilege::{
     Action, CommandRequest, ElevationBroker, EnvProbe, POLKIT_BOOT_INSTALL, POLKIT_LIVEUSB_FLASH,
     POLKIT_NET_APPLY, POLKIT_ZFS_PROVISION, PrivilegeError, TargetPath,
 };
-use elysian_realm::provision::{ZdbStatus, create_sparse_images, verify_pool_with_zdb};
+use elysian_realm::provision::{ZdbReport, ZdbStatus, create_sparse_images, verify_pool_with_zdb};
 use elysian_realm::tui::state::{EnvSummary, WizardState};
 use elysian_realm::tui::{build_install_plan_from_state, build_provision_elevation_plan};
 
@@ -33,13 +33,36 @@ fn bin_path() -> &'static str {
 
 #[cfg(unix)]
 fn write_exec_script(dir: &Path, name: &str, body: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
     let path = dir.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write script");
-    let mut perms = fs::metadata(&path).expect("stat script").permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&path, perms).expect("chmod script");
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o755)
+        .open(&path)
+        .expect("create script");
+    file.write_all(format!("#!/bin/sh\n{body}\n").as_bytes())
+        .expect("write script");
+    file.flush().expect("flush script");
+    drop(file);
     path
+}
+
+#[cfg(unix)]
+fn verify_mock_zdb(target: &str, zdb_bin: &Path, full_check: bool) -> ZdbReport {
+    let bin = zdb_bin.to_str().expect("utf-8 script path");
+    for attempt in 0..10 {
+        let report = verify_pool_with_zdb(target, bin, full_check);
+        let is_etxtbsy = report.status == ZdbStatus::Fail
+            && report.exit_code.is_none()
+            && (report.detail.contains("Text file busy") || report.detail.contains("os error 26"));
+        if !is_etxtbsy || attempt == 9 {
+            return report;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    unreachable!("loop always returns on final attempt")
 }
 
 fn command_on_path(bin: &str) -> bool {
@@ -139,23 +162,23 @@ fn verify_pool_with_zdb_flags_and_output_classification() {
         write_exec_script(&dir, "zdb-corrupt", "echo \"bad checksum on vdev\"; exit 0");
     let fail_exit_zdb = write_exec_script(&dir, "zdb-fail", "echo \"boom\" >&2; exit 2");
 
-    let r_label = verify_pool_with_zdb("rpool", ok_zdb.to_str().unwrap(), false);
-    assert_eq!(r_label.status, ZdbStatus::Pass);
+    let r_label = verify_mock_zdb("rpool", &ok_zdb, false);
+    assert_eq!(r_label.status, ZdbStatus::Pass, "{r_label:?}");
     assert!(
         r_label.detail.contains("ARGS:-e -C -l rpool"),
         "{r_label:?}"
     );
 
-    let r_full = verify_pool_with_zdb("rpool", ok_zdb.to_str().unwrap(), true);
-    assert_eq!(r_full.status, ZdbStatus::Pass);
+    let r_full = verify_mock_zdb("rpool", &ok_zdb, true);
+    assert_eq!(r_full.status, ZdbStatus::Pass, "{r_full:?}");
     assert!(r_full.detail.contains("ARGS:-e -bbcc rpool"), "{r_full:?}");
 
-    let r_corrupt = verify_pool_with_zdb("rpool", bad_output_zdb.to_str().unwrap(), false);
-    assert_eq!(r_corrupt.status, ZdbStatus::Fail);
+    let r_corrupt = verify_mock_zdb("rpool", &bad_output_zdb, false);
+    assert_eq!(r_corrupt.status, ZdbStatus::Fail, "{r_corrupt:?}");
 
-    let r_exit = verify_pool_with_zdb("rpool", fail_exit_zdb.to_str().unwrap(), false);
-    assert_eq!(r_exit.status, ZdbStatus::Fail);
-    assert_eq!(r_exit.exit_code, Some(2));
+    let r_exit = verify_mock_zdb("rpool", &fail_exit_zdb, false);
+    assert_eq!(r_exit.status, ZdbStatus::Fail, "{r_exit:?}");
+    assert_eq!(r_exit.exit_code, Some(2), "{r_exit:?}");
 
     let _ = fs::remove_dir_all(&dir);
 }
