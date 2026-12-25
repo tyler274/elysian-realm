@@ -467,6 +467,37 @@ def run_ocr_on_png(png_path: Path) -> str:
     return res.stdout if res.returncode == 0 else ""
 
 
+def record_timing(timings_s: dict[str, float], name: str, start_t: float, end_t: float | None = None) -> float:
+    """Record a rounded elapsed duration in seconds into `timings_s`."""
+    now = time.monotonic() if end_t is None else end_t
+    elapsed = round(max(0.0, now - start_t), 3)
+    timings_s[name] = elapsed
+    return elapsed
+
+
+def parse_serial_timing_markers(desktop_serial: str, elysia_serial: str = "") -> dict[str, float | None]:
+    """Extract guest kernel timestamp milestones (seconds) from serial logs."""
+    ts_re = re.compile(r"\[\s*(\d+\.\d+)\]")
+
+    def _first_ts(text: str, pattern: str) -> float | None:
+        m = re.search(rf"\[\s*(\d+\.\d+)\][^\r\n]*(?:{pattern})", text)
+        return float(m.group(1)) if m else None
+
+    def _last_ts(text: str) -> float | None:
+        matches = ts_re.findall(text)
+        return float(matches[-1]) if matches else None
+
+    return {
+        "desktop_poweroff_s": _first_ts(desktop_serial, r"reboot:\s*Power down"),
+        "desktop_last_kernel_ts_s": _last_ts(desktop_serial),
+        "elysia_virtio_blk_s": _first_ts(elysia_serial, r"virtio-blk online"),
+        "elysia_tpm2_s": _first_ts(elysia_serial, r"detected ACPI TPM2"),
+        "elysia_philia_handoff_s": _first_ts(elysia_serial, r"verified philia093 handoff"),
+        "elysia_root_mounted_s": _first_ts(elysia_serial, r"Mounted x86_64 root FS"),
+        "elysia_init_exit_s": _first_ts(elysia_serial, r"Init process \(PID 1\) exited cleanly"),
+    }
+
+
 def _record(results: dict[str, dict[str, Any]], name: str, ok: bool, detail: str) -> None:
     results[name] = {"status": "pass" if ok else "fail", "detail": detail}
     print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}", flush=True)
@@ -702,9 +733,12 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
     results_dir.mkdir(parents=True, exist_ok=True)
 
     checks: dict[str, dict[str, Any]] = {}
+    timings_s: dict[str, float] = {}
+    run_start_t = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="w49a-e2e.") as td:
         work = Path(td)
         validate_ephemeral_path(str(work))
+        esp_start_t = time.monotonic()
         pki_dir = work / "pki"
         owner_guid, pk_pem, kek_pem, db_pem = generate_ephemeral_pki(pki_dir)
         enrolled_vars = work / "OVMF_VARS.enrolled.fd"
@@ -726,6 +760,7 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
         )
         esp_img = work / "esp.img"
         pack_gpt_fat32_esp(esp_dir, esp_img, work)
+        record_timing(timings_s, "esp_build_s", esp_start_t)
 
         elysia_combined = work / "elysia-combined.ext4"
         shutil.copyfile(args.elysia_rootfs_combined, elysia_combined)
@@ -740,6 +775,7 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
             cache_key = args.cache_key or "nocache"
             rpool_img = cache_root / f"rpool-{cache_key}.raw"
             if not rpool_img.is_file():
+                prov_start_t = time.monotonic()
                 print(f"[provision] creating cold ZFS rpool image at {rpool_img}", flush=True)
                 _provision_rpool_image(
                     work_dir=work,
@@ -750,6 +786,7 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
                     rpool_img=rpool_img,
                     toplevel=args.desktop_toplevel,
                 )
+                record_timing(timings_s, "rpool_provision_s", prov_start_t)
             else:
                 print(f"[provision] reusing cached rpool image {rpool_img}", flush=True)
 
@@ -770,11 +807,13 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
             watch=args.watch,
         )
         con1 = lb.QemuConsole(argv1, results_dir / "desktop-serial.log", [])
+        boot1_start_t = time.monotonic()
         try:
             con1.start()
             # Wait deterministically for PhiLia093's graphical menu banner before capturing PNG.
             try:
                 con1.wait_for(r"graphical boot menu opened", timeout_s=45.0, label="philia093-menu")
+                record_timing(timings_s, "boot1_menu_s", boot1_start_t)
                 time.sleep(1.0)
             except Exception:
                 pass
@@ -789,6 +828,7 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
             if "elysian-full-stack login:" in matched and not re.search(r"root@elysian-full-stack[^\n]*#", matched):
                 con1.send_line("root")
                 con1.wait_for(r"root@elysian-full-stack[^\n]*#", timeout_s=30.0, label="desktop-root-login")
+            record_timing(timings_s, "boot1_root_shell_s", boot1_start_t)
 
             ok_menu, menu_issues = check_menu_text(menu_ocr, con1.text_since(0))
             _record(checks, "philia093-menu", ok_menu, "menu rendered without Sprout" if ok_menu else "; ".join(menu_issues))
@@ -842,6 +882,7 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
                     time.sleep(2.0)
                 time.sleep(15.0)
                 lb.capture_screenshot(qmp1, results_dir, "kde-desktop")
+                record_timing(timings_s, "boot1_kde_ready_s", boot1_start_t)
                 _record(checks, "kde-desktop", desktop_ok, "SDDM HID login reached KDE Plasma 6 Wayland")
 
                 for comm in ("plasmashell", "kwin_wayland", "kded6"):
@@ -856,8 +897,11 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
                 _record(checks, "elymalloc-active", em_ok, em_detail)
 
                 # App-exercise phase (DAB-781): reuse hid-app-e2e launch helpers.
+                apps_start_t = time.monotonic()
                 run_app_exercise(con1, qmp1, results_dir, checks)
+                record_timing(timings_s, "boot1_apps_s", apps_start_t)
         finally:
+            record_timing(timings_s, "boot1_total_s", boot1_start_t)
             con1.poweroff_and_wait(timeout_s=10.0)
             if con1.proc is not None and con1.proc.poll() is None:
                 con1.proc.kill()
@@ -889,6 +933,7 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
         swtpm_diag_log = results_dir / "swtpm-boot2.log"
         el_ok = False
         el_issues: list[str] = []
+        boot2_start_t = time.monotonic()
         for attempt in (1, 2):
             tpm2 = lb.SwtpmProc("swtpm", work / f"tpm2-a{attempt}")
             tpm2.start()
@@ -944,12 +989,22 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
                     tpm2.proc.wait(timeout=5.0)
                 if tpm2.log_path.is_file():
                     shutil.copyfile(tpm2.log_path, swtpm_diag_log)
+        record_timing(timings_s, "boot2_elysia_s", boot2_start_t)
         _record(checks, "elysia-kernel-boot", el_ok, "Elysia banner + ELYSIA_NIXOS_SMOKE_PASS + ELYSIA_EXIT=0" if el_ok else "; ".join(el_issues))
 
+    record_timing(timings_s, "total_s", run_start_t)
+    desktop_serial_path = results_dir / "desktop-serial.log"
+    elysia_serial_path = results_dir / "elysia-serial.log"
+    serial_milestones_s = parse_serial_timing_markers(
+        desktop_serial_path.read_text(encoding="utf-8", errors="replace") if desktop_serial_path.is_file() else "",
+        elysia_serial_path.read_text(encoding="utf-8", errors="replace") if elysia_serial_path.is_file() else "",
+    )
     report = {
         "schema": SCHEMA,
         "mode": "fast" if args.fast else "full",
         "checks": checks,
+        "timings_s": timings_s,
+        "serial_milestones_s": serial_milestones_s,
         "all_pass": all(v["status"] == "pass" for v in checks.values()),
     }
     (results_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

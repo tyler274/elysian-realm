@@ -1,5 +1,7 @@
 {
-  "passed_steps": [],
+  "passed_steps": [
+    "cc_hello"
+  ],
   "schema": "elyos-selfhost-ladder/v1",
   "steps": {
     "build_elyld": {
@@ -23,19 +25,14 @@
       "trace_hints": []
     },
     "cc_hello": {
-      "detail": "rc=139",
-      "status": "fail",
-      "trace_hints": [
-        "[   29.812972] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7"
-      ]
+      "detail": "",
+      "status": "pass",
+      "trace_hints": []
     },
     "make_small": {
-      "detail": "rc=2",
-      "status": "fail",
-      "trace_hints": [
-        "[   69.418211] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7",
-        "[   73.623808] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7"
-      ]
+      "detail": "",
+      "status": "not_run",
+      "trace_hints": []
     },
     "nix_build_sandboxed": {
       "detail": "",
@@ -53,6 +50,6 @@
       "trace_hints": []
     }
   },
-  "steps_passed": 0,
+  "steps_passed": 1,
   "steps_total": 9
 }

@@ -77,19 +77,39 @@ let
         philia093-nixos-tool = philiaNixosToolElyld;
       };
 
+      # Helper that forces bootstrap-stage derivations (which bypass
+      # `config.replaceStdenv` because they originate in stdenv's initialPath)
+      # to invoke ElyLD via `-B<elyld-ld>/ld-prefix`.
+      linkWithElyld =
+        pkg:
+        pkg.overrideAttrs (old: {
+          nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ w.elyld ];
+          preConfigure =
+            (old.preConfigure or "")
+            + "\n"
+            + ''
+              export CC="gcc -B${w.elyld-ld}/ld-prefix"
+              export CXX="g++ -B${w.elyld-ld}/ld-prefix"
+              export LD="${w.elyld}/bin/ld"
+              export PATH="${w.elyld-ld}/ld-prefix:${w.elyld}/bin:$PATH"
+            '';
+        });
+
+      # Rebuild leaf bootstrap-stage utilities through ElyLD so selfhostCore
+      # burns down non-ElyLD binaries inherited from stdenv.initialPath.
       selfhostCorePackages =
         (with w; [
-          bash
-          coreutils
-          findutils
-          gnugrep
-          gnused
-          gawk
+          (linkWithElyld bash)
+          (linkWithElyld coreutils)
+          (linkWithElyld findutils)
+          (linkWithElyld gnugrep)
+          (linkWithElyld gnused)
+          (linkWithElyld gawk)
           gnumake
           gnutar
-          gzip
-          xz
-          patch
+          (linkWithElyld gzip)
+          (linkWithElyld xz)
+          (linkWithElyld patch)
           diffutils
           stdenv.cc
           rustc

@@ -1,6 +1,6 @@
 {
-  "drv_path": "/nix/store/4kkqp3dllv4jki2pbgqnxgjs4m45gq4m-elyos-selfhost-core.drv",
-  "elyld_coverage_percent": 86.991,
+  "drv_path": "/nix/store/pfhjhlczxssajxq9s428qyc7rw2b0m9k-elyos-selfhost-core.drv",
+  "elyld_coverage_percent": 87.876,
   "name": "selfhost-core",
   "non_elyld_files": [
     "/nix/store/0gwwn07428z6q83kf628bbp2sszhg5if-mpfr-4.2.2/lib/libmpfr.so.6.2.2",
@@ -52,9 +52,83 @@
     "/nix/store/14gml0m5a8bzv4wsdr64arsmbglqpxni-binutils-2.46-lib/lib/libopcodes-2.46.so",
     "/nix/store/14gml0m5a8bzv4wsdr64arsmbglqpxni-binutils-2.46-lib/lib/libsframe.so.3.0.0",
     "/nix/store/199max9zwc7d3jw3yjjkyb7j2l46bwj7-expand-response-params/bin/expand-response-params",
-    "/nix/store/27a9j1rnr0mimah3yzbmvgnqi2c26yxa-xz-5.8.4/lib/liblzma.so.5.8.4"
+    "/nix/store/27a9j1rnr0mimah3yzbmvgnqi2c26yxa-xz-5.8.4/lib/liblzma.so.5.8.4",
+    "/nix/store/64hlzai4rmv2kp593yfcl6syxw87a6vw-pcre2-10.49/lib/libpcre2-16.so.0.16.1",
+    "/nix/store/64hlzai4rmv2kp593yfcl6syxw87a6vw-pcre2-10.49/lib/libpcre2-32.so.0.16.1",
+    "/nix/store/64hlzai4rmv2kp593yfcl6syxw87a6vw-pcre2-10.49/lib/libpcre2-8.so.0.16.1",
+    "/nix/store/64hlzai4rmv2kp593yfcl6syxw87a6vw-pcre2-10.49/lib/libpcre2-posix.so.3.0.9",
+    "/nix/store/6ivk3l2mz817asr0qkj452pgxjqm3671-acl-2.4.0/lib/libacl.so.1.2.2400",
+    "/nix/store/a355iqyh4f55dya7p99dvh8bxhp9haph-zlib-1.4/lib/libz.so.1.4",
+    "/nix/store/as7rf25m12l82p1c1yns274mw850zah3-expand-response-params/bin/expand-response-params",
+    "/nix/store/b595iz5p53fs9lgf9204vrcmis10b2pp-libidn2-2.3.8/lib/libidn2.so.0.4.0",
+    "/nix/store/c775n35vldqqws6hs5z5sr3zfz5yshag-libmpc-1.4.1/lib/libmpc.so.3.4.1",
+    "/nix/store/crarl39ys52bfrnyrzif19d2xfn91r36-gmp-with-cxx-6.3.0/lib/libgmp.so.10.5.0",
+    "/nix/store/crarl39ys52bfrnyrzif19d2xfn91r36-gmp-with-cxx-6.3.0/lib/libgmpxx.so.4.7.0",
+    "/nix/store/dq6g7c4js4914pngiy51mj19jj1fnd27-coreutils-9.12/bin/coreutils",
+    "/nix/store/dq6g7c4js4914pngiy51mj19jj1fnd27-coreutils-9.12/libexec/coreutils/libstdbuf.so",
+    "/nix/store/f2i0dpmh1pbk1mbjn4kbp1ddixm946ma-libunistring-1.4.2/lib/libunistring.so.5.2.1",
+    "/nix/store/fwdsq3w095q36k9jzx0lc271662cyrr6-ed-1.22.6/bin/ed",
+    "/nix/store/gih92rm7raa118vr6hpz48mlx2dw6jmw-gmp-6.3.0/lib/libgmp.so.10.5.0",
+    "/nix/store/iii7kfaszyigq4df062cai17w6bns5rx-gnused-4.10/bin/sed",
+    "/nix/store/kqrzjfkc2xzvcsih90i22nxvc2phs4fd-attr-2.6.0/lib/libattr.so.1.1.2600",
+    "/nix/store/pmdmv5gj97smzc0c41x1lf7qvw57qjgq-gnugrep-3.12/bin/grep",
+    "/nix/store/pvha6dmnfnji92zb30rkx3symmji8bng-bzip2-1.0.8/lib/libbz2.so.1.0.8",
+    "/nix/store/r964gff7spb4bajf845sa2258r5mapkm-gzip-1.15/bin/gzip",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/addr2line",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/ar",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/as",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/c++filt",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/dwp",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/elfedit",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/gprof",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/ld.bfd",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/ld.gold",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/nm",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/objcopy",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/objdump",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/ranlib",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/readelf",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/size",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/strings",
+    "/nix/store/s416crz0daqjbma8bmcb0rwadzvdq0vk-binutils-2.46/bin/strip",
+    "/nix/store/szlqk55f60j6y2y8qsxb24mmc8nfkh9y-isl-0.20/lib/libisl.so.19.1.0",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/bin/gawk",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/filefuncs.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/fnmatch.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/fork.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/inplace.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/intdiv.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/ordchr.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/readdir.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/readfile.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/revoutput.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/revtwoway.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/rwarray.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/lib/gawk/time.so",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/libexec/awk/grcat",
+    "/nix/store/v2f9mrs8baibvg1fq799gp77balrn8hi-gawk-5.4.1/libexec/awk/pwcat",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/cpp",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/g++",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/gcc",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/gcc-ar",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/gcc-nm",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/gcc-ranlib",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/gcov",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/gcov-dump",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/gcov-tool",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/lto-dump",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/x86_64-unknown-linux-gnu-gcc-ar",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/x86_64-unknown-linux-gnu-gcc-nm",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/bin/x86_64-unknown-linux-gnu-gcc-ranlib",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/cc1",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/cc1plus",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/collect2",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/g++-mapper-server",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto1",
+    "/nix/store/vcl03wprz13z197xl5bjsyi575bglqxg-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/plugin/gengtype"
   ],
-  "non_elyld_files_count": 131,
   "packages": {
     "acl-2.4.0": {
       "elf": 1,
@@ -68,10 +142,94 @@
       "non_elyld": 1,
       "seed": false
     },
+    "audit-4.2.1-lib": {
+      "elf": 3,
+      "elyld": 3,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-auth-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-cal-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-common-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-compression-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-event-stream-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-http-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-io-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-mqtt-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-s3-1.1.2": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-c-sdkutils-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-checksums-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "aws-crt-cpp-0.43.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
     "bash-5.3p20": {
       "elf": 41,
       "elyld": 0,
       "non_elyld": 41,
+      "seed": false
+    },
+    "bash-interactive-5.3p20": {
+      "elf": 41,
+      "elyld": 41,
+      "non_elyld": 0,
       "seed": false
     },
     "binutils-2.46": {
@@ -86,10 +244,40 @@
       "non_elyld": 6,
       "seed": false
     },
+    "boehm-gc-8.2.12": {
+      "elf": 4,
+      "elyld": 4,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "boost-1.93.0": {
+      "elf": 42,
+      "elyld": 42,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "brotli-1.2.1-lib": {
+      "elf": 3,
+      "elyld": 3,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "busybox-1.37.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
     "bzip2-1.0.8": {
       "elf": 1,
       "elyld": 0,
       "non_elyld": 1,
+      "seed": false
+    },
+    "cargo-1.99.1": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
       "seed": false
     },
     "coreutils-9.12": {
@@ -98,22 +286,82 @@
       "non_elyld": 2,
       "seed": false
     },
+    "curl-8.23.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "cyrus-sasl-2.1.28": {
+      "elf": 11,
+      "elyld": 11,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "db-4.8.30": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "db-5.3.28": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "diffutils-3.12": {
+      "elf": 4,
+      "elyld": 4,
+      "non_elyld": 0,
+      "seed": false
+    },
     "ed-1.22.6": {
       "elf": 1,
       "elyld": 0,
       "non_elyld": 1,
       "seed": false
     },
+    "editline-1.17.1-unstable-2025-05-24": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "elyld-1.0.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "elymalloc-3.7.2": {
+      "elf": 3,
+      "elyld": 3,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "elysian-realm-0.1.0-alpha.2": {
+      "elf": 3,
+      "elyld": 3,
+      "non_elyld": 0,
+      "seed": false
+    },
     "expand-response-params": {
       "elf": 1,
-      "elyld": 0,
-      "non_elyld": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "expat-2.11.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
       "seed": false
     },
     "findutils-4.11.0": {
       "elf": 3,
-      "elyld": 0,
-      "non_elyld": 3,
+      "elyld": 3,
+      "non_elyld": 0,
       "seed": false
     },
     "gawk-5.4.1": {
@@ -127,6 +375,48 @@
       "elyld": 0,
       "non_elyld": 21,
       "seed": false
+    },
+    "gcc-16.2.0-lib": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 0,
+      "seed": true
+    },
+    "gcc-16.2.0-libgcc": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 0,
+      "seed": true
+    },
+    "gdbm-1.26-lib": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "gettext-1.0": {
+      "elf": 31,
+      "elyld": 31,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "git-2.56.1": {
+      "elf": 13,
+      "elyld": 13,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "glibc-2.44-79": {
+      "elf": 278,
+      "elyld": 0,
+      "non_elyld": 0,
+      "seed": true
+    },
+    "glibc-2.44-79-bin": {
+      "elf": 15,
+      "elyld": 0,
+      "non_elyld": 0,
+      "seed": true
     },
     "gmp-6.3.0": {
       "elf": 1,
@@ -146,10 +436,22 @@
       "non_elyld": 1,
       "seed": false
     },
+    "gnumake-4.4.1": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
     "gnused-4.10": {
       "elf": 1,
-      "elyld": 0,
-      "non_elyld": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "gnutar-1.35": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
       "seed": false
     },
     "gzip-1.15": {
@@ -158,10 +460,118 @@
       "non_elyld": 1,
       "seed": false
     },
+    "hostname-debian-3.25": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "hwloc-2.15.0-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "icu4c-78.3": {
+      "elf": 6,
+      "elyld": 6,
+      "non_elyld": 0,
+      "seed": false
+    },
     "isl-0.20": {
       "elf": 1,
       "elyld": 0,
       "non_elyld": 1,
+      "seed": false
+    },
+    "keyutils-1.6.3-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "kmod-31": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "kmod-31-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "krb5-1.22.3-lib": {
+      "elf": 17,
+      "elyld": 17,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libarchive-3.8.10-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libblake3-1.8.7": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libbsd-0.12.2": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libcap-2.78-lib": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libcap-ng-0.9.6": {
+      "elf": 5,
+      "elyld": 5,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libcpuid-0.8.1": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libevent-2.1.13": {
+      "elf": 4,
+      "elyld": 4,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libffi-3.8.1": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libgit2-1.9.7-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libidn2-2.3.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmd-1.3.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
       "seed": false
     },
     "libmpc-1.4.1": {
@@ -170,16 +580,226 @@
       "non_elyld": 1,
       "seed": false
     },
+    "libnl-3.12.0": {
+      "elf": 17,
+      "elyld": 17,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libpsl-0.23.3": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libseccomp-2.6.2-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libsodium-1.0.22-unstable-2026-11-07": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libssh2-1.11.1": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libtirpc-1.3.7": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libtool-2.6.2-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libunistring-1.4.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxcrypt-4.5.2": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "libxml2-2.15.4": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "linux-pam-1.7.3": {
+      "elf": 52,
+      "elyld": 52,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "llhttp-9.4.4": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "llvm-23.1.6-lib": {
+      "elf": 5,
+      "elyld": 5,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "lowdown-3.0.1-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "lz4-1.10.0-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "mpdecimal-4.0.1": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
     "mpfr-4.2.2": {
       "elf": 1,
       "elyld": 0,
       "non_elyld": 1,
       "seed": false
     },
+    "ncurses-6.6": {
+      "elf": 10,
+      "elyld": 10,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nfs-utils-3.2.1": {
+      "elf": 22,
+      "elyld": 22,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nfs-utils-3.2.1-lib": {
+      "elf": 6,
+      "elyld": 6,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nghttp2-1.70.0-lib": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nghttp3-1.19.0": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "ngtcp2-1.26.0": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-cmd-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-expr-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-fetchers-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-flake-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-main-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-nswrapper-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-store-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "nix-util-2.35.6": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "onetbb-2022.3.0": {
+      "elf": 4,
+      "elyld": 4,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "openldap-2.6.13": {
+      "elf": 17,
+      "elyld": 17,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "openssl-3.5.9": {
+      "elf": 6,
+      "elyld": 6,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "openssl-3.5.9-bin": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
     "patch-2.8.1": {
       "elf": 1,
-      "elyld": 0,
-      "non_elyld": 1,
+      "elyld": 1,
+      "non_elyld": 0,
       "seed": false
     },
     "pcre2-10.49": {
@@ -188,16 +808,214 @@
       "non_elyld": 4,
       "seed": false
     },
-    "xz-5.8.4": {
+    "perl-5.42.3": {
+      "elf": 51,
+      "elyld": 51,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "perl5.42.3-Clone-0.46": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "perl5.42.3-Compress-Raw-Bzip2-2.218": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "perl5.42.3-Compress-Raw-Zlib-2.222": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "perl5.42.3-Crypt-URandom-0.55": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "perl5.42.3-FCGI-0.82": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "perl5.42.3-HTML-Parser-3.85": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "perl5.42.3-Net-SSLeay-1.92": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "perl5.42.3-TermReadKey-2.38": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "philia093-nixos-tool-0.0.32": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "python3-3.14.10": {
+      "elf": 79,
+      "elyld": 79,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "readline-8.3p3": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "rustc-1.99.1": {
+      "elf": 24,
+      "elyld": 24,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "s2n-tls-1.7.14": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "shadow-4.20.4": {
+      "elf": 29,
+      "elyld": 29,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "smartmontools-7.5": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "sqlite-3.54.1": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "sysstat-12.8.1": {
+      "elf": 8,
+      "elyld": 8,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "systemd-minimal-262.2": {
+      "elf": 96,
+      "elyld": 96,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "systemd-minimal-libs-262.2": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "tcb-1.2": {
+      "elf": 4,
+      "elyld": 4,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-2.42.4-bin": {
+      "elf": 117,
+      "elyld": 117,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-2.42.4-lastlog": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-2.42.4-lib": {
+      "elf": 6,
+      "elyld": 6,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-2.42.4-login": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-2.42.4-mount": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-2.42.4-swap": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-minimal-2.42.4-lib": {
+      "elf": 5,
+      "elyld": 5,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-minimal-2.42.4-login": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-minimal-2.42.4-mount": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "util-linux-minimal-2.42.4-swap": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "xgcc-16.2.0-libgcc": {
       "elf": 1,
       "elyld": 0,
-      "non_elyld": 1,
+      "non_elyld": 0,
+      "seed": true
+    },
+    "xz-5.8.4": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
       "seed": false
     },
     "xz-5.8.4-bin": {
       "elf": 4,
-      "elyld": 0,
-      "non_elyld": 4,
+      "elyld": 4,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "zfs-user-2.4.5": {
+      "elf": 22,
+      "elyld": 22,
+      "non_elyld": 0,
       "seed": false
     },
     "zlib-1.4": {
@@ -205,17 +1023,22 @@
       "elyld": 0,
       "non_elyld": 1,
       "seed": false
+    },
+    "zlib-ng-2.3.3": {
+      "elf": 1,
+      "elyld": 1,
+      "non_elyld": 0,
+      "seed": false
+    },
+    "zstd-1.6.0": {
+      "elf": 2,
+      "elyld": 2,
+      "non_elyld": 0,
+      "seed": false
     }
   },
   "schema": "elyos-link-audit/v1",
-  "seed_paths": [
-    "/nix/store/3r57nrabqka34f0rscv7i167sivz3fly-gcc-16.2.0-lib",
-    "/nix/store/5yk9i4x442q0gi3xhjwlkmzq30m8dxmr-xgcc-16.2.0-libgcc",
-    "/nix/store/b595iz5p53fs9lgf9204vrcmis10b2pp-libidn2-2.3.8",
-    "/nix/store/f2i0dpmh1pbk1mbjn4kbp1ddixm946ma-libunistring-1.4.2",
-    "/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79",
-    "/nix/store/i2fnvbk2zf0ja5aqqg18gygfkv001y9m-gcc-16.2.0-libgcc"
-  ],
+  "seed_paths": [],
   "seed_patterns": [
     "^bootstrap-tools$",
     "^bootstrap-stage\\d+-",
@@ -227,11 +1050,11 @@
     "^rustc-bootstrap-",
     "^cargo-bootstrap-"
   ],
-  "store_paths": 212,
+  "store_paths": 221,
   "totals": {
-    "elf": 1315,
-    "elyld": 876,
-    "non_elyld": 131,
-    "seed_elf": 308
+    "elf": 1337,
+    "elyld": 906,
+    "non_elyld": 125,
+    "seed_elf": 306
   }
 }
