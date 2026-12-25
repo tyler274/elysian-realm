@@ -1,0 +1,20 @@
+# Drop-in proof manifest entry for DAB-1053 and DAB-1049 (elygit-transport).
+
+[[entry]]
+proof = "formal/verus/elygit_transport_invariants.rs"
+targets = [
+  "crates/elygit-transport/src/pktline.rs",
+  "crates/elygit-transport/src/proto_v2.rs",
+  "crates/elygit-transport/src/url.rs",
+  "crates/elygit-transport/src/session.rs",
+]
+symbols = [
+  "SidebandChannel",
+  "SshHostKeyPolicy",
+  "TlsPolicy",
+  "TransportFence",
+  "TransportSession",
+  "verify_tls_handshake",
+]
+constants = { MAX_PKT_LINE_BYTES = 65520, MAX_SIDEBAND_PAYLOAD_BYTES = 65515 }
+binding = "model-bound"
