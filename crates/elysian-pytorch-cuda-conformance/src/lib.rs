@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod abi_compat;
 pub mod allocator;
 pub mod coopmat_parity;
 pub mod numerics;
@@ -12,6 +13,8 @@ pub mod report;
 pub mod streams;
 pub mod triton_cutile;
 
+#[cfg(kani)]
+mod kani_abi_compat;
 #[cfg(kani)]
 mod kani_coopmat_parity;
 #[cfg(kani)]

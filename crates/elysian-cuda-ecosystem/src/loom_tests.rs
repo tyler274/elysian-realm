@@ -93,3 +93,27 @@ fn loom_concurrent_recorders_preserve_exact_counts() {
         assert!(!ledger.record(SuiteStatus::Pass));
     });
 }
+
+#[test]
+fn loom_fixpoint_latch_strictly_monotonic() {
+    use crate::selfhost_fixpoint::{AtomicFixpointLatch, FixpointStage};
+
+    loom::model(|| {
+        let latch = Arc::new(AtomicFixpointLatch::new());
+
+        let l1 = Arc::clone(&latch);
+        let t1 = thread::spawn(move || l1.advance_to(FixpointStage::Stage2SelfRebuild));
+
+        let l2 = Arc::clone(&latch);
+        let t2 = thread::spawn(move || l2.advance_to(FixpointStage::Stage1TargetBuild));
+
+        let r1 = t1.join().unwrap();
+        let _r2 = t2.join().unwrap();
+        assert!(r1 >= 2);
+        assert!(latch.current_stage() >= 2);
+        assert_eq!(
+            latch.advance_to(FixpointStage::Stage0HostBootstrap),
+            latch.current_stage()
+        );
+    });
+}
