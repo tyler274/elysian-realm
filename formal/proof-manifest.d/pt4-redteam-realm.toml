@@ -1,0 +1,23 @@
+# Drop-in proof manifest entry for PT-4 / DAB-1163 / DAB-1159 defensive hardening.
+
+[[entry]]
+proof = "formal/verus/pt4_redteam_invariants.rs"
+targets = [
+  "crates/elysian-agent-guardrails/src/untrusted.rs",
+  "crates/elysian-book-web-reader/src/bundle.rs",
+  "crates/elygit-transport/src/proto_v2.rs",
+  "crates/elygit-transport/src/url.rs",
+  "crates/elygit-merge/src/extras.rs",
+  "crates/elygit/src/repo.rs",
+  "crates/elygit/src/cli.rs",
+]
+symbols = [
+  "UntrustedText",
+  "is_valid_route_base",
+  "has_protocol_control_byte",
+  "is_safe_host",
+  "is_safe_submodule_url",
+  "Repository",
+]
+constants = { MAX_UNTRUSTED_BYTES = 65536 }
+binding = "model-bound"
