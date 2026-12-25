@@ -49,6 +49,10 @@ pub enum PtxType {
     S16,
     /// Untyped 16-bit (`.b16`).
     B16,
+    /// IEEE-754 binary16 float (`.f16`).
+    F16,
+    /// Brain Float 16 (`.bf16`).
+    BF16,
     /// Unsigned 32-bit integer (`.u32`).
     U32,
     /// Signed 32-bit integer (`.s32`).
@@ -79,6 +83,8 @@ impl PtxType {
             "u16" => Some(Self::U16),
             "s16" => Some(Self::S16),
             "b16" => Some(Self::B16),
+            "f16" => Some(Self::F16),
+            "bf16" => Some(Self::BF16),
             "u32" => Some(Self::U32),
             "s32" => Some(Self::S32),
             "b32" => Some(Self::B32),
@@ -96,7 +102,7 @@ impl PtxType {
     pub const fn byte_size(self) -> u32 {
         match self {
             Self::Pred | Self::U8 | Self::S8 | Self::B8 => 1,
-            Self::U16 | Self::S16 | Self::B16 => 2,
+            Self::U16 | Self::S16 | Self::B16 | Self::F16 | Self::BF16 => 2,
             Self::U32 | Self::S32 | Self::B32 | Self::F32 => 4,
             Self::U64 | Self::S64 | Self::B64 | Self::F64 => 8,
         }
@@ -111,7 +117,13 @@ impl PtxType {
     /// Whether this type is floating-point.
     #[must_use]
     pub const fn is_float(self) -> bool {
-        matches!(self, Self::F32 | Self::F64)
+        matches!(self, Self::F16 | Self::BF16 | Self::F32 | Self::F64)
+    }
+
+    /// Whether this type is a 16-bit floating-point format (`.f16` or `.bf16`).
+    #[must_use]
+    pub const fn is_16bit_float(self) -> bool {
+        matches!(self, Self::F16 | Self::BF16)
     }
 
     /// Whether this type is signed integer.
@@ -280,6 +292,156 @@ pub const fn align_param_offset(cur: u32, size: u32, align: u32) -> Option<(u32,
         return None;
     };
     Some((offset, next))
+}
+
+/// Checks whether a shared-memory access `[offset, offset + access_bytes)` fits
+/// strictly within `shared_bytes` and [`MAX_SHARED_BYTES`] without overflow.
+#[must_use]
+pub const fn is_shared_offset_in_bounds(offset: u32, access_bytes: u32, shared_bytes: u32) -> bool {
+    if shared_bytes > MAX_SHARED_BYTES {
+        return false;
+    }
+    match offset.checked_add(access_bytes) {
+        Some(end) => end <= shared_bytes,
+        None => false,
+    }
+}
+
+/// Canonical quiet NaN bit pattern for IEEE-754 binary16 (`f16`).
+pub const F16_CANONICAL_QNAN: u16 = 0x7E00;
+/// Canonical quiet NaN bit pattern for Brain Float 16 (`bf16`).
+pub const BF16_CANONICAL_QNAN: u16 = 0x7FC0;
+
+/// Exact IEEE-754 binary16 (`f16`) to binary32 (`f32`) raw-bits widening.
+///
+/// Preserves signed zeroes, infinities, subnormals, and quiet NaNs without
+/// panicking or platform-dependent intrinsics.
+#[must_use]
+pub const fn f16_to_f32_bits(bits: u16) -> u32 {
+    let sign = ((bits & 0x8000) as u32) << 16;
+    let exp = (bits >> 10) & 0x1F;
+    let frac = bits & 0x03FF;
+    if exp == 0 {
+        if frac == 0 {
+            return sign;
+        }
+        // Subnormal: normalize leading 1 bit into implicit position.
+        let mut f = frac as u32;
+        let mut e: i32 = -14;
+        while (f & 0x0400) == 0 {
+            f <<= 1;
+            e -= 1;
+        }
+        f &= 0x03FF;
+        let f32_exp = ((e + 127) as u32) << 23;
+        sign | f32_exp | (f << 13)
+    } else if exp == 0x1F {
+        if frac == 0 {
+            sign | 0x7F80_0000
+        } else {
+            // Preserve NaN as quiet NaN (set quiet bit 22).
+            sign | 0x7FC0_0000 | ((frac as u32) << 13)
+        }
+    } else {
+        let f32_exp = ((exp as u32) + (127 - 15)) << 23;
+        sign | f32_exp | ((frac as u32) << 13)
+    }
+}
+
+/// Exact IEEE-754 binary32 (`f32`) to binary16 (`f16`) round-to-nearest-even narrowing.
+///
+/// Maps NaNs to quiet NaNs, handles overflow to signed infinity, underflow to
+/// subnormals/signed zero, and preserves sign bit for all finite/infinite values.
+#[must_use]
+pub const fn f32_to_f16_rn(bits: u32) -> u16 {
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exp = ((bits >> 23) & 0xFF) as i32;
+    let frac = bits & 0x007F_FFFF;
+    if exp == 0xFF {
+        return if frac == 0 {
+            sign | 0x7C00
+        } else {
+            sign | F16_CANONICAL_QNAN
+        };
+    }
+    let unbiased = exp - 127;
+    if unbiased > 15 {
+        return sign | 0x7C00;
+    }
+    if unbiased >= -14 {
+        // Normal range: round 13 dropped mantissa bits using round-to-nearest-even.
+        let half_exp = ((unbiased + 15) as u16) << 10;
+        let round_bit = 1u32 << 12;
+        let sticky = frac & (round_bit - 1);
+        let lsb = (frac >> 13) & 1;
+        let mut mant = (frac >> 13) as u16;
+        if (frac & round_bit) != 0 && (sticky != 0 || lsb != 0) {
+            mant += 1;
+        }
+        let combined = half_exp + mant;
+        return sign | combined;
+    }
+    if unbiased < -25 {
+        return sign;
+    }
+    // Subnormal range (including rounding up from -25 into smallest subnormal).
+    let shift = (-14 - unbiased) as u32;
+    let mant_with_hidden = frac | 0x0080_0000;
+    let total_shift = shift + 13;
+    let round_bit = 1u32 << (total_shift - 1);
+    let sticky = mant_with_hidden & (round_bit - 1);
+    let mut sub = mant_with_hidden >> total_shift;
+    let lsb = sub & 1;
+    if (mant_with_hidden & round_bit) != 0 && (sticky != 0 || lsb != 0) {
+        sub += 1;
+    }
+    sign | (sub as u16)
+}
+
+/// Exact Brain Float 16 (`bf16`) to IEEE-754 binary32 (`f32`) raw-bits widening.
+#[must_use]
+pub const fn bf16_to_f32_bits(bits: u16) -> u32 {
+    (bits as u32) << 16
+}
+
+/// Exact IEEE-754 binary32 (`f32`) to Brain Float 16 (`bf16`) round-to-nearest-even narrowing.
+///
+/// Maps NaNs to [`BF16_CANONICAL_QNAN`] with sign preserved.
+#[must_use]
+pub const fn f32_to_bf16_rn(bits: u32) -> u16 {
+    let exp = (bits >> 23) & 0xFF;
+    let frac = bits & 0x007F_FFFF;
+    if exp == 0xFF && frac != 0 {
+        let sign = ((bits >> 16) & 0x8000) as u16;
+        return sign | BF16_CANONICAL_QNAN;
+    }
+    let lsb = (bits >> 16) & 1;
+    let rounding_bias = 0x7FFF_u32 + lsb;
+    (bits.wrapping_add(rounding_bias) >> 16) as u16
+}
+
+/// Widens an IEEE-754 `f16` bit pattern to `f32`.
+#[must_use]
+pub const fn f16_to_f32(bits: u16) -> f32 {
+    f32::from_bits(f16_to_f32_bits(bits))
+}
+
+/// Narrows an `f32` to IEEE-754 `f16` using round-to-nearest-even.
+#[must_use]
+pub const fn f32_to_f16(val: f32) -> u16 {
+    f32_to_f16_rn(val.to_bits())
+}
+
+/// Widens a `bf16` bit pattern to `f32`.
+#[must_use]
+pub const fn bf16_to_f32(bits: u16) -> f32 {
+    f32::from_bits(bf16_to_f32_bits(bits))
+}
+
+/// Narrows an `f32` to `bf16` using round-to-nearest-even.
+#[must_use]
+pub const fn f32_to_bf16(val: f32) -> u16 {
+    f32_to_bf16_rn(val.to_bits())
 }
 
 /// Extracts raw PTX text from either plain PTX bytes (possibly NUL-terminated)
@@ -1166,5 +1328,61 @@ mod tests {
 
         let extracted = extract_ptx_from_image(&buf).unwrap();
         assert!(extracted.contains(".entry k()"));
+    }
+
+    #[test]
+    fn fp16_bf16_conversions_and_shared_bounds() {
+        assert_eq!(PtxType::parse(".f16"), Some(PtxType::F16));
+        assert_eq!(PtxType::parse(".bf16"), Some(PtxType::BF16));
+        assert!(PtxType::F16.is_float() && PtxType::F16.is_16bit_float());
+        assert!(PtxType::BF16.is_float() && PtxType::BF16.is_16bit_float());
+        assert_eq!(PtxType::F16.byte_size(), 2);
+        assert_eq!(PtxType::BF16.byte_size(), 2);
+
+        // Signed zeroes, exact values, infinities, NaNs.
+        for &v in &[
+            0.0_f32,
+            -0.0,
+            1.0,
+            -2.5,
+            0.5,
+            65504.0,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+        ] {
+            let h = f32_to_f16(v);
+            assert_eq!(
+                f16_to_f32(h).to_bits(),
+                v.to_bits(),
+                "f16 roundtrip for {v}"
+            );
+            let b = f32_to_bf16(v);
+            if v == 65504.0 {
+                // 65504.0 has 10 mantissa bits; rounds to nearest even (65536.0) in 7-bit bf16.
+                assert_eq!(bf16_to_f32(b), 65536.0);
+            } else {
+                assert_eq!(
+                    bf16_to_f32(b).to_bits(),
+                    v.to_bits(),
+                    "bf16 roundtrip for {v}"
+                );
+            }
+        }
+        // Smallest positive f16 subnormal (2^-24).
+        let sub_bits = 0x0001u16;
+        let sub_f32 = f16_to_f32(sub_bits);
+        assert_eq!(f32_to_f16(sub_f32), sub_bits);
+        // NaN preservation (never becomes finite or zero).
+        let qnan_h = f32_to_f16(f32::NAN);
+        assert!(f16_to_f32(qnan_h).is_nan());
+        let qnan_b = f32_to_bf16(f32::NAN);
+        assert!(bf16_to_f32(qnan_b).is_nan());
+        // Overflow rounds to infinity.
+        assert!(f16_to_f32(f32_to_f16(1.0e20)).is_infinite());
+
+        assert!(is_shared_offset_in_bounds(0, 256, 256));
+        assert!(!is_shared_offset_in_bounds(252, 8, 256));
+        assert!(!is_shared_offset_in_bounds(u32::MAX, 4, MAX_SHARED_BYTES));
+        assert!(!is_shared_offset_in_bounds(0, 4, MAX_SHARED_BYTES + 4));
     }
 }
