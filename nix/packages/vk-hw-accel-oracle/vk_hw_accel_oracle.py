@@ -181,11 +181,20 @@ def run_oracle(
     return all_ok, report
 
 
-def discover_icds() -> list[str]:
-    icd_dir = Path("/run/opengl-driver/share/vulkan/icd.d")
-    if not icd_dir.is_dir():
+DEFAULT_ICD_DIR = Path("/run/opengl-driver/share/vulkan/icd.d")
+
+
+def discover_icds(icd_dir: str | Path | None = None) -> list[str]:
+    """Discover Vulkan ICD manifests from ``ELYSIAN_VULKAN_ICD_DIR`` or default dir.
+
+    Preserves multi-vendor enumeration (NVIDIA, AMD RADV, Lavapipe) without
+    mutating global ``VK_ICD_FILENAMES``.
+    """
+    raw_dir = icd_dir if icd_dir is not None else os.environ.get("ELYSIAN_VULKAN_ICD_DIR")
+    target = Path(raw_dir) if raw_dir else DEFAULT_ICD_DIR
+    if not target.is_dir():
         return []
-    return sorted(str(p) for p in icd_dir.glob("*.json"))
+    return sorted(str(p) for p in target.glob("*.json"))
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -1,0 +1,6 @@
+[[entry]]
+proof = "formal/verus/cuda_ml_abi_invariants.rs"
+targets = ["crates/elysian-cuda-ml-abi/src/boundary.rs"]
+symbols = ["ElysianAbiStatus", "validate_ptr_range", "library_soname_cstr", "AbiCallLedger", "abi_ledger_step"]
+constants = { ABI_LIBRARY_COUNT = 8, MAX_ABI_ELEMENTS = 16777216, MAX_ABI_PTR_BYTES = 134217728, ABI_LEDGER_BITS = 20, ABI_LEDGER_MAX = 1048575, ABI_FINALIZED_SHIFT = 63 }
+binding = "model-bound"
