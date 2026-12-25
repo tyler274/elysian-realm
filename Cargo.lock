@@ -633,6 +633,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-acp-agent"
+version = "0.1.0"
+dependencies = [
+ "elysian-agent-guardrails",
+ "elysian-llm-router",
+ "loom",
+]
+
+[[package]]
 name = "elysian-agent-guardrails"
 version = "0.1.0-alpha.1"
 dependencies = [
