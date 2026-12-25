@@ -16,8 +16,11 @@ readme = "README.md"
 name = "elysian-vodka-check"
 path = "src/main.rs"
 
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
 
 [lints.clippy]
 all = "warn"

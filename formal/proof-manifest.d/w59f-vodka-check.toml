@@ -1,0 +1,10 @@
+# Drop-in proof manifest entry for Wave 59 Track 59F (DAB-805):
+# VODKA 0.9.2 GUI launch contract, SDL3 3.4.20 runtime checks,
+# frame-pacing jitter budget validator, and mod-profile switch latch.
+
+[[entry]]
+proof = "formal/verus/vodka_check_gui_invariants.rs"
+targets = ["crates/elysian-vodka-check/src/gui_launch.rs"]
+symbols = ["version_at_least", "evaluate_gui_launch_mask", "evaluate_sdl3_mask", "evaluate_frame_pacing_summary", "pack_latch"]
+constants = { BPS_DENOMINATOR = 10000, SDL3_MIN_MAJOR = 3, SDL3_MIN_MINOR = 4, SDL3_MIN_PATCH = 20, VODKA_MIN_MAJOR = 0, VODKA_MIN_MINOR = 9, VODKA_MIN_PATCH = 2 }
+binding = "model-bound"
