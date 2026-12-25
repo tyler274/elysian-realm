@@ -45,7 +45,7 @@ for the interactive LiveUSB installer TUI).
 
 ## Companion Book & Papers
 
-- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-26 on `main`, with `ch27`-`ch28` in progress for CUDA-over-Vulkan, ZFS agent sandboxes, and Purple-Team / malicious-hardware notes under `DAB-586`/`DAB-1212`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
+- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-28 and 30-32 plus the [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](docs/book/src/benchmarks-w68-73.md) on `main`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
 - **Companion arXiv-ready paper drafts (P1–P8)**: [`docs/papers/`](docs/papers/)
 
 ## CLI Overview
@@ -131,18 +131,16 @@ nix run .#elysian-examples-full-stack-e2e -- --results /tmp/w49a-results
 - **`selfhost-fixpoint`** (`nix/packages/selfhost-fixpoint/`): compares stage1 (host-built), stage2 (built offline inside `Elysia`), and stage3 `selfhostCore` digests (with optional `diffoscope` JSON reports). Reports an honest `xfail` naming the blocking ladder step until `nix_build_sandboxed` passes.
 - Companion chapter: [`docs/book/src/ch25-elyos-toolchain-and-selfhosting.md`](docs/book/src/ch25-elyos-toolchain-and-selfhosting.md).
 
-### Recent Wave 53-67 Status & Measured Benchmarks
+### Recent Wave 53-74 Status & Measured Benchmarks
 
-**Recently merged on `main`:**
+**Merged on `main` (Waves 53-74; all 39 `elysian-realm` PRs landed):**
 
 - Pure-safe `elysian-bench-suite` regression ratchet (`#205`, `DAB-1037`), M18 E2E deploy oracle (`#204`, `DAB-1061`), live `vulkan-hw` CI (`#203`, `DAB-1133`), PyTorch/Triton/ONNX/first-party GPU conformance (`#194`, `#196`, `#197`, `#201`), `elygit` TAP 13/14 harness (`#200`, `DAB-1054`), declarative `zed-elyos` (`#199`, `DAB-1060`), and Whispersync book reader/renderer (`#193`, `#198`).
-
-**Open Wave 66-68 PRs (in review / not yet merged on `main`):**
-
-- **Self-hosting & ElyLD coverage (`#208`, `DAB-1151`, open):** Live Cyrene KVM ladder **`0/9 -> 1/9`** (`cc_hello` passing, zero `syscall nr=275`); `selfhost-core` ElyLD coverage **`86.991% -> 87.876%`** (`non_elyld`: `131 -> 125`).
-- **CUDA-over-Vulkan 3-ICD perf & ER-1/ER-2 hardening (`#206`, `DAB-1150`, open):** AMD RADV `gemm_512` `6.437 ms -> 2.108 ms` (**`3.05x`**, `hw_gpu_cross_vendor`), `gemm_512` A/B **`2.78x`**; Mesa Lavapipe `gemm_256` A/B `3.974 ms -> 1.668 ms` (**`2.38x`**); `desc_update_skips` **`58/64` (`90.6%`)** on RTX 4090 and AMD RADV; growable descriptor pools + overflow-free GEMM tile math + fail-closed `VUID-00340`/`VUID-00341` buffer-range checks.
-- **Purple-Team `PT-4` parser hardening (`#207`, `DAB-1163`, open):** Delimiter/sanitizer ordering (`CWE-180`), protocol v2/SSH injection checks (`CWE-93`/`CWE-88`), route base smuggling, submodule/bundle checks, and `elygit` index/symref/symlink bounds.
-- **`[M22]` ZFS agent sandboxes (`#209`-`#212`, open):** `elysian-oci-oracle` 8-vector audit harness (`#209`), `elysian-agent-sandbox` (`#210`), `elysian-token-broker` (`#211`), and `elysian-fields` sandbox profiles (`#212`).
+- **Self-hosting & ElyLD coverage (`#208`, `DAB-1151`):** Live Cyrene KVM ladder **`0/9 -> 1/9`** (`cc_hello` passing, zero `syscall nr=275`); `selfhost-core` ElyLD coverage **`86.991% -> 87.876%`** (`non_elyld`: `131 -> 125`).
+- **CUDA-over-Vulkan 3-ICD perf & ER-1/ER-2 hardening (`#206`, `DAB-1150`):** AMD RADV `gemm_512` `6.437 ms -> 2.108 ms` (**`3.05x`**, `hw_gpu_cross_vendor`), `gemm_512` A/B **`2.78x`**; Mesa Lavapipe `gemm_256` A/B `3.974 ms -> 1.668 ms` (**`2.38x`**); `desc_update_skips` **`58/64` (`90.6%`)** on RTX 4090 and AMD RADV; growable descriptor pools + overflow-free GEMM tile math + fail-closed `VUID-00340`/`VUID-00341` buffer-range checks.
+- **Purple-Team `PT-4` parser hardening (`#207`, `DAB-1163`):** Delimiter/sanitizer ordering (`CWE-180`), protocol v2/SSH injection checks (`CWE-93`/`CWE-88`), route base smuggling, submodule/bundle checks, and `elygit` index/symref/symlink bounds.
+- **`[M22]` ZFS agent sandboxes & runtime tooling (`#209`-`#213`, `#229`, `#235`, `#239`):** `elysian-oci-oracle` (`#209`), `elysian-agent-sandbox` (`#210`), `elysian-token-broker` (`#211`), `elysian-fields` sandbox profiles (`#212`), read-only dogfood harness (`#213`), libc oracle (`#229`), `elysian-cri-runtime` (`#235`), and `elysian-companion-oracle` (`#239`).
+- **Book, proof ratchet, CI routing, and default bootloader (`#226`, `#228`, `#232`, `#238`, `#241`, `#243`, `#244`):** Ecosystem matrix (`#226`), proof-narration coverage (`#228`), 16-stage redeploy playbook (`#232`), proof-ratchet CLI (`#238`), Chapter 31 + Zen 5 benchmarks + proof-URI checks (`#241`), `ubuntu-latest` non-KVM CI routing (`#243`), and `PhiLia093` default bootloader (`#244`, `DAB-1337`).
 
 ## Migrated Nix Definitions
 
@@ -168,7 +166,7 @@ cargo publish --dry-run
 
 ![Elysian Realm end-to-end boot-to-desktop showcase poster](assets/demos/elysian-desktop-showcase-poster.png)
 
-Real, unmocked QEMU/KVM end-to-end boot-to-desktop capture (`1280x800`, `99.9s`, with continuous guest `ich9-intel-hda` audio: `-20.6 dB` mean / `-9.1 dB` max during playback; manifest at [`assets/demos/elysian-desktop-showcase-manifest.json`](assets/demos/elysian-desktop-showcase-manifest.json)):
+Real, unmocked QEMU/KVM end-to-end boot-to-desktop capture (`1280x800`, `99.917s`, `399` frames / `144` unique / `152` transitions, with `ich9-intel-hda` guest audio: `44.1 kHz` stereo, `21.664s` active capture, `-20.52 dBFS` RMS, `51/87` active windows; manifest at [`assets/demos/elysian-desktop-showcase-manifest.json`](assets/demos/elysian-desktop-showcase-manifest.json)):
 
 - **Scene 1 (Boot to Desktop):** `PhiLia093` UEFI Secure Boot -> OpenZFS `rpool` -> SDDM -> KDE Plasma 6 Wayland.
 - **Scene 2 (Video Playback):** `mpv 0.42.0` playing video inside the desktop.
