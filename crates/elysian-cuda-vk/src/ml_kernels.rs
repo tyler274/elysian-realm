@@ -71,13 +71,12 @@ pub const ML_KERNELS_PTX: &str = r#"
     // acc = 0.0, t = 0
     mov.f32 %f2, 0f00000000;
     mov.u32 %r10, 0;
-    // num_tiles = (k_dim + 7) >> 3
-    add.u32 %r11, %r9, 7;
-    shr.u32 %r11, %r11, 3;
-
-    // Guard for empty K
-    setp.eq.u32 %p0, %r11, 0;
+    // Overflow-free num_tiles = (k_dim == 0) ? 0 : ((k_dim - 1) >> 3) + 1
+    setp.eq.u32 %p0, %r9, 0;
     @%p0 bra WRITE_OUT;
+    sub.u32 %r11, %r9, 1;
+    shr.u32 %r11, %r11, 3;
+    add.u32 %r11, %r11, 1;
 
 TILE_LOOP:
     // Load A[row, t*8 + tid.x] into tile_ab[tid_flat]
@@ -266,10 +265,12 @@ DONE:
 
     mov.f32 %f2, 0f00000000;
     mov.u32 %r10, 0;
-    add.u32 %r11, %r9, 7;
-    shr.u32 %r11, %r11, 3;
-    setp.eq.u32 %p0, %r11, 0;
+    // Overflow-free num_tiles = (k_dim == 0) ? 0 : ((k_dim - 1) >> 3) + 1
+    setp.eq.u32 %p0, %r9, 0;
     @%p0 bra WRITE_OUT;
+    sub.u32 %r11, %r9, 1;
+    shr.u32 %r11, %r11, 3;
+    add.u32 %r11, %r11, 1;
 
 TILE_LOOP:
     mad.lo.u32 %r12, %r10, 8, %r0;
@@ -1268,10 +1269,12 @@ DONE:
     mov.f32 %f5, 0f00000000;
 
     mov.u32 %r20, 0;
-    add.u32 %r21, %r19, 7;
-    shr.u32 %r21, %r21, 3;
-    setp.eq.u32 %p0, %r21, 0;
+    // Overflow-free num_tiles = (k_dim == 0) ? 0 : ((k_dim - 1) >> 3) + 1
+    setp.eq.u32 %p0, %r19, 0;
     @%p0 bra WRITE_OUT;
+    sub.u32 %r21, %r19, 1;
+    shr.u32 %r21, %r21, 3;
+    add.u32 %r21, %r21, 1;
 
 TILE_LOOP:
     // Load A[row_base + a_row, t*8 + a_k] -> tile_ab[tid_flat]
