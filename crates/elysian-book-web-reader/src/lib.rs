@@ -120,6 +120,11 @@ mod tests {
         assert!(is_valid_route_base(WEB_READER_ROUTE_BASE));
         assert!(!is_valid_route_base("/elysian/../etc"));
         assert!(!is_valid_route_base("//evil"));
+        assert!(!is_valid_route_base("/elysian?admin=1"));
+        assert!(!is_valid_route_base("/elysian#frag"));
+        assert!(!is_valid_route_base("/elysian/%2e%2e/etc"));
+        assert!(!is_valid_route_base("/elysian/%2Fetc"));
+        assert!(!is_valid_route_base("/elysian/%5cetc"));
 
         // Non-compliant contrast must fail closed.
         let low_contrast = AccessibilityConfig {
