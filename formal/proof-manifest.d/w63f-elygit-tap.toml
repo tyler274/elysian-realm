@@ -1,0 +1,18 @@
+# Drop-in proof manifest entry for DAB-1054 and DAB-1049 (elygit-tap-harness).
+
+[[entry]]
+proof = "formal/verus/elygit_tap_invariants.rs"
+targets = [
+  "crates/elygit-tap-harness/src/tap.rs",
+  "crates/elygit-tap-harness/src/catalog.rs",
+  "crates/elygit-tap-harness/src/cutover.rs",
+]
+symbols = [
+  "AtomicCutoverLedger",
+  "compute_pass_rate_bps",
+  "cutover_allowed_scalar",
+  "evaluate_cutover",
+  "ratchet_step_allowed",
+]
+constants = { BPS_SCALE = 10000 }
+binding = "model-bound"
