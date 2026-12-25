@@ -970,7 +970,7 @@ impl AtomicProfileSwitchLatch {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(loom)))]
 mod tests {
     use super::*;
     use crate::sha256_bytes;
