@@ -1,0 +1,160 @@
+name: CUDA-over-Vulkan Compatibility Matrix E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "43 5 * * *"
+  pull_request:
+    paths:
+      - "crates/elysian-cuda-vk/**"
+      - "crates/elysian-cuda-vk-core/**"
+      - "nix/packages/cuda-vk-compat-e2e/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/cuda-vk-compat-e2e.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NIXPKGS_ALLOW_UNFREE: "1"
+
+jobs:
+  compat-matrix-pr:
+    name: Unmodified nvcc matrix (12.9 + 13.5, Lavapipe)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free runner disk space for CUDA toolkits and Nix closure
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: DeterminateSystems/magic-nix-cache-action@v9
+      - name: Install Mesa Lavapipe (fail loudly if unavailable)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers vulkan-tools
+          LVP_ICD="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n1 || true)"
+          if [[ -z "$LVP_ICD" ]]; then
+            echo "ERROR: Mesa Lavapipe ICD (lvp_icd*.json) not found; refusing to skip" >&2
+            ls -la /usr/share/vulkan/icd.d/ >&2 || true
+            exit 1
+          fi
+          echo "VK_ICD_FILENAMES=$LVP_ICD" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=$LVP_ICD" >> "$GITHUB_ENV"
+      - name: Run Python unit tests for compat runner and ratchet
+        run: |
+          python3 -W error -B -m unittest discover -s nix/packages/cuda-vk-compat-e2e -p 'test_*.py' -v
+      - name: Build elysian-cuda-vk shim and 12.9 + 13.5 nvcc corpora
+        run: |
+          nix build --impure .#elysian-cuda-vk -o result-shim
+          nix build --impure .#cuda-vk-compat-corpus-12-9 -o result-12-9
+          nix build --impure .#cuda-vk-compat-corpus-13-5 -o result-13-5
+      - name: Execute unmodified binaries and enforce shrink-only xfail ratchet
+        run: |
+          mkdir -p results
+          python3 -B nix/packages/cuda-vk-compat-e2e/run_compat.py \
+            --lib-dir result-shim/lib \
+            --corpus 12.9=result-12-9 \
+            --corpus 13.5=result-13-5 \
+            --out results/observed-pr.json \
+            --ratchet nix/packages/cuda-vk-compat-e2e/cuda-compat-matrix.json \
+            --subset
+      - name: Upload compat matrix results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuda-vk-compat-pr-results
+          path: results/
+          if-no-files-found: warn
+
+  compat-matrix-nightly:
+    name: Full nvcc matrix (11.8/12.6/12.9/13.0/13.5) + real-world probes
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free runner disk space for full CUDA toolkit matrix
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h
+      - uses: DeterminateSystems/nix-installer-action@v16
+      - uses: DeterminateSystems/magic-nix-cache-action@v9
+      - name: Install Mesa Lavapipe (fail loudly if unavailable)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers vulkan-tools
+          LVP_ICD="$(ls /usr/share/vulkan/icd.d/lvp_icd*.json 2>/dev/null | head -n1 || true)"
+          if [[ -z "$LVP_ICD" ]]; then
+            echo "ERROR: Mesa Lavapipe ICD (lvp_icd*.json) not found; refusing to skip" >&2
+            ls -la /usr/share/vulkan/icd.d/ >&2 || true
+            exit 1
+          fi
+          echo "VK_ICD_FILENAMES=$LVP_ICD" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=$LVP_ICD" >> "$GITHUB_ENV"
+      - name: Run Python unit tests for compat runner and ratchet
+        run: |
+          python3 -W error -B -m unittest discover -s nix/packages/cuda-vk-compat-e2e -p 'test_*.py' -v
+      - name: Build elysian-cuda-vk shim and full nvcc toolkit matrix
+        run: |
+          nix build --impure .#elysian-cuda-vk -o result-shim
+          for tk in 11-8 12-6 12-9 13-0 13-5; do
+            echo "Building cuda-vk-compat-corpus-${tk}"
+            nix build --impure ".#cuda-vk-compat-corpus-${tk}" -o "result-${tk}"
+          done
+      - name: Execute full matrix and enforce shrink-only xfail ratchet
+        run: |
+          mkdir -p results
+          python3 -B nix/packages/cuda-vk-compat-e2e/run_compat.py \
+            --lib-dir result-shim/lib \
+            --corpus 11.8=result-11-8 \
+            --corpus 12.6=result-12-6 \
+            --corpus 12.9=result-12-9 \
+            --corpus 13.0=result-13-0 \
+            --corpus 13.5=result-13-5 \
+            --out results/observed-nightly.json \
+            --ratchet nix/packages/cuda-vk-compat-e2e/cuda-compat-matrix.json
+      - name: Real-world probe - llama.cpp (cudaSupport) + PyTorch CUDA 12.x/13.x wheel
+        run: |
+          mkdir -p results
+          # Build llama.cpp with cudaSupport from nixpkgs pin (best effort recorded as honest xfail on gap).
+          nix build --impure --expr '
+            let
+              f = builtins.getFlake (toString ./.);
+              np = f.inputs.nixpkgs;
+              pkgs = import np { system = "x86_64-linux"; config.allowUnfree = true; };
+            in pkgs.llama-cpp.override { cudaSupport = true; }
+          ' -o result-llama || true
+          python3 -m venv .venv-torch12
+          .venv-torch12/bin/pip install --quiet --no-cache-dir \
+            --index-url https://download.pytorch.org/whl/cu126 \
+            "torch==2.6.0+cu126" || true
+          LLAMA_BIN="result-llama/bin/llama-cli"
+          python3 -B nix/packages/cuda-vk-compat-e2e/real_world_probe.py \
+            --lib-dir result-shim/lib \
+            --llama-bin "$LLAMA_BIN" \
+            --pytorch-python .venv-torch12/bin/python \
+            --out results/real-world-cu126.json
+          python3 -m venv .venv-torch13
+          .venv-torch13/bin/pip install --quiet --no-cache-dir \
+            --index-url https://download.pytorch.org/whl/cu130 \
+            "torch==2.9.0+cu130" || true
+          python3 -B nix/packages/cuda-vk-compat-e2e/real_world_probe.py \
+            --lib-dir result-shim/lib \
+            --pytorch-python .venv-torch13/bin/python \
+            --out results/real-world-cu130.json
+      - name: Upload nightly compat matrix and real-world probe results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuda-vk-compat-nightly-results
+          path: results/
+          if-no-files-found: warn
