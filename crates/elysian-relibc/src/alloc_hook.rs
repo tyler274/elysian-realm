@@ -188,6 +188,7 @@ pub const fn calloc_layout(
 }
 
 /// Checked alignment rounding (`None` on overflow or non-power-of-2 `align`).
+#[inline]
 #[must_use]
 pub const fn align_up_checked(value: usize, align: usize) -> Option<usize> {
     if align == 0 || !align.is_power_of_two() {
@@ -523,10 +524,10 @@ impl<B: ElyMallocHooks, const Q: usize> RelibcAllocator<B, Q> {
             self.backend.dealloc(evicted)?;
             self.stats.quarantined_bytes =
                 self.stats.quarantined_bytes.saturating_sub(evicted.size);
-            self.q_head = (self.q_head + 1) % Q;
+            self.q_head = ring_inc(self.q_head, Q);
             self.q_len -= 1;
         }
-        let insert_idx = (self.q_head + self.q_len) % Q;
+        let insert_idx = ring_add(self.q_head, self.q_len, Q);
         self.quarantine[insert_idx] = Some(handle);
         self.q_len += 1;
         self.stats.free_calls += 1;
@@ -548,7 +549,7 @@ impl<B: ElyMallocHooks, const Q: usize> RelibcAllocator<B, Q> {
             };
             self.backend.dealloc(h)?;
             self.stats.quarantined_bytes = self.stats.quarantined_bytes.saturating_sub(h.size);
-            self.q_head = (self.q_head + 1) % Q;
+            self.q_head = ring_inc(self.q_head, Q);
             self.q_len -= 1;
             drained += 1;
         }
@@ -556,9 +557,9 @@ impl<B: ElyMallocHooks, const Q: usize> RelibcAllocator<B, Q> {
     }
 
     fn is_quarantined(&self, handle: AllocHandle) -> bool {
+        let mut idx = self.q_head;
         let mut i = 0usize;
         while i < self.q_len {
-            let idx = (self.q_head + i) % Q;
             if let Some(q) = self.quarantine[idx]
                 && q.slot == handle.slot
                 && q.offset == handle.offset
@@ -566,6 +567,7 @@ impl<B: ElyMallocHooks, const Q: usize> RelibcAllocator<B, Q> {
             {
                 return true;
             }
+            idx = ring_inc(idx, Q);
             i += 1;
         }
         false
@@ -585,12 +587,22 @@ impl<B: ElyMallocHooks, const Q: usize> RelibcAllocator<B, Q> {
     }
 }
 
+#[inline]
+pub(crate) const fn ring_inc(idx: usize, cap: usize) -> usize {
+    let next = idx + 1;
+    if next == cap { 0 } else { next }
+}
+
+#[inline]
+pub(crate) const fn ring_add(base: usize, offset: usize, cap: usize) -> usize {
+    let sum = base + offset;
+    if sum >= cap { sum - cap } else { sum }
+}
+
 /// Zero-wipes a slice in `#![no_std]` safe Rust with an optimization barrier
 /// so compilers cannot elide clearing before `ElyMalloc` block release/reuse.
 pub fn zero_wipe_bytes(buf: &mut [u8]) {
-    for b in buf.iter_mut() {
-        *b = 0;
-    }
+    buf.fill(0);
     core::hint::black_box(buf);
 }
 

@@ -58,6 +58,7 @@ pub enum FutexOp {
 }
 
 /// Validates raw Linux `futex(2)` `op` word, rejecting unknown flags/commands.
+#[inline]
 pub const fn decode_futex_op(raw_op: u32) -> Result<FutexOp, i32> {
     let cmd = raw_op & FUTEX_CMD_MASK;
     let private = (raw_op & FUTEX_PRIVATE_FLAG) != 0;
@@ -70,6 +71,7 @@ pub const fn decode_futex_op(raw_op: u32) -> Result<FutexOp, i32> {
 }
 
 /// Validates that `clone_flags` satisfies Linux `pthread_create` invariants.
+#[inline]
 pub const fn validate_pthread_clone_flags(clone_flags: u64) -> Result<(), i32> {
     if (clone_flags & PTHREAD_CLONE_REQUIRED) != PTHREAD_CLONE_REQUIRED {
         return Err(errno::EINVAL);

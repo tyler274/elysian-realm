@@ -106,3 +106,32 @@ fn kani_v74_mmap_prot_enforces_wx_and_known_bits() {
         }
     }
 }
+
+#[kani::proof]
+fn kani_verify_symbol_contract_single_pass_exact() {
+    assert_eq!(
+        crate::abi::verify_symbol_contract(&crate::abi::REQUIRED_RELIBC_SYMBOLS),
+        Ok(())
+    );
+    let err = crate::abi::verify_symbol_contract(&["_start"]).unwrap_err();
+    assert_eq!(err.index, 1);
+    assert_eq!(err.symbol, "__errno_location");
+}
+
+#[kani::proof]
+fn kani_ring_wrap_matches_mod() {
+    let cap: usize = kani::any();
+    if cap == 0 || cap > 64 {
+        return;
+    }
+    let base: usize = kani::any();
+    let offset: usize = kani::any();
+    if base >= cap || offset >= cap {
+        return;
+    }
+    assert_eq!(crate::alloc_hook::ring_inc(base, cap), (base + 1) % cap);
+    assert_eq!(
+        crate::alloc_hook::ring_add(base, offset, cap),
+        (base + offset) % cap
+    );
+}

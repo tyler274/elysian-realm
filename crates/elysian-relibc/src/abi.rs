@@ -196,6 +196,7 @@ pub const PROT_VALID_MASK: u32 = PROT_READ | PROT_WRITE | PROT_EXEC;
 /// Validates `mmap`/`mprotect` protection bits, enforcing strict W^X (denying
 /// simultaneous `PROT_WRITE | PROT_EXEC` with `EPERM`) and rejecting unknown bits
 /// with `EINVAL`.
+#[inline]
 pub const fn validate_v74_mmap_prot(prot: u32) -> Result<u32, i32> {
     if (prot & !PROT_VALID_MASK) != 0 {
         return Err(errno::EINVAL);
@@ -231,6 +232,7 @@ impl SyscallFrame {
 /// Exactly matches the Linux ABI rule: values in `-4095..=-1` represent
 /// `-errno`; every other bit pattern (including valid high user addresses like
 /// `mmap` returns above `2^63` or `-4096`) is returned verbatim as `Ok`.
+#[inline]
 pub const fn decode_syscall_ret(raw: isize) -> Result<usize, i32> {
     if raw >= -LINUX_MAX_ERRNO && raw < 0 {
         Err((-raw) as i32)
@@ -290,14 +292,75 @@ pub struct MissingSymbolError {
     pub symbol: &'static str,
 }
 
-/// Verifies that `exported` contains every symbol in [`REQUIRED_RELIBC_SYMBOLS`].
+const ALL_REQUIRED_SYMBOLS_MASK: u32 = (1u32 << REQUIRED_RELIBC_SYMBOLS.len()) - 1;
+
+/// Maps an exported symbol name to its bit in [`REQUIRED_RELIBC_SYMBOLS`].
+#[inline]
+fn required_symbol_bit(sym: &str) -> u32 {
+    match sym.len() {
+        4 => match sym {
+            "read" => 1 << 3,
+            "mmap" => 1 << 8,
+            _ => 0,
+        },
+        5 => match sym {
+            "write" => 1 << 4,
+            "lseek" => 1 << 5,
+            "fstat" => 1 << 6,
+            "close" => 1 << 7,
+            "clone" => 1 << 15,
+            "futex" => 1 << 16,
+            _ => 0,
+        },
+        6 => match sym {
+            "_start" => 1 << 0,
+            "openat" => 1 << 2,
+            "munmap" => 1 << 9,
+            _ => 0,
+        },
+        7 => match sym {
+            "madvise" => 1 << 11,
+            _ => 0,
+        },
+        8 => match sym {
+            "mprotect" => 1 << 10,
+            _ => 0,
+        },
+        9 => match sym {
+            "sigaction" => 1 << 13,
+            _ => 0,
+        },
+        11 => match sym {
+            "sigprocmask" => 1 << 14,
+            _ => 0,
+        },
+        13 => match sym {
+            "clock_gettime" => 1 << 12,
+            _ => 0,
+        },
+        16 => match sym {
+            "__errno_location" => 1 << 1,
+            _ => 0,
+        },
+        _ => 0,
+    }
+}
+
+/// Verifies that `exported` contains every symbol in [`REQUIRED_RELIBC_SYMBOLS`]
+/// in a single pass with early exit once all required bits are observed.
 pub fn verify_symbol_contract(exported: &[&str]) -> Result<(), MissingSymbolError> {
-    for (index, &req) in REQUIRED_RELIBC_SYMBOLS.iter().enumerate() {
-        if !exported.contains(&req) {
-            return Err(MissingSymbolError { index, symbol: req });
+    let mut seen = 0u32;
+    for &sym in exported {
+        seen |= required_symbol_bit(sym);
+        if seen == ALL_REQUIRED_SYMBOLS_MASK {
+            return Ok(());
         }
     }
-    Ok(())
+    let index = (!seen).trailing_zeros() as usize;
+    Err(MissingSymbolError {
+        index,
+        symbol: REQUIRED_RELIBC_SYMBOLS[index],
+    })
 }
 
 #[cfg(test)]
@@ -321,6 +384,27 @@ mod tests {
         assert_eq!(decode_syscall_ret(-4096), Ok((-4096isize) as usize));
         assert_eq!(verify_symbol_contract(&REQUIRED_RELIBC_SYMBOLS), Ok(()));
         assert!(verify_symbol_contract(&["_start"]).is_err());
+        assert_eq!(
+            verify_symbol_contract(&["_start"]),
+            Err(MissingSymbolError {
+                index: 1,
+                symbol: "__errno_location",
+            })
+        );
+        // Verify bitmask lookup agrees with REQUIRED_RELIBC_SYMBOLS index order
+        // and every single-symbol omission reports the exact lowest missing index.
+        for (i, &sym) in REQUIRED_RELIBC_SYMBOLS.iter().enumerate() {
+            assert_eq!(required_symbol_bit(sym), 1u32 << i);
+            let mut syms = REQUIRED_RELIBC_SYMBOLS;
+            syms[i] = "unrelated_symbol";
+            assert_eq!(
+                verify_symbol_contract(&syms),
+                Err(MissingSymbolError {
+                    index: i,
+                    symbol: sym,
+                })
+            );
+        }
 
         // Linux v7.4 unified syscall numbers (424..=447).
         assert_eq!(Linux74SysNr::IoUringSetup.number(SyscallArch::X86_64), 425);
