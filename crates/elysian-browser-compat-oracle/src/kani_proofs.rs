@@ -6,7 +6,15 @@ use crate::macos_macho::{
     DarwinBrowserCapabilities, MAX_MACHO_NCMDS, MachoArch, arch_compatible,
     is_macos_browser_usable, macho_cmds_in_bounds,
 };
+use crate::sandbox_jit::{
+    BrowserFamily, ProcessRole, SandboxError, SandboxJitPolicy, validate_sandbox_jit_policy,
+};
+use crate::wayland_cdp::{
+    CdpSessionPolicy, DmabufFrameDescriptor, MMIO_POISON_64, WaylandCdpError, validate_cdp_session,
+    validate_dmabuf_frame,
+};
 use crate::windows_pe::{WineDxvkCapabilities, is_windows_browser_usable, section_range_in_bounds};
+use crate::zswap_pressure::{MAX_ZSWAP_RATIO_BPS, used_ratio_bps};
 
 #[kani::proof]
 fn proof_pe_section_range_no_overflow() {
@@ -98,4 +106,95 @@ fn proof_gpu_ipc_message_gate_fail_closed() {
     } else {
         assert!(!sandbox || revoked || payload == 0 || payload > MAX_GPU_IPC_BYTES);
     }
+}
+
+#[kani::proof]
+fn kani_sandbox_jit_wx_and_electron_fail_closed() {
+    let family = match kani::any::<u8>() % 3 {
+        0 => BrowserFamily::Chromium,
+        1 => BrowserFamily::Firefox,
+        _ => BrowserFamily::Electron,
+    };
+    let role = match kani::any::<u8>() % 5 {
+        0 => ProcessRole::BrowserMain,
+        1 => ProcessRole::Renderer,
+        2 => ProcessRole::Gpu,
+        3 => ProcessRole::Network,
+        _ => ProcessRole::Utility,
+    };
+    let policy = SandboxJitPolicy {
+        family,
+        role,
+        seccomp_enforced: kani::any(),
+        capsicum_enforced: kani::any(),
+        landlock_enforced: kani::any(),
+        userns_isolated: kani::any(),
+        strict_wx_jit: kani::any(),
+        jit_rw_active: kani::any(),
+        jit_rx_active: kani::any(),
+        node_integration_enabled: kani::any(),
+        context_isolation_enabled: kani::any(),
+        sandbox_flag_enabled: kani::any(),
+    };
+    let res = validate_sandbox_jit_policy(policy);
+    if !policy.strict_wx_jit || (policy.jit_rw_active && policy.jit_rx_active) {
+        assert_eq!(res, Err(SandboxError::JitWxViolation));
+    } else if res.is_ok() {
+        if !matches!(policy.role, ProcessRole::BrowserMain) {
+            assert!(
+                policy.seccomp_enforced
+                    && policy.capsicum_enforced
+                    && policy.landlock_enforced
+                    && policy.userns_isolated
+            );
+        }
+        if matches!(policy.family, BrowserFamily::Electron)
+            && matches!(policy.role, ProcessRole::Renderer)
+        {
+            assert!(!policy.node_integration_enabled);
+            assert!(policy.context_isolation_enabled);
+            assert!(policy.sandbox_flag_enabled);
+        }
+    }
+}
+
+#[kani::proof]
+fn kani_dmabuf_poison_and_cdp_isolation_fail_closed() {
+    let desc = DmabufFrameDescriptor {
+        width: kani::any(),
+        height: kani::any(),
+        bytes_per_pixel: kani::any(),
+        stride_bytes: kani::any(),
+        total_bytes: kani::any(),
+        fence_handle: kani::any(),
+        target_fps: kani::any(),
+        frame_delta_us: kani::any(),
+    };
+    let d_res = validate_dmabuf_frame(desc);
+    if desc.fence_handle == 0 || desc.fence_handle == MMIO_POISON_64 {
+        assert_eq!(d_res, Err(WaylandCdpError::FencePoison));
+    }
+    let cdp = CdpSessionPolicy {
+        loopback_only: kani::any(),
+        auth_token_present: kani::any(),
+        wildcard_origin_allowed: kani::any(),
+        hitl_input_granted: kani::any(),
+        input_injection_requested: kani::any(),
+        frame_origin_verified: kani::any(),
+    };
+    let c_res = validate_cdp_session(cdp);
+    if c_res.is_ok() {
+        assert!(cdp.loopback_only && cdp.auth_token_present && !cdp.wildcard_origin_allowed);
+        if cdp.input_injection_requested {
+            assert!(cdp.hitl_input_granted && cdp.frame_origin_verified);
+        }
+    }
+}
+
+#[kani::proof]
+fn kani_zswap_used_ratio_bounded_no_overflow() {
+    let used: u64 = kani::any();
+    let total: u64 = kani::any();
+    let bps = used_ratio_bps(used, total);
+    assert!(bps <= MAX_ZSWAP_RATIO_BPS);
 }
