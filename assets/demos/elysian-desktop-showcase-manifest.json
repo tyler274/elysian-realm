@@ -1,0 +1,113 @@
+{
+  "schema": "elysian-desktop-showcase/v1",
+  "title": "Elysian Realm End-to-End Boot-to-Desktop Showcase",
+  "capture_method": "qemu-kvm-qmp-screendump-and-ich9-hda-wav",
+  "audio_offset_s": 48.662,
+  "scenes": [
+    {
+      "name": "boot_to_desktop",
+      "title": "PhiLia093 UEFI Secure Boot -> OpenZFS -> SDDM -> KDE Plasma 6 Wayland",
+      "start_s": 0.0,
+      "end_s": 47.8759
+    },
+    {
+      "name": "video_playback",
+      "title": "Video Playback (mpv on Wayland + PipeWire)",
+      "start_s": 48.6617,
+      "end_s": 57.9584
+    },
+    {
+      "name": "music_playback",
+      "title": "Music Playback (KDE Elisa + PipeWire)",
+      "start_s": 57.9584,
+      "end_s": 69.1294
+    },
+    {
+      "name": "ide_rust_dev_loop",
+      "title": "IDE Live Rust Edit -> Compile -> Test (zed-editor 1.27.0 + Konsole + cargo)",
+      "start_s": 69.1294,
+      "end_s": 100.1117
+    }
+  ],
+  "notes": {
+    "video_player": "mpv 0.42.0 (Wayland/OpenGL/PipeWire)",
+    "music_player": "KDE Elisa 26.12.0 (PipeWire)",
+    "ide": "zed-editor 1.27.0",
+    "zed_status": "1916 /nix/store/gngx8ykwk2c6sm3fig0klpri6lr64fbb-zed-editor-1.27.0/bin/zeditor --foreground /home/elysian/hello-elysia/src/lib.rs",
+    "cargo_test_tail": "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n   Doc-tests hello_elysia\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+  },
+  "video": {
+    "frame_count": 399,
+    "unique_frames": 144,
+    "transitions": 152,
+    "has_motion": true
+  },
+  "audio": {
+    "channels": 2,
+    "sample_rate_hz": 44100,
+    "duration_s": 21.664,
+    "peak_abs": 11316,
+    "rms": 3086.21,
+    "rms_dbfs": -20.52,
+    "active_windows": 51,
+    "total_windows": 87,
+    "first_active_s": 0.0,
+    "last_active_s": 16.75,
+    "non_silent": true
+  },
+  "assets": {
+    "mp4": {
+      "filename": "elysian-desktop-showcase.mp4",
+      "bytes": 1628859,
+      "sha256": "13260196e5e3c24dd83f8d8aae312c9b20b54263963494850c4f4804b009af2c",
+      "duration_s": 99.917,
+      "streams": [
+        {
+          "codec_type": "video",
+          "codec_name": "h264",
+          "width": 1280,
+          "height": 800,
+          "sample_rate": null,
+          "channels": null
+        },
+        {
+          "codec_type": "audio",
+          "codec_name": "aac",
+          "width": null,
+          "height": null,
+          "sample_rate": "44100",
+          "channels": 2
+        }
+      ]
+    },
+    "webm": {
+      "filename": "elysian-desktop-showcase.webm",
+      "bytes": 1886400,
+      "sha256": "c249650a8e4e42c3f9da596eba60a4e6b314ae0f73de4e2bde44796738294a7c",
+      "duration_s": 99.917,
+      "streams": [
+        {
+          "codec_type": "video",
+          "codec_name": "vp9",
+          "width": 1280,
+          "height": 800,
+          "sample_rate": null,
+          "channels": null
+        },
+        {
+          "codec_type": "audio",
+          "codec_name": "opus",
+          "width": null,
+          "height": null,
+          "sample_rate": "48000",
+          "channels": 2
+        }
+      ]
+    },
+    "poster": {
+      "filename": "elysian-desktop-showcase-poster.png",
+      "bytes": 102593,
+      "sha256": "c29ef8dbe9101492dd225e7c25f06ceb76cc74d7a6ccbc78216720d62ce1f4f9"
+    }
+  }
+}

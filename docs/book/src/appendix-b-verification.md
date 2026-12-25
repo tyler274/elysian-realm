@@ -56,7 +56,27 @@ deterministic tarball reproducibility offline without requiring a local
 `pdflatex` installation. Full PDF typesetting requires a TeX Live environment
 with `pdflatex` and `bibtex`.
 
-## B.3. Honest Limitations & Open Gates
+## B.3. Wave 53-67 Verified Snapshot (Measured PR Evidence)
+
+The baseline `metrics-snapshot.md` file remains synchronized with
+`docs/references/metrics.json` (kernel commit `06461b07`) so
+`scripts/sync-metrics.py --check` stays clean. The table below records verified
+Wave 53 through Wave 67 milestones directly from merged commits and reviewed
+PR evidence (open PRs are marked `in flight`):
+
+| Surface / PR | Status | Verified Result |
+| --- | --- | --- |
+| `Elysia#102` + `Elysia#113` (`DAB-807`/`808`/`809`/`1011`) | Merged (`a3265bf6`, `cf41de1d`) | `SYS_splice`, `PR_SET_MM`, `SYS_time`, `SYS_getrusage`, `proc-vm` `GNU_RELRO` merge fix, `fs-tmpfs` inode IDs, `pipe2` access modes, `execve`/`xattr` `task.cwd` resolution. |
+| `elysian-realm#208` (`DAB-1151`, 66F) | In flight | Live Cyrene KVM self-hosting ladder `0/9 -> 1/9` (`cc_hello` pass); `selfhost-core` non-`ElyLD` ELFs `131 -> 125` (`87.876%` `ElyLD` coverage). |
+| `elysian-realm#206` (`DAB-1150`, 66E) | In flight | 3-ICD CUDA-VK: RADV `gemm_512` `3.05x` (`6.437 -> 2.108 ms`), `gemm_256` `1.75x`/`1.79x`, Lavapipe `gemm_256` `2.38x`/`2.30x`, `desc_update_skips` `58/64` (`90.6%`), ER-1/ER-2 fixed; Verus `138/0`, Kani `7/7`, Loom `6/6`, Miri `3/3` + `22/22`, `spirv-val` `21/21`. |
+| `Elysia#119` (`DAB-1147`, 66B) | In flight | `mglru_4096x128` `19,761 -> 3,064 us` (**`6.45x`**), `classic_lru_4096x128` `2.48x`, `block_arc_overwrite_inval_32k` `50,404 -> 4,455 us` (**`11.31x`**), `gds_p2p_50k` control `50-60 ns` p50; Verus `70/0`, `proof-drift` `136/136` (`unbound=0`). |
+| `ElyLD#29` (`DAB-1149`, `v1.1.1`) & `ElyLD#30` (`DAB-1162`, PT-3) | Merged (`64e044b2`, `8b498f3d`) | `mono_kernel --emit-relocs` `458.53 -> 50.48 ms`; `SHF_COMPRESSED`/`VERDEF` caps, recursion guards, archive/WASM bounds. |
+| `ElyMalloc#29` (`DAB-1179`, `v3.8.2`, M21.5) | Merged (`9b10c174`) | EM-1 3-state `AtomicU8` `options::init()` (`CWE-362`), EM-2 `Acquire` load in `maybe_retire()`, Loom DPOR coverage, crates.io OIDC release. |
+| `PhiLia093#46` (`DAB-1162`, PT-3) | Merged (`8be81dea`) | FDT `mem_rsvmap` 16-byte terminator half-open disjointness (`is_region_triple_disjoint`), TUF digestless same-version equivocation rejection. |
+| `irontomb#74` (`DAB-1163`, PT-4) | Merged (`a5fe4fb5`) | `CWE-863` cross-PR merge-gate scoping, `CWE-345` rollback SHA-256 consistency, `CWE-200` admin-before-invite auth ordering. |
+| `elysian-realm#209`–`#212` (`M22`) | In flight | `elysian-oci-oracle` 8-vector escape audit (`#209`), `elysian-agent-sandbox` (`#210`), `elysian-token-broker` (`#211`), `elysian-fields` + 8 core repo profiles (`#212`). |
+
+## B.4. Honest Limitations & Open Gates
 
 | Gate | Status | Description |
 | --- | --- | --- |

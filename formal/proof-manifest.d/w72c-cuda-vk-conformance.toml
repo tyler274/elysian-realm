@@ -1,0 +1,15 @@
+[[entry]]
+proof = "formal/verus/w72c_cuda_vk_conformance_invariants.rs"
+targets = [
+    "crates/elysian-cuda-ecosystem/src/cuda13_coopmat.rs",
+    "crates/elysian-onnx-cuda-conformance/src/determinism.rs",
+    "crates/elysian-pytorch-cuda-conformance/src/coopmat_parity.rs",
+    "crates/elysian-firstparty-gpu-conformance/src/cross_vendor.rs",
+]
+symbols = [
+    "VendorParityDecision",
+    "evaluate_vendor_parity",
+    "validate_pytorch_coopmat_tolerance",
+]
+constants = { CUDA_11_MIN_PTX_ISA = 70, CUDA_12_MIN_PTX_ISA = 80, CUDA_13_MIN_PTX_ISA = 87, SM_ADA_RTX4090 = 89, SM_BLACKWELL = 100, MAX_COOPMAT_TILE_DIM = 64, ONNX_MAX_DET_DRIFT_BPS = 50, PYTORCH_MAX_COOPMAT_ERR_BPS = 100, ALL_VENDORS_MASK = 7 }
+binding = "model-bound"

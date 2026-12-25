@@ -1,0 +1,14 @@
+[[entry]]
+proof = "formal/verus/w68d_relibc_hardening_invariants.rs"
+targets = [
+    "crates/elysian-relibc/src/abi.rs",
+    "crates/elysian-relibc-verify/src/ldso.rs",
+]
+symbols = [
+    "Linux74SysNr",
+    "validate_v74_mmap_prot",
+    "LoadSegmentMeta",
+    "validate_elyld_pie_relro_wx",
+]
+constants = { PROT_READ = 1, PROT_WRITE = 2, PROT_EXEC = 4, PF_X = 1, PF_W = 2, PF_R = 4 }
+binding = "model-bound"
