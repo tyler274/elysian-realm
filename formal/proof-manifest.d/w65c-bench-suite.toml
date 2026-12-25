@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/bench_suite_invariants.rs"
+targets = [
+  "crates/elysian-bench-suite/src/workload.rs",
+  "crates/elysian-bench-suite/src/allocator.rs",
+  "crates/elysian-bench-suite/src/linker.rs",
+  "crates/elysian-bench-suite/src/ledger.rs",
+]
+symbols = [
+  "is_within_regression_budget",
+  "has_zero_leak",
+  "metadata_overhead_bps",
+  "check_linker_ratchet",
+  "AtomicBenchLedger",
+]
+constants = { BPS_SCALE = 10000, MAX_DEFAULT_REGRESSION_BPS = 500, LEDGER_COUNTER_BITS = 31, LEDGER_SEALED_SHIFT = 62 }
+binding = "model-bound"
