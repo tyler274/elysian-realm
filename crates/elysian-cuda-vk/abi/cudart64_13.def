@@ -22,6 +22,7 @@ EXPORTS
     cudaGetDevice
     cudaGetDeviceCount
     cudaGetDeviceProperties
+    cudaGetDeviceProperties_v2
     cudaGetErrorName
     cudaGetErrorString
     cudaGetLastError

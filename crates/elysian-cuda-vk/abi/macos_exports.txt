@@ -147,6 +147,7 @@ _cudaFreeHost
 _cudaGetDevice
 _cudaGetDeviceCount
 _cudaGetDeviceProperties
+_cudaGetDeviceProperties_v2
 _cudaGetErrorName
 _cudaGetErrorString
 _cudaGetLastError

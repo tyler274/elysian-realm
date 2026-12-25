@@ -1458,11 +1458,14 @@ pub unsafe extern "C" fn cudaGetDeviceCount(count: *mut c_int) -> cudaError_t {
 
 /// 2. `cudaGetDeviceProperties`
 ///
-/// Writes `name[256]` and core compute fields using CUDA 12.x `cudaDeviceProp`
-/// layout offsets (all within offset 348, safely inside CUDA 11/12/13 structs).
+/// Populates a version-aware `cudaDeviceProp` struct selected from
+/// [`abi_version::configured_driver_version`]: full 1008-byte
+/// [`abi_version::CudaDevicePropV13`] for CUDA 13.x, full 1032-byte
+/// [`abi_types::CudaDeviceProp`] for CUDA 12.x, or the 368-byte common prefix
+/// (through `major`/`minor`) for CUDA 10.x/11.x.
 ///
 /// # Safety
-/// `prop` must be a valid writable buffer of at least 348 bytes.
+/// `prop` must be a valid writable `cudaDeviceProp` buffer for the active ABI version.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn cudaGetDeviceProperties(prop: *mut c_void, device: c_int) -> cudaError_t {
     if prop.is_null() {
@@ -1489,6 +1492,91 @@ pub unsafe extern "C" fn cudaGetDeviceProperties(prop: *mut c_void, device: c_in
         })
         .unwrap_or(("Elysian Vulkan Compute", 0, 0, 32));
 
+    let base = prop.cast::<u8>();
+    let abi = abi_version::select_abi_version(abi_version::configured_driver_version());
+    match abi {
+        abi_version::CudaAbiVersion::V13 => {
+            let typed = abi_version::populate_device_prop_v13(
+                device, dev_name, total_mem, vendor_id, warp_size,
+            );
+            let src_bytes: *const u8 = (&raw const typed).cast::<u8>();
+            // SAFETY: Caller supplies a CUDA 13.x `cudaDeviceProp` buffer (1008 bytes).
+            unsafe {
+                ptr::copy_nonoverlapping(src_bytes, base, abi_version::CUDA_DEVICE_PROP_SIZE_V13);
+            }
+        }
+        abi_version::CudaAbiVersion::V12 => {
+            let typed = populate_device_prop_v12(device, dev_name, total_mem, vendor_id, warp_size);
+            let src_bytes: *const u8 = (&raw const typed).cast::<u8>();
+            // SAFETY: Caller supplies a CUDA 12.x `cudaDeviceProp` buffer (1032 bytes).
+            unsafe {
+                ptr::copy_nonoverlapping(src_bytes, base, abi_version::CUDA_DEVICE_PROP_SIZE_V12);
+            }
+        }
+        _ => {
+            let typed = populate_device_prop_v12(device, dev_name, total_mem, vendor_id, warp_size);
+            let src_bytes: *const u8 = (&raw const typed).cast::<u8>();
+            // SAFETY: Copy 368-byte prefix covering `name`..`minor` (fits CUDA 10.2/11.x 728B).
+            unsafe {
+                ptr::copy_nonoverlapping(src_bytes, base, 368);
+            }
+        }
+    }
+    rt.set_last_error(CUDA_SUCCESS)
+}
+
+/// `cudaGetDeviceProperties_v2` (CUDA 12.x symbol alias, 1032-byte layout).
+///
+/// # Safety
+/// `prop` must be a valid writable CUDA 12.x `cudaDeviceProp` buffer (1032 bytes).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cudaGetDeviceProperties_v2(
+    prop: *mut c_void,
+    device: c_int,
+) -> cudaError_t {
+    if prop.is_null() {
+        return CUDA_ERROR_INVALID_VALUE;
+    }
+    let mut rt = lock_rt();
+    if let Err(e) = rt.ensure_initialized() {
+        return rt.set_last_error(e);
+    }
+    if device < 0 || device >= rt.state.device_count() {
+        return rt.set_last_error(CUDA_ERROR_INVALID_DEVICE);
+    }
+    let (dev_name, total_mem, vendor_id, warp_size) = rt
+        .backend
+        .as_ref()
+        .and_then(|b| b.device_infos.get(device as usize))
+        .map(|d| {
+            (
+                d.name.as_str(),
+                d.total_mem_bytes as usize,
+                d.vendor_id,
+                d.subgroup_size.max(32) as c_int,
+            )
+        })
+        .unwrap_or(("Elysian Vulkan Compute", 0, 0, 32));
+    let typed = populate_device_prop_v12(device, dev_name, total_mem, vendor_id, warp_size);
+    let src_bytes: *const u8 = (&raw const typed).cast::<u8>();
+    // SAFETY: Caller supplies a CUDA 12.x `cudaDeviceProp` buffer (1032 bytes).
+    unsafe {
+        ptr::copy_nonoverlapping(
+            src_bytes,
+            prop.cast::<u8>(),
+            abi_version::CUDA_DEVICE_PROP_SIZE_V12,
+        );
+    }
+    rt.set_last_error(CUDA_SUCCESS)
+}
+
+fn populate_device_prop_v12(
+    device: c_int,
+    dev_name: &str,
+    total_mem: usize,
+    vendor_id: u32,
+    warp_size: c_int,
+) -> abi_types::CudaDeviceProp {
     let mut typed = abi_types::CudaDeviceProp::default();
     let n = dev_name.len().min(abi_types::CUDA_DEVICE_PROP_NAME_LEN - 1);
     typed.name[..n].copy_from_slice(&dev_name.as_bytes()[..n]);
@@ -1501,19 +1589,9 @@ pub unsafe extern "C" fn cudaGetDeviceProperties(prop: *mut c_void, device: c_in
     typed.max_threads_per_block = 1024;
     typed.max_threads_dim = [1024, 1024, 64];
     typed.max_grid_size = [65535, 65535, 65535];
-
-    let base = prop.cast::<u8>();
-    let src_bytes: *const u8 = (&raw const typed).cast::<u8>();
-    // SAFETY: Copy the pinned 348-byte CUDA 11/12/13 ABI prefix using the
-    // typed `CudaDeviceProp` layout (no ad-hoc raw byte offsets).
-    unsafe {
-        ptr::copy_nonoverlapping(
-            src_bytes,
-            base,
-            abi_types::CUDA_DEVICE_PROP_SAFE_PREFIX_BYTES,
-        );
-    }
-    rt.set_last_error(CUDA_SUCCESS)
+    typed.major = REPORTED_CC_MAJOR;
+    typed.minor = REPORTED_CC_MINOR;
+    typed
 }
 
 /// 3. `cudaMalloc`
