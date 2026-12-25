@@ -98,3 +98,52 @@ fn loom_rt_then_ml_lock_order_no_deadlock_or_double_capture() {
         assert_eq!(ml.graphs_created, 2);
     });
 }
+
+#[test]
+fn loom_nvml_refcount_balanced_acquire_release() {
+    use crate::abi_libs::NvmlRefcount;
+
+    loom::model(|| {
+        let rc = Arc::new(NvmlRefcount::new());
+        let r1 = Arc::clone(&rc);
+        let r2 = Arc::clone(&rc);
+
+        let t1 = thread::spawn(move || {
+            assert!(r1.acquire().is_some());
+            assert!(r1.is_initialized());
+            assert!(r1.release().is_some());
+        });
+        let t2 = thread::spawn(move || {
+            assert!(r2.acquire().is_some());
+            assert!(r2.is_initialized());
+            assert!(r2.release().is_some());
+        });
+
+        t1.join().unwrap();
+        t2.join().unwrap();
+        assert_eq!(rc.count(), 0);
+        assert!(!rc.is_initialized());
+        assert_eq!(rc.release(), None);
+    });
+}
+
+#[test]
+fn loom_monotonic_handle_gen_unique_and_nonzero() {
+    use crate::abi_libs::MonotonicHandleGen;
+
+    loom::model(|| {
+        let id_gen = Arc::new(MonotonicHandleGen::new());
+        let g1 = Arc::clone(&id_gen);
+        let g2 = Arc::clone(&id_gen);
+
+        let t1 = thread::spawn(move || g1.alloc().unwrap());
+        let t2 = thread::spawn(move || g2.alloc().unwrap());
+
+        let id1 = t1.join().unwrap();
+        let id2 = t2.join().unwrap();
+        assert_ne!(id1, 0);
+        assert_ne!(id2, 0);
+        assert_ne!(id1, id2);
+        assert!(matches!((id1, id2), (1, 2) | (2, 1)));
+    });
+}

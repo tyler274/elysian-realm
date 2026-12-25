@@ -1,0 +1,12 @@
+LIBRARY nvml
+EXPORTS
+  nvmlDeviceGetCount_v2
+  nvmlDeviceGetHandleByIndex_v2
+  nvmlDeviceGetMemoryInfo
+  nvmlDeviceGetName
+  nvmlDeviceGetUUID
+  nvmlErrorString
+  nvmlInitWithFlags
+  nvmlInit_v2
+  nvmlShutdown
+  nvmlSystemGetDriverVersion

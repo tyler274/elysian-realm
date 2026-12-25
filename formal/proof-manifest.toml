@@ -89,6 +89,12 @@ symbols = ["accessibility", "inference"]
 binding = "model-bound"
 
 [[entry]]
+proof = "formal/verus/cuda_vk_libs_invariants.rs"
+targets = ["crates/elysian-cuda-vk/src/abi_libs.rs"]
+symbols = ["NvmlRefcount", "MonotonicHandleGen", "is_gemm_dtype_supported", "NvmlMemory"]
+binding = "model-bound"
+
+[[entry]]
 proof = "formal/verus/qwen3_tts_invariants.rs"
 targets = ["crates/elysian-ai-copilot/src/lib.rs"]
 symbols = ["accessibility", "inference"]

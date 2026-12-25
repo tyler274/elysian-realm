@@ -109,6 +109,42 @@
         description = "Pure-Rust no_std elysian-relibc ABI v1 bridge and conformance harness";
       };
 
+      elysian-cuda-vk = pkgs.rustPlatform.buildRustPackage {
+        pname = "elysian-cuda-vk";
+        version = "0.1.0";
+        src = self;
+        cargoLock.lockFile = ./Cargo.lock;
+        cargoBuildFlags = [ "-p" "elysian-cuda-vk" ];
+        cargoTestFlags = [ "-p" "elysian-cuda-vk" ];
+        postInstall = ''
+          mkdir -p "$out/lib"
+          so=""
+          for cand in "$out/lib/libelysian_cuda_vk.so" "$out/lib/libelysian_cuda_vk.dylib"; do
+            if [[ -f "$cand" ]]; then
+              so="$cand"
+              break
+            fi
+          done
+          if [[ -n "$so" ]]; then
+            base="$(basename "$so")"
+            for link in \
+              libcuda.so.1 libcuda.so \
+              libcudart.so.12 libcudart.so \
+              libcublas.so.12 libcublas.so \
+              libcublasLt.so.12 libcublasLt.so \
+              libnvrtc.so.12 libnvrtc.so \
+              libnvidia-ml.so.1 libnvidia-ml.so; do
+              ln -sf "$base" "$out/lib/$link"
+            done
+          fi
+        '';
+        meta = with pkgs.lib; {
+          description = "Cross-platform CUDA Driver/Runtime/cuBLAS/NVRTC/NVML C ABI shim over Vulkan compute";
+          license = [ licenses.mit licenses.asl20 ];
+          platforms = platforms.linux ++ platforms.darwin;
+        };
+      };
+
       zfs-provision = pkgs.callPackage ./nix/packages/zfs-provision { };
       elysian-hw-p16-gen2-oracle = pkgs.callPackage ./nix/packages/hw-oracles/p16-gen2.nix { };
       elysian-hw-surface-arm64-oracle = pkgs.callPackage ./nix/packages/hw-oracles/surface-arm64.nix { };
@@ -312,6 +348,12 @@
         disasterRecovery = ./nix/modules/disaster-recovery.nix;
         cargoCasDev = ./nix/modules/cargo-cas-dev.nix;
         vodka = ./nix/modules/vodka.nix;
+        cudaVulkan =
+          { lib, pkgs, ... }:
+          {
+            imports = [ ./nix/modules/cuda-vulkan.nix ];
+            elysian.cudaVulkan.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.elysian-cuda-vk;
+          };
         thinkpadP16Gen2 = ./nix/hardware/thinkpad-p16-gen2.nix;
         surfaceX1e80100 = ./nix/hardware/surface-x1e80100.nix;
       };
@@ -361,6 +403,7 @@
           elysian-stage4-bench-rs
           elysian-book-citations
           elysian-relibc
+          elysian-cuda-vk
           ;
         # Additional Nix oracle, VM soak, and hardware torture packages (32C-flake-wire, DAB-655).
         inherit

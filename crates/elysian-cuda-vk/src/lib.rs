@@ -4,6 +4,7 @@
 //! PTX-to-SPIR-V 1.5 compiler.
 
 pub mod abi_driver;
+pub mod abi_libs;
 pub mod abi_runtime;
 pub mod abi_types;
 pub mod cuda_rust;
