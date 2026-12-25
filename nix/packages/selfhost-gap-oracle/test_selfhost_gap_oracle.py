@@ -21,19 +21,22 @@ class SelfhostGapOracleTests(unittest.TestCase):
                 "booting...",
                 "PASS cc_hello",
                 "PASS make_small",
-                "FAIL cargo_offline: rc=101",
                 "Unsupported syscall=io_uring_setup",
+                "FAIL cargo_offline: rc=101",
                 "PASS nix_store_version",
-                "FAIL nix_build_sandboxed: rc=1",
                 "ENOSYS unshare CLONE_NEWUSER",
+                "FAIL nix_build_sandboxed: rc=1",
+                "Unhandled syscall nr=201",
             ]
         )
         rep = mod.parse_serial_ladder(sample)
         self.assertEqual(rep["steps_passed"], 3)
         self.assertEqual(rep["steps_total"], len(mod.LADDER_STEPS))
         self.assertEqual(rep["passed_steps"], ["cc_hello", "make_small", "nix_store_version"])
-        self.assertTrue(any("io_uring_setup" in h for h in rep["steps"]["cargo_offline"]["trace_hints"]))
-        self.assertTrue(any("ENOSYS" in h for h in rep["steps"]["nix_build_sandboxed"]["trace_hints"]))
+        self.assertEqual(rep["steps"]["cargo_offline"]["trace_hints"], ["Unsupported syscall=io_uring_setup"])
+        self.assertEqual(rep["steps"]["nix_build_sandboxed"]["trace_hints"], ["ENOSYS unshare CLONE_NEWUSER"])
+        self.assertEqual(rep["steps"]["cc_hello"]["trace_hints"], [])
+        self.assertEqual(rep["steps"]["nix_store_version"]["trace_hints"], [])
 
     def test_ratchet_monotonic(self) -> None:
         base = {"schema": mod.SCHEMA, "steps_passed": 3, "steps_total": 9}

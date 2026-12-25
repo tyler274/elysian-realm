@@ -26,22 +26,15 @@
       "detail": "rc=139",
       "status": "fail",
       "trace_hints": [
-        "[   69.418211] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7",
-        "[   73.623808] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7"
+        "[   29.812972] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7"
       ]
     },
     "make_small": {
       "detail": "rc=2",
       "status": "fail",
       "trace_hints": [
-        "[  148.027206] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=201 at RIP=0x77fffe8aa51b",
-        "[  148.036673] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=201 at RIP=0x77fffe8aa51b",
-        "[  148.052165] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=201 at RIP=0x77fffe8aa51b",
-        "[  148.053971] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=201 at RIP=0x77fffe8aa51b",
-        "[  148.055799] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=201 at RIP=0x77fffe8aa51b",
-        "[  148.057641] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=201 at RIP=0x77fffe8aa51b",
-        "[  148.066357] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=201 at RIP=0x77fffe8aa51b",
-        "[  151.704152] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=201 at RIP=0x77fffe8aa51b"
+        "[   69.418211] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7",
+        "[   73.623808] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7"
       ]
     },
     "nix_build_sandboxed": {

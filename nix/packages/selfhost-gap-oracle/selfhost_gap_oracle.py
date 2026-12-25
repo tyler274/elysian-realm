@@ -33,11 +33,11 @@ TRACE_RE = re.compile(r"(ENOSYS|Unsupported syscall|not implemented|panicked|SIG
 
 
 def parse_serial_ladder(serial_text: str) -> dict[str, Any]:
-    """Parse `PASS`/`FAIL <step>[: detail]` markers and trace hints from serial."""
+    """Parse `PASS`/`FAIL <step>[: detail]` markers and pre-marker trace hints from serial."""
     results: dict[str, dict[str, Any]] = {
         step: {"status": "not_run", "detail": "", "trace_hints": []} for step in LADDER_STEPS
     }
-    current: str | None = None
+    pending_hints: list[str] = []
     for raw in serial_text.splitlines():
         line = raw.strip()
         m = STEP_LINE_RE.match(line)
@@ -46,14 +46,12 @@ def parse_serial_ladder(serial_text: str) -> dict[str, Any]:
             results[step] = {
                 "status": status,
                 "detail": detail,
-                "trace_hints": [],
+                "trace_hints": pending_hints if status == "fail" else [],
             }
-            current = step if status == "fail" else None
+            pending_hints = []
             continue
-        if current and TRACE_RE.search(line):
-            hints = results[current]["trace_hints"]
-            if len(hints) < 8:
-                hints.append(line[:200])
+        if TRACE_RE.search(line) and len(pending_hints) < 8:
+            pending_hints.append(line[:200])
     passed = [s for s in LADDER_STEPS if results[s]["status"] == "pass"]
     return {
         "schema": SCHEMA,

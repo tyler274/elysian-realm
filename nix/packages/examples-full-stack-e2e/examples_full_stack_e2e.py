@@ -167,7 +167,7 @@ def parse_journal_crashes(output: str) -> tuple[bool, list[str]]:
 
 def parse_app_elymalloc_maps(output: str, app: str) -> tuple[bool, str]:
     """Parse `PID=<num>\\n<count>` from `con.run_cmd`, ignoring PTY echo `PID=$pid`."""
-    m = re.search(r"(?m)^PID=(\d+|none)\s*[\r\n]+(\d+)?", output)
+    m = re.search(r"(?m)^\r*PID=(\d+|none)\s*[\r\n]+(\d+)?", output)
     if not m or m.group(1) == "none":
         return False, f"{app} not running"
     count = int(m.group(2) or 0)

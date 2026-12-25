@@ -112,6 +112,9 @@ class TestExamplesFullStackE2E(unittest.TestCase):
         ok2, detail2 = mod.parse_app_elymalloc_maps("echo PID=$pid;\r\nPID=none\r\n", "kate")
         self.assertFalse(ok2)
         self.assertEqual(detail2, "kate not running")
+        ok3, detail3 = mod.parse_app_elymalloc_maps("\rPID=2051\r\n10\r\n", "kinfocenter")
+        self.assertTrue(ok3)
+        self.assertEqual(detail3, "pid=2051 elymalloc_maps=10")
 
 
 if __name__ == "__main__":
