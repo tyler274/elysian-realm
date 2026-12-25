@@ -1,0 +1,6 @@
+[[entry]]
+proof = "formal/verus/cuda_vk_version_layout_invariants.rs"
+targets = ["crates/elysian-cuda-vk/src/abi_version.rs", "crates/elysian-cuda-vk/src/abi_cuda13.rs"]
+symbols = ["CudaAbiVersion", "CudaDevicePropV13", "select_abi_version"]
+constants = { CUDA_DEVICE_PROP_COMMON_PREFIX_BYTES = 348, CUDA_DEVICE_PROP_SIZE_V12 = 1032, CUDA_DEVICE_PROP_SIZE_V13 = 1008, DEFAULT_REPORTED_DRIVER_VERSION = 13050, MAX_SUPPORTED_DRIVER_VERSION = 13050, MIN_SUPPORTED_DRIVER_VERSION = 10020 }
+binding = "model-bound"

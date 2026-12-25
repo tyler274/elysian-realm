@@ -78,3 +78,31 @@ fn kani_linker_rejects_empty_and_nul_only() {
     assert!(linker.add_ptx_bytes(&[0]).is_err());
     assert!(linker.complete().is_err());
 }
+
+#[kani::proof]
+fn kani_select_abi_version_monotonic() {
+    use crate::abi_version::{
+        CUDA_DEVICE_PROP_COMMON_PREFIX_BYTES, CUDA_DEVICE_PROP_SIZE_V12, device_prop_size_for_abi,
+        select_abi_version,
+    };
+    let v1: i32 = kani::any();
+    let v2: i32 = kani::any();
+    if v1 <= v2 {
+        assert!(select_abi_version(v1) <= select_abi_version(v2));
+    }
+    let sz = device_prop_size_for_abi(select_abi_version(v1));
+    assert!(sz >= CUDA_DEVICE_PROP_COMMON_PREFIX_BYTES);
+    assert!(sz <= CUDA_DEVICE_PROP_SIZE_V12);
+}
+
+#[kani::proof]
+fn kani_driver_version_override_clamped() {
+    use crate::abi_version::{
+        DEFAULT_REPORTED_DRIVER_VERSION, MAX_SUPPORTED_DRIVER_VERSION,
+        MIN_SUPPORTED_DRIVER_VERSION, parse_driver_version_override,
+    };
+    let floor: i32 = kani::any();
+    let out = parse_driver_version_override(None, floor, DEFAULT_REPORTED_DRIVER_VERSION);
+    assert!(out >= MIN_SUPPORTED_DRIVER_VERSION);
+    assert!(out <= MAX_SUPPORTED_DRIVER_VERSION);
+}

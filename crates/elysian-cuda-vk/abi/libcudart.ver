@@ -65,3 +65,9 @@ LIBCUDART_12.0 {
   local:
     *;
 };
+
+LIBCUDART_13.0 {
+  global:
+    cudaMemGetLocationInfo;
+    cudaStreamBeginRecaptureToGraph;
+} LIBCUDART_12.0;

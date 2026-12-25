@@ -3,10 +3,12 @@
 //! Mesa Lavapipe CPU fallback) and the pure-safe `elysian-cuda-vk-core`
 //! PTX-to-SPIR-V 1.5 compiler.
 
+pub mod abi_cuda13;
 pub mod abi_driver;
 pub mod abi_libs;
 pub mod abi_runtime;
 pub mod abi_types;
+pub mod abi_version;
 pub mod coopmat_negot;
 pub mod cuda_rust;
 pub mod hw_policy;
@@ -18,6 +20,7 @@ mod vulkan;
 pub use abi_types::{
     CUmemAccessDesc, CUmemLocation, CUuuid, CudaDeviceProp, CudaPointerAttributes,
 };
+pub use abi_version::{CudaAbiVersion, CudaDevicePropV13};
 pub use vulkan::VulkanDeviceInfo;
 
 #[cfg(kani)]
@@ -119,8 +122,8 @@ const CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR: c_int = 75;
 const CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR: c_int = 76;
 const CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_BLOCK_OPTIN: c_int = 97;
 
-// Advertised CUDA version (12.4) and synthetic SM capability (8.0).
-pub(crate) const REPORTED_DRIVER_VERSION: c_int = 12040;
+// Advertised CUDA version (default 13.5, overridable via ELYSIAN_CUDA_VK_DRIVER_VERSION)
+// and synthetic SM capability (8.0).
 pub(crate) const REPORTED_CC_MAJOR: c_int = 8;
 pub(crate) const REPORTED_CC_MINOR: c_int = 0;
 
@@ -684,7 +687,7 @@ pub unsafe extern "C" fn cuDriverGetVersion(driver_version: *mut c_int) -> CUres
         return CUDA_ERROR_INVALID_VALUE;
     }
     // SAFETY: Non-null caller-supplied output pointer.
-    unsafe { *driver_version = REPORTED_DRIVER_VERSION };
+    unsafe { *driver_version = abi_version::configured_driver_version() };
     CUDA_SUCCESS
 }
 
@@ -1852,7 +1855,7 @@ mod tests {
         let mut ver: c_int = 0;
         // SAFETY: Stack output pointer is valid.
         unsafe { assert_eq!(cuDriverGetVersion(&mut ver), CUDA_SUCCESS) };
-        assert_eq!(ver, REPORTED_DRIVER_VERSION);
+        assert_eq!(ver, abi_version::configured_driver_version());
 
         lock_rt().set_last_error(CUDA_ERROR_INVALID_VALUE);
         assert_eq!(cudaGetLastError(), CUDA_ERROR_INVALID_VALUE);

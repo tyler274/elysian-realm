@@ -217,7 +217,10 @@ fn proc_address_v2_end_to_end_vec_add_and_runtime_abi() {
         assert_eq!(active_dev, 0);
         let mut rt_ver: c_int = 0;
         assert_eq!(cudaRuntimeGetVersion(&mut rt_ver), CUDA_SUCCESS);
-        assert_eq!(rt_ver, 12040);
+        assert_eq!(
+            rt_ver,
+            elysian_cuda_vk::abi_version::configured_driver_version()
+        );
 
         let mut prop = CudaDeviceProp::default();
         assert_eq!(

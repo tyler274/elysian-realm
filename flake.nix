@@ -138,10 +138,10 @@
             base="$(basename "$so")"
             for link in \
               libcuda.so.1 libcuda.so \
-              libcudart.so.12 libcudart.so \
-              libcublas.so.12 libcublas.so \
-              libcublasLt.so.12 libcublasLt.so \
-              libnvrtc.so.12 libnvrtc.so \
+              libcudart.so.10.2 libcudart.so.11.0 libcudart.so.12 libcudart.so.13 libcudart.so \
+              libcublas.so.11 libcublas.so.12 libcublas.so.13 libcublas.so \
+              libcublasLt.so.11 libcublasLt.so.12 libcublasLt.so.13 libcublasLt.so \
+              libnvrtc.so.11.2 libnvrtc.so.12 libnvrtc.so.13 libnvrtc.so \
               libnvidia-ml.so.1 libnvidia-ml.so; do
               ln -sf "$base" "$out/lib/$link"
             done
