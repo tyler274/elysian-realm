@@ -1,0 +1,12 @@
+# Drop-in proof manifest entry for DAB-1058 and DAB-1055 (elysian-acp-agent).
+
+[[entry]]
+proof = "formal/verus/acp_agent_invariants.rs"
+targets = [
+  "crates/elysian-acp-agent/src/protocol.rs",
+  "crates/elysian-acp-agent/src/mcp.rs",
+  "crates/elysian-acp-agent/src/runtime.rs",
+]
+symbols = ["acp_transition_valid", "mcp_tool_call_permitted", "stream_allowed", "AcpRuntimeMetrics"]
+constants = { ACP_STATE_UNINITIALIZED = 0, ACP_STATE_INITIALIZED = 1, ACP_STATE_ACTIVE = 2, ACP_STATE_AWAITING_APPROVAL = 3, ACP_STATE_CANCELLED = 4, ACP_STATE_CLOSED = 5 }
+binding = "model-bound"
