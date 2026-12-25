@@ -46,6 +46,10 @@
 - [Chapter 26. Self-Hosted Rust Forge Schema and Anti-Loop Mirroring](ch26-selfhosted-rust-forge.md)
 - [Chapter 27. CUDA-over-Vulkan and the Cross-Vendor AI Runtime](ch27-cuda-over-vulkan-and-ai-runtime.md)
 - [Chapter 28. ZFS Agent Sandboxes, Purple-Team Assurance, and Hardware Threat Modeling](ch28-zfs-agent-sandboxes-and-purple-team.md)
+- [Chapter 30. Proof Narration, Citation Tooltips, and the Ecosystem Matrix](ch30-proof-narration-and-ecosystem-matrix.md)
+- [Chapter 31. Formal Telemetry, Hardening, and Proof-Citation Standards (Waves 68-73)](ch31-formal-telemetry-and-hardening-w68-73.md)
+- [Chapter 32. Zero-Touch Multi-Host Redeploy and Desktop Showcase](ch32-zero-touch-redeploy-and-desktop-showcase.md)
+- [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](benchmarks-w68-73.md)
 
 ---
 
