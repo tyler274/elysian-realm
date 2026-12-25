@@ -9,6 +9,8 @@
 
 use std::collections::BTreeSet;
 
+pub mod gui_launch;
+
 /// Minimum dedicated GPU VRAM required (8 GiB).
 pub const MIN_VRAM_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 /// Recommended Linux `vm.max_map_count` for modern Vulkan/DXVK/VKD3D titles.
@@ -799,6 +801,9 @@ pub const fn check_mount_policy_flags(
 
 #[cfg(kani)]
 mod kani_proofs;
+
+#[cfg(all(test, loom))]
+mod loom_tests;
 
 #[cfg(test)]
 mod tests {
