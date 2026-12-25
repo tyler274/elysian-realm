@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/gds_llm_oracle_invariants.rs"
+targets = [
+  "crates/elysian-gds-llm-oracle/src/lib.rs",
+]
+symbols = [
+  "TransportClass",
+  "LlmWorkloadMetrics",
+  "OracleThresholds",
+  "OracleRejection",
+  "DifferentialOracleReport",
+  "evaluate_differential_oracle",
+  "BatchOracleState",
+  "AtomicOracleBatchLatch",
+]
+constants = { RATIO_SCALE_X100 = 100, MAX_ORACLE_BATCH_SAMPLES = 64 }
+binding = "model-bound"

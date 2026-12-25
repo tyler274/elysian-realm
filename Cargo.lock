@@ -768,6 +768,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-gds-llm-oracle"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-install-gui"
 version = "0.1.0"
 
