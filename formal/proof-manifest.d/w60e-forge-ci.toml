@@ -1,0 +1,21 @@
+# Drop-in proof manifest entry for DAB-1016 / DAB-1012 (elysian-forge-ci).
+
+[[entry]]
+proof = "formal/verus/forge_ci_invariants.rs"
+targets = [
+  "crates/elysian-forge-ci/src/dag.rs",
+  "crates/elysian-forge-ci/src/auth.rs",
+  "crates/elysian-forge-ci/src/runner.rs",
+  "crates/elysian-forge-ci/src/cas.rs",
+  "crates/elysian-forge-ci/src/reporter.rs",
+]
+symbols = [
+  "is_valid_topo_rank",
+  "authorize_ci_raw",
+  "next_runner_state",
+  "pack_runner_fence",
+  "is_cas_access_allowed",
+  "status_precedence_rank",
+]
+constants = { MAX_JOBS = 32, MAX_STEPS_PER_JOB = 32, MAX_DEPS_PER_JOB = 16, MAX_JOB_ID_LEN = 64, MAX_ALLOWED_OWNERS = 16, MAX_RUNNER_TIMEOUT_SECS = 7200, MAX_MOUNT_PATH_LEN = 128, MAX_DATASET_LEN = 128 }
+binding = "model-bound"

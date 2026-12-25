@@ -10,6 +10,7 @@ members = [
     "crates/elysian-cuda-p2p-oracle",
     "crates/elysian-cuda-vk",
     "crates/elysian-cuda-vk-core",
+    "crates/elysian-forge-ci",
     "crates/elysian-forge-git",
     "crates/elysian-forge-mirror",
     "crates/elysian-forge-schema",
