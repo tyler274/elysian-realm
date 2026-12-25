@@ -241,11 +241,14 @@ pub fn is_safe_audit_path(path: &[u8]) -> bool {
         b"/dev/kmem",
         b"/boot",
     ];
-    if path.is_empty() || path[0] != b'/' || path.contains(&0) {
+    if path.is_empty() || path[0] != b'/' {
         return false;
     }
-    for seg in path.split(|&b| b == b'/') {
-        if seg == b".." || seg == b"." || seg == b".zfs" {
+    if path.iter().any(|&b| b < 0x20 || b == 0x7f || b == b'\\') {
+        return false;
+    }
+    for seg in path[1..].split(|&b| b == b'/') {
+        if seg.is_empty() || seg == b".." || seg == b"." || seg == b".zfs" {
             return false;
         }
     }
@@ -402,6 +405,13 @@ mod tests {
             b"/agents/elysian/../secret",
             b"/agents/a\0b",
             b"/var/lib/sbctl/keys",
+            b"//boot",
+            b"/nix//var/nix/daemon-socket/socket",
+            b"/var/lib//sbctl/keys",
+            b"/etc//shadow",
+            b"/etc\\shadow",
+            b"/agents/elysian/cache/",
+            b"/agents/elysian/\ncache",
         ] {
             assert!(!is_safe_audit_path(bad), "expected reject: {bad:?}");
         }
