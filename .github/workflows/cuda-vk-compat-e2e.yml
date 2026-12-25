@@ -36,7 +36,6 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h
       - uses: DeterminateSystems/nix-installer-action@v16
-      - uses: DeterminateSystems/magic-nix-cache-action@v9
       - name: Build Nix Mesa Lavapipe and Vulkan loader (matching shim glibc)
         run: |
           nix build --impure .#cuda-vk-compat-e2e.mesa -o result-mesa
@@ -97,7 +96,6 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h
       - uses: DeterminateSystems/nix-installer-action@v16
-      - uses: DeterminateSystems/magic-nix-cache-action@v9
       - name: Build Nix Mesa Lavapipe and Vulkan loader (matching shim glibc)
         run: |
           nix build --impure .#cuda-vk-compat-e2e.mesa -o result-mesa

@@ -33,6 +33,7 @@ jobs:
   examples-e2e-fast:
     name: Full-stack bootable examples E2E (--fast, KVM)
     runs-on: ${{ fromJSON((vars.CYRENE_KVM_ENABLED == 'true' && github.actor == 'tyler274' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","linux","x64","cyrene-kvm"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Free runner disk space for Nix closure and ephemeral VM images
@@ -42,8 +43,6 @@ jobs:
           df -h
       - if: runner.environment == 'github-hosted'
         uses: DeterminateSystems/nix-installer-action@v16
-      - if: runner.environment == 'github-hosted'
-        uses: DeterminateSystems/magic-nix-cache-action@v9
       - name: Require /dev/kvm (fail loudly if unavailable)
         run: |
           if [ ! -e /dev/kvm ] || [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then

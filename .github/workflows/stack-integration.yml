@@ -56,8 +56,6 @@ jobs:
 
       - if: runner.environment == 'github-hosted'
         uses: DeterminateSystems/nix-installer-action@v16
-      - if: runner.environment == 'github-hosted'
-        uses: DeterminateSystems/magic-nix-cache-action@v9
 
       - name: Optional Cachix binary cache (skipped when secret unset)
         env:
@@ -66,7 +64,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${CACHIX_AUTH_TOKEN:-}" ] || [ -z "${CACHIX_CACHE_NAME:-}" ]; then
-            echo "::notice::Cachix secrets not configured; continuing with default substituters and Magic Nix Cache."
+            echo "::notice::Cachix secrets not configured; continuing with default substituters."
             exit 0
           fi
           nix profile install nixpkgs#cachix
