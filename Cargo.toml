@@ -26,6 +26,7 @@ members = [
     "crates/elysian-gds-llm-oracle",
     "crates/elysian-install-gui",
     "crates/elysian-llm-router",
+    "crates/elysian-onnx-cuda-conformance",
     "crates/elysian-relibc",
     "crates/elysian-skydive-overlay",
     "crates/elysian-stage4-bench",

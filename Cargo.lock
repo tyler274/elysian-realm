@@ -804,6 +804,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-onnx-cuda-conformance"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-cuda-ecosystem",
+ "elysian-cuda-ml-libs",
+ "loom",
+]
+
+[[package]]
 name = "elysian-realm"
 version = "0.1.0-alpha.2"
 dependencies = [
