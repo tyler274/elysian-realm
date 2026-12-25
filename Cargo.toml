@@ -7,6 +7,7 @@ members = [
     "crates/elysian-cuda-p2p-oracle",
     "crates/elysian-cuda-vk",
     "crates/elysian-cuda-vk-core",
+    "crates/elysian-forge-schema",
     "crates/elysian-install-gui",
     "crates/elysian-relibc",
     "crates/elysian-stage4-bench",
