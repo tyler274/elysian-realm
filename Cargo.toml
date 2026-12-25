@@ -10,6 +10,7 @@ members = [
     "crates/elysian-cuda-vk-core",
     "crates/elysian-forge-schema",
     "crates/elysian-install-gui",
+    "crates/elysian-llm-router",
     "crates/elysian-relibc",
     "crates/elysian-stage4-bench",
     "crates/elysian-zpool-compat",

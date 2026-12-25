@@ -1,0 +1,13 @@
+# Drop-in proof manifest entry for DAB-1057 / DAB-1055 (elysian-llm-router).
+
+[[entry]]
+proof = "formal/verus/llm_router_invariants.rs"
+targets = [
+  "crates/elysian-llm-router/src/hotswap.rs",
+  "crates/elysian-llm-router/src/registry.rs",
+  "crates/elysian-llm-router/src/endpoint.rs",
+  "crates/elysian-llm-router/src/credential.rs",
+]
+symbols = ["pack_route_slot", "compute_cooldown_secs", "check_egress_firewall", "CredentialHandle"]
+constants = { MAX_PROVIDERS = 16, MAX_ACCOUNTS = 16, MAX_ENDPOINT_LEN = 256, MAX_CREDENTIAL_LEN = 256 }
+binding = "model-bound"
