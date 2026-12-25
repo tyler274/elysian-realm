@@ -698,6 +698,13 @@ name = "elysian-ai-copilot"
 version = "0.1.0"
 
 [[package]]
+name = "elysian-assurance-gate"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-bench-suite"
 version = "0.1.0-alpha.1"
 dependencies = [

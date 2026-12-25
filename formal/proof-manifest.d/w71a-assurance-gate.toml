@@ -1,0 +1,15 @@
+[[entry]]
+proof = "formal/verus/w71a_assurance_gate_invariants.rs"
+targets = [
+    "crates/elysian-assurance-gate/src/domains.rs",
+    "crates/elysian-assurance-gate/src/cyrene.rs",
+    "crates/elysian-assurance-gate/src/latch.rs",
+]
+symbols = [
+    "classify_gate_decision",
+    "check_cyrene_non_deferrable",
+    "pack_gate_latch",
+    "unpack_gate_latch",
+]
+constants = { REQUIRED_DOMAIN_COUNT = 11, ALL_DOMAINS_MASK = 2047, MIN_CYRENE_MEM_GIB = 32, MIN_CYRENE_POOL_GIB = 128 }
+binding = "model-bound"

@@ -11,6 +11,7 @@ members = [
     "crates/elysian-agent-guardrails",
     "crates/elysian-agent-sandbox",
     "crates/elysian-ai-copilot",
+    "crates/elysian-assurance-gate",
     "crates/elysian-bench-suite",
     "crates/elysian-book-audiobook",
     "crates/elysian-book-citations",
