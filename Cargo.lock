@@ -861,6 +861,10 @@ name = "elysian-install-gui"
 version = "0.1.0"
 
 [[package]]
+name = "elysian-libc-oracle"
+version = "0.1.0"
+
+[[package]]
 name = "elysian-llm-router"
 version = "0.1.0"
 dependencies = [
