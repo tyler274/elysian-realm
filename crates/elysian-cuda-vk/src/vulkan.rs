@@ -305,6 +305,7 @@ struct VkDescriptorSetAllocateInfo {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 struct VkDescriptorBufferInfo {
     buffer: VkBuffer,
     offset: VkDeviceSize,
@@ -312,6 +313,7 @@ struct VkDescriptorBufferInfo {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 struct VkWriteDescriptorSet {
     s_type: u32,
     p_next: *const c_void,
@@ -657,7 +659,11 @@ pub struct VulkanPipeline {
     pub pipeline: VkPipeline,
     pub buffer_bindings: u32,
     pub push_constant_size: u32,
+    desc_set: VkDescriptorSet,
+    cached_bindings: Vec<(VkBuffer, u64, u64)>,
 }
+
+const MAX_INLINE_BINDINGS: usize = 16;
 
 struct VkFns {
     destroy_instance: FnDestroyInstance,
@@ -759,6 +765,8 @@ pub struct VulkanBackend {
     pub buffers: BTreeMap<u64, VulkanBuffer>,
     pub pipelines: BTreeMap<u64, VulkanPipeline>,
     next_pipeline_id: u64,
+    dispatch_count: u64,
+    desc_update_skips: u64,
     // Dropped last so the dynamic library stays loaded through `Drop::drop`.
     _lib: VulkanLibrary,
 }
@@ -1299,6 +1307,8 @@ impl VulkanBackend {
             buffers: BTreeMap::new(),
             pipelines: BTreeMap::new(),
             next_pipeline_id: 1,
+            dispatch_count: 0,
+            desc_update_skips: 0,
             _lib: lib,
         })
     }
@@ -1610,6 +1620,15 @@ impl VulkanBackend {
 
     pub fn free_buffer(&mut self, id: u64) {
         if let Some(buf) = self.buffers.remove(&id) {
+            for pipe in self.pipelines.values_mut() {
+                if pipe
+                    .cached_bindings
+                    .iter()
+                    .any(|&(h, _, _)| h == buf.buffer)
+                {
+                    pipe.cached_bindings.clear();
+                }
+            }
             // SAFETY: Buffer is idle (or wait idle) and exclusively owned here.
             unsafe {
                 let _ = (self.fns.device_wait_idle)(self.device);
@@ -1925,6 +1944,26 @@ impl VulkanBackend {
             return Err(format!("vkCreateComputePipelines failed: {r4}"));
         }
 
+        let ds_alloc = VkDescriptorSetAllocateInfo {
+            s_type: VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+            p_next: ptr::null(),
+            descriptor_pool: self.desc_pool,
+            descriptor_set_count: 1,
+            p_set_layouts: &set_layout,
+        };
+        let mut desc_set: VkDescriptorSet = 0;
+        // SAFETY: Valid descriptor pool and set layout; owned by this pipeline until destroyed.
+        let r5 = unsafe { (self.fns.alloc_desc_sets)(self.device, &ds_alloc, &mut desc_set) };
+        if r5 != VK_SUCCESS {
+            unsafe {
+                (self.fns.destroy_pipeline)(self.device, pipeline, ptr::null());
+                (self.fns.destroy_pipeline_layout)(self.device, layout, ptr::null());
+                (self.fns.destroy_desc_set_layout)(self.device, set_layout, ptr::null());
+                (self.fns.destroy_shader_module)(self.device, module, ptr::null());
+            }
+            return Err(format!("vkAllocateDescriptorSets failed: {r5}"));
+        }
+
         let id = self.next_pipeline_id;
         self.next_pipeline_id += 1;
         self.pipelines.insert(
@@ -1936,6 +1975,8 @@ impl VulkanBackend {
                 pipeline,
                 buffer_bindings,
                 push_constant_size,
+                desc_set,
+                cached_bindings: Vec::new(),
             },
         );
         Ok(id)
@@ -1943,9 +1984,12 @@ impl VulkanBackend {
 
     pub fn destroy_pipeline(&mut self, id: u64) {
         if let Some(p) = self.pipelines.remove(&id) {
-            // SAFETY: Wait idle before destroying pipeline objects.
+            // SAFETY: Wait idle before destroying pipeline objects and cached descriptor set.
             unsafe {
                 let _ = (self.fns.device_wait_idle)(self.device);
+                if p.desc_set != 0 {
+                    let _ = (self.fns.free_desc_sets)(self.device, self.desc_pool, 1, &p.desc_set);
+                }
                 (self.fns.destroy_pipeline)(self.device, p.pipeline, ptr::null());
                 (self.fns.destroy_pipeline_layout)(self.device, p.layout, ptr::null());
                 (self.fns.destroy_desc_set_layout)(self.device, p.set_layout, ptr::null());
@@ -1954,10 +1998,18 @@ impl VulkanBackend {
         }
     }
 
+    /// Returns `(total_dispatches, descriptor_update_skips)`.
+    pub fn dispatch_cache_stats(&self) -> (u64, u64) {
+        (self.dispatch_count, self.desc_update_skips)
+    }
+
     /// Dispatches a compiled compute pipeline binding `(buf_id, offset, range)`
     /// descriptors and optional push constants, then waits for host visibility.
+    ///
+    /// Reuses the pipeline's persistent `VkDescriptorSet` and skips
+    /// `vkUpdateDescriptorSets` whenever resolved buffer bindings are unchanged.
     pub fn dispatch(
-        &self,
+        &mut self,
         pipeline_id: u64,
         bindings: &[(u64, u64, u64)],
         push_constants: &[u8],
@@ -1970,54 +2022,90 @@ impl VulkanBackend {
         if bindings.len() < pipe.buffer_bindings as usize {
             return Err("not enough buffer bindings for pipeline".to_owned());
         }
+        let desc_set = pipe.desc_set;
+        let pipe_handle = pipe.pipeline;
+        let pipe_layout = pipe.layout;
+        let pipe_pc_size = pipe.push_constant_size;
+        let n_bind = bindings.len();
 
-        // Validate and resolve all buffer bindings before allocating a descriptor set
-        // so an unknown buffer ID cannot leak a set from `self.desc_pool`.
-        let mut buf_infos = Vec::with_capacity(bindings.len());
-        for &(id, off, range) in bindings {
+        let mut stack_buf_infos = [VkDescriptorBufferInfo {
+            buffer: 0,
+            offset: 0,
+            range: 0,
+        }; MAX_INLINE_BINDINGS];
+        let mut heap_buf_infos = Vec::new();
+        let buf_infos: &mut [VkDescriptorBufferInfo] = if n_bind <= MAX_INLINE_BINDINGS {
+            &mut stack_buf_infos[..n_bind]
+        } else {
+            heap_buf_infos.resize(
+                n_bind,
+                VkDescriptorBufferInfo {
+                    buffer: 0,
+                    offset: 0,
+                    range: 0,
+                },
+            );
+            &mut heap_buf_infos[..n_bind]
+        };
+
+        let mut bindings_match = pipe.cached_bindings.len() == n_bind;
+        for (idx, &(id, off, range)) in bindings.iter().enumerate() {
             let b = self.buffers.get(&id).ok_or("unknown bound buffer id")?;
             let clamped = if range == 0 {
                 VK_WHOLE_SIZE
             } else {
                 range.min(b.size.saturating_sub(off))
             };
-            buf_infos.push(VkDescriptorBufferInfo {
+            buf_infos[idx] = VkDescriptorBufferInfo {
                 buffer: b.buffer,
                 offset: off,
                 range: clamped,
-            });
+            };
+            if bindings_match && pipe.cached_bindings[idx] != (b.buffer, off, clamped) {
+                bindings_match = false;
+            }
         }
 
-        let ds_alloc = VkDescriptorSetAllocateInfo {
-            s_type: VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-            p_next: ptr::null(),
-            descriptor_pool: self.desc_pool,
-            descriptor_set_count: 1,
-            p_set_layouts: &pipe.set_layout,
-        };
-        let mut desc_set: VkDescriptorSet = 0;
-        // SAFETY: Valid descriptor pool and set layout.
-        let r_ds = unsafe { (self.fns.alloc_desc_sets)(self.device, &ds_alloc, &mut desc_set) };
-        if r_ds != VK_SUCCESS {
-            return Err(format!("vkAllocateDescriptorSets failed: {r_ds}"));
-        }
-        let writes: Vec<VkWriteDescriptorSet> = buf_infos
-            .iter()
-            .enumerate()
-            .map(|(idx, bi)| VkWriteDescriptorSet {
+        if bindings_match {
+            self.desc_update_skips = self.desc_update_skips.saturating_add(1);
+        } else if n_bind > 0 {
+            let mut stack_writes = [VkWriteDescriptorSet {
                 s_type: VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                 p_next: ptr::null(),
                 dst_set: desc_set,
-                dst_binding: idx as u32,
+                dst_binding: 0,
                 dst_array_element: 0,
                 descriptor_count: 1,
                 descriptor_type: VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
                 p_image_info: ptr::null(),
-                p_buffer_info: bi,
+                p_buffer_info: ptr::null(),
                 p_texel_buffer_view: ptr::null(),
-            })
-            .collect();
-        if !writes.is_empty() {
+            }; MAX_INLINE_BINDINGS];
+            let mut heap_writes = Vec::new();
+            let writes: &mut [VkWriteDescriptorSet] = if n_bind <= MAX_INLINE_BINDINGS {
+                &mut stack_writes[..n_bind]
+            } else {
+                heap_writes.resize(
+                    n_bind,
+                    VkWriteDescriptorSet {
+                        s_type: VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                        p_next: ptr::null(),
+                        dst_set: desc_set,
+                        dst_binding: 0,
+                        dst_array_element: 0,
+                        descriptor_count: 1,
+                        descriptor_type: VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                        p_image_info: ptr::null(),
+                        p_buffer_info: ptr::null(),
+                        p_texel_buffer_view: ptr::null(),
+                    },
+                );
+                &mut heap_writes[..n_bind]
+            };
+            for (idx, (w, bi)) in writes.iter_mut().zip(buf_infos.iter()).enumerate() {
+                w.dst_binding = idx as u32;
+                w.p_buffer_info = bi;
+            }
             // SAFETY: `writes` and `buf_infos` remain valid across vkUpdateDescriptorSets.
             unsafe {
                 (self.fns.update_desc_sets)(
@@ -2028,6 +2116,12 @@ impl VulkanBackend {
                     ptr::null(),
                 )
             };
+            if let Some(pipe_mut) = self.pipelines.get_mut(&pipeline_id) {
+                pipe_mut.cached_bindings.clear();
+                pipe_mut
+                    .cached_bindings
+                    .extend(buf_infos.iter().map(|bi| (bi.buffer, bi.offset, bi.range)));
+            }
         }
 
         let begin = VkCommandBufferBeginInfo {
@@ -2063,7 +2157,7 @@ impl VulkanBackend {
             p_signal_semaphores: ptr::null(),
         };
 
-        // SAFETY: Runtime Mutex serializes single command buffer and fence reuse.
+        // SAFETY: Runtime Mutex serializes single command buffer, descriptor set, and fence reuse.
         let dispatch_res = unsafe {
             let _ = (self.fns.reset_cmd_buf)(self.cmd_buf, 0);
             let _ = (self.fns.reset_fences)(self.device, 1, &self.fence);
@@ -2074,23 +2168,23 @@ impl VulkanBackend {
                 (self.fns.cmd_bind_pipeline)(
                     self.cmd_buf,
                     VK_PIPELINE_BIND_POINT_COMPUTE,
-                    pipe.pipeline,
+                    pipe_handle,
                 );
                 (self.fns.cmd_bind_desc_sets)(
                     self.cmd_buf,
                     VK_PIPELINE_BIND_POINT_COMPUTE,
-                    pipe.layout,
+                    pipe_layout,
                     0,
                     1,
                     &desc_set,
                     0,
                     ptr::null(),
                 );
-                if pipe.push_constant_size > 0 && !push_constants.is_empty() {
-                    let pc_len = push_constants.len().min(pipe.push_constant_size as usize) as u32;
+                if pipe_pc_size > 0 && !push_constants.is_empty() {
+                    let pc_len = push_constants.len().min(pipe_pc_size as usize) as u32;
                     (self.fns.cmd_push_constants)(
                         self.cmd_buf,
-                        pipe.layout,
+                        pipe_layout,
                         VK_SHADER_STAGE_COMPUTE_BIT,
                         0,
                         pc_len,
@@ -2143,11 +2237,7 @@ impl VulkanBackend {
                 }
             }
         };
-
-        // SAFETY: Fence wait completed (or submit failed), safe to free temp descriptor set.
-        unsafe {
-            let _ = (self.fns.free_desc_sets)(self.device, self.desc_pool, 1, &desc_set);
-        }
+        self.dispatch_count = self.dispatch_count.saturating_add(1);
         dispatch_res
     }
 
@@ -2170,6 +2260,10 @@ impl Drop for VulkanBackend {
             let pipe_ids: Vec<u64> = self.pipelines.keys().copied().collect();
             for id in pipe_ids {
                 if let Some(p) = self.pipelines.remove(&id) {
+                    if p.desc_set != 0 {
+                        let _ =
+                            (self.fns.free_desc_sets)(self.device, self.desc_pool, 1, &p.desc_set);
+                    }
                     (self.fns.destroy_pipeline)(self.device, p.pipeline, ptr::null());
                     (self.fns.destroy_pipeline_layout)(self.device, p.layout, ptr::null());
                     (self.fns.destroy_desc_set_layout)(self.device, p.set_layout, ptr::null());

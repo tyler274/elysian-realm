@@ -34,13 +34,13 @@ mod ml_kani_proofs;
 use core::ffi::{CStr, c_char, c_int, c_uchar, c_uint, c_void};
 use core::ptr;
 use std::collections::BTreeMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use elysian_cuda_vk_core::ptx::{
     MAX_PTX_BYTES, NV_FATBIN_MAGIC, PtxModule, extract_ptx_from_image, parse_ptx,
 };
-use elysian_cuda_vk_core::spirv::{CompileOptions, CompiledKernel, compile_entry};
+use elysian_cuda_vk_core::spirv::{CompileOptions, ParamBinding, compile_entry};
 use elysian_cuda_vk_core::state::{RuntimeState, StateError};
 
 use vulkan::VulkanBackend;
@@ -136,9 +136,17 @@ struct PipelineKey {
     shared_mem_bytes: u32,
 }
 
+/// Lightweight launch metadata retained per compiled pipeline without keeping
+/// the compiled SPIR-V binary resident in host RAM.
+struct KernelLaunchMeta {
+    push_constant_size: u32,
+    storage_binding_count: u32,
+    params: Vec<ParamBinding>,
+}
+
 struct CompiledPipelineEntry {
     pipeline_id: u64,
-    kernel: CompiledKernel,
+    meta: Arc<KernelLaunchMeta>,
 }
 
 struct RegisteredHostFn {
@@ -276,14 +284,14 @@ impl InnerRuntime {
         func_id: u64,
         block_dim: [u32; 3],
         shared_mem_bytes: u32,
-    ) -> Result<(u64, CompiledKernel), CUresult> {
+    ) -> Result<(u64, Arc<KernelLaunchMeta>), CUresult> {
         let key = PipelineKey {
             func_id,
             block_dim,
             shared_mem_bytes,
         };
         if let Some(entry) = self.pipelines.get(&key) {
-            return Ok((entry.pipeline_id, entry.kernel.clone()));
+            return Ok((entry.pipeline_id, Arc::clone(&entry.meta)));
         }
         let func = self
             .state
@@ -336,14 +344,19 @@ impl InnerRuntime {
                 debug_log(&format!("create_pipeline({}) failed: {e}", func.entry_name));
                 CUDA_ERROR_LAUNCH_FAILED
             })?;
+        let meta = Arc::new(KernelLaunchMeta {
+            push_constant_size: kernel.push_constant_size,
+            storage_binding_count: kernel.storage_binding_count,
+            params: kernel.params,
+        });
         self.pipelines.insert(
             key,
             CompiledPipelineEntry {
                 pipeline_id,
-                kernel: kernel.clone(),
+                meta: Arc::clone(&meta),
             },
         );
-        Ok((pipeline_id, kernel))
+        Ok((pipeline_id, meta))
     }
 
     /// Reads device bytes for `cuMemcpyDtoH_v2` / `cudaMemcpy`.
@@ -596,8 +609,25 @@ unsafe fn launch_kernel_impl(
         }
     }
 
-    let mut bindings: Vec<(u64, u64, u64)> = vec![(0, 0, 0); kernel.storage_binding_count as usize];
-    let mut push = vec![0u8; kernel.push_constant_size as usize];
+    let mut stack_bindings = [(0u64, 0u64, 0u64); 16];
+    let mut heap_bindings = Vec::new();
+    let n_bind = kernel.storage_binding_count as usize;
+    let bindings: &mut [(u64, u64, u64)] = if n_bind <= stack_bindings.len() {
+        &mut stack_bindings[..n_bind]
+    } else {
+        heap_bindings.resize(n_bind, (0, 0, 0));
+        &mut heap_bindings[..n_bind]
+    };
+
+    let mut stack_push = [0u8; 128];
+    let mut heap_push = Vec::new();
+    let n_push = kernel.push_constant_size as usize;
+    let push: &mut [u8] = if n_push <= stack_push.len() {
+        &mut stack_push[..n_push]
+    } else {
+        heap_push.resize(n_push, 0u8);
+        &mut heap_push[..n_push]
+    };
 
     for param in &kernel.params {
         let raw_ptr: *const u8 = if !kernel_params.is_null() {
@@ -649,10 +679,10 @@ unsafe fn launch_kernel_impl(
         }
     }
 
-    let Some(backend) = rt.backend.as_ref() else {
+    let Some(backend) = rt.backend.as_mut() else {
         return CUDA_ERROR_NOT_INITIALIZED;
     };
-    match backend.dispatch(pipeline_id, &bindings, &push, grid_dim) {
+    match backend.dispatch(pipeline_id, bindings, push, grid_dim) {
         Ok(()) => CUDA_SUCCESS,
         Err(e) => {
             debug_log(&format!("dispatch(pipeline={pipeline_id}) failed: {e}"));
@@ -830,6 +860,12 @@ pub fn active_vulkan_device_info() -> Option<VulkanDeviceInfo> {
 pub fn vulkan_memory_tier_stats() -> Option<(usize, usize, usize)> {
     let rt = lock_rt();
     rt.backend.as_ref().map(|b| b.memory_tier_stats())
+}
+
+/// Return dispatch cache counts `(total_dispatches, descriptor_update_skips)`.
+pub fn vulkan_dispatch_cache_stats() -> Option<(u64, u64)> {
+    let rt = lock_rt();
+    rt.backend.as_ref().map(|b| b.dispatch_cache_stats())
 }
 
 /// Persist the active `VkPipelineCache` to `ELYSIAN_CUDA_VK_PIPELINE_CACHE` if configured.
