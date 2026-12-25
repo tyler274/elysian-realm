@@ -125,3 +125,6 @@ default `enable = false`) and the pure-Python stdlib CLI
     unless `--recursive` or `--force-newer` is explicitly passed; for live-safe
     recovery that leaves newer snapshots and `@pre-rollback-*` untouched, use
     `clone-boot`.
+
+For unencrypted `root=zfs:<dataset>` kernel boot support added in `Elysia#76`
+(`64138383`, `DAB-782`), see [Chapter 3, Section 3.8](ch03-boot-and-handoff.md#waves-48-52-branding-guards--rootzfsdataset-boot-addendum).

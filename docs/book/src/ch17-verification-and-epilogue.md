@@ -117,6 +117,16 @@ until physical runs complete.
 | `41R.5` (`elysian-realm#115`, `DAB-759`) | Merged `9dcb81b` | Replaced legacy swarm-driver skill with canonical `elysian-swarm-driver` |
 | `41R.6` (`elysian-realm#116`, `DAB-759`) | Merged `51edb1f` | Added `scripts/run-verus.sh` and `formal/verus/elysian_realm_invariants.rs` (**17 verified, 0 errors**, zero `assume`/`admit`/`external_body`/`unsafe`) across `elysian-media-drm`, `elysian-cuda-vk-core`/`vk-hw-accel`, `elynix`, `elysian-proof-referee`, and `elysian-ai-copilot` |
 
+### Wave 48-52 Proof Co-location, Branding & Runtime Addendum
+
+| Area / PRs | Merge / State | Recorded Assurance Summary |
+| --- | --- | --- |
+| Proof co-location (`DAB-769`..`DAB-773`): `Elysia#70`–`#74`, `PhiLia093#33`, `elysian-realm#154`–`#158` | Merged (`6e325f41`..`2302a4fd`) | Migrated all kernel proof crates and Verus specs into `Elysia` and pruned legacy copies from `elysian-realm`, locking `LEGACY_KERNEL_CRATES` at `0/0` (`check-repo-ownership.py`: `crates=26, legacy_remaining=0/0`; `check-proof-drift.py`: `proofs=18, entries=18, symbols=39, constants=18, unbound=0, orphans=31` on `elysian-realm` at `b32fcc72`) |
+| `PhiLia093` branding & stale-brand guards (`DAB-774`..`DAB-777`): `Elysia#75`, `PhiLia093#34`, `elysian-realm#159`–`#160` | Merged (`0d2801a7`, `ad77c31a`, `a43d42ce`, `0e91c770`) | Standardized `ELYSIA_EXIT=` and `LoaderInfo = PhiLia093`, enabled cold `rpool` provisioning in `examples-full-stack-e2e`, and deployed shared shrink-only `scripts/check-no-stale-brand-refs.sh` (`0` unallowlisted hits) |
+| `root=zfs:<dataset>` boot (`DAB-782`): `Elysia#76` | Merged `64138383` | Fail-closed dataset validation (`validate_root_dataset_name`), pure-safe `make_root_smoke_pool`, QEMU smoke PASS (KVM `0.71s`, TCG `1.79s`, OpenZFS 2.4 `rpool/elysia/root` NixOS smoke `67.3s`) |
+| `cuda-vk` Wave 52A/52B (`DAB-786`, `DAB-785`): `elysian-realm#162`, `#164` | Merged `c913abdb`, `b32fcc72` | PTX-to-SPIR-V 1.5 FP16/BF16, GLSL math, shared atomics, shuffle, CFG merges, `mma` hook (`13` Verus, `4` new Kani); cross-platform RAII Vulkan loader + CUDA 12.x ABI (`155` exports, `20` Verus, `6` Kani, `27` Miri, `2` Loom) |
+| `scx` hint & `BPF_TOKEN` gates (`DAB-535`, `DAB-467`): `Elysia#79` | Merged `ac241c78` | Lock-free `ScxFirmwareHintGate<N>` and `BpfAuthTokenGate<N>` with FIPS 204 ML-DSA envelope checks (`proofs=101, entries=101, unbound=0` in `Elysia`; `20` Verus, `4` Kani, `3` Loom, `3` Miri) |
+
 ## 17.4. Epilogue — As I've Written
 
 This book opened with a reflection on *remembrance* inside iterative systems

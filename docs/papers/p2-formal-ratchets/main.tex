@@ -292,6 +292,16 @@ strict axiom allowlist (\texttt{propext}, \texttt{Classical.choice},
 \texttt{scripts/run-verus.sh} executes 17 zero-escape Verus proofs over
 userspace media, GPU, ElyNix, referee, and AI co-pilot invariants.
 
+Across Waves~48--52 (\texttt{DAB-769}--\texttt{DAB-773},
+\texttt{Elysia\#70}--\#74, \texttt{PhiLia093\#33},
+\texttt{elysian-realm\#154}--\#158), all kernel proof crates and Verus specs
+were co-located with their owning repositories under automated
+\texttt{check-proof-drift.py} and \texttt{check-repo-ownership.py} CI gates,
+locking \texttt{LEGACY\_KERNEL\_CRATES} at 0/0 (\texttt{elysian-realm}
+\texttt{proofs=18, entries=18, unbound=0} at \texttt{b32fcc72};
+\texttt{Elysia} \texttt{proofs=101, entries=101, unbound=0} after
+\texttt{Elysia\#79}, \texttt{ac241c78}).
+
 \bibliographystyle{plain}
 \bibliography{references}
 \end{document}

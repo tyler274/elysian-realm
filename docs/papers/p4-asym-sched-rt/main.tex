@@ -58,6 +58,12 @@ On the extensible path, \texttt{scx\_bpf\_cpuperf\_set} (scaled to
 isolated CPUs with \texttt{-EPERM}, cross-CPU \texttt{locked\_rq} calls fail
 with \texttt{-EINVAL}, idle wakeups promote lazy reschedules eagerly, and
 proxy execution (\texttt{rq->donor}) preserves effective lock-owner priority.
+In Wave~52, \texttt{Elysia\#79} (\texttt{ac241c78}, \texttt{DAB-535}) adds the
+lock-free \texttt{ScxFirmwareHintGate<N>} aligned with \texttt{sched\_ext}
+\cite{linux2024sched_ext}, pairing a permanent
+\texttt{HINT\_RT\_ISOLATED\_BIT} latch with monotonic HFI generation stamping
+and \texttt{SCX\_CAP\_PERF} batch validation (Verus 20/20 shared with the
+\texttt{BPF\_TOKEN} gate, Kani 2/2, Loom 2/2, Miri 2/2).
 
 \section{Crate Inventory and Verification Metrics}
 Table~\ref{tab:sched-metrics} summarizes the exact observed footprint across
