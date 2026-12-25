@@ -120,3 +120,74 @@ fn kani_atomic_oracle_batch_latch_monotonic() {
         assert_eq!(s2, BatchOracleState::FailedLatched);
     }
 }
+
+#[kani::proof]
+fn kani_qwen_prefetch_window_and_vram_bounds() {
+    use crate::qwen_prefetch::{MAX_PREFETCH_WINDOW, QwenModelKind, plan_shard_prefetch};
+
+    let total: u32 = kani::any();
+    let cursor: u32 = kani::any();
+    let window: usize = kani::any();
+    let shard_bytes: u64 = kani::any();
+    let avail: u64 = kani::any();
+    if let Ok(plan) = plan_shard_prefetch(
+        QwenModelKind::QwenLlm,
+        total,
+        cursor,
+        window,
+        shard_bytes,
+        avail,
+    ) {
+        assert!(plan.start_shard == cursor);
+        assert!(plan.end_shard_exclusive > cursor);
+        assert!(plan.end_shard_exclusive <= total);
+        assert!((plan.end_shard_exclusive - cursor) as usize <= MAX_PREFETCH_WINDOW);
+        assert!(plan.planned_bytes <= avail);
+    }
+}
+
+#[kani::proof]
+fn kani_qwen_kv_pin_budget_no_overcommit() {
+    use crate::qwen_prefetch::{KvPinBudget, verify_kv_pin_budget};
+
+    let budget = KvPinBudget {
+        total_vram_bytes: kani::any(),
+        weight_reserved_bytes: kani::any(),
+        tts_audio_reserved_bytes: kani::any(),
+        headroom_bytes: kani::any(),
+        requested_kv_bytes: kani::any(),
+        max_kv_pin_ratio_bps: kani::any(),
+    };
+    if let Ok(v) = verify_kv_pin_budget(budget) {
+        assert!(v.approved_kv_bytes <= v.usable_vram_bytes);
+        assert!(v.approved_kv_bytes <= v.effective_cap_bytes);
+        assert_eq!(
+            v.approved_kv_bytes + v.spill_to_nvme_bytes,
+            budget.requested_kv_bytes
+        );
+    }
+}
+
+#[kani::proof]
+fn kani_qwen_fallback_denies_security_and_poison_faults() {
+    use crate::qwen_prefetch::{FallbackInputs, resolve_nvme_to_vram_path};
+
+    let inputs = FallbackInputs {
+        mmio_poisoned: kani::any(),
+        iommu_quarantined: kani::any(),
+        acs_ok: kani::any(),
+        nvme_p2p_capable: kani::any(),
+        fits_in_vram: kani::any(),
+        usb_uasp_available: kani::any(),
+        pinned_staging_available: kani::any(),
+        cpu_bounce_available: kani::any(),
+    };
+    let plan = resolve_nvme_to_vram_path(inputs);
+    if inputs.mmio_poisoned || inputs.iommu_quarantined || !inputs.acs_ok {
+        assert_eq!(plan.transport, TransportClass::Denied);
+    }
+    if plan.transport == TransportClass::PcieP2p {
+        assert_eq!(plan.expected_host_copies, 0);
+        assert!(inputs.nvme_p2p_capable && inputs.fits_in_vram);
+    }
+}

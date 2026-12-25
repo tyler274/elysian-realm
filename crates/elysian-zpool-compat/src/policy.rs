@@ -152,11 +152,11 @@ impl MountSafetyPolicy {
             };
         }
 
-        // Any active feature lacking verified RW parity — especially every feature
-        // inside FOR_WRITE_GATE_MASK — forces ReadOnlyOnly.
+        // Any active feature lacking verified RW parity, or any feature inside
+        // FOR_WRITE_GATE_MASK, unconditionally forces ReadOnlyOnly (hard floor
+        // even if a caller constructs a custom policy with extra RW bits).
         let blocking_write = active_features.0 & (!self.verified_rw_mask.0 | FOR_WRITE_GATE_MASK);
-        let missing_rw = active_features.0 & !self.verified_rw_mask.0;
-        if missing_rw != 0 {
+        if blocking_write != 0 {
             return MountDecision {
                 access: MountAccess::ReadOnlyOnly,
                 blocking_write_mask: FeatureBitmask(blocking_write),
@@ -171,6 +171,18 @@ impl MountSafetyPolicy {
             blocking_read_mask: FeatureBitmask::EMPTY,
             unknown_active_count: 0,
         }
+    }
+
+    /// Evaluates mount safety from OpenZFS feature names and immediately
+    /// authorizes (or denies) the requested `requested_rw` mode.
+    pub fn check_import_matrix<'a>(
+        self,
+        names: impl IntoIterator<Item = &'a str>,
+        requested_rw: bool,
+    ) -> Result<MountDecision, MountDeniedReason> {
+        let decision = self.evaluate_named(names);
+        decision.authorize_mount(requested_rw)?;
+        Ok(decision)
     }
 
     /// Evaluates mount safety directly from OpenZFS feature name or GUID strings.

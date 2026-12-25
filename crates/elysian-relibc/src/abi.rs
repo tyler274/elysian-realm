@@ -132,6 +132,80 @@ impl SysNr {
     }
 }
 
+/// Linux `v7.4` extended syscalls used by hardened `elysian-relibc` workloads
+/// (`io_uring`, `landlock`, `pidfd`, `clone3`, `openat2`, `memfd_secret`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Linux74SysNr {
+    /// `pidfd_send_signal(2)`.
+    PidfdSendSignal,
+    /// `io_uring_setup(2)`.
+    IoUringSetup,
+    /// `io_uring_enter(2)`.
+    IoUringEnter,
+    /// `io_uring_register(2)`.
+    IoUringRegister,
+    /// `pidfd_open(2)`.
+    PidfdOpen,
+    /// `clone3(2)`.
+    Clone3,
+    /// `openat2(2)`.
+    Openat2,
+    /// `pidfd_getfd(2)`.
+    PidfdGetfd,
+    /// `landlock_create_ruleset(2)`.
+    LandlockCreateRuleset,
+    /// `landlock_add_rule(2)`.
+    LandlockAddRule,
+    /// `landlock_restrict_self(2)`.
+    LandlockRestrictSelf,
+    /// `memfd_secret(2)`.
+    MemfdSecret,
+}
+
+impl Linux74SysNr {
+    /// Returns the exact Linux `v7.4` syscall number for `arch`.
+    /// Note: numbers 424..=447 are unified across `x86_64` and `aarch64` (`asm-generic`).
+    #[must_use]
+    pub const fn number(self, _arch: SyscallArch) -> u64 {
+        match self {
+            Self::PidfdSendSignal => 424,
+            Self::IoUringSetup => 425,
+            Self::IoUringEnter => 426,
+            Self::IoUringRegister => 427,
+            Self::PidfdOpen => 434,
+            Self::Clone3 => 435,
+            Self::Openat2 => 437,
+            Self::PidfdGetfd => 438,
+            Self::LandlockCreateRuleset => 444,
+            Self::LandlockAddRule => 445,
+            Self::LandlockRestrictSelf => 446,
+            Self::MemfdSecret => 447,
+        }
+    }
+}
+
+/// Linux `PROT_READ` (`mmap(2)` / `mprotect(2)`).
+pub const PROT_READ: u32 = 0x1;
+/// Linux `PROT_WRITE` (`mmap(2)` / `mprotect(2)`).
+pub const PROT_WRITE: u32 = 0x2;
+/// Linux `PROT_EXEC` (`mmap(2)` / `mprotect(2)`).
+pub const PROT_EXEC: u32 = 0x4;
+/// Supported Linux `PROT_*` bitmask for strict W^X validation.
+pub const PROT_VALID_MASK: u32 = PROT_READ | PROT_WRITE | PROT_EXEC;
+
+/// Validates `mmap`/`mprotect` protection bits, enforcing strict W^X (denying
+/// simultaneous `PROT_WRITE | PROT_EXEC` with `EPERM`) and rejecting unknown bits
+/// with `EINVAL`.
+pub const fn validate_v74_mmap_prot(prot: u32) -> Result<u32, i32> {
+    if (prot & !PROT_VALID_MASK) != 0 {
+        return Err(errno::EINVAL);
+    }
+    if (prot & (PROT_WRITE | PROT_EXEC)) == (PROT_WRITE | PROT_EXEC) {
+        return Err(errno::EPERM);
+    }
+    Ok(prot)
+}
+
 /// Six-register POSIX syscall argument frame (`rdi..r9` on `x86_64`, `x0..x5` on `aarch64`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SyscallFrame {
@@ -247,5 +321,29 @@ mod tests {
         assert_eq!(decode_syscall_ret(-4096), Ok((-4096isize) as usize));
         assert_eq!(verify_symbol_contract(&REQUIRED_RELIBC_SYMBOLS), Ok(()));
         assert!(verify_symbol_contract(&["_start"]).is_err());
+
+        // Linux v7.4 unified syscall numbers (424..=447).
+        assert_eq!(Linux74SysNr::IoUringSetup.number(SyscallArch::X86_64), 425);
+        assert_eq!(
+            Linux74SysNr::LandlockCreateRuleset.number(SyscallArch::Aarch64),
+            444
+        );
+        assert_eq!(Linux74SysNr::MemfdSecret.number(SyscallArch::X86_64), 447);
+
+        // Strict W^X mmap/mprotect validation.
+        assert_eq!(validate_v74_mmap_prot(PROT_READ), Ok(PROT_READ));
+        assert_eq!(
+            validate_v74_mmap_prot(PROT_READ | PROT_WRITE),
+            Ok(PROT_READ | PROT_WRITE)
+        );
+        assert_eq!(
+            validate_v74_mmap_prot(PROT_READ | PROT_EXEC),
+            Ok(PROT_READ | PROT_EXEC)
+        );
+        assert_eq!(
+            validate_v74_mmap_prot(PROT_WRITE | PROT_EXEC),
+            Err(errno::EPERM)
+        );
+        assert_eq!(validate_v74_mmap_prot(1 << 8), Err(errno::EINVAL));
     }
 }

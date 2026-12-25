@@ -22,6 +22,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: "rust-${{ runner.os }}-gh-v2"
       - run: cargo fmt -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
@@ -80,7 +82,7 @@ jobs:
 
   miri:
     name: Miri (Tree Borrows)
-    runs-on: ${{ fromJSON((vars.CYRENE_KVM_ENABLED == 'true' && github.actor == 'tyler274' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","linux","x64","cyrene-kvm"]' || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
@@ -89,7 +91,7 @@ jobs:
       - run: rustup target add x86_64-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: miri
+          shared-key: "miri-${{ runner.os }}-gh-v2"
       - name: Run Miri Tree Borrows on pure-safe tui::state, ssh::policy, and privilege tests
         env:
           MIRIFLAGS: "-Zmiri-tree-borrows -Zmiri-ignore-leaks"
@@ -100,7 +102,7 @@ jobs:
 
   kani:
     name: Kani formal verification
-    runs-on: ${{ fromJSON((vars.CYRENE_KVM_ENABLED == 'true' && github.actor == 'tyler274' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","linux","x64","cyrene-kvm"]' || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -113,9 +115,9 @@ jobs:
             ~/.kani
             ~/.cargo/registry
             ~/.cargo/git
-          key: ${{ runner.os }}-${{ runner.environment }}-kani-0.68.0-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-gh-v2-kani-0.68.0-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.environment }}-kani-0.68.0-
+            ${{ runner.os }}-gh-v2-kani-0.68.0-
       - name: Install Kani verifier (if not cached)
         run: |
           export PATH="${HOME}/.cargo/bin:${PATH}"
@@ -135,7 +137,7 @@ jobs:
 
   nix-examples-and-zfs-snapshot:
     name: Nix examples eval & ZFS rebuild-snapshot activation
-    runs-on: ${{ fromJSON((vars.CYRENE_KVM_ENABLED == 'true' && github.actor == 'tyler274' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","linux","x64","cyrene-kvm"]' || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - if: runner.environment == 'github-hosted'

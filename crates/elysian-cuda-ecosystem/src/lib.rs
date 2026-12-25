@@ -6,11 +6,14 @@
 #![warn(missing_docs)]
 
 pub mod backends;
+pub mod cuda13_coopmat;
 pub mod ledger;
 pub mod registry;
 pub mod suites;
 pub mod tolerance;
 
+#[cfg(kani)]
+mod kani_cuda13_coopmat;
 #[cfg(kani)]
 mod kani_proofs;
 #[cfg(all(test, loom))]

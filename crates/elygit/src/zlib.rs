@@ -10,6 +10,7 @@
 //!   Adler-32 verification, and a zip-bomb output ceiling.
 
 use crate::CliError;
+use std::sync::OnceLock;
 
 /// Maximum uncompressed payload length permitted by [`zlib_decompress`] (256 MiB).
 pub const MAX_DECOMPRESSED_BYTES: usize = 256 * 1024 * 1024;
@@ -17,24 +18,26 @@ pub const MAX_DECOMPRESSED_BYTES: usize = 256 * 1024 * 1024;
 pub const MAX_STORED_BLOCK_BYTES: usize = 65_535;
 /// RFC 1950 Adler-32 prime modulus.
 const ADLER_MOD: u32 = 65_521;
+/// Largest chunk size for which `u32` Adler-32 accumulators cannot overflow
+/// (`255 * n * (n + 1) / 2 + (n + 1) * (65521 - 1) <= u32::MAX`).
+pub const ADLER_NMAX: usize = 5552;
+
+fn adler32_update(mut s1: u32, mut s2: u32, data: &[u8]) -> (u32, u32) {
+    for chunk in data.chunks(ADLER_NMAX) {
+        for &b in chunk {
+            s1 += u32::from(b);
+            s2 += s1;
+        }
+        s1 %= ADLER_MOD;
+        s2 %= ADLER_MOD;
+    }
+    (s1, s2)
+}
 
 /// Computes the RFC 1950 Adler-32 checksum of `data`.
 #[must_use]
 pub fn adler32(data: &[u8]) -> u32 {
-    let mut s1: u32 = 1;
-    let mut s2: u32 = 0;
-    let mut i = 0;
-    while i < data.len() {
-        s1 += u32::from(data[i]);
-        if s1 >= ADLER_MOD {
-            s1 -= ADLER_MOD;
-        }
-        s2 += s1;
-        if s2 >= ADLER_MOD {
-            s2 -= ADLER_MOD;
-        }
-        i += 1;
-    }
+    let (s1, s2) = adler32_update(1, 0, data);
     (s2 << 16) | s1
 }
 
@@ -61,34 +64,57 @@ pub const fn validate_zlib_header(cmf: u8, flg: u8) -> Result<(), u8> {
 /// Wraps `data` in a valid RFC 1950 zlib stream using stored DEFLATE blocks.
 #[must_use]
 pub fn zlib_compress_stored(data: &[u8]) -> Vec<u8> {
-    let chunks = if data.is_empty() {
+    zlib_compress_stored_parts(data, &[])
+}
+
+/// Wraps the logical concatenation `part_a || part_b` in a valid RFC 1950 zlib
+/// stream using stored DEFLATE blocks without allocating an intermediate frame.
+pub(crate) fn zlib_compress_stored_parts(part_a: &[u8], part_b: &[u8]) -> Vec<u8> {
+    let total_len = part_a
+        .len()
+        .checked_add(part_b.len())
+        .expect("zlib input length overflow");
+    let chunks = if total_len == 0 {
         1
     } else {
-        data.len().div_ceil(MAX_STORED_BLOCK_BYTES)
+        total_len.div_ceil(MAX_STORED_BLOCK_BYTES)
     };
-    let mut out = Vec::with_capacity(2 + data.len() + chunks * 5 + 4);
+    let mut out = Vec::with_capacity(2 + total_len + chunks * 5 + 4);
     // CMF=0x78 (DEFLATE, 32 KiB window), FLG=0x01 (level 0, check bits satisfy %31==0).
     out.push(0x78);
     out.push(0x01);
 
-    if data.is_empty() {
+    if total_len == 0 {
         out.extend_from_slice(&[0x01, 0x00, 0x00, 0xff, 0xff]);
     } else {
-        let mut offset = 0;
-        while offset < data.len() {
-            let remaining = data.len() - offset;
-            let len = remaining.min(MAX_STORED_BLOCK_BYTES);
-            let is_final = offset + len == data.len();
+        let mut rem_a = part_a;
+        let mut rem_b = part_b;
+        let mut written = 0usize;
+        while written < total_len {
+            let block_len = (total_len - written).min(MAX_STORED_BLOCK_BYTES);
+            let is_final = written + block_len == total_len;
             out.push(if is_final { 0x01 } else { 0x00 });
-            let l16 = len as u16;
+            let l16 = block_len as u16;
             out.extend_from_slice(&l16.to_le_bytes());
             out.extend_from_slice(&(!l16).to_le_bytes());
-            out.extend_from_slice(&data[offset..offset + len]);
-            offset += len;
+
+            let take_a = rem_a.len().min(block_len);
+            if take_a > 0 {
+                out.extend_from_slice(&rem_a[..take_a]);
+                rem_a = &rem_a[take_a..];
+            }
+            let take_b = block_len - take_a;
+            if take_b > 0 {
+                out.extend_from_slice(&rem_b[..take_b]);
+                rem_b = &rem_b[take_b..];
+            }
+            written += block_len;
         }
     }
 
-    let sum = adler32(data);
+    let (s1, s2) = adler32_update(1, 0, part_a);
+    let (s1, s2) = adler32_update(s1, s2, part_b);
+    let sum = (s2 << 16) | s1;
     out.extend_from_slice(&sum.to_be_bytes());
     out
 }
@@ -110,7 +136,19 @@ impl<'a> BitReader<'a> {
         }
     }
 
+    #[inline]
     fn fill(&mut self, needed: u32) {
+        if self.bit_count < needed && self.bit_count <= 32 && self.byte_pos + 4 <= self.data.len() {
+            let chunk = [
+                self.data[self.byte_pos],
+                self.data[self.byte_pos + 1],
+                self.data[self.byte_pos + 2],
+                self.data[self.byte_pos + 3],
+            ];
+            self.bit_buf |= u64::from(u32::from_le_bytes(chunk)) << self.bit_count;
+            self.byte_pos += 4;
+            self.bit_count += 32;
+        }
         while self.bit_count < needed && self.byte_pos < self.data.len() {
             self.bit_buf |= u64::from(self.data[self.byte_pos]) << self.bit_count;
             self.byte_pos += 1;
@@ -138,12 +176,26 @@ impl<'a> BitReader<'a> {
         self.bit_count -= drop;
     }
 
-    fn read_exact_bytes(&mut self, count: usize) -> Result<Vec<u8>, CliError> {
-        let mut out = Vec::with_capacity(count);
-        for _ in 0..count {
-            out.push(self.read_bits(8)? as u8);
+    fn copy_exact_bytes_into(&mut self, count: usize, out: &mut Vec<u8>) -> Result<(), CliError> {
+        let mut remaining = count;
+        while remaining > 0 && self.bit_count >= 8 {
+            out.push((self.bit_buf & 0xff) as u8);
+            self.bit_buf >>= 8;
+            self.bit_count -= 8;
+            remaining -= 1;
         }
-        Ok(out)
+        if remaining > 0 {
+            let end = self
+                .byte_pos
+                .checked_add(remaining)
+                .ok_or_else(|| CliError::Zlib("unexpected end of deflate stream".into()))?;
+            if end > self.data.len() {
+                return Err(CliError::Zlib("unexpected end of deflate stream".into()));
+            }
+            out.extend_from_slice(&self.data[self.byte_pos..end]);
+            self.byte_pos = end;
+        }
+        Ok(())
     }
 
     fn read_u16_le(&mut self) -> Result<u16, CliError> {
@@ -163,11 +215,25 @@ impl<'a> BitReader<'a> {
 }
 
 const MAX_BITS: usize = 15;
+const FAST_BITS: u32 = 9;
+const FAST_SIZE: usize = 1 << FAST_BITS;
+const FAST_MASK: usize = FAST_SIZE - 1;
 
-/// Canonical Huffman table matching RFC 1951 (MSB-first canonical codes, LSB-first bitstream).
+fn reverse_low_bits(mut code: u32, len: u32) -> usize {
+    let mut rev = 0u32;
+    for _ in 0..len {
+        rev = (rev << 1) | (code & 1);
+        code >>= 1;
+    }
+    rev as usize
+}
+
+/// Canonical Huffman table matching RFC 1951 (MSB-first canonical codes, LSB-first bitstream),
+/// accelerated by a bounded 9-bit direct lookup table.
 struct HuffTable {
     counts: [u16; MAX_BITS + 1],
     symbols: Vec<u16>,
+    fast: Box<[u32; FAST_SIZE]>,
 }
 
 impl HuffTable {
@@ -204,10 +270,49 @@ impl HuffTable {
                 offsets[l] += 1;
             }
         }
-        Ok(Self { counts, symbols })
+        let mut fast = Box::new([0u32; FAST_SIZE]);
+        let mut next_code = 0u32;
+        let mut idx = 0usize;
+        for (len, &count_u16) in counts
+            .iter()
+            .enumerate()
+            .take(FAST_BITS as usize + 1)
+            .skip(1)
+        {
+            next_code <<= 1;
+            let count = count_u16 as usize;
+            let step = 1usize << len;
+            for i in 0..count {
+                let sym = symbols[idx + i];
+                let entry = ((len as u32) << 16) | u32::from(sym);
+                let mut slot = reverse_low_bits(next_code + i as u32, len as u32);
+                while slot < FAST_SIZE {
+                    fast[slot] = entry;
+                    slot += step;
+                }
+            }
+            next_code += count as u32;
+            idx += count;
+        }
+        Ok(Self {
+            counts,
+            symbols,
+            fast,
+        })
     }
 
+    #[inline]
     fn decode(&self, reader: &mut BitReader<'_>) -> Result<u16, CliError> {
+        reader.fill(FAST_BITS);
+        if reader.bit_count >= FAST_BITS {
+            let entry = self.fast[(reader.bit_buf as usize) & FAST_MASK];
+            if entry != 0 {
+                let len = entry >> 16;
+                reader.bit_buf >>= len;
+                reader.bit_count -= len;
+                return Ok((entry & 0xffff) as u16);
+            }
+        }
         let mut code: i32 = 0;
         let mut first: i32 = 0;
         let mut index: usize = 0;
@@ -250,7 +355,11 @@ const CL_ORDER: [usize; 19] = [
     16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
 ];
 
-fn fixed_tables() -> Result<(HuffTable, HuffTable), CliError> {
+fn fixed_tables() -> Result<&'static (HuffTable, HuffTable), CliError> {
+    static FIXED: OnceLock<(HuffTable, HuffTable)> = OnceLock::new();
+    if let Some(pair) = FIXED.get() {
+        return Ok(pair);
+    }
     let mut litlen = [0u8; 288];
     for slot in &mut litlen[0..144] {
         *slot = 8;
@@ -265,10 +374,11 @@ fn fixed_tables() -> Result<(HuffTable, HuffTable), CliError> {
         *slot = 8;
     }
     let dist = [5u8; 32];
-    Ok((
+    let pair = (
         HuffTable::from_lengths(&litlen)?,
         HuffTable::from_lengths(&dist)?,
-    ))
+    );
+    Ok(FIXED.get_or_init(|| pair))
 }
 
 fn dynamic_tables(reader: &mut BitReader<'_>) -> Result<(HuffTable, HuffTable), CliError> {
@@ -358,9 +468,18 @@ fn decode_huffman_block(
             if out.len().saturating_add(length) > max_output {
                 return Err(CliError::Zlib("decompressed output exceeds limit".into()));
             }
-            for _ in 0..length {
-                let b = out[out.len() - distance];
-                out.push(b);
+            if distance >= length {
+                let start = out.len() - distance;
+                out.extend_from_within(start..start + length);
+            } else {
+                out.reserve(length);
+                let mut rem = length;
+                while rem > 0 {
+                    let take = rem.min(distance);
+                    let start = out.len() - distance;
+                    out.extend_from_within(start..start + take);
+                    rem -= take;
+                }
             }
         }
     }
@@ -395,12 +514,11 @@ pub fn zlib_decompress_bounded(data: &[u8], max_output: usize) -> Result<Vec<u8>
                 if out.len().saturating_add(len) > max_output {
                     return Err(CliError::Zlib("decompressed output exceeds limit".into()));
                 }
-                let chunk = reader.read_exact_bytes(len)?;
-                out.extend_from_slice(&chunk);
+                reader.copy_exact_bytes_into(len, &mut out)?;
             }
             1 => {
                 let (litlen, dist) = fixed_tables()?;
-                decode_huffman_block(&mut reader, &litlen, &dist, &mut out, max_output)?;
+                decode_huffman_block(&mut reader, litlen, dist, &mut out, max_output)?;
             }
             2 => {
                 let (litlen, dist) = dynamic_tables(&mut reader)?;
@@ -456,6 +574,19 @@ mod kani_proofs {
         assert!(s1 < ADLER_MOD);
         assert!(s2 < ADLER_MOD);
     }
+
+    #[kani::proof]
+    fn kani_adler32_nmax_chunk_no_overflow() {
+        let s1_raw: u16 = kani::any();
+        let s2_raw: u16 = kani::any();
+        let s1: u64 = u64::from(s1_raw % (ADLER_MOD as u16));
+        let s2: u64 = u64::from(s2_raw % (ADLER_MOD as u16));
+        let n = ADLER_NMAX as u64;
+        let s1_max = s1 + n * 255;
+        let s2_max = s2 + n * s1 + 255 * n * (n + 1) / 2;
+        assert!(s1_max <= u64::from(u32::MAX));
+        assert!(s2_max <= u64::from(u32::MAX));
+    }
 }
 
 #[cfg(all(test, not(loom)))]
@@ -486,5 +617,44 @@ mod tests {
 
         let big = zlib_compress_stored(b"abcdefghij");
         assert!(zlib_decompress_bounded(&big, 5).is_err());
+    }
+
+    #[test]
+    fn adler32_chunked_matches_reference_at_nmax_boundaries() {
+        fn adler32_ref(data: &[u8]) -> u32 {
+            let (mut s1, mut s2) = (1u32, 0u32);
+            for &b in data {
+                s1 = (s1 + u32::from(b)) % ADLER_MOD;
+                s2 = (s2 + s1) % ADLER_MOD;
+            }
+            (s2 << 16) | s1
+        }
+        let max_buf = vec![0xffu8; ADLER_NMAX * 2 + 17];
+        for len in [
+            0,
+            1,
+            ADLER_NMAX - 1,
+            ADLER_NMAX,
+            ADLER_NMAX + 1,
+            ADLER_NMAX * 2,
+            ADLER_NMAX * 2 + 1,
+            ADLER_NMAX * 2 + 17,
+        ] {
+            let slice = &max_buf[..len];
+            assert_eq!(adler32(slice), adler32_ref(slice), "len={len}");
+        }
+    }
+
+    #[test]
+    fn zlib_compress_stored_parts_matches_contiguous_encoding() {
+        let hdr = b"blob 70000\0";
+        let payload = vec![0x3cu8; 70_000];
+        let mut combined = Vec::with_capacity(hdr.len() + payload.len());
+        combined.extend_from_slice(hdr);
+        combined.extend_from_slice(&payload);
+        let a = zlib_compress_stored(&combined);
+        let b = zlib_compress_stored_parts(hdr, &payload);
+        assert_eq!(a, b);
+        assert_eq!(zlib_decompress(&b).unwrap(), combined);
     }
 }

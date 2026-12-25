@@ -9,8 +9,13 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod broker;
+
 #[cfg(kani)]
 mod kani_proofs;
+
+#[cfg(all(test, loom))]
+mod loom_tests;
 
 /// Application sandboxing runtime or packaging format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -363,7 +368,7 @@ const MAX_COMPONENTS: usize = 32;
 /// Classifies a filesystem path or Flatpak pseudo-path (`host`, `home`) after
 /// normalizing repeated `/`, `.`, and `..` segments in fixed stack memory.
 ///
-/// Returns `None` for empty inputs or paths exceeding [`MAX_COMPONENTS`] segments.
+/// Returns `None` for empty inputs or paths exceeding `MAX_COMPONENTS` segments.
 pub fn classify_path(raw: &str) -> Option<PathClass> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {

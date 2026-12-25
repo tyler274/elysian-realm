@@ -12,12 +12,21 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod elevation;
 pub mod planner;
 pub mod policy;
 
 #[cfg(kani)]
 mod kani_proofs;
 
+#[cfg(all(test, loom))]
+mod loom_tests;
+
+pub use elevation::{
+    AMBIENT_ROOT_UID, ElevationBroker, ElevationError, ElevationRequest, ElevationScope,
+    ElevationToken, MAX_ELEVATION_TTL_SECS, MAX_NONCE_SLOTS, MAX_SCOPE_TARGET_LEN,
+    MIN_ELEVATION_TTL_SECS, pure_check_token_policy, validate_target,
+};
 pub use planner::{DisasterScenario, RecoveryPlan, RecoveryStep, build_recovery_plan};
 pub use policy::{
     AuthorizedCommand, Binary, OperationMode, PROTECTED_POOLS, PolicyError, RepairAction,

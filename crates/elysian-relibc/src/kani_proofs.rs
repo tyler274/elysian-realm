@@ -88,3 +88,21 @@ fn kani_relibc_policy_enforces_max_single_alloc_and_min_align() {
         assert!(align_up_checked(req.size, req.align).is_some());
     }
 }
+
+#[kani::proof]
+fn kani_v74_mmap_prot_enforces_wx_and_known_bits() {
+    let prot: u32 = kani::any();
+    match crate::abi::validate_v74_mmap_prot(prot) {
+        Ok(p) => {
+            assert_eq!(p, prot);
+            assert_eq!(p & !crate::abi::PROT_VALID_MASK, 0);
+            assert_ne!(
+                p & (crate::abi::PROT_WRITE | crate::abi::PROT_EXEC),
+                crate::abi::PROT_WRITE | crate::abi::PROT_EXEC
+            );
+        }
+        Err(e) => {
+            assert!(e == crate::abi::errno::EINVAL || e == crate::abi::errno::EPERM);
+        }
+    }
+}

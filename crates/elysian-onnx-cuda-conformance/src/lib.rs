@@ -5,9 +5,12 @@
 #![warn(missing_docs)]
 
 pub mod catalog;
+pub mod determinism;
 pub mod ledger;
 pub mod runner;
 
+#[cfg(kani)]
+mod kani_determinism;
 #[cfg(kani)]
 mod kani_proofs;
 #[cfg(all(test, loom))]

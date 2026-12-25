@@ -54,4 +54,23 @@ mod proofs {
             assert!(!is_valid_entry_name(&raw));
         }
     }
+
+    #[kani::proof]
+    fn kani_nar_encoded_len_aligned_multiple_of_8() {
+        let body_len: usize = kani::any();
+        if body_len <= 1024 {
+            let p = padded_len(body_len as u64).unwrap();
+            let frame = 8u64 + p;
+            assert_eq!(frame % 8, 0);
+            assert!(frame >= 8 + body_len as u64);
+            assert!(frame < 16 + body_len as u64);
+        }
+    }
+
+    #[kani::proof]
+    fn kani_nar_magic_wire_header_exact_length() {
+        assert_eq!(crate::codec::NAR_MAGIC.len(), 13);
+        let p = padded_len(crate::codec::NAR_MAGIC.len() as u64).unwrap();
+        assert_eq!(8 + p, 24);
+    }
 }
