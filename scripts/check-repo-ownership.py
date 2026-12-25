@@ -64,6 +64,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-oci-oracle",
         "elysian-onnx-cuda-conformance",
         "elysian-proof-referee",
+        "elysian-pytorch-cuda-conformance",
         "elysian-recovery-ctl",
         "elysian-relibc",
         "elysian-relibc-verify",

@@ -1,0 +1,20 @@
+[[entry]]
+proof = "formal/verus/pytorch_cuda_conformance_invariants.rs"
+targets = [
+  "crates/elysian-pytorch-cuda-conformance/src/allocator.rs",
+  "crates/elysian-pytorch-cuda-conformance/src/streams.rs",
+  "crates/elysian-pytorch-cuda-conformance/src/report.rs",
+]
+symbols = [
+  "round_up_block_size",
+  "can_coalesce_pair",
+  "CachingAllocator",
+  "has_self_loop",
+  "CaptureGraph",
+  "AtomicSuiteLatch",
+  "compute_pass_rate_bps",
+  "check_monotonic_improvement",
+  "ConformanceReport",
+]
+constants = { ALLOC_ALIGN_BYTES = 512, MAX_ARENA_SEGMENTS = 64, MAX_GRAPH_NODES = 64, MAX_PASS_RATE_BPS = 10000, LATCH_COUNTER_BITS = 31, LATCH_FINALIZED_SHIFT = 62 }
+binding = "model-bound"
