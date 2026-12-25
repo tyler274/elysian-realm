@@ -18,6 +18,9 @@ use std::path::Path;
 use std::process::Command;
 
 pub const SCHEMA_VERSION: i64 = 1;
+pub const FLASH_ASHIFT_MIN: i64 = 9;
+pub const FLASH_ASHIFT_FLOOR: i64 = 12;
+pub const FLASH_ASHIFT_MAX: i64 = 16;
 pub const VALID_TOPOLOGIES: &[&str] = &["single", "mirror", "raidz1", "raidz2", "raidz3"];
 pub const VALID_CANMOUNT: &[&str] = &["on", "noauto", "off"];
 pub const VALID_KEYFORMATS: &[&str] = &["passphrase", "raw"];
@@ -51,6 +54,188 @@ impl fmt::Display for ProvisionError {
 }
 
 impl std::error::Error for ProvisionError {}
+
+/// NVMe namespace geometry (`lbads` exponent and decoded `NPWG` block count).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NvmeGeometry {
+    pub lbads: u8,
+    pub npwg_blocks: u32,
+}
+
+fn ceil_log2_u64(value: u64) -> u8 {
+    if value <= 1 {
+        0
+    } else {
+        (64 - (value - 1).leading_zeros()) as u8
+    }
+}
+
+/// Compute the flash-aware OpenZFS `ashift` from NVMe `lbads` and `NPWG`,
+/// enforcing the `ashift=12` floor and `ashift=16` cap.
+pub fn recommended_ashift_from_lbads_npwg(
+    lbads: u8,
+    npwg_blocks: u32,
+) -> Result<i64, ProvisionError> {
+    if !(FLASH_ASHIFT_MIN as u8..=FLASH_ASHIFT_MAX as u8).contains(&lbads) {
+        return Err(ProvisionError(format!(
+            "invalid NVMe lbads {lbads} (expected {FLASH_ASHIFT_MIN}..={FLASH_ASHIFT_MAX})"
+        )));
+    }
+    let lba_bytes = 1u64 << lbads;
+    let granularity = if npwg_blocks == 0 {
+        1u64
+    } else {
+        u64::from(npwg_blocks)
+    };
+    let pref_bytes = lba_bytes
+        .checked_mul(granularity)
+        .ok_or_else(|| ProvisionError("NVMe NPWG byte size overflow".into()))?;
+    let raw = i64::from(ceil_log2_u64(pref_bytes));
+    Ok(raw.clamp(FLASH_ASHIFT_FLOOR, FLASH_ASHIFT_MAX))
+}
+
+/// Derive `(lbads, npwg_blocks)` from Linux sysfs queue byte values.
+pub fn nvme_geometry_from_sysfs_sizes(
+    logical_bs: u64,
+    physical_bs: u64,
+    min_io_bytes: u64,
+) -> Result<NvmeGeometry, ProvisionError> {
+    if logical_bs == 0 || !logical_bs.is_power_of_two() {
+        return Err(ProvisionError(format!(
+            "invalid logical_block_size {logical_bs} (must be power of two)"
+        )));
+    }
+    let lbads = logical_bs.trailing_zeros() as u8;
+    if !(FLASH_ASHIFT_MIN as u8..=FLASH_ASHIFT_MAX as u8).contains(&lbads) {
+        return Err(ProvisionError(format!(
+            "logical_block_size {logical_bs} yields out-of-range lbads {lbads}"
+        )));
+    }
+    let pref = physical_bs.max(min_io_bytes);
+    let npwg_u64 = if pref <= logical_bs {
+        1
+    } else {
+        pref.div_ceil(logical_bs)
+    };
+    let npwg_blocks = u32::try_from(npwg_u64)
+        .map_err(|_| ProvisionError("sysfs NPWG block count overflow".into()))?;
+    Ok(NvmeGeometry { lbads, npwg_blocks })
+}
+
+/// Derive the recommended `ashift` (floored at `12`) from sysfs queue byte values.
+pub fn derive_disk_ashift_from_sysfs(
+    logical_bs: u64,
+    physical_bs: u64,
+    min_io_bytes: u64,
+) -> Result<i64, ProvisionError> {
+    let geom = nvme_geometry_from_sysfs_sizes(logical_bs, physical_bs, min_io_bytes)?;
+    recommended_ashift_from_lbads_npwg(geom.lbads, geom.npwg_blocks)
+}
+
+fn base_block_dev_name(dev_name: &str) -> &str {
+    if dev_name.starts_with("nvme") {
+        if let Some((prefix, part)) = dev_name.rsplit_once('p')
+            && !prefix.is_empty()
+            && !part.is_empty()
+            && part.bytes().all(|b| b.is_ascii_digit())
+        {
+            return prefix;
+        }
+        return dev_name;
+    }
+    dev_name.trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
+/// Best-effort read of NVMe `lbads`/`NPWG` equivalent values from `/sys/block/<dev>/queue`.
+/// Returns `None` for non-`/dev/` paths, traversal attempts, or missing sysfs nodes.
+pub fn probe_nvme_geometry_sysfs(disk: &str) -> Option<NvmeGeometry> {
+    if !disk.starts_with("/dev/")
+        || disk.bytes().any(|b| matches!(b, b'\n' | b'\r' | 0))
+        || disk.split('/').any(|seg| seg == "..")
+    {
+        return None;
+    }
+    let resolved = fs::canonicalize(disk).unwrap_or_else(|_| Path::new(disk).to_path_buf());
+    let dev_name = resolved.file_name()?.to_str()?;
+    let direct = Path::new("/sys/block").join(dev_name).join("queue");
+    let queue_dir = if direct.is_dir() {
+        direct
+    } else {
+        let base = base_block_dev_name(dev_name);
+        if base.is_empty() {
+            return None;
+        }
+        let fallback = Path::new("/sys/block").join(base).join("queue");
+        if !fallback.is_dir() {
+            return None;
+        }
+        fallback
+    };
+    let read_u64 = |name: &str| -> Option<u64> {
+        fs::read_to_string(queue_dir.join(name))
+            .ok()?
+            .trim()
+            .parse::<u64>()
+            .ok()
+    };
+    let logical_bs = read_u64("logical_block_size")?;
+    let physical_bs = read_u64("physical_block_size").unwrap_or(logical_bs);
+    let min_io = read_u64("minimum_io_size").unwrap_or(0);
+    nvme_geometry_from_sysfs_sizes(logical_bs, physical_bs, min_io).ok()
+}
+
+fn parse_nvme_geometry_entry(val: &Value, ctx: &str) -> Result<NvmeGeometry, ProvisionError> {
+    let obj = val
+        .as_object()
+        .ok_or_else(|| ProvisionError(format!("{ctx}: must be an object")))?;
+    let lbads_i = obj
+        .get("lbads")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| ProvisionError(format!("{ctx}: missing integer field 'lbads'")))?;
+    let lbads = u8::try_from(lbads_i).map_err(|_| {
+        ProvisionError(format!(
+            "{ctx}: invalid lbads {lbads_i} (expected {FLASH_ASHIFT_MIN}..={FLASH_ASHIFT_MAX})"
+        ))
+    })?;
+    let npwg_i = obj
+        .get("npwg_blocks")
+        .or_else(|| obj.get("npwg"))
+        .and_then(Value::as_i64)
+        .unwrap_or(1);
+    let npwg_blocks = u32::try_from(npwg_i)
+        .map_err(|_| ProvisionError(format!("{ctx}: npwg_blocks must be in [0, u32::MAX]")))?;
+    // Validate lbads eagerly.
+    let _ = recommended_ashift_from_lbads_npwg(lbads, npwg_blocks)?;
+    Ok(NvmeGeometry { lbads, npwg_blocks })
+}
+
+fn parse_pool_nvme_geometry(val: Option<&Value>, ctx: &str) -> Result<Option<i64>, ProvisionError> {
+    let Some(v) = val else {
+        return Ok(None);
+    };
+    if v.is_null() {
+        return Ok(None);
+    }
+    let mut best = FLASH_ASHIFT_FLOOR;
+    if let Some(arr) = v.as_array() {
+        if arr.is_empty() {
+            return Err(ProvisionError(format!(
+                "{ctx}.nvme_geometry: array must not be empty"
+            )));
+        }
+        for (i, item) in arr.iter().enumerate() {
+            let g = parse_nvme_geometry_entry(item, &format!("{ctx}.nvme_geometry[{i}]"))?;
+            let rec = recommended_ashift_from_lbads_npwg(g.lbads, g.npwg_blocks)?;
+            if rec > best {
+                best = rec;
+            }
+        }
+    } else {
+        let g = parse_nvme_geometry_entry(v, &format!("{ctx}.nvme_geometry"))?;
+        best = recommended_ashift_from_lbads_npwg(g.lbads, g.npwg_blocks)?;
+    }
+    Ok(Some(best))
+}
 
 fn min_disks_for(topology: &str) -> Option<usize> {
     match topology {
@@ -496,12 +681,33 @@ pub fn build_plan(raw_spec: &Value, opts: &PlanOptions) -> Result<ProvisionPlan,
             )));
         }
 
-        let ashift = pobj.get("ashift").and_then(Value::as_i64).unwrap_or(12);
-        if !(9..=16).contains(&ashift) {
-            return Err(ProvisionError(format!(
-                "{ctx} ({name}): ashift must be an int in [9, 16]"
-            )));
-        }
+        let detected_ashift = parse_pool_nvme_geometry(pobj.get("nvme_geometry"), &ctx)?;
+        let ashift = match pobj.get("ashift") {
+            None | Some(Value::Null) => detected_ashift.unwrap_or(FLASH_ASHIFT_FLOOR),
+            Some(Value::Str(s)) if s.eq_ignore_ascii_case("auto") => {
+                detected_ashift.unwrap_or(FLASH_ASHIFT_FLOOR)
+            }
+            Some(Value::Int(0)) => detected_ashift.unwrap_or(FLASH_ASHIFT_FLOOR),
+            Some(Value::Int(n)) if (FLASH_ASHIFT_MIN..=FLASH_ASHIFT_MAX).contains(n) => {
+                if let Some(rec) = detected_ashift {
+                    if *n < FLASH_ASHIFT_FLOOR {
+                        warnings.push(format!(
+                            "{ctx} ({name}): explicit ashift={n} is below flash-aware floor {FLASH_ASHIFT_FLOOR} (recommended ashift={rec})"
+                        ));
+                    } else if *n < rec {
+                        warnings.push(format!(
+                            "{ctx} ({name}): explicit ashift={n} is below NVMe NPWG optimal ashift={rec}"
+                        ));
+                    }
+                }
+                *n
+            }
+            _ => {
+                return Err(ProvisionError(format!(
+                    "{ctx} ({name}): ashift must be 'auto', 0, or an int in [{FLASH_ASHIFT_MIN}, {FLASH_ASHIFT_MAX}]"
+                )));
+            }
+        };
         let boot = pobj.get("boot").and_then(Value::as_bool).unwrap_or(false);
         if boot {
             if boot_pool_idx.is_some() {
@@ -1788,5 +1994,76 @@ mod tests {
         ));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn flash_aware_ashift_from_lbads_and_npwg() {
+        assert_eq!(recommended_ashift_from_lbads_npwg(9, 0).unwrap(), 12);
+        assert_eq!(recommended_ashift_from_lbads_npwg(9, 1).unwrap(), 12);
+        assert_eq!(recommended_ashift_from_lbads_npwg(12, 1).unwrap(), 12);
+        assert_eq!(recommended_ashift_from_lbads_npwg(12, 3).unwrap(), 14);
+        assert_eq!(recommended_ashift_from_lbads_npwg(12, 4).unwrap(), 14);
+        assert_eq!(recommended_ashift_from_lbads_npwg(12, 8).unwrap(), 15);
+        assert_eq!(recommended_ashift_from_lbads_npwg(12, 64).unwrap(), 16);
+        assert!(recommended_ashift_from_lbads_npwg(8, 1).is_err());
+        assert!(recommended_ashift_from_lbads_npwg(17, 1).is_err());
+
+        assert_eq!(derive_disk_ashift_from_sysfs(512, 512, 0).unwrap(), 12);
+        assert_eq!(
+            derive_disk_ashift_from_sysfs(4096, 4096, 16384).unwrap(),
+            14
+        );
+        assert!(derive_disk_ashift_from_sysfs(1500, 4096, 0).is_err());
+        assert!(probe_nvme_geometry_sysfs("/tmp/not-a-dev").is_none());
+        assert!(probe_nvme_geometry_sysfs("/dev/../etc/passwd").is_none());
+        assert_eq!(base_block_dev_name("nvme0n1"), "nvme0n1");
+        assert_eq!(base_block_dev_name("nvme0n1p2"), "nvme0n1");
+        assert_eq!(base_block_dev_name("sda3"), "sda");
+
+        let auto_spec = json::parse(
+            r#"{
+              "pools": [{
+                "name": "tank",
+                "topology": "single",
+                "disks": ["/dev/nvme0n1"],
+                "boot": true,
+                "ashift": "auto",
+                "nvme_geometry": [
+                  {"lbads": 9, "npwg_blocks": 1},
+                  {"lbads": 12, "npwg_blocks": 4}
+                ]
+              }]
+            }"#,
+        )
+        .unwrap();
+        let plan = build_plan(&auto_spec, &PlanOptions::default()).unwrap();
+        let create = plan
+            .commands
+            .iter()
+            .find(|c| c.step == "create-pool-tank")
+            .unwrap();
+        assert!(create.argv.iter().any(|a| a == "ashift=14"));
+        assert!(plan.warnings.is_empty());
+
+        let low_spec = json::parse(
+            r#"{
+              "pools": [{
+                "name": "tank",
+                "topology": "single",
+                "disks": ["/dev/nvme0n1"],
+                "boot": true,
+                "ashift": 9,
+                "nvme_geometry": {"lbads": 12, "npwg_blocks": 4}
+              }]
+            }"#,
+        )
+        .unwrap();
+        let low_plan = build_plan(&low_spec, &PlanOptions::default()).unwrap();
+        assert!(
+            low_plan
+                .warnings
+                .iter()
+                .any(|w| w.contains("flash-aware floor"))
+        );
     }
 }
