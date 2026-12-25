@@ -1,0 +1,13 @@
+[[entry]]
+proof = "formal/verus/w69d_bt_bidir_invariants.rs"
+targets = [
+  "crates/elysian-bt-macho/src/tb_cache.rs",
+  "crates/elysian-bt-macho/src/flags_syscall.rs",
+]
+symbols = [
+  "can_transition_tb",
+  "AtomicTbSlot",
+  "TbCache",
+  "marshal_syscall_frame",
+]
+binding = "model-bound"
