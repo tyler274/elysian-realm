@@ -1,0 +1,21 @@
+# Drop-in proof manifest entry for DAB-1050 and DAB-1049 (elygit-core).
+
+[[entry]]
+proof = "formal/verus/elygit_core_invariants.rs"
+targets = [
+  "crates/elygit-core/src/object.rs",
+  "crates/elygit-core/src/fsck.rs",
+  "crates/elygit-core/src/refs.rs",
+  "crates/elygit-core/src/pack_index.rs",
+]
+symbols = [
+  "ObjectId",
+  "RefStore",
+  "RefTransactionFence",
+  "parse_object_header",
+  "validate_index_entries",
+  "validate_pack_delta_chains",
+  "validate_tree_entries",
+]
+constants = { SHA1_LEN = 20, SHA256_LEN = 32, MAX_DELTA_DEPTH = 64, MAX_INDEX_STAGE = 3 }
+binding = "model-bound"
