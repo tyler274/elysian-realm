@@ -573,6 +573,13 @@ impl Repository {
 
     /// Reads a loose ref value, returning `None` if the ref does not exist.
     pub fn read_ref(&self, refname: &str) -> Result<Option<ObjectId>, CliError> {
+        self.read_ref_bounded(refname, 16)
+    }
+
+    fn read_ref_bounded(&self, refname: &str, depth: usize) -> Result<Option<ObjectId>, CliError> {
+        if depth == 0 {
+            return Err(CliError::Format("symbolic ref depth exceeded".into()));
+        }
         validate_refname(refname)?;
         let path = self.git_dir.join(refname);
         if !path.is_file() {
@@ -581,7 +588,7 @@ impl Repository {
         let text = fs::read_to_string(path)?;
         let trimmed = text.trim();
         if let Some(target) = trimmed.strip_prefix("ref: ") {
-            return self.read_ref(target.trim());
+            return self.read_ref_bounded(target.trim(), depth - 1);
         }
         Ok(Some(ObjectId::from_hex(trimmed.as_bytes())?))
     }
@@ -769,6 +776,13 @@ impl Repository {
         }
 
         let mut pos = INDEX_HEADER_SIZE;
+        let min_entry_bytes = 40 + digest_len + 4;
+        let max_possible_entries = (body.len() - INDEX_HEADER_SIZE) / min_entry_bytes;
+        if (hdr.entry_count as usize) > max_possible_entries {
+            return Err(CliError::Format(
+                "index entry count exceeds file size".into(),
+            ));
+        }
         let mut entries = Vec::with_capacity(hdr.entry_count as usize);
         for _ in 0..hdr.entry_count {
             let entry_start = pos;
@@ -1192,5 +1206,32 @@ mod tests {
         assert_eq!(parse_rev_suffix("HEAD~3").unwrap(), ("HEAD", 3));
         assert_eq!(parse_rev_suffix("HEAD~~").unwrap(), ("HEAD", 2));
         assert_eq!(parse_rev_suffix("HEAD^^").unwrap(), ("HEAD", 2));
+    }
+
+    #[test]
+    fn read_index_rejects_inflated_entry_count_without_oom() {
+        let dir = std::env::temp_dir().join(format!("elygit-pt4-idx-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let repo = Repository::init(&dir, HashAlgo::Sha1, false, "main").unwrap();
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&INDEX_MAGIC);
+        raw.extend_from_slice(&2u32.to_be_bytes());
+        raw.extend_from_slice(&u32::MAX.to_be_bytes());
+        let sum = hash_raw_bytes(HashAlgo::Sha1, &raw);
+        raw.extend_from_slice(sum.as_bytes());
+        fs::write(repo.git_dir.join("index"), &raw).unwrap();
+        assert!(repo.read_index().is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_ref_rejects_symref_cycle() {
+        let dir = std::env::temp_dir().join(format!("elygit-pt4-sym-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let repo = Repository::init(&dir, HashAlgo::Sha1, false, "main").unwrap();
+        fs::write(repo.git_dir.join("refs/heads/a"), b"ref: refs/heads/b\n").unwrap();
+        fs::write(repo.git_dir.join("refs/heads/b"), b"ref: refs/heads/a\n").unwrap();
+        assert!(repo.read_ref("refs/heads/a").is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
