@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/w69b_hsrforge_oracle_invariants.rs"
+targets = [
+    "crates/elysian-hsrforge-oracle/src/catalog.rs",
+    "crates/elysian-hsrforge-oracle/src/cue.rs",
+    "crates/elysian-hsrforge-oracle/src/fictionary.rs",
+    "crates/elysian-hsrforge-oracle/src/pipeline.rs",
+]
+symbols = [
+    "is_schema_version_compatible",
+    "cue_timing_valid_raw",
+    "dag_edge_valid_raw",
+    "forge_profile_policy_valid",
+    "stage_transition_valid",
+    "PipelineLatch",
+]
+constants = { MIN_SAMPLE_RATE_HZ = 8000, MAX_SAMPLE_RATE_HZ = 384000, MAX_CROSSFADE_MS = 30000, MAX_TRACK_DURATION_MS = 86400000, MAX_PIPELINE_WALL_SECS = 7200 }
+binding = "model-bound"

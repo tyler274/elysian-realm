@@ -6,11 +6,14 @@
 #![warn(missing_docs)]
 
 pub mod allocator;
+pub mod coopmat_parity;
 pub mod numerics;
 pub mod report;
 pub mod streams;
 pub mod triton_cutile;
 
+#[cfg(kani)]
+mod kani_coopmat_parity;
 #[cfg(kani)]
 mod kani_proofs;
 #[cfg(all(test, loom))]

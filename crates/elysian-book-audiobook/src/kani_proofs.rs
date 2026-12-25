@@ -1,5 +1,8 @@
 //! Zero-`kani::assume` bounded model-checking proofs for `elysian-book-audiobook`.
 
+use crate::alignment::{
+    MAX_TIMESTAMP_MS, is_cue_pair_monotonic_non_overlapping, is_cue_span_valid,
+};
 use crate::epub::{has_balanced_quotes, is_narration_item_clean};
 use crate::pronunciation::{
     MAX_PRONUNCIATION_CHARS, MIN_PRONUNCIATION_CHARS, is_valid_ascii_pronunciation_byte,
@@ -69,4 +72,38 @@ fn kani_narration_clean_and_quote_balance() {
     assert!(is_narration_item_clean("<p>Pure prose.</p>"));
     assert!(has_balanced_quotes("\"hello\""));
     assert!(!has_balanced_quotes("\"unclosed"));
+}
+
+/// Proves cue span validity implies strictly positive non-overflowing duration
+/// bounded by `MAX_TIMESTAMP_MS`.
+#[kani::proof]
+fn kani_cue_duration_bound_no_overflow() {
+    let start_ms: u64 = kani::any();
+    let end_ms: u64 = kani::any();
+    let total_ms: u64 = kani::any();
+    if is_cue_span_valid(start_ms, end_ms, total_ms) {
+        assert!(total_ms <= MAX_TIMESTAMP_MS);
+        assert!(start_ms < end_ms);
+        assert!(end_ms <= total_ms);
+        assert!(end_ms - start_ms >= 1);
+    }
+}
+
+/// Proves consecutive cue monotonicity implies strict non-overlap and ordered endpoints.
+#[kani::proof]
+fn kani_cue_pair_monotonic_non_overlapping_sound() {
+    let s1: u64 = kani::any();
+    let e1: u64 = kani::any();
+    let s2: u64 = kani::any();
+    let e2: u64 = kani::any();
+    let total_ms: u64 = kani::any();
+    if is_cue_pair_monotonic_non_overlapping(s1, e1, s2, e2, total_ms) {
+        assert!(s1 < e1);
+        assert!(e1 <= s2);
+        assert!(s2 < e2);
+        assert!(e2 <= total_ms);
+        assert!(total_ms <= MAX_TIMESTAMP_MS);
+        assert!(s1 < s2);
+        assert!(e1 < e2);
+    }
 }

@@ -1,0 +1,21 @@
+# Drop-in proof manifest entry for Wave 69 Track 69I (DAB-801).
+
+[[entry]]
+proof = "formal/verus/w69i_sass_lifter_invariants.rs"
+targets = [
+  "crates/elysian-sass-lifter/src/fatbin.rs",
+  "crates/elysian-sass-lifter/src/cubin.rs",
+  "crates/elysian-sass-lifter/src/sass.rs",
+  "crates/elysian-sass-lifter/src/lift.rs",
+]
+symbols = [
+  "parse_fatbin",
+  "parse_cubin_header",
+  "parse_nv_info",
+  "decode_control_word",
+  "decode_sass_insn",
+  "lift_sass_to_spirv",
+  "is_valid_spirv_header",
+]
+constants = { NV_FATBIN_MAGIC = 0xBA55ED50, FATBIN_HEADER_LEN = 16, FATBIN_ENTRY_HEADER_LEN = 64, MAX_FATBIN_ENTRIES = 256, ELF64_EHDR_SIZE = 64, ELF64_SHDR_SIZE = 64, MAX_ELF_SECTIONS = 1024, MAX_NVINFO_ATTRS = 256, SASS_INSN_BYTES = 16, SPIRV_MAGIC = 0x07230203, SPIRV_VERSION_1_5 = 0x00010500, SPIRV_HEADER_WORDS = 5 }
+binding = "model-bound"

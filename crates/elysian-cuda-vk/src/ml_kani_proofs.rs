@@ -163,6 +163,50 @@ fn kani_gemm_and_conv2d_shape_validation() {
 }
 
 #[kani::proof]
+fn kani_sgemm_32x32_tile_and_offset_wrap_freedom() {
+    let m: u32 = kani::any();
+    let n: u32 = kani::any();
+    let k: u32 = kani::any();
+    let batch: u32 = kani::any();
+
+    if validate_gemm_shapes(m, n, k, batch).is_ok() {
+        assert!(m > 0 && n > 0 && k > 0 && batch > 0);
+        assert!(m.checked_add(31).is_some());
+        assert!(n.checked_add(31).is_some());
+        assert!(k.checked_add(7).is_some());
+        let mn = m.checked_mul(n).unwrap();
+        let mk = m.checked_mul(k).unwrap();
+        let kn = k.checked_mul(n).unwrap();
+        assert!(mn.checked_mul(4).is_some());
+        assert!(mk.checked_mul(4).is_some());
+        assert!(kn.checked_mul(4).is_some());
+        // Overflow-free tile count matches `(k + 7) >> 3` for every accepted `k`.
+        let tiles_safe = ((k - 1) >> 3) + 1;
+        let tiles_round = (k + 7) >> 3;
+        assert_eq!(tiles_safe, tiles_round);
+        assert!(tiles_safe >= 1);
+    }
+
+    // Concrete near-u32::MAX rejections.
+    assert_eq!(
+        validate_gemm_shapes(u32::MAX - 30, 1, 1, 1),
+        Err(CUDA_ERROR_INVALID_VALUE)
+    );
+    assert_eq!(
+        validate_gemm_shapes(1, u32::MAX - 30, 1, 1),
+        Err(CUDA_ERROR_INVALID_VALUE)
+    );
+    assert_eq!(
+        validate_gemm_shapes(1, 1, u32::MAX - 6, 1),
+        Err(CUDA_ERROR_INVALID_VALUE)
+    );
+    assert_eq!(
+        validate_gemm_shapes(32768, 32768, 1, 1),
+        Err(CUDA_ERROR_INVALID_VALUE)
+    );
+}
+
+#[kani::proof]
 fn kani_managed_memory_non_overlap_arithmetic() {
     let base_a: u64 = kani::any();
     let size_a: u64 = kani::any();

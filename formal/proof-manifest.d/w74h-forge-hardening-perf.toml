@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/w74h_forge_hardening_perf_invariants.rs"
+targets = [
+    "crates/elysian-forge-git/src/policy.rs",
+    "crates/elysian-forge-git/src/smart_http.rs",
+    "crates/elysian-forge-ci/src/auth.rs",
+    "crates/elysian-forge-ci/src/dag.rs",
+    "crates/elysian-forge-mirror/src/adapter.rs",
+]
+symbols = [
+    "PackfileReject",
+    "WebhookReplayGuard",
+    "WebhookAcceptFence",
+    "WorkflowDag",
+    "ForgeAdapter",
+]
+binding = "model-bound"

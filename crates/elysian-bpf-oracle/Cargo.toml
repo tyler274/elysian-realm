@@ -1,0 +1,22 @@
+[package]
+name = "elysian-bpf-oracle"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe eBPF, Rex, and PCC verifier oracle: selftests/libbpf/scx/aya conformance matrix, proof-carrying-code and FIPS 204 ML-DSA envelope validation, and lock-free differential verifier soundness ledger"
+repository = "https://github.com/tyler274/elysian-realm"
+publish = false
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"

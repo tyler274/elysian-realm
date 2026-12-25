@@ -1,0 +1,14 @@
+# Drop-in proof manifest entry for Wave 70 Track 70H (DAB-1251):
+# elynix-compat, elynix-nar, and elynix-store performance and integrity invariants.
+
+[[entry]]
+proof = "formal/verus/w70h_elynix_nar_perf_invariants.rs"
+targets = [
+    "crates/elynix/elynix-nar/src/codec.rs",
+    "crates/elynix/elynix-compat/src/sha256.rs",
+    "crates/elynix/elynix-compat/src/store_path.rs",
+    "crates/elynix/elynix-store/src/db.rs",
+]
+symbols = ["encoded_nar_len", "encode_nar", "decode_nar_with_limits", "Sha256", "StorePath", "encode_snapshot"]
+constants = { DEFAULT_MAX_DEPTH = 256, DEFAULT_MAX_ENTRIES = 65536, DEFAULT_MAX_NODE_BYTES = 268435456 }
+binding = "model-bound"

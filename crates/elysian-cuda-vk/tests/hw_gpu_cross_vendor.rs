@@ -219,6 +219,39 @@ fn cross_vendor_hw_gpu_kernels_vram_and_bench() {
     assert_eq!(cuMemFree_v2(db), CUDA_SUCCESS);
     assert_eq!(cuMemFree_v2(dc), CUDA_SUCCESS);
 
+    // 1b. Odd non-tile-aligned GEMM (33x35x19) exercising bounds guards on fast 32x32 tile.
+    let (om, on, ok) = (33usize, 35usize, 19usize);
+    let oa: Vec<f32> = (0..om * ok).map(|i| ((i % 7) as f32) * 0.2 - 0.5).collect();
+    let ob: Vec<f32> = (0..ok * on)
+        .map(|i| ((i % 5) as f32) * 0.25 - 0.3)
+        .collect();
+    let oc0: Vec<f32> = (0..om * on).map(|i| (i as f32) * 0.005).collect();
+    let mut oc_ref = vec![0f32; om * on];
+    for r in 0..om {
+        for col in 0..on {
+            let mut acc = 0f32;
+            for kk in 0..ok {
+                acc += oa[r * ok + kk] * ob[kk * on + col];
+            }
+            oc_ref[r * on + col] = 0.75 * acc + 0.25 * oc0[r * on + col];
+        }
+    }
+    let (doa, dob, doc) = (alloc_f32(&oa), alloc_f32(&ob), alloc_f32(&oc0));
+    assert_eq!(
+        cublasSgemm_v2(
+            blas, om as u32, on as u32, ok as u32, 0.75, doa, dob, 0.25, doc
+        ),
+        CUBLAS_STATUS_SUCCESS
+    );
+    assert_eq!(cuCtxSynchronize(), CUDA_SUCCESS);
+    kernel_errs.push((
+        "cublasSgemm_v2_odd",
+        max_abs_err("cublasSgemm_v2_odd", &read_f32(doc, om * on), &oc_ref, 1e-5),
+    ));
+    assert_eq!(cuMemFree_v2(doa), CUDA_SUCCESS);
+    assert_eq!(cuMemFree_v2(dob), CUDA_SUCCESS);
+    assert_eq!(cuMemFree_v2(doc), CUDA_SUCCESS);
+
     // 2. cublasSgemmStridedBatched (batch=2, 8x8)
     let (batch, bm, bn, bk) = (2usize, 8usize, 8usize, 8usize);
     let (sa, sb, sc) = (bm * bk, bk * bn, bm * bn);
@@ -737,6 +770,14 @@ fn cross_vendor_hw_gpu_kernels_vram_and_bench() {
         let copy_gibs = ((dtod_bytes * dtod_iters) as f64) / dt_copy / (1024.0 * 1024.0 * 1024.0);
         assert_eq!(cuMemFree_v2(s_buf), CUDA_SUCCESS);
         assert_eq!(cuMemFree_v2(d_buf), CUDA_SUCCESS);
+
+        let (dispatches, desc_skips) =
+            elysian_cuda_vk::vulkan_dispatch_cache_stats().unwrap_or((0, 0));
+        assert!(
+            desc_skips > 0,
+            "expected descriptor cache skips during repeated GEMM bench, got dispatches={dispatches} skips={desc_skips}"
+        );
+        println!("DISPATCH_CACHE dispatches={dispatches} desc_update_skips={desc_skips}");
 
         let errs_json = kernel_errs
             .iter()

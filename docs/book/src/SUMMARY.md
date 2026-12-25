@@ -44,6 +44,8 @@
 - [Chapter 24. Swap-on-ZFS, NVMe-GPU P2P DMA, and Protected Media Playback](ch24-swap-p2p-media-hdcp.md)
 - [Chapter 25. ElyOS Toolchain and Self-Hosting Architecture](ch25-elyos-toolchain-and-selfhosting.md)
 - [Chapter 26. Self-Hosted Rust Forge Schema and Anti-Loop Mirroring](ch26-selfhosted-rust-forge.md)
+- [Chapter 27. CUDA-over-Vulkan and the Cross-Vendor AI Runtime](ch27-cuda-over-vulkan-and-ai-runtime.md)
+- [Chapter 28. ZFS Agent Sandboxes, Purple-Team Assurance, and Hardware Threat Modeling](ch28-zfs-agent-sandboxes-and-purple-team.md)
 
 ---
 

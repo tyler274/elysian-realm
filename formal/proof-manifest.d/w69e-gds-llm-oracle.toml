@@ -1,0 +1,9 @@
+[[entry]]
+proof = "formal/verus/w69e_gds_llm_oracle_invariants.rs"
+targets = ["crates/elysian-gds-llm-oracle/src/qwen_prefetch.rs"]
+symbols = [
+    "resolve_nvme_to_vram_path",
+    "ShardPrefetchState",
+]
+constants = { MAX_PREFETCH_WINDOW = 8, MAX_SHARD_COUNT = 1024, BPS_DENOM = 10000 }
+binding = "model-bound"

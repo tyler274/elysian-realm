@@ -1,0 +1,17 @@
+# Drop-in proof manifest entry for M22.5 Phase 1 (DAB-1195, DAB-1185).
+
+[[entry]]
+proof = "formal/verus/m22_escape_audit_invariants.rs"
+targets = [
+  "crates/elysian-oci-oracle/src/escape_audit.rs",
+]
+symbols = [
+  "AtomicAuditLatch",
+  "audit_nix_daemon_socket",
+  "audit_zfs_cache_traversal",
+  "audit_nested_virt_isolation",
+  "audit_resource_quotas",
+  "evaluate_escape_audit",
+]
+constants = { ESCAPE_VECTOR_COUNT = 8, MAX_NESTED_VIRT_DEPTH = 2, MAX_WORKER_PIDS = 4096, MAX_WORKER_MEM_MIB = 65536, MAX_WORKER_ZFS_QUOTA_MIB = 262144, MAX_WORKER_CPU_QUOTA_PCT = 3200 }
+binding = "model-bound"

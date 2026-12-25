@@ -75,3 +75,46 @@ fn kani_safe_href_rejects_control_and_quotes() {
         assert!(!ok);
     }
 }
+
+/// Proves proof-URI validation allows only the 4 formal schemes and rejects traversal.
+#[kani::proof]
+#[kani::unwind(24)]
+fn kani_proof_uri_rejects_bad_scheme_and_traversal() {
+    let b: u8 = kani::any();
+    let sample = [
+        b'k', b'a', b'n', b'i', b':', b'/', b'/', b'a', b'.', b'r', b's', b,
+    ];
+    let ok = crate::escape::is_safe_proof_uri_bytes(&sample);
+    let bad =
+        b <= 0x20 || b == 0x7F || matches!(b, b'"' | b'\'' | b'<' | b'>' | b'\\' | b'`' | b'?');
+    assert_eq!(ok, !bad);
+    assert!(!crate::escape::is_safe_proof_uri_bytes(b"https://a.rs"));
+    assert!(!crate::escape::is_safe_proof_uri_bytes(b"loom://../a.rs"));
+}
+
+/// Proves legacy slash-zero notation is always flagged.
+#[kani::proof]
+#[kani::unwind(6)]
+fn kani_legacy_verus_slash_zero_rejected() {
+    let d: u8 = kani::any();
+    let tail: u8 = kani::any();
+    let buf = [d, b'/', b'0', tail];
+    let flagged = crate::escape::has_legacy_verus_slash_zero(&buf);
+    if d.is_ascii_digit() && !tail.is_ascii_digit() {
+        assert!(flagged);
+    } else if !d.is_ascii_digit() {
+        assert!(!flagged);
+    }
+}
+
+/// Proves two narration segments are accepted iff strictly positive and non-overlapping.
+#[kani::proof]
+#[kani::unwind(4)]
+fn kani_narration_timing_monotonic() {
+    let s0: u64 = kani::any();
+    let e0: u64 = kani::any();
+    let s1: u64 = kani::any();
+    let e1: u64 = kani::any();
+    let ok = crate::bundle::validate_narration_timing_monotonic(&[(s0, e0), (s1, e1)]).is_ok();
+    assert_eq!(ok, s0 < e0 && e0 <= s1 && s1 < e1);
+}

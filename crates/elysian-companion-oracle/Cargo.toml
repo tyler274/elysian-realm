@@ -1,0 +1,20 @@
+[package]
+name = "elysian-companion-oracle"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe integration contract oracle for calibre-voicebox, elysian-studio, and DabneyMoeWebsite (Whispersync, stem mixer, M4B, studio GPU/schema, CSP/SRI/no-secret, and proof telemetry feed)"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[lints.clippy]
+all = "warn"

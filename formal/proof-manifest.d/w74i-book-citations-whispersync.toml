@@ -1,0 +1,18 @@
+# Drop-in proof manifest entry for Wave 74 Track 74I (DAB-1300 / DAB-586 / DAB-1252).
+[[entry]]
+proof = "formal/verus/w74i_book_citations_whispersync_invariants.rs"
+targets = [
+    "crates/elysian-book-citations/src/proof_uri.rs",
+    "crates/elysian-book-web-reader/src/escape.rs",
+    "crates/elysian-book-web-reader/src/bundle.rs",
+]
+symbols = [
+    "validate_proof_uri_bytes",
+    "contains_legacy_verus_slash_zero",
+    "validate_narration_segments",
+    "is_safe_proof_uri_bytes",
+    "has_legacy_verus_slash_zero",
+    "validate_narration_timing_monotonic",
+]
+constants = { MAX_PROOF_URI_LEN = 512, MAX_PROOF_SYMBOL_LEN = 128 }
+binding = "model-bound"

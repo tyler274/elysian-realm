@@ -5,6 +5,11 @@
 //! unsigned protected-ref updates, and unapproved fork PRs can never dispatch
 //! an ephemeral runner.
 
+#[cfg(all(test, loom))]
+use loom::sync::atomic::{AtomicU64, Ordering};
+#[cfg(not(all(test, loom)))]
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use elysian_forge_git::policy::{PreReceiveVerdict, is_protected_ref};
 use elysian_forge_schema::untrusted::{
     ControlPlaneAction, ControlPlaneDecision, ControlPlaneDenyReason, UntrustedText,
@@ -13,6 +18,177 @@ use elysian_forge_schema::untrusted::{
 
 /// Maximum number of owner principals held in a static CI allowlist.
 pub const MAX_ALLOWED_OWNERS: usize = 16;
+/// Maximum allowed clock skew (seconds) for webhook replay-window checks.
+pub const DEFAULT_WEBHOOK_MAX_SKEW_SECS: u64 = 300;
+/// Capacity of the bounded [`WebhookReplayGuard`] ring buffer.
+pub const WEBHOOK_REPLAY_CAP: usize = 64;
+
+/// Constant-time byte-slice equality check (`CWE-208`).
+///
+/// Returns `false` if lengths differ. When lengths match, inspects every byte
+/// without early exit.
+#[must_use]
+pub fn ct_eq_bytes(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    let mut i = 0usize;
+    while i < a.len() {
+        diff |= a[i] ^ b[i];
+        i += 1;
+    }
+    diff == 0
+}
+
+#[inline]
+const fn decode_hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Verifies a hex-encoded webhook HMAC or ED25519 signature digest against
+/// `expected_bytes` in constant time with zero heap allocations (`CWE-208`).
+///
+/// Accepts an optional `"sha256="` prefix. Rejects non-hex bytes and wrong
+/// lengths fail-closed.
+#[must_use]
+pub fn verify_webhook_mac_hex(expected_bytes: &[u8], provided_hex: &str) -> bool {
+    let raw = provided_hex
+        .strip_prefix("sha256=")
+        .unwrap_or(provided_hex)
+        .as_bytes();
+    if expected_bytes.is_empty()
+        || expected_bytes.len() > 64
+        || raw.len() != expected_bytes.len() * 2
+    {
+        return false;
+    }
+    let mut diff = 0u8;
+    let mut i = 0usize;
+    while i < expected_bytes.len() {
+        let Some(hi) = decode_hex_nibble(raw[i * 2]) else {
+            return false;
+        };
+        let Some(lo) = decode_hex_nibble(raw[i * 2 + 1]) else {
+            return false;
+        };
+        diff |= expected_bytes[i] ^ ((hi << 4) | lo);
+        i += 1;
+    }
+    diff == 0
+}
+
+/// Checks whether a webhook timestamp lies within `max_skew_secs` of `now_secs`
+/// without integer overflow (`CWE-294`).
+#[must_use]
+pub const fn verify_webhook_timestamp_window(
+    now_secs: u64,
+    event_ts_secs: u64,
+    max_skew_secs: u64,
+) -> bool {
+    now_secs.abs_diff(event_ts_secs) <= max_skew_secs
+}
+
+/// Rejection reason returned by [`WebhookReplayGuard::check_and_record`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ReplayDenyReason {
+    /// Timestamp fell outside the allowed replay window.
+    TimestampOutOfWindow,
+    /// Delivery identifier was already accepted within the replay ring.
+    DuplicateDelivery,
+}
+
+/// Bounded anti-replay guard tracking recent webhook delivery hashes and a
+/// lock-free monotonic accepted counter (`CWE-294`).
+pub struct WebhookReplayGuard {
+    entries: [(u64, u64); WEBHOOK_REPLAY_CAP],
+    cursor: usize,
+    max_skew_secs: u64,
+    accepted_count: AtomicU64,
+}
+
+impl WebhookReplayGuard {
+    /// Creates an empty replay guard enforcing `max_skew_secs`.
+    #[must_use]
+    pub fn new(max_skew_secs: u64) -> Self {
+        Self {
+            entries: [(0, 0); WEBHOOK_REPLAY_CAP],
+            cursor: 0,
+            max_skew_secs,
+            accepted_count: AtomicU64::new(0),
+        }
+    }
+
+    /// Reads the monotonic count of accepted webhook deliveries.
+    #[must_use]
+    pub fn accepted_count(&self) -> u64 {
+        self.accepted_count.load(Ordering::Acquire)
+    }
+
+    /// Validates `event_ts_secs` and records `delivery_id_hash` if unseen.
+    pub fn check_and_record(
+        &mut self,
+        delivery_id_hash: u64,
+        event_ts_secs: u64,
+        now_secs: u64,
+    ) -> Result<(), ReplayDenyReason> {
+        if !verify_webhook_timestamp_window(now_secs, event_ts_secs, self.max_skew_secs) {
+            return Err(ReplayDenyReason::TimestampOutOfWindow);
+        }
+        for &(seen_id, seen_ts) in &self.entries {
+            if seen_ts != 0
+                && seen_id == delivery_id_hash
+                && verify_webhook_timestamp_window(now_secs, seen_ts, self.max_skew_secs)
+            {
+                return Err(ReplayDenyReason::DuplicateDelivery);
+            }
+        }
+        self.entries[self.cursor] = (delivery_id_hash, event_ts_secs.max(1));
+        self.cursor = (self.cursor + 1) % WEBHOOK_REPLAY_CAP;
+        self.accepted_count.fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+}
+
+/// Lock-free monotonic accepted-webhook counter safe for concurrent intake.
+pub struct WebhookAcceptFence {
+    last_epoch: AtomicU64,
+}
+
+impl WebhookAcceptFence {
+    /// Creates a new fence initialized at `initial_epoch`.
+    #[must_use]
+    pub fn new(initial_epoch: u64) -> Self {
+        Self {
+            last_epoch: AtomicU64::new(initial_epoch),
+        }
+    }
+
+    /// Reads the latest accepted webhook sequence number.
+    #[must_use]
+    pub fn current_epoch(&self) -> u64 {
+        self.last_epoch.load(Ordering::Acquire)
+    }
+
+    /// Atomically claims `expected_prev -> expected_prev + 1` (overflow-free).
+    pub fn try_claim_delivery(&self, expected_prev: u64) -> Option<u64> {
+        let next = expected_prev.checked_add(1)?;
+        match self.last_epoch.compare_exchange(
+            expected_prev,
+            next,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => Some(next),
+            Err(_) => None,
+        }
+    }
+}
 
 /// Request evaluated by the CI authorization gate before queuing a runner.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,5 +368,43 @@ mod tests {
         );
         fork.explicit_owner_approval = true;
         assert_eq!(authorize_ci_run(&fork), CiAuthDecision::Allowed);
+    }
+
+    #[test]
+    fn webhook_mac_timing_safe_and_replay_window() {
+        let mac = [0xde, 0xad, 0xbe, 0xef];
+        assert!(verify_webhook_mac_hex(&mac, "deadbeef"));
+        assert!(verify_webhook_mac_hex(&mac, "sha256=DEADBEEF"));
+        assert!(!verify_webhook_mac_hex(&mac, "sha256=deadbeee"));
+        assert!(!verify_webhook_mac_hex(&mac, "deadbee"));
+        assert!(!verify_webhook_mac_hex(&mac, "zzzzzzzz"));
+        assert!(!verify_webhook_mac_hex(&[], ""));
+        assert!(ct_eq_bytes(&mac, &mac));
+        assert!(!ct_eq_bytes(&mac, &[0xde, 0xad, 0xbe, 0xee]));
+        assert!(!ct_eq_bytes(&mac, &[0xde, 0xad]));
+
+        assert!(verify_webhook_timestamp_window(1000, 1000, 300));
+        assert!(verify_webhook_timestamp_window(1000, 700, 300));
+        assert!(verify_webhook_timestamp_window(1000, 1300, 300));
+        assert!(!verify_webhook_timestamp_window(1000, 699, 300));
+        assert!(!verify_webhook_timestamp_window(1000, 1301, 300));
+        assert!(!verify_webhook_timestamp_window(0, u64::MAX, 300));
+
+        let mut guard = WebhookReplayGuard::new(300);
+        assert_eq!(guard.check_and_record(42, 1000, 1010), Ok(()));
+        assert_eq!(
+            guard.check_and_record(42, 1005, 1010),
+            Err(ReplayDenyReason::DuplicateDelivery)
+        );
+        assert_eq!(
+            guard.check_and_record(43, 500, 1010),
+            Err(ReplayDenyReason::TimestampOutOfWindow)
+        );
+        assert_eq!(guard.accepted_count(), 1);
+
+        let fence = WebhookAcceptFence::new(0);
+        assert_eq!(fence.try_claim_delivery(0), Some(1));
+        assert_eq!(fence.try_claim_delivery(0), None);
+        assert_eq!(fence.current_epoch(), 1);
     }
 }

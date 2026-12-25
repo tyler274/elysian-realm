@@ -23,6 +23,12 @@ pub enum WebReaderError {
     InvalidRouteBase,
     /// Configuration or rendered HTML violated WCAG 2.2 AA requirements.
     AccessibilityViolation,
+    /// Proof-citation tooltip anchor URI failed scheme or safety validation.
+    InvalidProofUri,
+    /// Tooltip text used forbidden legacy Verus slash-zero notation.
+    LegacyVerusNotation,
+    /// Whispersync narration segment timings were empty, inverted, or overlapping.
+    InvalidNarrationTiming,
 }
 
 #[cfg(all(test, not(loom)))]
@@ -160,5 +166,47 @@ mod tests {
         ledger.record_tooltip_open();
         ledger.set_active_chapter(3);
         assert_eq!(ledger.snapshot(), (1, 1, 3));
+    }
+
+    #[test]
+    fn proof_uri_verus_format_and_narration_timing_checks() {
+        use crate::bundle::{
+            validate_narration_timing_monotonic, validate_tooltip_proof_uri,
+            validate_tooltip_verus_text,
+        };
+
+        assert!(validate_tooltip_proof_uri("verus://formal/verus/w74i.rs#thm").is_ok());
+        assert!(validate_tooltip_proof_uri("kani://crates/foo/src/kani_proofs.rs#L12").is_ok());
+        assert!(validate_tooltip_proof_uri("loom://crates/foo/src/loom_tests.rs#loom_ok").is_ok());
+        assert!(validate_tooltip_proof_uri("lean://formal/lean/Main.lean#safe").is_ok());
+        assert_eq!(
+            validate_tooltip_proof_uri("https://example.com/proof.rs"),
+            Err(WebReaderError::InvalidProofUri)
+        );
+        assert_eq!(
+            validate_tooltip_proof_uri("verus://../escape.rs"),
+            Err(WebReaderError::InvalidProofUri)
+        );
+
+        assert!(validate_tooltip_verus_text("Verus: 1242 verified (0 errors)").is_ok());
+        let bad = format!("{}{}", "12", "/0");
+        assert_eq!(
+            validate_tooltip_verus_text(&format!("Verus: {bad}")),
+            Err(WebReaderError::LegacyVerusNotation)
+        );
+
+        assert!(validate_narration_timing_monotonic(&[(0, 1_000), (1_000, 2_500)]).is_ok());
+        assert_eq!(
+            validate_narration_timing_monotonic(&[]),
+            Err(WebReaderError::InvalidNarrationTiming)
+        );
+        assert_eq!(
+            validate_narration_timing_monotonic(&[(500, 500)]),
+            Err(WebReaderError::InvalidNarrationTiming)
+        );
+        assert_eq!(
+            validate_narration_timing_monotonic(&[(0, 1_500), (1_499, 2_500)]),
+            Err(WebReaderError::InvalidNarrationTiming)
+        );
     }
 }

@@ -1,0 +1,16 @@
+[[entry]]
+proof = "formal/verus/w73i_companion_apps_oracle_invariants.rs"
+targets = [
+    "crates/elysian-companion-oracle/src/voicebox.rs",
+    "crates/elysian-companion-oracle/src/studio.rs",
+    "crates/elysian-companion-oracle/src/website.rs",
+]
+symbols = [
+    "WhispersyncCue",
+    "validate_stem_mix",
+    "StudioGpuBackend",
+    "validate_studio_project",
+    "validate_proof_telemetry",
+]
+constants = { MAX_STEMS = 8, MAX_GAIN_BPS = 10000, STUDIO_SCHEMA_VERSION = 1, MAX_STUDIO_FPS = 240 }
+binding = "model-bound"

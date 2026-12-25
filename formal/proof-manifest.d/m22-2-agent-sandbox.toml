@@ -1,0 +1,16 @@
+[[entry]]
+proof = "formal/verus/m22_agent_sandbox_invariants.rs"
+targets = [
+    "crates/elysian-agent-sandbox/src/config.rs",
+    "crates/elysian-agent-sandbox/src/lease.rs",
+]
+symbols = [
+    "ContainmentTier",
+    "LeasePhase",
+    "pack_lease",
+    "unpack_lease",
+    "is_valid_drop_only_spool_mode",
+    "is_valid_vsock_cid",
+]
+constants = { MAX_POOL_WORKERS = 64, MAX_REFQUOTA_GIB = 2048, DROP_ONLY_SPOOL_MODE = 987, MIN_AGENT_VSOCK_CID = 100, MAX_CHECKPOINT_GEN = 16777215 }
+binding = "model-bound"

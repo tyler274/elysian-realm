@@ -1,0 +1,16 @@
+# Drop-in proof manifest entry for Wave 71 Track 71F (DAB-1260).
+
+[[entry]]
+proof = "formal/verus/w71f_perf_llm_skydive_invariants.rs"
+targets = [
+  "crates/elysian-llm-router/src/registry.rs",
+  "crates/elysian-acp-agent/src/protocol.rs",
+  "crates/elysian-skydive-overlay/src/stream.rs",
+]
+symbols = [
+  "ProviderRegistry",
+  "json_escape_into",
+  "StreamCoordinator",
+]
+constants = { MAX_PROVIDERS = 16, MAX_ACCOUNTS = 16, MAX_BARGE_IN_MS = 100 }
+binding = "model-bound"

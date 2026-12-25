@@ -10,6 +10,7 @@
 
 #[cfg(kani)]
 mod kani_proofs;
+pub mod sandbox_profiles;
 
 /// Maximum supported logical core count per profile.
 pub const MAX_LOGICAL_CORES: u16 = 256;

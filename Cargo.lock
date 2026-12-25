@@ -687,8 +687,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-agent-sandbox"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-ai-copilot"
 version = "0.1.0"
+
+[[package]]
+name = "elysian-assurance-gate"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
 
 [[package]]
 name = "elysian-bench-suite"
@@ -731,6 +745,24 @@ version = "0.1.0"
 dependencies = [
  "elysian-book-audiobook",
  "elysian-book-render",
+ "loom",
+]
+
+[[package]]
+name = "elysian-bpf-oracle"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
+name = "elysian-companion-oracle"
+version = "0.1.0"
+
+[[package]]
+name = "elysian-cri-runtime"
+version = "0.1.0"
+dependencies = [
  "loom",
 ]
 
@@ -836,12 +868,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-hsrforge-oracle"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-install-gui"
+version = "0.1.0"
+
+[[package]]
+name = "elysian-libc-oracle"
 version = "0.1.0"
 
 [[package]]
 name = "elysian-llm-router"
 version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
+name = "elysian-nested-virt-oracle"
+version = "0.1.0-alpha.1"
 dependencies = [
  "loom",
 ]
@@ -885,6 +935,10 @@ version = "0.1.0"
 dependencies = [
  "loom",
 ]
+
+[[package]]
+name = "elysian-sass-lifter"
+version = "0.1.0"
 
 [[package]]
 name = "elysian-skydive-overlay"
