@@ -11,6 +11,7 @@ members = [
     "crates/elysian-book-citations",
     "crates/elysian-book-director",
     "crates/elysian-cuda-ecosystem",
+    "crates/elysian-cuda-ml-abi",
     "crates/elysian-cuda-ml-libs",
     "crates/elysian-cuda-p2p-oracle",
     "crates/elysian-cuda-vk",

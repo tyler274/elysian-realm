@@ -3,6 +3,9 @@
   "ticket": "DAB-1082",
   "epic": "DAB-1081",
   "hardware_blocked_ticket": "DAB-638",
+  "ml_abi_crate": "elysian-cuda-ml-abi",
+  "ml_abi_ticket": "DAB-1108",
+  "vulkan_icd_dir_env": "ELYSIAN_VULKAN_ICD_DIR",
   "max_xfail": 14,
   "max_fail": 0,
   "backends": [

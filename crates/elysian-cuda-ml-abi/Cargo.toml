@@ -1,0 +1,28 @@
+[package]
+name = "elysian-cuda-ml-abi"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "100% pure-Rust cdylib C-ABI facade for the 8 clean-room CUDA math/ML libraries (cuBLAS, cuBLASLt, cuDNN, cuFFT, cuRAND, cuSPARSE, cuSOLVER, NVRTC)"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "elysian_cuda_ml_abi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+elysian-cuda-ml-libs = { path = "../elysian-cuda-ml-libs" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

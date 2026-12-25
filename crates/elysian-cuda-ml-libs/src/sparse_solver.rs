@@ -94,7 +94,9 @@ fn check_square(n: usize, len: usize) -> Result<(), MlLibError> {
             reason: "matrix dimension n must be non-zero",
         });
     }
-    let expected = n * n;
+    let expected = n.checked_mul(n).ok_or(MlLibError::Overflow {
+        reason: "square matrix element count overflow",
+    })?;
     if len != expected {
         return Err(MlLibError::BufferLengthMismatch {
             actual: len,

@@ -687,6 +687,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-cuda-ml-abi"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-cuda-ml-libs",
+ "loom",
+]
+
+[[package]]
 name = "elysian-cuda-ml-libs"
 version = "0.1.0-alpha.1"
 dependencies = [

@@ -1,8 +1,11 @@
 """Unit tests for vk_hw_accel_oracle.py (DAB-750)."""
 
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import vk_hw_accel_oracle as oracle  # noqa: E402
@@ -39,6 +42,23 @@ class TestVkHwAccelOracle(unittest.TestCase):
         plan = oracle.build_plan("runner", "spirv-val", ["icd.json"])
         self.assertEqual(plan["schema"], "elysian-vk-hw-accel-oracle/v1")
         self.assertEqual(plan["icds"], ["icd.json"])
+
+    def test_discover_icds_honors_env_without_global_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            icd_dir = Path(tmp)
+            for name in ("nvidia_icd.json", "radeon_icd.x86_64.json", "lvp_icd.x86_64.json"):
+                (icd_dir / name).write_text("{}", encoding="utf-8")
+            with mock.patch.dict(
+                os.environ,
+                {"ELYSIAN_VULKAN_ICD_DIR": str(icd_dir)},
+                clear=False,
+            ):
+                found = oracle.discover_icds()
+                names = [Path(p).name for p in found]
+                self.assertEqual(
+                    names,
+                    ["lvp_icd.x86_64.json", "nvidia_icd.json", "radeon_icd.x86_64.json"],
+                )
 
 
 if __name__ == "__main__":

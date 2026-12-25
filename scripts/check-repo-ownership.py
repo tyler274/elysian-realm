@@ -41,6 +41,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-browser-compat-oracle",
         "elysian-bt-macho",
         "elysian-cuda-ecosystem",
+        "elysian-cuda-ml-abi",
         "elysian-cuda-ml-libs",
         "elysian-cuda-p2p-oracle",
         "elysian-cuda-vk",

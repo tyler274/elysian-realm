@@ -194,7 +194,8 @@ pub fn f16_bits_to_f32(bits: u16) -> f32 {
     f32::from_bits(out_bits)
 }
 
-/// Converts `f32` to IEEE 754 binary16 bits (`u16`) with round-to-nearest-even.
+/// Converts `f32` to IEEE 754 binary16 bits (`u16`) using round-half-away-from-zero
+/// and flushing subnormal outputs to signed zero.
 #[must_use]
 pub fn f32_to_f16_bits(val: f32) -> u16 {
     let bits = val.to_bits();

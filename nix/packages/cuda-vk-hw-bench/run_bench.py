@@ -18,11 +18,28 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-DEFAULT_ICDS: list[tuple[str, str, str]] = [
-    ("nvidia", "nvidia", "/run/opengl-driver/share/vulkan/icd.d/nvidia_icd.json"),
-    ("amd", "amd", "/run/opengl-driver/share/vulkan/icd.d/radeon_icd.x86_64.json"),
-    ("lavapipe", "lavapipe", "/run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json"),
+DEFAULT_ICD_DIR = Path("/run/opengl-driver/share/vulkan/icd.d")
+
+KNOWN_ICD_MAP: list[tuple[str, str, str]] = [
+    ("nvidia", "nvidia", "nvidia_icd.json"),
+    ("amd", "amd", "radeon_icd.x86_64.json"),
+    ("lavapipe", "lavapipe", "lvp_icd.x86_64.json"),
 ]
+
+DEFAULT_ICDS: list[tuple[str, str, str]] = [
+    (label, mode, str(DEFAULT_ICD_DIR / filename)) for label, mode, filename in KNOWN_ICD_MAP
+]
+
+
+def discover_default_icds(icd_dir: str | Path | None = None) -> list[tuple[str, str, str]]:
+    """Build per-backend ICD tuples from ``ELYSIAN_VULKAN_ICD_DIR`` or the default dir.
+
+    Does not mutate global ``VK_ICD_FILENAMES``; each benchmark subprocess receives
+    its own ICD path in an isolated environment copy.
+    """
+    raw_dir = icd_dir if icd_dir is not None else os.environ.get("ELYSIAN_VULKAN_ICD_DIR")
+    base = Path(raw_dir) if raw_dir else DEFAULT_ICD_DIR
+    return [(label, mode, str(base / filename)) for label, mode, filename in KNOWN_ICD_MAP]
 
 BENCH_PREFIX = "BENCH_JSON:"
 CACHE_RE = re.compile(r'PIPELINE_CACHE path="[^"]+" bytes=(\d+)')
@@ -163,14 +180,15 @@ def main(argv: list[str] | None = None) -> int:
     hw_bin = args.hw_bin or find_test_binary(args.target_dir, "hw_gpu_cross_vendor")
     fc_bin = args.fc_bin or find_test_binary(args.target_dir, "fail_closed_cpu")
 
+    icds = discover_default_icds()
     results: list[dict[str, Any]] = []
     fail_closed: list[dict[str, Any]] = []
     with tempfile.TemporaryDirectory(prefix="elysian-cuda-vk-bench-") as tmp:
         cache_dir = Path(tmp)
-        for label, mode, icd_path in DEFAULT_ICDS:
+        for label, mode, icd_path in icds:
             results.append(run_icd_case(hw_bin, label, mode, icd_path, cache_dir))
 
-    lvp_icd = DEFAULT_ICDS[-1][2]
+    lvp_icd = icds[-1][2]
     for label, mode in [
         ("hardware_only_rejects_lvp", "hardware-only"),
         ("nvidia_rejects_lvp", "nvidia"),
