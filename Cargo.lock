@@ -489,6 +489,7 @@ name = "elysian-cuda-vk"
 version = "0.1.0-alpha.2"
 dependencies = [
  "elysian-cuda-vk-core",
+ "loom",
 ]
 
 [[package]]

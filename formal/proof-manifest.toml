@@ -20,6 +20,13 @@ symbols = ["bt_planner", "dyld_commpage"]
 binding = "model-bound"
 
 [[entry]]
+proof = "formal/verus/cuda_vk_abi_invariants.rs"
+targets = ["crates/elysian-cuda-vk/src/abi_types.rs", "crates/elysian-cuda-vk/src/abi_driver.rs", "crates/elysian-cuda-vk/src/abi_runtime.rs"]
+symbols = ["CudaDeviceProp", "CtxStack", "CU_GET_PROC_ADDRESS_SUCCESS"]
+constants = { CUDA_DEVICE_PROP_OFF_MAX_GRID_SIZE = 336, CUDA_DEVICE_PROP_OFF_MAX_THREADS_DIM = 324, CUDA_DEVICE_PROP_OFF_MAX_THREADS_PER_BLOCK = 320, CUDA_DEVICE_PROP_OFF_MEM_PITCH = 312, CUDA_DEVICE_PROP_OFF_REGS_PER_BLOCK = 304, CUDA_DEVICE_PROP_OFF_SHARED_MEM_PER_BLOCK = 296, CUDA_DEVICE_PROP_OFF_TOTAL_GLOBAL_MEM = 288, CUDA_DEVICE_PROP_OFF_UUID = 256, CUDA_DEVICE_PROP_OFF_WARP_SIZE = 308, CUDA_DEVICE_PROP_SAFE_PREFIX_BYTES = 348, MAX_CTX_STACK_DEPTH = 64 }
+binding = "model-bound"
+
+[[entry]]
 proof = "formal/verus/cuda_vk_ptx_spirv_invariants.rs"
 targets = ["crates/elysian-cuda-vk-core/src/ptx.rs", "crates/elysian-cuda-vk-core/src/spirv.rs"]
 symbols = ["is_shared_offset_in_bounds", "is_barrier_uniform", "is_valid_structured_merges", "f32_to_bf16_rn", "f32_to_f16_rn", "select_mma_lowering"]
