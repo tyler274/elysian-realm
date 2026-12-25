@@ -1,18 +1,27 @@
-//! CUDA Driver (`libcuda.so.1`) and CUDA Runtime (`libcudart.so`) C ABI shim
-//! backed by dynamic `libvulkan.so.1` compute dispatch (with Mesa Lavapipe CPU
-//! fallback) and the pure-safe `elysian-cuda-vk-core` PTX-to-SPIR-V 1.5 compiler.
-//!
-//! Exports 37 CUDA Driver API (`cu*`) symbols and 18 CUDA Runtime API
-//! (`cuda*` / `__cuda*`) symbols with zero NVIDIA proprietary driver dependency.
+//! CUDA Driver (`libcuda.so.1` / `nvcuda.dll`) and CUDA Runtime (`libcudart.so`)
+//! C ABI shim backed by cross-platform dynamic Vulkan compute dispatch (with
+//! Mesa Lavapipe CPU fallback) and the pure-safe `elysian-cuda-vk-core`
+//! PTX-to-SPIR-V 1.5 compiler.
 
+pub mod abi_driver;
+pub mod abi_runtime;
+pub mod abi_types;
 pub mod cuda_rust;
 pub mod hw_policy;
 pub mod ml_kernels;
 pub mod ml_runtime;
+pub mod platform;
 mod vulkan;
 
+pub use abi_types::{
+    CUmemAccessDesc, CUmemLocation, CUuuid, CudaDeviceProp, CudaPointerAttributes,
+};
 pub use vulkan::VulkanDeviceInfo;
 
+#[cfg(kani)]
+mod abi_kani_proofs;
+#[cfg(all(test, loom))]
+mod loom_tests;
 #[cfg(kani)]
 mod ml_kani_proofs;
 
@@ -39,6 +48,9 @@ pub type CUmodule = *mut c_void;
 pub type CUfunction = *mut c_void;
 pub type CUstream = *mut c_void;
 pub type CUevent = *mut c_void;
+pub type CUlinkState = *mut c_void;
+pub type CUgraph = *mut c_void;
+pub type CUgraphExec = *mut c_void;
 #[allow(non_camel_case_types)]
 pub type cudaError_t = c_int;
 
@@ -52,19 +64,19 @@ pub struct Dim3 {
 }
 
 // Standard CUDA Driver/Runtime error codes.
-const CUDA_SUCCESS: CUresult = 0;
-const CUDA_ERROR_INVALID_VALUE: CUresult = 1;
-const CUDA_ERROR_OUT_OF_MEMORY: CUresult = 2;
-const CUDA_ERROR_NOT_INITIALIZED: CUresult = 3;
-const CUDA_ERROR_NO_DEVICE: CUresult = 100;
-const CUDA_ERROR_INVALID_DEVICE: CUresult = 101;
-const CUDA_ERROR_INVALID_IMAGE: CUresult = 200;
-const CUDA_ERROR_INVALID_CONTEXT: CUresult = 201;
-const CUDA_ERROR_INVALID_HANDLE: CUresult = 400;
-const CUDA_ERROR_NOT_FOUND: CUresult = 500;
-const CUDA_ERROR_NOT_READY: CUresult = 600;
-const CUDA_ERROR_LAUNCH_FAILED: CUresult = 719;
-const CUDA_ERROR_UNKNOWN: CUresult = 999;
+pub(crate) const CUDA_SUCCESS: CUresult = 0;
+pub(crate) const CUDA_ERROR_INVALID_VALUE: CUresult = 1;
+pub(crate) const CUDA_ERROR_OUT_OF_MEMORY: CUresult = 2;
+pub(crate) const CUDA_ERROR_NOT_INITIALIZED: CUresult = 3;
+pub(crate) const CUDA_ERROR_NO_DEVICE: CUresult = 100;
+pub(crate) const CUDA_ERROR_INVALID_DEVICE: CUresult = 101;
+pub(crate) const CUDA_ERROR_INVALID_IMAGE: CUresult = 200;
+pub(crate) const CUDA_ERROR_INVALID_CONTEXT: CUresult = 201;
+pub(crate) const CUDA_ERROR_INVALID_HANDLE: CUresult = 400;
+pub(crate) const CUDA_ERROR_NOT_FOUND: CUresult = 500;
+pub(crate) const CUDA_ERROR_NOT_READY: CUresult = 600;
+pub(crate) const CUDA_ERROR_LAUNCH_FAILED: CUresult = 719;
+pub(crate) const CUDA_ERROR_UNKNOWN: CUresult = 999;
 
 // CUDA Runtime API memcpy directions.
 const CUDA_MEMCPY_HOST_TO_HOST: c_int = 0;
@@ -106,21 +118,9 @@ const CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR: c_int = 76;
 const CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_BLOCK_OPTIN: c_int = 97;
 
 // Advertised CUDA version (12.4) and synthetic SM capability (8.0).
-const REPORTED_DRIVER_VERSION: c_int = 12040;
-const REPORTED_CC_MAJOR: c_int = 8;
-const REPORTED_CC_MINOR: c_int = 0;
-
-// CUDA 12.x `cudaDeviceProp` field offsets (all safely < CUDA 11 struct size 728).
-const PROP_OFF_NAME: usize = 0;
-const PROP_NAME_LEN: usize = 256;
-const PROP_OFF_TOTAL_GLOBAL_MEM: usize = 288;
-const PROP_OFF_SHARED_MEM_PER_BLOCK: usize = 296;
-const PROP_OFF_REGS_PER_BLOCK: usize = 304;
-const PROP_OFF_WARP_SIZE: usize = 308;
-const PROP_OFF_MEM_PITCH: usize = 312;
-const PROP_OFF_MAX_THREADS_PER_BLOCK: usize = 320;
-const PROP_OFF_MAX_THREADS_DIM: usize = 324;
-const PROP_OFF_MAX_GRID_SIZE: usize = 336;
+pub(crate) const REPORTED_DRIVER_VERSION: c_int = 12040;
+pub(crate) const REPORTED_CC_MAJOR: c_int = 8;
+pub(crate) const REPORTED_CC_MINOR: c_int = 0;
 
 /// Key identifying a specialized compiled Vulkan compute pipeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -149,14 +149,21 @@ struct CallConfig {
     stream_id: u64,
 }
 
-struct InnerRuntime {
-    state: RuntimeState,
-    backend: Option<VulkanBackend>,
-    parsed_modules: BTreeMap<u64, PtxModule>,
-    pipelines: BTreeMap<PipelineKey, CompiledPipelineEntry>,
-    host_functions: BTreeMap<usize, RegisteredHostFn>,
-    call_stack: Vec<CallConfig>,
-    epoch: Instant,
+pub(crate) struct InnerRuntime {
+    pub(crate) state: RuntimeState,
+    pub(crate) backend: Option<VulkanBackend>,
+    pub(crate) parsed_modules: BTreeMap<u64, PtxModule>,
+    pub(crate) pipelines: BTreeMap<PipelineKey, CompiledPipelineEntry>,
+    pub(crate) host_functions: BTreeMap<usize, RegisteredHostFn>,
+    pub(crate) call_stack: Vec<CallConfig>,
+    pub(crate) ctx_stack: abi_types::CtxStack,
+    pub(crate) primary_ctx_flags: BTreeMap<i32, u32>,
+    pub(crate) host_allocs: abi_types::HostAllocTable,
+    pub(crate) stream_priorities: BTreeMap<u64, c_int>,
+    pub(crate) linkers: BTreeMap<u64, abi_types::LinkerState>,
+    pub(crate) next_linker_id: u64,
+    pub(crate) active_device: c_int,
+    pub(crate) epoch: Instant,
 }
 
 impl InnerRuntime {
@@ -168,20 +175,27 @@ impl InnerRuntime {
             pipelines: BTreeMap::new(),
             host_functions: BTreeMap::new(),
             call_stack: Vec::new(),
+            ctx_stack: abi_types::CtxStack::new(),
+            primary_ctx_flags: BTreeMap::new(),
+            host_allocs: abi_types::HostAllocTable::new(),
+            stream_priorities: BTreeMap::new(),
+            linkers: BTreeMap::new(),
+            next_linker_id: 1,
+            active_device: 0,
             epoch: Instant::now(),
         }
     }
 
-    fn now_ns(&self) -> u64 {
+    pub(crate) fn now_ns(&self) -> u64 {
         self.epoch.elapsed().as_nanos().min(u64::MAX as u128) as u64
     }
 
-    fn set_last_error(&mut self, err: CUresult) -> CUresult {
+    pub(crate) fn set_last_error(&mut self, err: CUresult) -> CUresult {
         self.state.last_error = err as u32;
         err
     }
 
-    fn ensure_initialized(&mut self) -> Result<(), CUresult> {
+    pub(crate) fn ensure_initialized(&mut self) -> Result<(), CUresult> {
         if self.state.is_initialized() {
             return Ok(());
         }
@@ -401,13 +415,13 @@ fn runtime() -> &'static Mutex<InnerRuntime> {
     INSTANCE.get_or_init(|| Mutex::new(InnerRuntime::new()))
 }
 
-fn lock_rt() -> std::sync::MutexGuard<'static, InnerRuntime> {
+pub(crate) fn lock_rt() -> std::sync::MutexGuard<'static, InnerRuntime> {
     runtime()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-const fn map_state_err(err: StateError) -> CUresult {
+pub(crate) const fn map_state_err(err: StateError) -> CUresult {
     match err {
         StateError::InvalidSize | StateError::OutOfBounds | StateError::InvalidFd => {
             CUDA_ERROR_INVALID_VALUE
@@ -418,7 +432,7 @@ const fn map_state_err(err: StateError) -> CUresult {
     }
 }
 
-const fn error_name_cstr(err: CUresult) -> &'static CStr {
+pub(crate) const fn error_name_cstr(err: CUresult) -> &'static CStr {
     match err {
         CUDA_SUCCESS => c"CUDA_SUCCESS",
         CUDA_ERROR_INVALID_VALUE => c"CUDA_ERROR_INVALID_VALUE",
@@ -428,16 +442,24 @@ const fn error_name_cstr(err: CUresult) -> &'static CStr {
         CUDA_ERROR_INVALID_DEVICE => c"CUDA_ERROR_INVALID_DEVICE",
         CUDA_ERROR_INVALID_IMAGE => c"CUDA_ERROR_INVALID_IMAGE",
         CUDA_ERROR_INVALID_CONTEXT => c"CUDA_ERROR_INVALID_CONTEXT",
+        abi_types::CUDA_ERROR_INVALID_PTX => c"CUDA_ERROR_INVALID_PTX",
         CUDA_ERROR_INVALID_HANDLE => c"CUDA_ERROR_INVALID_HANDLE",
         CUDA_ERROR_NOT_FOUND => c"CUDA_ERROR_NOT_FOUND",
         CUDA_ERROR_NOT_READY => c"CUDA_ERROR_NOT_READY",
         CUDA_ERROR_LAUNCH_FAILED => c"CUDA_ERROR_LAUNCH_FAILED",
+        abi_types::CUDA_ERROR_NOT_SUPPORTED => c"CUDA_ERROR_NOT_SUPPORTED",
+        abi_types::CUDA_ERROR_STREAM_CAPTURE_UNSUPPORTED => {
+            c"CUDA_ERROR_STREAM_CAPTURE_UNSUPPORTED"
+        }
+        abi_types::CUDA_ERROR_STREAM_CAPTURE_INVALIDATED => {
+            c"CUDA_ERROR_STREAM_CAPTURE_INVALIDATED"
+        }
         CUDA_ERROR_UNKNOWN => c"CUDA_ERROR_UNKNOWN",
         _ => c"CUDA_ERROR_UNKNOWN",
     }
 }
 
-const fn error_string_cstr(err: CUresult) -> &'static CStr {
+pub(crate) const fn error_string_cstr(err: CUresult) -> &'static CStr {
     match err {
         CUDA_SUCCESS => c"no error",
         CUDA_ERROR_INVALID_VALUE => c"invalid argument",
@@ -457,13 +479,13 @@ const fn error_string_cstr(err: CUresult) -> &'static CStr {
 }
 
 #[inline]
-fn handle_to_ptr(id: u64) -> *mut c_void {
-    id as usize as *mut c_void
+pub(crate) fn handle_to_ptr(id: u64) -> *mut c_void {
+    ptr::without_provenance_mut(id as usize)
 }
 
 #[inline]
-fn ptr_to_handle(ptr: *mut c_void) -> u64 {
-    ptr as usize as u64
+pub(crate) fn ptr_to_handle(ptr: *mut c_void) -> u64 {
+    ptr.addr() as u64
 }
 
 /// Reads either an NVIDIA fatbin (`0xBA55ED50`) or NUL-terminated PTX string
@@ -1448,41 +1470,42 @@ pub unsafe extern "C" fn cudaGetDeviceProperties(prop: *mut c_void, device: c_in
     if device < 0 || device >= rt.state.device_count() {
         return rt.set_last_error(CUDA_ERROR_INVALID_DEVICE);
     }
-    let (dev_name, total_mem) = rt
+    let (dev_name, total_mem, vendor_id, warp_size) = rt
         .backend
         .as_ref()
         .and_then(|b| b.device_infos.get(device as usize))
-        .map(|d| (d.name.as_str(), d.total_mem_bytes as usize))
-        .unwrap_or(("Elysian Vulkan Compute", 0));
+        .map(|d| {
+            (
+                d.name.as_str(),
+                d.total_mem_bytes as usize,
+                d.vendor_id,
+                d.subgroup_size.max(32) as c_int,
+            )
+        })
+        .unwrap_or(("Elysian Vulkan Compute", 0, 0, 32));
+
+    let mut typed = abi_types::CudaDeviceProp::default();
+    let n = dev_name.len().min(abi_types::CUDA_DEVICE_PROP_NAME_LEN - 1);
+    typed.name[..n].copy_from_slice(&dev_name.as_bytes()[..n]);
+    typed.uuid = abi_types::compute_device_uuid(device, vendor_id);
+    typed.total_global_mem = total_mem;
+    typed.shared_mem_per_block = 49152;
+    typed.regs_per_block = 65536;
+    typed.warp_size = warp_size;
+    typed.mem_pitch = usize::MAX;
+    typed.max_threads_per_block = 1024;
+    typed.max_threads_dim = [1024, 1024, 64];
+    typed.max_grid_size = [65535, 65535, 65535];
 
     let base = prop.cast::<u8>();
-    // SAFETY: Caller supplies a `cudaDeviceProp` buffer (>= 348 bytes).
+    let src_bytes: *const u8 = (&raw const typed).cast::<u8>();
+    // SAFETY: Copy the pinned 348-byte CUDA 11/12/13 ABI prefix using the
+    // typed `CudaDeviceProp` layout (no ad-hoc raw byte offsets).
     unsafe {
-        ptr::write_bytes(base, 0, PROP_OFF_MAX_GRID_SIZE + 12);
-        let n = dev_name.len().min(PROP_NAME_LEN - 1);
-        ptr::copy_nonoverlapping(dev_name.as_ptr(), base.add(PROP_OFF_NAME), n);
-        ptr::write_unaligned(
-            base.add(PROP_OFF_TOTAL_GLOBAL_MEM).cast::<usize>(),
-            total_mem,
-        );
-        ptr::write_unaligned(
-            base.add(PROP_OFF_SHARED_MEM_PER_BLOCK).cast::<usize>(),
-            49152,
-        );
-        ptr::write_unaligned(base.add(PROP_OFF_REGS_PER_BLOCK).cast::<c_int>(), 65536);
-        ptr::write_unaligned(base.add(PROP_OFF_WARP_SIZE).cast::<c_int>(), 32);
-        ptr::write_unaligned(base.add(PROP_OFF_MEM_PITCH).cast::<usize>(), usize::MAX);
-        ptr::write_unaligned(
-            base.add(PROP_OFF_MAX_THREADS_PER_BLOCK).cast::<c_int>(),
-            1024,
-        );
-        ptr::write_unaligned(
-            base.add(PROP_OFF_MAX_THREADS_DIM).cast::<[c_int; 3]>(),
-            [1024, 1024, 64],
-        );
-        ptr::write_unaligned(
-            base.add(PROP_OFF_MAX_GRID_SIZE).cast::<[c_int; 3]>(),
-            [65535, 65535, 65535],
+        ptr::copy_nonoverlapping(
+            src_bytes,
+            base,
+            abi_types::CUDA_DEVICE_PROP_SAFE_PREFIX_BYTES,
         );
     }
     rt.set_last_error(CUDA_SUCCESS)

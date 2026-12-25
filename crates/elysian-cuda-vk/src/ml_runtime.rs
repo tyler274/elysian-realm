@@ -603,6 +603,25 @@ pub(crate) fn on_device_free(dev_ptr: u64) {
     lock_ml().managed.unregister(dev_ptr);
 }
 
+/// Returns whether `stream_id` is currently capturing into a CUDA Graph.
+pub(crate) fn is_stream_capturing(stream_id: u64) -> bool {
+    let ml = lock_ml();
+    ml.graphs.capture_status() == CaptureStatus::Capturing
+        && ml.graphs.capturing_stream == stream_id
+}
+
+/// Returns whether `addr` falls within a live managed allocation range.
+pub(crate) fn is_managed_ptr(addr: u64) -> bool {
+    let ml = lock_ml();
+    for (&base, meta) in &ml.managed.allocs {
+        let end = base.saturating_add(meta.size_bytes);
+        if addr >= base && addr < end {
+            return true;
+        }
+    }
+    false
+}
+
 #[inline]
 const fn map_cublas_err(e: CUresult) -> c_int {
     match e {

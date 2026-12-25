@@ -1,7 +1,7 @@
-//! Pure-Rust dynamic `libvulkan.so.1` compute backend with automatic Mesa
+//! Pure-Rust cross-platform dynamic Vulkan compute backend with automatic Mesa
 //! Lavapipe CPU ICD fallback when no hardware Vulkan GPU is present.
 //!
-//! Uses direct C ABI `#[repr(C)]` structs and `dlopen`/`dlsym` with zero
+//! Uses direct `extern "system"` (`VKAPI_CALL`) ABI structs and [`crate::platform::VulkanLibrary`] with zero
 //! external crate dependencies and zero NVIDIA proprietary driver requirement.
 
 use core::ffi::{CStr, c_char, c_void};
@@ -16,16 +16,10 @@ use crate::hw_policy::{
     choose_compute_queue_family, choose_transfer_queue_family, negotiate_vulkan_api_version,
     plan_chunked_staging, select_device, select_memory_type,
 };
-
-// POSIX dlopen constants (glibc x86_64/aarch64 Linux).
-const RTLD_NOW: i32 = 2;
-const RTLD_LOCAL: i32 = 0;
-
-unsafe extern "C" {
-    fn dlopen(filename: *const c_char, flags: i32) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-    fn dlclose(handle: *mut c_void) -> i32;
-}
+use crate::platform::{
+    TargetOs, VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR, VK_KHR_PORTABILITY_ENUMERATION_EXT,
+    VK_KHR_PORTABILITY_SUBSET_EXT, VulkanLibrary, requires_portability_extensions,
+};
 
 // Vulkan handles (64-bit non-dispatchable handles are always u64 on 64-bit).
 pub type VkInstance = *mut c_void;
@@ -426,46 +420,49 @@ struct VkPhysicalDeviceProperties2 {
 }
 
 // Vulkan function pointer types.
-type FnGetInstanceProcAddr = unsafe extern "C" fn(VkInstance, *const c_char) -> *mut c_void;
-type FnCreateInstance =
-    unsafe extern "C" fn(*const VkInstanceCreateInfo, *const c_void, *mut VkInstance) -> VkResult;
-type FnDestroyInstance = unsafe extern "C" fn(VkInstance, *const c_void);
+type FnGetInstanceProcAddr = unsafe extern "system" fn(VkInstance, *const c_char) -> *mut c_void;
+type FnCreateInstance = unsafe extern "system" fn(
+    *const VkInstanceCreateInfo,
+    *const c_void,
+    *mut VkInstance,
+) -> VkResult;
+type FnDestroyInstance = unsafe extern "system" fn(VkInstance, *const c_void);
 type FnEnumeratePhysicalDevices =
-    unsafe extern "C" fn(VkInstance, *mut u32, *mut VkPhysicalDevice) -> VkResult;
+    unsafe extern "system" fn(VkInstance, *mut u32, *mut VkPhysicalDevice) -> VkResult;
 type FnGetPhysicalDeviceProperties =
-    unsafe extern "C" fn(VkPhysicalDevice, *mut VkPhysicalDevicePropertiesBuf);
+    unsafe extern "system" fn(VkPhysicalDevice, *mut VkPhysicalDevicePropertiesBuf);
 type FnGetPhysicalDeviceMemoryProperties =
-    unsafe extern "C" fn(VkPhysicalDevice, *mut VkPhysicalDeviceMemoryProperties);
+    unsafe extern "system" fn(VkPhysicalDevice, *mut VkPhysicalDeviceMemoryProperties);
 type FnGetPhysicalDeviceQueueFamilyProperties =
-    unsafe extern "C" fn(VkPhysicalDevice, *mut u32, *mut VkQueueFamilyProperties);
-type FnCreateDevice = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkPhysicalDevice, *mut u32, *mut VkQueueFamilyProperties);
+type FnCreateDevice = unsafe extern "system" fn(
     VkPhysicalDevice,
     *const VkDeviceCreateInfo,
     *const c_void,
     *mut VkDevice,
 ) -> VkResult;
-type FnDestroyDevice = unsafe extern "C" fn(VkDevice, *const c_void);
-type FnGetDeviceQueue = unsafe extern "C" fn(VkDevice, u32, u32, *mut VkQueue);
-type FnDeviceWaitIdle = unsafe extern "C" fn(VkDevice) -> VkResult;
-type FnCreateBuffer = unsafe extern "C" fn(
+type FnDestroyDevice = unsafe extern "system" fn(VkDevice, *const c_void);
+type FnGetDeviceQueue = unsafe extern "system" fn(VkDevice, u32, u32, *mut VkQueue);
+type FnDeviceWaitIdle = unsafe extern "system" fn(VkDevice) -> VkResult;
+type FnCreateBuffer = unsafe extern "system" fn(
     VkDevice,
     *const VkBufferCreateInfo,
     *const c_void,
     *mut VkBuffer,
 ) -> VkResult;
-type FnDestroyBuffer = unsafe extern "C" fn(VkDevice, VkBuffer, *const c_void);
+type FnDestroyBuffer = unsafe extern "system" fn(VkDevice, VkBuffer, *const c_void);
 type FnGetBufferMemoryRequirements =
-    unsafe extern "C" fn(VkDevice, VkBuffer, *mut VkMemoryRequirements);
-type FnAllocateMemory = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkDevice, VkBuffer, *mut VkMemoryRequirements);
+type FnAllocateMemory = unsafe extern "system" fn(
     VkDevice,
     *const VkMemoryAllocateInfo,
     *const c_void,
     *mut VkDeviceMemory,
 ) -> VkResult;
-type FnFreeMemory = unsafe extern "C" fn(VkDevice, VkDeviceMemory, *const c_void);
+type FnFreeMemory = unsafe extern "system" fn(VkDevice, VkDeviceMemory, *const c_void);
 type FnBindBufferMemory =
-    unsafe extern "C" fn(VkDevice, VkBuffer, VkDeviceMemory, VkDeviceSize) -> VkResult;
-type FnMapMemory = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkDevice, VkBuffer, VkDeviceMemory, VkDeviceSize) -> VkResult;
+type FnMapMemory = unsafe extern "system" fn(
     VkDevice,
     VkDeviceMemory,
     VkDeviceSize,
@@ -473,30 +470,30 @@ type FnMapMemory = unsafe extern "C" fn(
     VkFlags,
     *mut *mut c_void,
 ) -> VkResult;
-type FnUnmapMemory = unsafe extern "C" fn(VkDevice, VkDeviceMemory);
-type FnCreateShaderModule = unsafe extern "C" fn(
+type FnUnmapMemory = unsafe extern "system" fn(VkDevice, VkDeviceMemory);
+type FnCreateShaderModule = unsafe extern "system" fn(
     VkDevice,
     *const VkShaderModuleCreateInfo,
     *const c_void,
     *mut VkShaderModule,
 ) -> VkResult;
-type FnDestroyShaderModule = unsafe extern "C" fn(VkDevice, VkShaderModule, *const c_void);
-type FnCreateDescriptorSetLayout = unsafe extern "C" fn(
+type FnDestroyShaderModule = unsafe extern "system" fn(VkDevice, VkShaderModule, *const c_void);
+type FnCreateDescriptorSetLayout = unsafe extern "system" fn(
     VkDevice,
     *const VkDescriptorSetLayoutCreateInfo,
     *const c_void,
     *mut VkDescriptorSetLayout,
 ) -> VkResult;
 type FnDestroyDescriptorSetLayout =
-    unsafe extern "C" fn(VkDevice, VkDescriptorSetLayout, *const c_void);
-type FnCreatePipelineLayout = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkDevice, VkDescriptorSetLayout, *const c_void);
+type FnCreatePipelineLayout = unsafe extern "system" fn(
     VkDevice,
     *const VkPipelineLayoutCreateInfo,
     *const c_void,
     *mut VkPipelineLayout,
 ) -> VkResult;
-type FnDestroyPipelineLayout = unsafe extern "C" fn(VkDevice, VkPipelineLayout, *const c_void);
-type FnCreateComputePipelines = unsafe extern "C" fn(
+type FnDestroyPipelineLayout = unsafe extern "system" fn(VkDevice, VkPipelineLayout, *const c_void);
+type FnCreateComputePipelines = unsafe extern "system" fn(
     VkDevice,
     u64,
     u32,
@@ -504,43 +501,43 @@ type FnCreateComputePipelines = unsafe extern "C" fn(
     *const c_void,
     *mut VkPipeline,
 ) -> VkResult;
-type FnDestroyPipeline = unsafe extern "C" fn(VkDevice, VkPipeline, *const c_void);
-type FnCreateDescriptorPool = unsafe extern "C" fn(
+type FnDestroyPipeline = unsafe extern "system" fn(VkDevice, VkPipeline, *const c_void);
+type FnCreateDescriptorPool = unsafe extern "system" fn(
     VkDevice,
     *const VkDescriptorPoolCreateInfo,
     *const c_void,
     *mut VkDescriptorPool,
 ) -> VkResult;
-type FnDestroyDescriptorPool = unsafe extern "C" fn(VkDevice, VkDescriptorPool, *const c_void);
-type FnAllocateDescriptorSets = unsafe extern "C" fn(
+type FnDestroyDescriptorPool = unsafe extern "system" fn(VkDevice, VkDescriptorPool, *const c_void);
+type FnAllocateDescriptorSets = unsafe extern "system" fn(
     VkDevice,
     *const VkDescriptorSetAllocateInfo,
     *mut VkDescriptorSet,
 ) -> VkResult;
 type FnFreeDescriptorSets =
-    unsafe extern "C" fn(VkDevice, VkDescriptorPool, u32, *const VkDescriptorSet) -> VkResult;
+    unsafe extern "system" fn(VkDevice, VkDescriptorPool, u32, *const VkDescriptorSet) -> VkResult;
 type FnUpdateDescriptorSets =
-    unsafe extern "C" fn(VkDevice, u32, *const VkWriteDescriptorSet, u32, *const c_void);
-type FnCreateCommandPool = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkDevice, u32, *const VkWriteDescriptorSet, u32, *const c_void);
+type FnCreateCommandPool = unsafe extern "system" fn(
     VkDevice,
     *const VkCommandPoolCreateInfo,
     *const c_void,
     *mut VkCommandPool,
 ) -> VkResult;
-type FnDestroyCommandPool = unsafe extern "C" fn(VkDevice, VkCommandPool, *const c_void);
-type FnAllocateCommandBuffers = unsafe extern "C" fn(
+type FnDestroyCommandPool = unsafe extern "system" fn(VkDevice, VkCommandPool, *const c_void);
+type FnAllocateCommandBuffers = unsafe extern "system" fn(
     VkDevice,
     *const VkCommandBufferAllocateInfo,
     *mut VkCommandBuffer,
 ) -> VkResult;
 type FnFreeCommandBuffers =
-    unsafe extern "C" fn(VkDevice, VkCommandPool, u32, *const VkCommandBuffer);
+    unsafe extern "system" fn(VkDevice, VkCommandPool, u32, *const VkCommandBuffer);
 type FnBeginCommandBuffer =
-    unsafe extern "C" fn(VkCommandBuffer, *const VkCommandBufferBeginInfo) -> VkResult;
-type FnEndCommandBuffer = unsafe extern "C" fn(VkCommandBuffer) -> VkResult;
-type FnResetCommandBuffer = unsafe extern "C" fn(VkCommandBuffer, VkFlags) -> VkResult;
-type FnCmdBindPipeline = unsafe extern "C" fn(VkCommandBuffer, u32, VkPipeline);
-type FnCmdBindDescriptorSets = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkCommandBuffer, *const VkCommandBufferBeginInfo) -> VkResult;
+type FnEndCommandBuffer = unsafe extern "system" fn(VkCommandBuffer) -> VkResult;
+type FnResetCommandBuffer = unsafe extern "system" fn(VkCommandBuffer, VkFlags) -> VkResult;
+type FnCmdBindPipeline = unsafe extern "system" fn(VkCommandBuffer, u32, VkPipeline);
+type FnCmdBindDescriptorSets = unsafe extern "system" fn(
     VkCommandBuffer,
     u32,
     VkPipelineLayout,
@@ -551,9 +548,9 @@ type FnCmdBindDescriptorSets = unsafe extern "C" fn(
     *const u32,
 );
 type FnCmdPushConstants =
-    unsafe extern "C" fn(VkCommandBuffer, VkPipelineLayout, VkFlags, u32, u32, *const c_void);
-type FnCmdDispatch = unsafe extern "C" fn(VkCommandBuffer, u32, u32, u32);
-type FnCmdPipelineBarrier = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkCommandBuffer, VkPipelineLayout, VkFlags, u32, u32, *const c_void);
+type FnCmdDispatch = unsafe extern "system" fn(VkCommandBuffer, u32, u32, u32);
+type FnCmdPipelineBarrier = unsafe extern "system" fn(
     VkCommandBuffer,
     VkFlags,
     VkFlags,
@@ -565,38 +562,39 @@ type FnCmdPipelineBarrier = unsafe extern "C" fn(
     u32,
     *const c_void,
 );
-type FnQueueSubmit = unsafe extern "C" fn(VkQueue, u32, *const VkSubmitInfo, VkFence) -> VkResult;
-type FnQueueWaitIdle = unsafe extern "C" fn(VkQueue) -> VkResult;
-type FnCreateFence = unsafe extern "C" fn(
+type FnQueueSubmit =
+    unsafe extern "system" fn(VkQueue, u32, *const VkSubmitInfo, VkFence) -> VkResult;
+type FnQueueWaitIdle = unsafe extern "system" fn(VkQueue) -> VkResult;
+type FnCreateFence = unsafe extern "system" fn(
     VkDevice,
     *const VkFenceCreateInfo,
     *const c_void,
     *mut VkFence,
 ) -> VkResult;
-type FnDestroyFence = unsafe extern "C" fn(VkDevice, VkFence, *const c_void);
+type FnDestroyFence = unsafe extern "system" fn(VkDevice, VkFence, *const c_void);
 type FnWaitForFences =
-    unsafe extern "C" fn(VkDevice, u32, *const VkFence, VkBool32, u64) -> VkResult;
-type FnResetFences = unsafe extern "C" fn(VkDevice, u32, *const VkFence) -> VkResult;
-type FnEnumerateInstanceVersion = unsafe extern "C" fn(*mut u32) -> VkResult;
-type FnEnumerateDeviceExtensionProperties = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkDevice, u32, *const VkFence, VkBool32, u64) -> VkResult;
+type FnResetFences = unsafe extern "system" fn(VkDevice, u32, *const VkFence) -> VkResult;
+type FnEnumerateInstanceVersion = unsafe extern "system" fn(*mut u32) -> VkResult;
+type FnEnumerateDeviceExtensionProperties = unsafe extern "system" fn(
     VkPhysicalDevice,
     *const c_char,
     *mut u32,
     *mut VkExtensionProperties,
 ) -> VkResult;
 type FnGetPhysicalDeviceProperties2 =
-    unsafe extern "C" fn(VkPhysicalDevice, *mut VkPhysicalDeviceProperties2);
+    unsafe extern "system" fn(VkPhysicalDevice, *mut VkPhysicalDeviceProperties2);
 type FnCmdCopyBuffer =
-    unsafe extern "C" fn(VkCommandBuffer, VkBuffer, VkBuffer, u32, *const VkBufferCopy);
-type FnCreatePipelineCache = unsafe extern "C" fn(
+    unsafe extern "system" fn(VkCommandBuffer, VkBuffer, VkBuffer, u32, *const VkBufferCopy);
+type FnCreatePipelineCache = unsafe extern "system" fn(
     VkDevice,
     *const VkPipelineCacheCreateInfo,
     *const c_void,
     *mut VkPipelineCache,
 ) -> VkResult;
-type FnDestroyPipelineCache = unsafe extern "C" fn(VkDevice, VkPipelineCache, *const c_void);
+type FnDestroyPipelineCache = unsafe extern "system" fn(VkDevice, VkPipelineCache, *const c_void);
 type FnGetPipelineCacheData =
-    unsafe extern "C" fn(VkDevice, VkPipelineCache, *mut usize, *mut c_void) -> VkResult;
+    unsafe extern "system" fn(VkDevice, VkPipelineCache, *mut usize, *mut c_void) -> VkResult;
 
 /// Metadata for an enumerated Vulkan physical device.
 #[derive(Clone, Debug)]
@@ -744,7 +742,6 @@ unsafe fn load_opt_sym<T: Copy>(
 /// Active Vulkan compute context owning the loader handle, device, queue, and
 /// live allocations.
 pub struct VulkanBackend {
-    lib_handle: *mut c_void,
     instance: VkInstance,
     pub phys_devices: Vec<VkPhysicalDevice>,
     pub device_infos: Vec<VulkanDeviceInfo>,
@@ -762,42 +759,21 @@ pub struct VulkanBackend {
     pub buffers: BTreeMap<u64, VulkanBuffer>,
     pub pipelines: BTreeMap<u64, VulkanPipeline>,
     next_pipeline_id: u64,
+    // Dropped last so the dynamic library stays loaded through `Drop::drop`.
+    _lib: VulkanLibrary,
 }
 
 // SAFETY: VulkanBackend is exclusively held inside a global Mutex.
 unsafe impl Send for VulkanBackend {}
 
 impl VulkanBackend {
-    /// Initializes Vulkan via `dlopen("libvulkan.so.1")` with optional
-    /// `ELYSIAN_CUDA_VK_DEVICE` selection and automatic Mesa Lavapipe fallback.
+    /// Initializes Vulkan via the cross-platform [`VulkanLibrary`] loader with
+    /// optional `ELYSIAN_CUDA_VK_DEVICE` selection and automatic Mesa Lavapipe fallback.
     pub fn init() -> Result<Self, String> {
-        let lib_names = [
-            "libvulkan.so.1",
-            "libvulkan.so",
-            "/run/opengl-driver/lib/libvulkan.so.1",
-        ];
-        let mut handle: *mut c_void = ptr::null_mut();
-        for candidate in lib_names {
-            let cname = CString::new(candidate).map_err(|_| "invalid library name")?;
-            // SAFETY: NUL-terminated static string passed to POSIX dlopen.
-            let h = unsafe { dlopen(cname.as_ptr(), RTLD_NOW | RTLD_LOCAL) };
-            if !h.is_null() {
-                handle = h;
-                break;
-            }
-        }
-        if handle.is_null() {
-            return Err("libvulkan.so.1 not found".to_owned());
-        }
-
-        let gipa_name = c"vkGetInstanceProcAddr";
-        // SAFETY: `handle` is a valid non-null dlopen handle and `gipa_name` is NUL-terminated.
-        let gipa_raw = unsafe { dlsym(handle, gipa_name.as_ptr()) };
-        if gipa_raw.is_null() {
-            // SAFETY: `handle` is non-null and not yet closed.
-            unsafe { dlclose(handle) };
-            return Err("vkGetInstanceProcAddr not found in libvulkan".to_owned());
-        }
+        let lib = VulkanLibrary::load()?;
+        let gipa_raw = lib
+            .get_symbol(c"vkGetInstanceProcAddr")
+            .ok_or_else(|| "vkGetInstanceProcAddr not found in Vulkan loader".to_owned())?;
         // SAFETY: `vkGetInstanceProcAddr` matches `FnGetInstanceProcAddr`.
         let get_proc: FnGetInstanceProcAddr = unsafe { core::mem::transmute_copy(&gipa_raw) };
 
@@ -817,6 +793,17 @@ impl VulkanBackend {
                 instance_ver = negotiate_vulkan_api_version(queried);
             }
         }
+        let use_portability = requires_portability_extensions(TargetOs::current());
+        let inst_exts: [*const c_char; 1] = [VK_KHR_PORTABILITY_ENUMERATION_EXT.as_ptr()];
+        let (inst_flags, inst_ext_count, inst_ext_ptr) = if use_portability {
+            (
+                VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR,
+                inst_exts.len() as u32,
+                inst_exts.as_ptr(),
+            )
+        } else {
+            (0, 0, ptr::null())
+        };
         let app_name = c"elysian-cuda-vk";
         let app_info = VkApplicationInfo {
             s_type: VK_STRUCTURE_TYPE_APPLICATION_INFO,
@@ -830,19 +817,17 @@ impl VulkanBackend {
         let inst_info = VkInstanceCreateInfo {
             s_type: VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
             p_next: ptr::null(),
-            flags: 0,
+            flags: inst_flags,
             p_application_info: &app_info,
             enabled_layer_count: 0,
             pp_enabled_layer_names: ptr::null(),
-            enabled_extension_count: 0,
-            pp_enabled_extension_names: ptr::null(),
+            enabled_extension_count: inst_ext_count,
+            pp_enabled_extension_names: inst_ext_ptr,
         };
         let mut instance: VkInstance = ptr::null_mut();
         // SAFETY: All pointers in `inst_info` stay valid for the duration of the call.
         let res = unsafe { create_instance(&inst_info, ptr::null(), &mut instance) };
         if res != VK_SUCCESS || instance.is_null() {
-            // SAFETY: `handle` is non-null and valid.
-            unsafe { dlclose(handle) };
             return Err(format!("vkCreateInstance failed with VkResult={res}"));
         }
 
@@ -942,25 +927,20 @@ impl VulkanBackend {
         // SAFETY: Querying physical device count with null output pointer per Vulkan spec.
         let r1 = unsafe { enum_phys(instance, &mut phys_count, ptr::null_mut()) };
         if r1 != VK_SUCCESS || phys_count == 0 {
-            // SAFETY: Valid instance & handle.
-            unsafe {
-                (fns.destroy_instance)(instance, ptr::null());
-                dlclose(handle);
-            }
+            // SAFETY: Valid instance.
+            unsafe { (fns.destroy_instance)(instance, ptr::null()) };
             return Err("no Vulkan physical devices found (set VK_ICD_FILENAMES to lvp_icd.x86_64.json for Lavapipe)".to_owned());
         }
         let mut phys_devices = vec![ptr::null_mut(); phys_count as usize];
         // SAFETY: `phys_devices` has capacity `phys_count`.
         let r2 = unsafe { enum_phys(instance, &mut phys_count, phys_devices.as_mut_ptr()) };
         if r2 != VK_SUCCESS {
-            unsafe {
-                (fns.destroy_instance)(instance, ptr::null());
-                dlclose(handle);
-            }
+            unsafe { (fns.destroy_instance)(instance, ptr::null()) };
             return Err(format!("vkEnumeratePhysicalDevices failed: {r2}"));
         }
 
         let mut device_infos = Vec::with_capacity(phys_devices.len());
+        let mut device_has_portability_subset = Vec::with_capacity(phys_devices.len());
         for &pd in &phys_devices {
             let mut props = VkPhysicalDevicePropertiesBuf { bytes: [0; 1024] };
             // SAFETY: `props` is 8-byte aligned and larger than VkPhysicalDeviceProperties.
@@ -1014,6 +994,7 @@ impl VulkanBackend {
             let mut has_cooperative_matrix = false;
             let mut has_ext_mem_fd = false;
             let mut has_dmabuf = false;
+            let mut has_portability_subset = false;
             if let Some(enum_exts) = enum_dev_exts {
                 let mut ext_count = 0u32;
                 // SAFETY: Querying device extension count with null buffer.
@@ -1041,12 +1022,14 @@ impl VulkanBackend {
                                 "VK_KHR_cooperative_matrix" => has_cooperative_matrix = true,
                                 "VK_KHR_external_memory_fd" => has_ext_mem_fd = true,
                                 "VK_EXT_external_memory_dma_buf" => has_dmabuf = true,
+                                "VK_KHR_portability_subset" => has_portability_subset = true,
                                 _ => {}
                             }
                         }
                     }
                 }
             }
+            device_has_portability_subset.push(has_portability_subset);
 
             let mut mem_props = MaybeUninit::<VkPhysicalDeviceMemoryProperties>::zeroed();
             // SAFETY: Output buffer has exact layout of VkPhysicalDeviceMemoryProperties.
@@ -1112,11 +1095,8 @@ impl VulkanBackend {
         let active_device_idx = match select_device_index(&device_infos) {
             Ok(idx) => idx,
             Err(err) => {
-                // SAFETY: Clean up instance and loader handle on fail-closed selection error.
-                unsafe {
-                    (fns.destroy_instance)(instance, ptr::null());
-                    dlclose(handle);
-                }
+                // SAFETY: Clean up instance on fail-closed selection error; `lib` drops automatically.
+                unsafe { (fns.destroy_instance)(instance, ptr::null()) };
                 return Err(err.to_owned());
             }
         };
@@ -1139,6 +1119,17 @@ impl VulkanBackend {
             queue_count: 1,
             p_queue_priorities: &priority,
         };
+        let dev_exts: [*const c_char; 1] = [VK_KHR_PORTABILITY_SUBSET_EXT.as_ptr()];
+        let enable_subset = use_portability
+            && device_has_portability_subset
+                .get(active_device_idx)
+                .copied()
+                .unwrap_or(false);
+        let (dev_ext_count, dev_ext_ptr) = if enable_subset {
+            (dev_exts.len() as u32, dev_exts.as_ptr())
+        } else {
+            (0, ptr::null())
+        };
         let d_info = VkDeviceCreateInfo {
             s_type: VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
             p_next: ptr::null(),
@@ -1147,18 +1138,15 @@ impl VulkanBackend {
             p_queue_create_infos: &q_info,
             enabled_layer_count: 0,
             pp_enabled_layer_names: ptr::null(),
-            enabled_extension_count: 0,
-            pp_enabled_extension_names: ptr::null(),
+            enabled_extension_count: dev_ext_count,
+            pp_enabled_extension_names: dev_ext_ptr,
             p_enabled_features: ptr::null(),
         };
         let mut device: VkDevice = ptr::null_mut();
         // SAFETY: All pointers in `d_info` stay live across vkCreateDevice.
         let d_res = unsafe { (fns.create_device)(chosen_pd, &d_info, ptr::null(), &mut device) };
         if d_res != VK_SUCCESS || device.is_null() {
-            unsafe {
-                (fns.destroy_instance)(instance, ptr::null());
-                dlclose(handle);
-            }
+            unsafe { (fns.destroy_instance)(instance, ptr::null()) };
             return Err(format!("vkCreateDevice failed: {d_res}"));
         }
 
@@ -1181,7 +1169,6 @@ impl VulkanBackend {
             unsafe {
                 (fns.destroy_device)(device, ptr::null());
                 (fns.destroy_instance)(instance, ptr::null());
-                dlclose(handle);
             }
             return Err(format!("vkCreateCommandPool failed: {cp_res}"));
         }
@@ -1202,7 +1189,6 @@ impl VulkanBackend {
                 (fns.destroy_cmd_pool)(device, cmd_pool, ptr::null());
                 (fns.destroy_device)(device, ptr::null());
                 (fns.destroy_instance)(instance, ptr::null());
-                dlclose(handle);
             }
             return Err(format!("vkAllocateCommandBuffers failed: {cb_res}"));
         }
@@ -1230,7 +1216,6 @@ impl VulkanBackend {
                 (fns.destroy_cmd_pool)(device, cmd_pool, ptr::null());
                 (fns.destroy_device)(device, ptr::null());
                 (fns.destroy_instance)(instance, ptr::null());
-                dlclose(handle);
             }
             return Err(format!("vkCreateDescriptorPool failed: {dp_res}"));
         }
@@ -1251,7 +1236,6 @@ impl VulkanBackend {
                 (fns.destroy_cmd_pool)(device, cmd_pool, ptr::null());
                 (fns.destroy_device)(device, ptr::null());
                 (fns.destroy_instance)(instance, ptr::null());
-                dlclose(handle);
             }
             return Err(format!("vkCreateFence failed: {f_res}"));
         }
@@ -1298,7 +1282,6 @@ impl VulkanBackend {
         }
 
         Ok(Self {
-            lib_handle: handle,
             instance,
             phys_devices,
             device_infos,
@@ -1316,6 +1299,7 @@ impl VulkanBackend {
             buffers: BTreeMap::new(),
             pipelines: BTreeMap::new(),
             next_pipeline_id: 1,
+            _lib: lib,
         })
     }
 
@@ -2214,7 +2198,7 @@ impl Drop for VulkanBackend {
             (self.fns.destroy_cmd_pool)(self.device, self.cmd_pool, ptr::null());
             (self.fns.destroy_device)(self.device, ptr::null());
             (self.fns.destroy_instance)(self.instance, ptr::null());
-            dlclose(self.lib_handle);
+            // `_lib` drops automatically after `Drop::drop` finishes.
         }
     }
 }
