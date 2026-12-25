@@ -7,6 +7,7 @@ pub mod abi_driver;
 pub mod abi_libs;
 pub mod abi_runtime;
 pub mod abi_types;
+pub mod coopmat_negot;
 pub mod cuda_rust;
 pub mod hw_policy;
 pub mod ml_kernels;
