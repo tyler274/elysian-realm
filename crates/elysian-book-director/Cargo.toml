@@ -11,7 +11,7 @@ readme = "README.md"
 [dependencies]
 elysian-book-audiobook = { path = "../elysian-book-audiobook" }
 
-[target.'cfg(loom)'.dependencies]
+[target.'cfg(loom)'.dev-dependencies]
 loom = "0.7"
 
 [lints.rust]

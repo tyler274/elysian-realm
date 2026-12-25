@@ -1,9 +1,9 @@
 //! Lock-free audit ledger for concurrent judge-panel evaluations
 //! (`cfg(loom)`-aware for exhaustive DPOR verification).
 
-#[cfg(loom)]
+#[cfg(all(test, loom))]
 use loom::sync::atomic::{AtomicUsize, Ordering};
-#[cfg(not(loom))]
+#[cfg(not(all(test, loom)))]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Tracks monotonic cue sequence numbers alongside approved/rejected verdict
