@@ -213,29 +213,39 @@ impl ProviderRegistry {
         }
 
         // Remote provider: find best non-cooldown, non-disabled, firewall-passing account.
-        self.accounts
-            .iter()
-            .filter(|a| {
-                a.provider_id == provider.id
-                    && !a.disabled
-                    && now_s >= a.cooldown_until_s
-                    && check_egress_firewall(
-                        tier,
-                        provider.endpoint.kind,
-                        provider.kind,
-                        provider.zero_retention,
-                        Some(&a.cred_handle),
-                        now_s,
-                    )
-                    .is_ok()
-            })
-            .min_by_key(|a| (a.consecutive_429, a.id))
-            .map(|a| RouteDecision {
-                provider_id: provider.id,
-                provider_kind: provider.kind,
-                account_id: Some(a.id),
-                is_local: false,
-            })
+        // Skip accounts whose `(consecutive_429, id)` cannot beat the current best before
+        // running the egress firewall check.
+        let mut best_acct: Option<((u32, u32), RouteDecision)> = None;
+        for a in &self.accounts {
+            if a.provider_id != provider.id || a.disabled || now_s < a.cooldown_until_s {
+                continue;
+            }
+            let key = (a.consecutive_429, a.id);
+            if best_acct.is_some_and(|(bk, _)| key >= bk) {
+                continue;
+            }
+            if check_egress_firewall(
+                tier,
+                provider.endpoint.kind,
+                provider.kind,
+                provider.zero_retention,
+                Some(&a.cred_handle),
+                now_s,
+            )
+            .is_ok()
+            {
+                best_acct = Some((
+                    key,
+                    RouteDecision {
+                        provider_id: provider.id,
+                        provider_kind: provider.kind,
+                        account_id: Some(a.id),
+                        is_local: false,
+                    },
+                ));
+            }
+        }
+        best_acct.map(|(_, r)| r)
     }
 
     /// Selects the best policy-compliant route using strict local-first ordering
@@ -254,16 +264,41 @@ impl ProviderRegistry {
             return Ok(route);
         }
 
-        let mut best: Option<((u8, u16, u32), RouteDecision)> = None;
+        // Fast path: scan local providers first so eligible local routes never
+        // touch the remote account pool or remote egress firewall checks.
+        let mut best_local: Option<((u16, u32), RouteDecision)> = None;
         for provider in &self.providers {
+            if !provider.enabled || !provider.endpoint.kind.is_local() {
+                continue;
+            }
+            let rank = (provider.priority, provider.id);
+            if best_local.is_some_and(|(br, _)| rank >= br) {
+                continue;
+            }
             if let Some(route) = self.eligible_route_for(provider, tier, now_s) {
-                let rank = (u8::from(!route.is_local), provider.priority, provider.id);
-                if best.is_none_or(|(b_rank, _)| rank < b_rank) {
-                    best = Some((rank, route));
-                }
+                best_local = Some((rank, route));
             }
         }
-        best.map(|(_, r)| r).ok_or(RouterError::NoEligibleProvider)
+        if let Some((_, route)) = best_local {
+            return Ok(route);
+        }
+
+        let mut best_remote: Option<((u16, u32), RouteDecision)> = None;
+        for provider in &self.providers {
+            if !provider.enabled || provider.endpoint.kind.is_local() {
+                continue;
+            }
+            let rank = (provider.priority, provider.id);
+            if best_remote.is_some_and(|(br, _)| rank >= br) {
+                continue;
+            }
+            if let Some(route) = self.eligible_route_for(provider, tier, now_s) {
+                best_remote = Some((rank, route));
+            }
+        }
+        best_remote
+            .map(|(_, r)| r)
+            .ok_or(RouterError::NoEligibleProvider)
     }
 }
 
