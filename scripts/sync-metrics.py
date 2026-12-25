@@ -67,6 +67,18 @@ def render_snapshot_markdown(metrics: Mapping[str, Any]) -> str:
         f"| Miri doctests | <!-- METRIC:miri_doctests -->{metrics['miri_doctests']}<!-- /METRIC:miri_doctests --> |\n"
         f"| `#![forbid(unsafe_code)]` crates | <!-- METRIC:forbid_crate_count -->{metrics['forbid_crate_count']}<!-- /METRIC:forbid_crate_count --> (<!-- METRIC:forbid_crate_pct -->{metrics['forbid_crate_pct']}<!-- /METRIC:forbid_crate_pct -->) |\n"
         f"| `#![forbid(unsafe_code)]` LOC share | <!-- METRIC:forbid_loc_pct -->{metrics['forbid_loc_pct']}<!-- /METRIC:forbid_loc_pct --> (target <!-- METRIC:tcb_target_pct -->{metrics['tcb_target_pct']}<!-- /METRIC:tcb_target_pct -->) |\n"
+        "\n"
+        "## Live 5-Repo Stack Snapshot (Wave 75B Pt 1)\n\n"
+        "Measured with `scripts/proof-ratchet.py --stack-summary` across current `main`/`master` commits\n"
+        "(Refs `DAB-1354`, `DAB-1276`; `Elysia/formal/proof-ratchet.json` updates in Wave 75B Pt 2 after the open PR drain).\n\n"
+        "| Repository | Commit | Verus | Kani | Loom | `verus_escapes` | `kani::assume` | `proof-manifest.d` |\n"
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |\n"
+        "| `elysian-realm` | `e86aa43c` | 444 verified (0 errors) | 487 | 106 | 0 | 0 | 58 |\n"
+        "| `Elysia` | `1e1a37ed` | 802 verified (0 errors) | 1006 | 151 | 0 | 156 | 30 |\n"
+        "| `PhiLia093` | `4e56f346` | 119 verified (0 errors) | 101 | 11 | 0 | 0 | 10 |\n"
+        "| `ElyLD` | `608b1eb4` | 38 verified (0 errors) | 64 | 8 | 0 | 47 | 0 |\n"
+        "| `ElyMalloc` | `a4661396` | 22 verified (0 errors) | 58 | 22 | 0 | 47 | 0 |\n"
+        "| **Total** | **5 repos** | **1425 verified (0 errors)** | **1716** | **298** | **0** | **250** | **98** |\n"
     )
 
 
