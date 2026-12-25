@@ -1,0 +1,12 @@
+# Drop-in proof manifest entry for DAB-1027 / DAB-1023 (elysian-book-director).
+
+[[entry]]
+proof = "formal/verus/book_director_invariants.rs"
+targets = [
+  "crates/elysian-book-director/src/judge.rs",
+  "crates/elysian-book-director/src/snapshot.rs",
+  "crates/elysian-book-director/src/translator.rs",
+]
+symbols = ["panel_gate_allows", "is_valid_prosody_timing", "is_valid_anchor_id", "PRIMARY_JUDGE_MODEL"]
+constants = { MAX_ANCHOR_ID_BYTES = 64, MAX_PACE_PCT = 150, MAX_PAUSE_MS = 5000, MIN_JUDGE_FAMILIES = 2, MIN_PACE_PCT = 50 }
+binding = "model-bound"
