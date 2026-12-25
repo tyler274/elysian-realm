@@ -19,6 +19,7 @@ members = [
     "crates/elysian-install-gui",
     "crates/elysian-llm-router",
     "crates/elysian-relibc",
+    "crates/elysian-skydive-overlay",
     "crates/elysian-stage4-bench",
     "crates/elysian-zpool-compat",
 ]
