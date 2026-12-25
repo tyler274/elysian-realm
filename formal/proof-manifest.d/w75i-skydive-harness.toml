@@ -1,0 +1,13 @@
+# Drop-in proof manifest entry for Wave 75 Track 75I (DAB-1361).
+
+[[entry]]
+proof = "formal/verus/w75i_skydive_harness_invariants.rs"
+targets = ["crates/elysian-acp-agent/src/skydive_harness.rs"]
+symbols = [
+  "HarnessPhase",
+  "SkydiveHarness",
+  "is_valid_harness_transition",
+  "is_voice_action_authorized",
+]
+constants = { MAX_DICTATION_BYTES = 16384, MAX_HARNESS_BARGE_IN_MS = 100, HARNESS_LIVE_USB = 0, HARNESS_INSTALLED_DESKTOP = 1, HARNESS_READY = 2, HARNESS_ACTIVE_TURN = 3, HARNESS_BARGE_IN_PREEMPTED = 4, HARNESS_KILLED = 5 }
+binding = "model-bound"

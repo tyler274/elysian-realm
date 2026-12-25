@@ -9,6 +9,7 @@ pub mod approval;
 pub mod mcp;
 pub mod protocol;
 pub mod runtime;
+pub mod skydive_harness;
 
 #[cfg(kani)]
 mod kani_proofs;

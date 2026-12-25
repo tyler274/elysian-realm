@@ -5,6 +5,9 @@ use crate::approval::compute_diff_digest;
 use crate::mcp::mcp_tool_call_permitted;
 use crate::protocol::{ACP_STATE_CLOSED, acp_transition_valid};
 use crate::runtime::stream_allowed;
+use crate::skydive_harness::{
+    HARNESS_ACTIVE_TURN, HARNESS_KILLED, is_valid_harness_transition, is_voice_action_authorized,
+};
 use elysian_agent_guardrails::CapSet;
 
 #[kani::proof]
@@ -64,5 +67,41 @@ fn kani_diff_digest_deterministic_and_cap_sensitive() {
     if caps_a.bits() != caps_b.bits() {
         let d3 = compute_diff_digest("", "", caps_b);
         assert_ne!(d1, d3);
+    }
+}
+
+#[kani::proof]
+fn kani_harness_transition_killed_absorbing() {
+    let from: u8 = kani::any();
+    let to: u8 = kani::any();
+    assert!(!is_valid_harness_transition(HARNESS_KILLED, to));
+    if from > HARNESS_KILLED || to > HARNESS_KILLED {
+        assert!(!is_valid_harness_transition(from, to));
+    }
+    if from < HARNESS_KILLED {
+        assert!(is_valid_harness_transition(from, HARNESS_KILLED));
+    }
+}
+
+#[kani::proof]
+fn kani_harness_voice_action_requires_alive_and_caps() {
+    let phase: u8 = kani::any();
+    let killed: bool = kani::any();
+    let expected: u64 = kani::any();
+    let observed: u64 = kani::any();
+    let has_caps: bool = kani::any();
+    let has_hitl_token: bool = kani::any();
+
+    let ok =
+        is_voice_action_authorized(phase, killed, expected, observed, has_caps, has_hitl_token);
+    if ok {
+        assert_eq!(phase, HARNESS_ACTIVE_TURN);
+        assert!(!killed);
+        assert_eq!(expected, observed);
+        assert!(has_caps);
+        assert!(has_hitl_token);
+    }
+    if killed || !has_caps || !has_hitl_token || expected != observed {
+        assert!(!ok);
     }
 }

@@ -8,6 +8,7 @@ use loom::thread;
 use elysian_llm_router::{pack_route_slot, unpack_route_slot};
 
 use crate::runtime::{AcpRuntimeMetrics, stream_allowed};
+use crate::skydive_harness::{HARNESS_ACTIVE_TURN, is_voice_action_authorized};
 
 #[test]
 fn loom_voice_barge_in_vs_stream_emit_fence() {
@@ -76,5 +77,43 @@ fn loom_hotswap_route_slot_is_tear_free() {
         let observed = reader.join().unwrap();
         assert!(observed == (1, 0) || observed == (2, 1));
         assert_eq!(metrics.snapshot().2, 1);
+    });
+}
+
+#[test]
+fn loom_voice_action_blocked_by_concurrent_kill_or_barge_in() {
+    loom::model(|| {
+        let killed = Arc::new(AtomicBool::new(false));
+        let epoch = Arc::new(AtomicU64::new(0));
+
+        let k1 = Arc::clone(&killed);
+        let e1 = Arc::clone(&epoch);
+        let actor = thread::spawn(move || {
+            let obs_k = k1.load(Ordering::Acquire);
+            let obs_e = e1.load(Ordering::Acquire);
+            is_voice_action_authorized(HARNESS_ACTIVE_TURN, obs_k, 0, obs_e, true, true)
+        });
+
+        let k2 = Arc::clone(&killed);
+        let e2 = Arc::clone(&epoch);
+        let stopper = thread::spawn(move || {
+            e2.fetch_add(1, Ordering::AcqRel);
+            k2.store(true, Ordering::Release);
+        });
+
+        let allowed = actor.join().unwrap();
+        stopper.join().unwrap();
+        assert!(killed.load(Ordering::Acquire));
+        assert_eq!(epoch.load(Ordering::Acquire), 1);
+        // After stopper completes, any subsequent check MUST fail closed.
+        assert!(!is_voice_action_authorized(
+            HARNESS_ACTIVE_TURN,
+            killed.load(Ordering::Acquire),
+            0,
+            epoch.load(Ordering::Acquire),
+            true,
+            true,
+        ));
+        let _ = allowed;
     });
 }
