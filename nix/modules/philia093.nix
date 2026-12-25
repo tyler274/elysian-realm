@@ -172,14 +172,14 @@ in
     boot.loader.systemd-boot.enable = lib.mkForce false;
 
     boot.philia093 = {
-      enable = true;
-      pkiBundle = philiaCfg.pkiBundle;
-      configurationLimit = philiaCfg.configurationLimit;
-      menuStyle = philiaCfg.menuStyle;
-      blsStrictMode = philiaCfg.blsStrictMode;
-      drivers = philiaCfg.drivers;
-      extraProfiles = philiaCfg.extraProfiles;
-      settings = philiaCfg.settings;
+      enable = lib.mkDefault true;
+      pkiBundle = lib.mkDefault philiaCfg.pkiBundle;
+      configurationLimit = lib.mkDefault philiaCfg.configurationLimit;
+      menuStyle = lib.mkDefault philiaCfg.menuStyle;
+      blsStrictMode = lib.mkDefault philiaCfg.blsStrictMode;
+      drivers = lib.mkDefault philiaCfg.drivers;
+      extraProfiles = lib.mkDefault philiaCfg.extraProfiles;
+      settings = lib.mkDefault philiaCfg.settings;
     }
     # Avoid nested `lib.mkIf` inside `boot.philia093` so raw `_type = "if"`
     # values never reach option checks.
