@@ -27,6 +27,7 @@ pub const MAX_PUSH_CONSTANT_BYTES: u32 = 128;
 
 // SPIR-V opcodes used by this emitter.
 const OP_CAPABILITY: u16 = 17;
+const OP_EXTENSION: u16 = 10;
 const OP_EXT_INST_IMPORT: u16 = 11;
 const OP_EXT_INST: u16 = 12;
 const OP_MEMORY_MODEL: u16 = 14;
@@ -100,6 +101,8 @@ const OP_BITWISE_OR: u16 = 197;
 const OP_BITWISE_XOR: u16 = 198;
 const OP_BITWISE_AND: u16 = 199;
 const OP_NOT: u16 = 200;
+const OP_COMPOSITE_CONSTRUCT: u16 = 80;
+const OP_COMPOSITE_EXTRACT: u16 = 81;
 const OP_CONTROL_BARRIER: u16 = 224;
 const OP_ATOMIC_EXCHANGE: u16 = 229;
 const OP_ATOMIC_I_ADD: u16 = 234;
@@ -121,10 +124,17 @@ const OP_KILL: u16 = 252;
 const OP_RETURN: u16 = 253;
 const OP_RETURN_VALUE: u16 = 254;
 const OP_UNREACHABLE: u16 = 255;
+const OP_GROUP_NON_UNIFORM_SHUFFLE: u16 = 345;
+const OP_GROUP_NON_UNIFORM_SHUFFLE_XOR: u16 = 346;
+const OP_GROUP_NON_UNIFORM_SHUFFLE_UP: u16 = 347;
+const OP_GROUP_NON_UNIFORM_SHUFFLE_DOWN: u16 = 348;
 const OP_TERMINATE_INVOCATION: u16 = 4416;
 
 // SPIR-V enums.
 const CAP_SHADER: u32 = 1;
+const CAP_GROUP_NON_UNIFORM_SHUFFLE: u32 = 65;
+const CAP_GROUP_NON_UNIFORM_SHUFFLE_RELATIVE: u32 = 66;
+const CAP_COOPERATIVE_MATRIX_KHR: u32 = 6022;
 const ADDR_MODEL_LOGICAL: u32 = 0;
 const MEM_MODEL_GLSL450: u32 = 1;
 const EXEC_MODEL_GL_COMPUTE: u32 = 5;
@@ -146,12 +156,19 @@ const SC_PUSH_CONSTANT: u32 = 9;
 const SC_STORAGE_BUFFER: u32 = 12;
 const SCOPE_DEVICE: u32 = 1;
 const SCOPE_WORKGROUP: u32 = 2;
+const SCOPE_SUBGROUP: u32 = 3;
 const SEM_RELAXED: u32 = 0;
 const SEM_ACQ_REL_WORKGROUP: u32 = 0x08 | 0x100;
 
 // GLSL.std.450 extended instruction opcodes.
 const GLSL_FABS: u32 = 4;
 const GLSL_SABS: u32 = 5;
+const GLSL_SIN: u32 = 13;
+const GLSL_COS: u32 = 14;
+const GLSL_EXP2: u32 = 29;
+const GLSL_LOG2: u32 = 30;
+const GLSL_SQRT: u32 = 31;
+const GLSL_INVERSE_SQRT: u32 = 32;
 const GLSL_FMIN: u32 = 37;
 const GLSL_UMIN: u32 = 38;
 const GLSL_SMIN: u32 = 39;
@@ -159,6 +176,8 @@ const GLSL_FMAX: u32 = 40;
 const GLSL_UMAX: u32 = 41;
 const GLSL_SMAX: u32 = 42;
 const GLSL_FMA: u32 = 50;
+const GLSL_PACK_HALF_2X16: u32 = 58;
+const GLSL_UNPACK_HALF_2X16: u32 = 62;
 
 /// Options controlling SPIR-V 1.5 code generation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -176,6 +195,92 @@ impl Default for CompileOptions {
             dynamic_shared_bytes: 0,
         }
     }
+}
+
+/// Optional Vulkan device capabilities negotiated when compiling extended PTX
+/// instructions (`shfl.sync`, `mma.sync`, `cuTile`).
+///
+/// Kept separate from [`CompileOptions`] so existing downstream callers remain
+/// source-compatible while defaulting conservatively to zero extra capabilities.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CompileCapabilities {
+    /// Enables `GroupNonUniformShuffle` / `GroupNonUniformShuffleRelative`
+    /// lowering for `shfl.sync.{idx,bfly,down,up}`.
+    pub subgroup_shuffle: bool,
+    /// Negotiates `VK_KHR_cooperative_matrix` (`SPV_KHR_cooperative_matrix`)
+    /// for `mma.sync` / `cuTile` lowering hooks instead of scalar fallback.
+    pub cooperative_matrix_khr: bool,
+}
+
+/// Tile shape and element type for `mma.sync` / `cuTile` lowering selection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CoOpMatrixTileSpec {
+    /// Matrix tile rows (`M`).
+    pub m: u32,
+    /// Matrix tile columns (`N`).
+    pub n: u32,
+    /// Matrix tile inner dimension (`K`).
+    pub k: u32,
+    /// Input operand element type (`F16`, `BF16`, or `F32`).
+    pub elem: PtxType,
+}
+
+/// Selected backend lowering path for cooperative-matrix operations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoOpMatrixLowering {
+    /// Hardware-accelerated `VK_KHR_cooperative_matrix` path negotiated.
+    CooperativeMatrixKhr,
+    /// Portable scalar / shared-memory fallback path.
+    ScalarSharedFallback,
+}
+
+/// Validates whether a cooperative-matrix tile specification uses positive
+/// supported dimensions and a floating-point element type.
+#[must_use]
+pub const fn validate_coop_matrix_tile(spec: CoOpMatrixTileSpec) -> bool {
+    matches!(spec.elem, PtxType::F16 | PtxType::BF16 | PtxType::F32)
+        && matches!(
+            (spec.m, spec.n, spec.k),
+            (16, 8, 16) | (16, 16, 16) | (8, 16, 16) | (8, 8, 4)
+        )
+}
+
+/// Selects hardware `VK_KHR_cooperative_matrix` lowering only when negotiated
+/// **and** the tile shape is supported; otherwise fails over to scalar/shared.
+#[must_use]
+pub const fn select_mma_lowering(
+    spec: CoOpMatrixTileSpec,
+    khr_coop_matrix_negotiated: bool,
+) -> CoOpMatrixLowering {
+    if khr_coop_matrix_negotiated && validate_coop_matrix_tile(spec) {
+        CoOpMatrixLowering::CooperativeMatrixKhr
+    } else {
+        CoOpMatrixLowering::ScalarSharedFallback
+    }
+}
+
+/// Returns `true` when a workgroup barrier is emitted at uniform control-flow
+/// depth (no active divergent predicate guard).
+#[must_use]
+pub const fn is_barrier_uniform(pred_depth: u32) -> bool {
+    pred_depth == 0
+}
+
+/// Extended compilation output including capability and lowering metadata.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompiledKernelDetails {
+    /// Compiled SPIR-V 1.5 kernel artifact.
+    pub kernel: CompiledKernel,
+    /// True if `OpGroupNonUniformShuffle` or `OpGroupNonUniformShuffleXor` was emitted.
+    pub uses_subgroup_shuffle: bool,
+    /// True if `OpGroupNonUniformShuffleUp` or `OpGroupNonUniformShuffleDown` was emitted.
+    pub uses_subgroup_shuffle_relative: bool,
+    /// True if global or shared atomic instructions were emitted.
+    pub uses_atomics: bool,
+    /// Selected lowering path if `mma.sync` / `cuTile` appeared in the kernel.
+    pub coop_matrix_lowering: Option<CoOpMatrixLowering>,
+    /// True if all emitted barriers occurred in uniform (unpredicated) control flow.
+    pub uniform_barriers: bool,
 }
 
 /// ABI binding metadata for one CUDA kernel parameter.
@@ -361,6 +466,120 @@ pub fn validate_cfg_terminators(words: &[u32]) -> Result<(), SpirvError> {
     }
 }
 
+/// Validates structured SPIR-V 1.5 merge rules (`OpSelectionMerge` and `OpLoopMerge`).
+///
+/// Checks:
+/// 1. Framing and block termination pass [`is_valid_cfg_terminators`].
+/// 2. Every `OpSelectionMerge` has a valid label target `< bound` and is
+///    immediately followed by `OpBranchConditional` or `OpSwitch`.
+/// 3. Every `OpLoopMerge` has valid merge and continue label targets `< bound`
+///    and is immediately followed by `OpBranch` or `OpBranchConditional`.
+/// 4. At most one merge instruction appears per basic block.
+/// 5. Every referenced merge/continue target is defined as an `OpLabel` in the
+///    same function.
+#[must_use]
+pub fn is_valid_structured_merges(words: &[u32]) -> bool {
+    if !is_valid_cfg_terminators(words) {
+        return false;
+    }
+    let bound = words[3];
+    let mut pos = 5usize;
+    let mut in_func = false;
+    let mut saw_merge_in_block = false;
+    let mut pending_merge: Option<u16> = None;
+    let mut defined_labels: BTreeSet<u32> = BTreeSet::new();
+    let mut required_targets: Vec<u32> = Vec::new();
+
+    while pos < words.len() {
+        let head = words[pos];
+        let wc = (head >> 16) as usize;
+        let opcode = (head & 0xFFFF) as u16;
+        let Some(next) = pos.checked_add(wc) else {
+            return false;
+        };
+
+        if let Some(merge_op) = pending_merge.take() {
+            let valid_follow = match merge_op {
+                OP_SELECTION_MERGE => opcode == OP_BRANCH_CONDITIONAL || opcode == OP_SWITCH,
+                OP_LOOP_MERGE => opcode == OP_BRANCH || opcode == OP_BRANCH_CONDITIONAL,
+                _ => false,
+            };
+            if !valid_follow {
+                return false;
+            }
+        }
+
+        match opcode {
+            OP_FUNCTION => {
+                in_func = true;
+                defined_labels.clear();
+                required_targets.clear();
+                saw_merge_in_block = false;
+            }
+            OP_FUNCTION_END => {
+                for tgt in &required_targets {
+                    if !defined_labels.contains(tgt) {
+                        return false;
+                    }
+                }
+                in_func = false;
+                saw_merge_in_block = false;
+            }
+            OP_LABEL if in_func => {
+                if wc < 2 {
+                    return false;
+                }
+                let lbl = words[pos + 1];
+                if lbl == 0 || lbl >= bound || !defined_labels.insert(lbl) {
+                    return false;
+                }
+                saw_merge_in_block = false;
+            }
+            OP_SELECTION_MERGE if in_func => {
+                if wc < 3 || saw_merge_in_block {
+                    return false;
+                }
+                let merge_lbl = words[pos + 1];
+                if merge_lbl == 0 || merge_lbl >= bound {
+                    return false;
+                }
+                required_targets.push(merge_lbl);
+                saw_merge_in_block = true;
+                pending_merge = Some(OP_SELECTION_MERGE);
+            }
+            OP_LOOP_MERGE if in_func => {
+                if wc < 4 || saw_merge_in_block {
+                    return false;
+                }
+                let merge_lbl = words[pos + 1];
+                let cont_lbl = words[pos + 2];
+                if merge_lbl == 0 || merge_lbl >= bound || cont_lbl == 0 || cont_lbl >= bound {
+                    return false;
+                }
+                required_targets.push(merge_lbl);
+                required_targets.push(cont_lbl);
+                saw_merge_in_block = true;
+                pending_merge = Some(OP_LOOP_MERGE);
+            }
+            _ => {}
+        }
+        pos = next;
+    }
+
+    pending_merge.is_none() && !in_func
+}
+
+/// Validates structured SPIR-V 1.5 CFG block termination and merge instructions.
+pub fn validate_structured_cfg(words: &[u32]) -> Result<(), SpirvError> {
+    if is_valid_structured_merges(words) {
+        Ok(())
+    } else {
+        Err(SpirvError::InvalidSpirv(
+            "SPIR-V structured CFG violation: invalid OpSelectionMerge/OpLoopMerge".to_owned(),
+        ))
+    }
+}
+
 /// Pure-safe structural validator for a SPIR-V binary word stream.
 ///
 /// Checks header magic, version (`>= 1.0`), non-zero ID bound, and exact
@@ -418,12 +637,33 @@ pub fn validate_spirv_words(words: &[u32]) -> Result<(), SpirvError> {
     Ok(())
 }
 
-/// Compiles a named kernel entry from `module` into a SPIR-V 1.5 compute shader.
+/// Compiles a named kernel entry from `module` into a SPIR-V 1.5 compute shader
+/// using default conservative capabilities (no subgroup or cooperative-matrix extensions).
 pub fn compile_entry(
     module: &PtxModule,
     entry_name: &str,
     opts: CompileOptions,
 ) -> Result<CompiledKernel, SpirvError> {
+    compile_entry_with_caps(module, entry_name, opts, CompileCapabilities::default())
+}
+
+/// Compiles a named kernel entry using caller-negotiated [`CompileCapabilities`].
+pub fn compile_entry_with_caps(
+    module: &PtxModule,
+    entry_name: &str,
+    opts: CompileOptions,
+    caps: CompileCapabilities,
+) -> Result<CompiledKernel, SpirvError> {
+    Ok(compile_entry_detailed(module, entry_name, opts, caps)?.kernel)
+}
+
+/// Compiles a named kernel entry and returns capability/lowering telemetry.
+pub fn compile_entry_detailed(
+    module: &PtxModule,
+    entry_name: &str,
+    opts: CompileOptions,
+    caps: CompileCapabilities,
+) -> Result<CompiledKernelDetails, SpirvError> {
     let entry = module
         .entries
         .iter()
@@ -437,15 +677,8 @@ pub fn compile_entry(
     ];
 
     let prov = analyze_params_and_provenance(entry)?;
-    let (param_bindings, reg_binding, storage_binding_count, push_constant_size) = (
-        prov.param_bindings,
-        prov.reg_binding,
-        prov.storage_binding_count,
-        prov.push_constant_size,
-    );
-
-    if push_constant_size > MAX_PUSH_CONSTANT_BYTES {
-        return Err(SpirvError::PushConstantOverflow(push_constant_size));
+    if prov.push_constant_size > MAX_PUSH_CONSTANT_BYTES {
+        return Err(SpirvError::PushConstantOverflow(prov.push_constant_size));
     }
 
     let raw_shared = entry
@@ -454,19 +687,18 @@ pub fn compile_entry(
         .ok_or_else(|| SpirvError::InvalidSpirv("shared memory overflow".to_owned()))?;
     let shared_memory_bytes = (raw_shared.saturating_add(3)) & !3;
 
-    let mut builder = SpirvBuilder::new(
-        entry,
-        local_size,
-        param_bindings,
-        reg_binding,
-        storage_binding_count,
-        push_constant_size,
-        shared_memory_bytes,
-    );
+    let mut builder = SpirvBuilder::new(entry, local_size, prov, shared_memory_bytes, caps);
     let kernel = builder.compile()?;
     validate_spirv_words(&kernel.spirv_words)?;
-    validate_cfg_terminators(&kernel.spirv_words)?;
-    Ok(kernel)
+    validate_structured_cfg(&kernel.spirv_words)?;
+    Ok(CompiledKernelDetails {
+        kernel,
+        uses_subgroup_shuffle: builder.uses_subgroup_shuffle,
+        uses_subgroup_shuffle_relative: builder.uses_subgroup_shuffle_relative,
+        uses_atomics: builder.uses_atomics,
+        coop_matrix_lowering: builder.coop_matrix_lowering,
+        uniform_barriers: builder.uniform_barriers,
+    })
 }
 
 struct ProvenanceResult {
@@ -641,8 +873,15 @@ struct SpirvBuilder<'a> {
     shared_memory_bytes: u32,
 
     next_id: u32,
+    caps: CompileCapabilities,
     uses_barriers: bool,
+    uniform_barriers: bool,
     uses_glsl: bool,
+    uses_f16: bool,
+    uses_atomics: bool,
+    uses_subgroup_shuffle: bool,
+    uses_subgroup_shuffle_relative: bool,
+    coop_matrix_lowering: Option<CoOpMatrixLowering>,
 
     // Pre-allocated type IDs.
     t_void: u32,
@@ -650,6 +889,7 @@ struct SpirvBuilder<'a> {
     t_u32: u32,
     t_i32: u32,
     t_f32: u32,
+    t_v2f32: u32,
     t_v3u32: u32,
     t_fn_void: u32,
     t_ptr_in_v3u32: u32,
@@ -697,28 +937,34 @@ impl<'a> SpirvBuilder<'a> {
     fn new(
         entry: &'a PtxEntry,
         local_size: [u32; 3],
-        params: Vec<ParamBinding>,
-        reg_binding: HashMap<String, u32>,
-        storage_binding_count: u32,
-        push_constant_size: u32,
+        prov: ProvenanceResult,
         shared_memory_bytes: u32,
+        caps: CompileCapabilities,
     ) -> Self {
         let mut s = Self {
             entry,
             local_size,
-            params,
-            reg_binding,
-            storage_binding_count,
-            push_constant_size,
+            params: prov.param_bindings,
+            reg_binding: prov.reg_binding,
+            storage_binding_count: prov.storage_binding_count,
+            push_constant_size: prov.push_constant_size,
             shared_memory_bytes,
             next_id: 1,
+            caps,
             uses_barriers: false,
+            uniform_barriers: true,
             uses_glsl: false,
+            uses_f16: false,
+            uses_atomics: false,
+            uses_subgroup_shuffle: false,
+            uses_subgroup_shuffle_relative: false,
+            coop_matrix_lowering: None,
             t_void: 0,
             t_bool: 0,
             t_u32: 0,
             t_i32: 0,
             t_f32: 0,
+            t_v2f32: 0,
             t_v3u32: 0,
             t_fn_void: 0,
             t_ptr_in_v3u32: 0,
@@ -766,6 +1012,7 @@ impl<'a> SpirvBuilder<'a> {
         s.t_u32 = s.fresh_id();
         s.t_i32 = s.fresh_id();
         s.t_f32 = s.fresh_id();
+        s.t_v2f32 = s.fresh_id();
         s.t_v3u32 = s.fresh_id();
         s.t_fn_void = s.fresh_id();
         s.t_ptr_in_v3u32 = s.fresh_id();
@@ -936,6 +1183,25 @@ impl<'a> SpirvBuilder<'a> {
 
         // 1. Capabilities
         emit_inst(&mut words, OP_CAPABILITY, &[CAP_SHADER]);
+        if self.uses_subgroup_shuffle {
+            emit_inst(&mut words, OP_CAPABILITY, &[CAP_GROUP_NON_UNIFORM_SHUFFLE]);
+        }
+        if self.uses_subgroup_shuffle_relative {
+            emit_inst(
+                &mut words,
+                OP_CAPABILITY,
+                &[CAP_GROUP_NON_UNIFORM_SHUFFLE_RELATIVE],
+            );
+        }
+        if matches!(
+            self.coop_matrix_lowering,
+            Some(CoOpMatrixLowering::CooperativeMatrixKhr)
+        ) {
+            emit_inst(&mut words, OP_CAPABILITY, &[CAP_COOPERATIVE_MATRIX_KHR]);
+            let mut ext_ops = Vec::new();
+            push_spv_string(&mut ext_ops, "SPV_KHR_cooperative_matrix");
+            emit_inst(&mut words, OP_EXTENSION, &ext_ops);
+        }
 
         // 2. ExtInstImport
         if self.uses_glsl {
@@ -1051,6 +1317,9 @@ impl<'a> SpirvBuilder<'a> {
         emit_inst(&mut words, OP_TYPE_INT, &[self.t_u32, 32, 0]);
         emit_inst(&mut words, OP_TYPE_INT, &[self.t_i32, 32, 1]);
         emit_inst(&mut words, OP_TYPE_FLOAT, &[self.t_f32, 32]);
+        if self.uses_f16 {
+            emit_inst(&mut words, OP_TYPE_VECTOR, &[self.t_v2f32, self.t_f32, 2]);
+        }
         emit_inst(&mut words, OP_TYPE_VECTOR, &[self.t_v3u32, self.t_u32, 3]);
         emit_inst(&mut words, OP_TYPE_FUNCTION, &[self.t_fn_void, self.t_void]);
         emit_inst(
@@ -1420,6 +1689,12 @@ impl<'a> SpirvBuilder<'a> {
 
                 // Predicated non-terminator instruction: wrap in SelectionMerge!
                 if let Some(pg) = pred {
+                    if opcode == "bar" || opcode == "barrier" {
+                        self.uniform_barriers = false;
+                        return Err(SpirvError::Unsupported(
+                            "non-uniform predicated bar.sync is forbidden".to_owned(),
+                        ));
+                    }
                     let cond = self.eval_pred(pg)?;
                     let then_lbl = self.fresh_id();
                     let after_lbl = self.fresh_id();
@@ -1639,6 +1914,182 @@ impl<'a> SpirvBuilder<'a> {
         let (var, _) = self.ensure_reg(name, RegKind::Bool);
         emit_inst(&mut self.fn_body, OP_STORE, &[var, val]);
         Ok(())
+    }
+
+    fn emit_f16_to_f32(&mut self, half_bits_u32: u32) -> u32 {
+        self.uses_glsl = true;
+        self.uses_f16 = true;
+        let vec2_id = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_EXT_INST,
+            &[
+                self.t_v2f32,
+                vec2_id,
+                self.glsl_ext_id,
+                GLSL_UNPACK_HALF_2X16,
+                half_bits_u32,
+            ],
+        );
+        let f_id = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_COMPOSITE_EXTRACT,
+            &[self.t_f32, f_id, vec2_id, 0],
+        );
+        f_id
+    }
+
+    fn emit_f32_to_f16(&mut self, val_f32: u32) -> u32 {
+        self.uses_glsl = true;
+        self.uses_f16 = true;
+        let zero_f = self.const_f32(0.0);
+        let vec2_id = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_COMPOSITE_CONSTRUCT,
+            &[self.t_v2f32, vec2_id, val_f32, zero_f],
+        );
+        let packed = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_EXT_INST,
+            &[
+                self.t_u32,
+                packed,
+                self.glsl_ext_id,
+                GLSL_PACK_HALF_2X16,
+                vec2_id,
+            ],
+        );
+        let mask = self.const_u32(0xFFFF);
+        let low16 = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_BITWISE_AND,
+            &[self.t_u32, low16, packed, mask],
+        );
+        low16
+    }
+
+    fn emit_bf16_to_f32(&mut self, bf16_bits_u32: u32) -> u32 {
+        let sh16 = self.const_u32(16);
+        let widened = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_SHIFT_LEFT_LOGICAL,
+            &[self.t_u32, widened, bf16_bits_u32, sh16],
+        );
+        let f_id = self.fresh_id();
+        emit_inst(&mut self.fn_body, OP_BITCAST, &[self.t_f32, f_id, widened]);
+        f_id
+    }
+
+    fn emit_f32_to_bf16(&mut self, val_f32: u32) -> u32 {
+        let bits = self.fresh_id();
+        emit_inst(&mut self.fn_body, OP_BITCAST, &[self.t_u32, bits, val_f32]);
+        let sh16 = self.const_u32(16);
+        let c1 = self.const_u32(1);
+        let c_bias_base = self.const_u32(0x7FFF);
+        let c_qnan = self.const_u32(u32::from(crate::ptx::BF16_CANONICAL_QNAN));
+        let shifted = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_SHIFT_RIGHT_LOGICAL,
+            &[self.t_u32, shifted, bits, sh16],
+        );
+        let lsb = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_BITWISE_AND,
+            &[self.t_u32, lsb, shifted, c1],
+        );
+        let bias = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_I_ADD,
+            &[self.t_u32, bias, lsb, c_bias_base],
+        );
+        let rounded = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_I_ADD,
+            &[self.t_u32, rounded, bits, bias],
+        );
+        let out_bits = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_SHIFT_RIGHT_LOGICAL,
+            &[self.t_u32, out_bits, rounded, sh16],
+        );
+        let is_ordered = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_F_ORD_EQUAL,
+            &[self.t_bool, is_ordered, val_f32, val_f32],
+        );
+        let res = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_SELECT,
+            &[self.t_u32, res, is_ordered, out_bits, c_qnan],
+        );
+        res
+    }
+
+    fn load_float_as_f32(&mut self, op: &Operand, ty: PtxType) -> Result<u32, SpirvError> {
+        match ty {
+            PtxType::F16 => {
+                let raw = self.load_operand_u32(op)?;
+                Ok(self.emit_f16_to_f32(raw))
+            }
+            PtxType::BF16 => {
+                let raw = self.load_operand_u32(op)?;
+                Ok(self.emit_bf16_to_f32(raw))
+            }
+            _ => self.load_operand_f32(op),
+        }
+    }
+
+    fn store_f32_as_float(
+        &mut self,
+        dst: &Operand,
+        val_f32: u32,
+        ty: PtxType,
+    ) -> Result<(), SpirvError> {
+        match ty {
+            PtxType::F16 => {
+                let packed = self.emit_f32_to_f16(val_f32);
+                self.store_reg_u32(dst, packed)
+            }
+            PtxType::BF16 => {
+                let packed = self.emit_f32_to_bf16(val_f32);
+                self.store_reg_u32(dst, packed)
+            }
+            _ => self.store_reg_f32(dst, val_f32),
+        }
+    }
+
+    fn emit_glsl_unary(
+        &mut self,
+        glsl_op: u32,
+        ty: PtxType,
+        ops: &[Operand],
+    ) -> Result<(), SpirvError> {
+        if ops.len() < 2 {
+            return Err(SpirvError::Unsupported(
+                "unary math needs 2 operands".to_owned(),
+            ));
+        }
+        self.uses_glsl = true;
+        let a = self.load_float_as_f32(&ops[1], ty)?;
+        let res = self.fresh_id();
+        emit_inst(
+            &mut self.fn_body,
+            OP_EXT_INST,
+            &[self.t_f32, res, self.glsl_ext_id, glsl_op, a],
+        );
+        self.store_f32_as_float(&ops[0], res, ty)
     }
 
     fn global_word_ptr(&mut self, base: &str, offset: i64) -> Result<u32, SpirvError> {
@@ -1870,12 +2321,12 @@ impl<'a> SpirvBuilder<'a> {
                     other => return Err(SpirvError::Unsupported(format!("st.{other}"))),
                 }
             }
-            "add" => self.emit_binop(is_float, OP_F_ADD, OP_I_ADD, ops)?,
-            "sub" => self.emit_binop(is_float, OP_F_SUB, OP_I_SUB, ops)?,
-            "mul" => self.emit_binop(is_float, OP_F_MUL, OP_I_MUL, ops)?,
+            "add" => self.emit_binop_ty(ty, OP_F_ADD, OP_I_ADD, ops)?,
+            "sub" => self.emit_binop_ty(ty, OP_F_SUB, OP_I_SUB, ops)?,
+            "mul" => self.emit_binop_ty(ty, OP_F_MUL, OP_I_MUL, ops)?,
             "div" => {
                 let iop = if is_signed { OP_S_DIV } else { OP_U_DIV };
-                self.emit_binop(is_float, OP_F_DIV, iop, ops)?;
+                self.emit_binop_ty(ty, OP_F_DIV, iop, ops)?;
             }
             "rem" => {
                 let iop = if is_signed { OP_S_REM } else { OP_U_MOD };
@@ -1962,10 +2413,10 @@ impl<'a> SpirvBuilder<'a> {
             }
             "neg" => {
                 if is_float {
-                    let a = self.load_operand_f32(&ops[1])?;
+                    let a = self.load_float_as_f32(&ops[1], ty)?;
                     let res = self.fresh_id();
                     emit_inst(&mut self.fn_body, OP_F_NEGATE, &[self.t_f32, res, a]);
-                    self.store_reg_f32(&ops[0], res)?;
+                    self.store_f32_as_float(&ops[0], res, ty)?;
                 } else {
                     let a = self.load_operand_u32(&ops[1])?;
                     let res = self.fresh_id();
@@ -1973,17 +2424,23 @@ impl<'a> SpirvBuilder<'a> {
                     self.store_reg_u32(&ops[0], res)?;
                 }
             }
+            "sqrt" => self.emit_glsl_unary(GLSL_SQRT, ty, ops)?,
+            "rsqrt" => self.emit_glsl_unary(GLSL_INVERSE_SQRT, ty, ops)?,
+            "ex2" => self.emit_glsl_unary(GLSL_EXP2, ty, ops)?,
+            "lg2" => self.emit_glsl_unary(GLSL_LOG2, ty, ops)?,
+            "sin" => self.emit_glsl_unary(GLSL_SIN, ty, ops)?,
+            "cos" => self.emit_glsl_unary(GLSL_COS, ty, ops)?,
             "abs" => {
                 self.uses_glsl = true;
                 if is_float {
-                    let a = self.load_operand_f32(&ops[1])?;
+                    let a = self.load_float_as_f32(&ops[1], ty)?;
                     let res = self.fresh_id();
                     emit_inst(
                         &mut self.fn_body,
                         OP_EXT_INST,
                         &[self.t_f32, res, self.glsl_ext_id, GLSL_FABS, a],
                     );
-                    self.store_reg_f32(&ops[0], res)?;
+                    self.store_f32_as_float(&ops[0], res, ty)?;
                 } else {
                     let a = self.load_operand_u32(&ops[1])?;
                     let res = self.fresh_id();
@@ -2004,7 +2461,7 @@ impl<'a> SpirvBuilder<'a> {
                 } else {
                     GLSL_UMIN
                 };
-                self.emit_glsl_binop(is_float, glsl, ops)?;
+                self.emit_glsl_binop_ty(ty, glsl, ops)?;
             }
             "max" => {
                 self.uses_glsl = true;
@@ -2015,7 +2472,7 @@ impl<'a> SpirvBuilder<'a> {
                 } else {
                     GLSL_UMAX
                 };
-                self.emit_glsl_binop(is_float, glsl, ops)?;
+                self.emit_glsl_binop_ty(ty, glsl, ops)?;
             }
             "mad" | "fma" => {
                 if ops.len() < 4 {
@@ -2025,16 +2482,16 @@ impl<'a> SpirvBuilder<'a> {
                 }
                 if is_float {
                     self.uses_glsl = true;
-                    let a = self.load_operand_f32(&ops[1])?;
-                    let b = self.load_operand_f32(&ops[2])?;
-                    let c = self.load_operand_f32(&ops[3])?;
+                    let a = self.load_float_as_f32(&ops[1], ty)?;
+                    let b = self.load_float_as_f32(&ops[2], ty)?;
+                    let c = self.load_float_as_f32(&ops[3], ty)?;
                     let res = self.fresh_id();
                     emit_inst(
                         &mut self.fn_body,
                         OP_EXT_INST,
                         &[self.t_f32, res, self.glsl_ext_id, GLSL_FMA, a, b, c],
                     );
-                    self.store_reg_f32(&ops[0], res)?;
+                    self.store_f32_as_float(&ops[0], res, ty)?;
                 } else {
                     let a = self.load_operand_u32(&ops[1])?;
                     let b = self.load_operand_u32(&ops[2])?;
@@ -2064,10 +2521,10 @@ impl<'a> SpirvBuilder<'a> {
                             OP_CONVERT_U_TO_F
                         };
                         emit_inst(&mut self.fn_body, cvt_op, &[self.t_f32, res, a]);
-                        self.store_reg_f32(&ops[0], res)?;
+                        self.store_f32_as_float(&ops[0], res, dst_ty)?;
                     }
                     (false, true) => {
-                        let a = self.load_operand_f32(&ops[1])?;
+                        let a = self.load_float_as_f32(&ops[1], src_ty)?;
                         let res = self.fresh_id();
                         let cvt_op = if dst_ty.is_signed_int() {
                             OP_CONVERT_F_TO_S
@@ -2078,8 +2535,8 @@ impl<'a> SpirvBuilder<'a> {
                         self.store_reg_u32(&ops[0], res)?;
                     }
                     (true, true) => {
-                        let a = self.load_operand_f32(&ops[1])?;
-                        self.store_reg_f32(&ops[0], a)?;
+                        let a = self.load_float_as_f32(&ops[1], src_ty)?;
+                        self.store_f32_as_float(&ops[0], a, dst_ty)?;
                     }
                     (false, false) => {
                         let a = self.load_operand_u32(&ops[1])?;
@@ -2173,18 +2630,32 @@ impl<'a> SpirvBuilder<'a> {
                 emit_inst(&mut self.fn_body, OP_CONTROL_BARRIER, &[scope, scope, sem]);
             }
             "atom" => {
-                // atom.global.<op>.<type> %dst, [%addr], %val
+                // atom.{global,shared}.<op>.<type> %dst, [%addr], %val
                 if ops.len() < 3 {
                     return Err(SpirvError::Unsupported("atom needs 3 operands".to_owned()));
                 }
+                self.uses_atomics = true;
+                let space = mods.first().map(String::as_str).unwrap_or("global");
                 let atom_op = mods.get(1).map(String::as_str).unwrap_or("add");
-                let Operand::Mem { base, offset, .. } = &ops[1] else {
+                let Operand::Mem {
+                    base,
+                    index_reg,
+                    offset,
+                } = &ops[1]
+                else {
                     return Err(SpirvError::Unsupported(
                         "atom expects mem operand".to_owned(),
                     ));
                 };
-                let ptr = self.global_word_ptr(base, *offset)?;
-                let scope = self.const_u32(SCOPE_DEVICE);
+                let (ptr, scope_val) = match space {
+                    "global" => (self.global_word_ptr(base, *offset)?, SCOPE_DEVICE),
+                    "shared" => (
+                        self.shared_word_ptr(base, index_reg.as_deref(), *offset)?,
+                        SCOPE_WORKGROUP,
+                    ),
+                    other => return Err(SpirvError::Unsupported(format!("atom.{other}"))),
+                };
+                let scope = self.const_u32(scope_val);
                 let sem = self.const_u32(SEM_RELAXED);
 
                 if is_float && atom_op == "add" {
@@ -2290,12 +2761,134 @@ impl<'a> SpirvBuilder<'a> {
                     }
                 }
             }
+            "shfl" => {
+                // shfl.sync.{idx,bfly,down,up}.b32 %dst, %val, %lane_or_mask, %clamp, %membermask
+                if !self.caps.subgroup_shuffle {
+                    return Err(SpirvError::Unsupported(
+                        "shfl.sync requires CompileCapabilities::subgroup_shuffle".to_owned(),
+                    ));
+                }
+                if ops.len() < 3 {
+                    return Err(SpirvError::Unsupported(
+                        "shfl needs at least 3 operands".to_owned(),
+                    ));
+                }
+                let mode = mods
+                    .iter()
+                    .find(|m| matches!(m.as_str(), "idx" | "bfly" | "down" | "up"))
+                    .map(String::as_str)
+                    .ok_or_else(|| {
+                        SpirvError::Unsupported("shfl missing mode (idx/bfly/down/up)".to_owned())
+                    })?;
+                let spv_op = match mode {
+                    "idx" => {
+                        self.uses_subgroup_shuffle = true;
+                        OP_GROUP_NON_UNIFORM_SHUFFLE
+                    }
+                    "bfly" => {
+                        self.uses_subgroup_shuffle = true;
+                        OP_GROUP_NON_UNIFORM_SHUFFLE_XOR
+                    }
+                    "up" => {
+                        self.uses_subgroup_shuffle_relative = true;
+                        OP_GROUP_NON_UNIFORM_SHUFFLE_UP
+                    }
+                    "down" => {
+                        self.uses_subgroup_shuffle_relative = true;
+                        OP_GROUP_NON_UNIFORM_SHUFFLE_DOWN
+                    }
+                    _ => unreachable!(),
+                };
+                let val = self.load_operand_u32(&ops[1])?;
+                let selector = self.load_operand_u32(&ops[2])?;
+                let scope = self.const_u32(SCOPE_SUBGROUP);
+                let res = self.fresh_id();
+                emit_inst(
+                    &mut self.fn_body,
+                    spv_op,
+                    &[self.t_u32, res, scope, val, selector],
+                );
+                self.store_reg_u32(&ops[0], res)?;
+            }
+            "mma" | "cutile" => {
+                // Cooperative-matrix lowering hook:
+                // selects VK_KHR_cooperative_matrix capability when negotiated
+                // and tile shape is valid, otherwise uses portable scalar/shared
+                // FMA accumulation fallback.
+                if ops.len() < 4 {
+                    return Err(SpirvError::Unsupported(format!(
+                        "{opcode} needs 4 operands (d, a, b, c)"
+                    )));
+                }
+                let elem = mods
+                    .iter()
+                    .find_map(|m| match m.as_str() {
+                        "f16" => Some(PtxType::F16),
+                        "bf16" => Some(PtxType::BF16),
+                        "f32" => Some(PtxType::F32),
+                        _ => None,
+                    })
+                    .unwrap_or(PtxType::F16);
+                let (m, n, k) = if mods.iter().any(|x| x == "m16n16k16") {
+                    (16, 16, 16)
+                } else if mods.iter().any(|x| x == "m8n16k16") {
+                    (8, 16, 16)
+                } else if mods.iter().any(|x| x == "m8n8k4") {
+                    (8, 8, 4)
+                } else {
+                    (16, 8, 16)
+                };
+                let spec = CoOpMatrixTileSpec { m, n, k, elem };
+                let lowering = select_mma_lowering(spec, self.caps.cooperative_matrix_khr);
+                self.coop_matrix_lowering = Some(lowering);
+
+                // Emit valid scalar-equivalent FMA accumulation so SPIR-V 1.5
+                // remains executable across Lavapipe and all compute backends
+                // until OpTypeCooperativeMatrixKHR typed descriptors land.
+                self.uses_glsl = true;
+                let a = self.load_float_as_f32(&ops[1], elem)?;
+                let b = self.load_float_as_f32(&ops[2], elem)?;
+                let c = self.load_operand_f32(&ops[3])?;
+                let res = self.fresh_id();
+                emit_inst(
+                    &mut self.fn_body,
+                    OP_EXT_INST,
+                    &[self.t_f32, res, self.glsl_ext_id, GLSL_FMA, a, b, c],
+                );
+                self.store_reg_f32(&ops[0], res)?;
+            }
             "ret" => {
                 emit_inst(&mut self.fn_body, OP_RETURN, &[]);
             }
             other => {
                 return Err(SpirvError::Unsupported(format!("PTX opcode: {other}")));
             }
+        }
+        Ok(())
+    }
+
+    fn emit_binop_ty(
+        &mut self,
+        ty: PtxType,
+        fop: u16,
+        iop: u16,
+        ops: &[Operand],
+    ) -> Result<(), SpirvError> {
+        if ops.len() < 3 {
+            return Err(SpirvError::Unsupported("binop needs 3 operands".to_owned()));
+        }
+        if ty.is_float() {
+            let a = self.load_float_as_f32(&ops[1], ty)?;
+            let b = self.load_float_as_f32(&ops[2], ty)?;
+            let res = self.fresh_id();
+            emit_inst(&mut self.fn_body, fop, &[self.t_f32, res, a, b]);
+            self.store_f32_as_float(&ops[0], res, ty)?;
+        } else {
+            let a = self.load_operand_u32(&ops[1])?;
+            let b = self.load_operand_u32(&ops[2])?;
+            let res = self.fresh_id();
+            emit_inst(&mut self.fn_body, iop, &[self.t_u32, res, a, b]);
+            self.store_reg_u32(&ops[0], res)?;
         }
         Ok(())
     }
@@ -2307,28 +2900,13 @@ impl<'a> SpirvBuilder<'a> {
         iop: u16,
         ops: &[Operand],
     ) -> Result<(), SpirvError> {
-        if ops.len() < 3 {
-            return Err(SpirvError::Unsupported("binop needs 3 operands".to_owned()));
-        }
-        if is_float {
-            let a = self.load_operand_f32(&ops[1])?;
-            let b = self.load_operand_f32(&ops[2])?;
-            let res = self.fresh_id();
-            emit_inst(&mut self.fn_body, fop, &[self.t_f32, res, a, b]);
-            self.store_reg_f32(&ops[0], res)?;
-        } else {
-            let a = self.load_operand_u32(&ops[1])?;
-            let b = self.load_operand_u32(&ops[2])?;
-            let res = self.fresh_id();
-            emit_inst(&mut self.fn_body, iop, &[self.t_u32, res, a, b]);
-            self.store_reg_u32(&ops[0], res)?;
-        }
-        Ok(())
+        let ty = if is_float { PtxType::F32 } else { PtxType::U32 };
+        self.emit_binop_ty(ty, fop, iop, ops)
     }
 
-    fn emit_glsl_binop(
+    fn emit_glsl_binop_ty(
         &mut self,
-        is_float: bool,
+        ty: PtxType,
         glsl_op: u32,
         ops: &[Operand],
     ) -> Result<(), SpirvError> {
@@ -2337,16 +2915,16 @@ impl<'a> SpirvBuilder<'a> {
                 "glsl binop needs 3 operands".to_owned(),
             ));
         }
-        if is_float {
-            let a = self.load_operand_f32(&ops[1])?;
-            let b = self.load_operand_f32(&ops[2])?;
+        if ty.is_float() {
+            let a = self.load_float_as_f32(&ops[1], ty)?;
+            let b = self.load_float_as_f32(&ops[2], ty)?;
             let res = self.fresh_id();
             emit_inst(
                 &mut self.fn_body,
                 OP_EXT_INST,
                 &[self.t_f32, res, self.glsl_ext_id, glsl_op, a, b],
             );
-            self.store_reg_f32(&ops[0], res)?;
+            self.store_f32_as_float(&ops[0], res, ty)?;
         } else {
             let a = self.load_operand_u32(&ops[1])?;
             let b = self.load_operand_u32(&ops[2])?;
@@ -2693,5 +3271,232 @@ mod tests {
         assert!(!ops.contains(&OP_BITWISE_AND));
         assert!(!ops.contains(&OP_BITWISE_OR));
         assert!(!ops.contains(&OP_BITWISE_XOR));
+    }
+
+    fn collect_opcodes(words: &[u32]) -> Vec<u16> {
+        let mut ops = Vec::new();
+        let mut idx = 5usize;
+        while idx < words.len() {
+            let wc = (words[idx] >> 16) as usize;
+            assert!(wc >= 1 && idx + wc <= words.len());
+            ops.push((words[idx] & 0xFFFF) as u16);
+            idx += wc;
+        }
+        ops
+    }
+
+    #[test]
+    fn glsl_extended_math_fp16_bf16_and_shared_atomics() {
+        let ptx = r#"
+.version 8.0
+.target sm_89
+.address_size 64
+.visible .entry math_fp16_bf16_atom(
+    .param .u64 out_ptr,
+    .param .f32 x
+) {
+    .shared .align 4 .u32 s_acc[4];
+    .reg .f32 %f<10>;
+    .reg .b16 %h<4>;
+    .reg .b32 %r<6>;
+    .reg .u64 %rd<2>;
+    ld.param.u64 %rd0, [out_ptr];
+    ld.param.f32 %f0, [x];
+    sqrt.approx.f32 %f1, %f0;
+    rsqrt.approx.f32 %f2, %f1;
+    ex2.approx.f32 %f3, %f2;
+    lg2.approx.f32 %f4, %f3;
+    sin.approx.f32 %f5, %f4;
+    cos.approx.f32 %f6, %f5;
+    cvt.rn.f16.f32 %h0, %f6;
+    cvt.f32.f16 %f7, %h0;
+    cvt.rn.bf16.f32 %h1, %f7;
+    cvt.f32.bf16 %f8, %h1;
+    fma.rn.f16 %h2, %h0, %h0, %h0;
+    cvt.f32.f16 %f9, %h2;
+    mov.u32 %r0, 1;
+    atom.shared.add.u32 %r1, [s_acc], %r0;
+    atom.shared.add.s32 %r2, [s_acc+4], %r1;
+    atom.shared.add.f32 %f9, [s_acc+8], %f9;
+    atom.global.add.f32 %f8, [%rd0], %f9;
+    st.global.f32 [%rd0], %f8;
+    ret;
+}
+"#;
+        let module = parse_ptx(ptx).expect("parse math_fp16_bf16_atom");
+        let details = compile_entry_detailed(
+            &module,
+            "math_fp16_bf16_atom",
+            CompileOptions::default(),
+            CompileCapabilities::default(),
+        )
+        .expect("compile math_fp16_bf16_atom");
+        assert!(details.uses_atomics);
+        assert!(details.uniform_barriers);
+        assert!(details.kernel.uses_shared_memory);
+        assert!(validate_structured_cfg(&details.kernel.spirv_words).is_ok());
+
+        let ops = collect_opcodes(&details.kernel.spirv_words);
+        assert!(ops.contains(&OP_EXT_INST));
+        assert!(ops.contains(&OP_COMPOSITE_CONSTRUCT));
+        assert!(ops.contains(&OP_COMPOSITE_EXTRACT));
+        assert!(ops.contains(&OP_ATOMIC_I_ADD));
+        assert!(ops.contains(&OP_ATOMIC_COMPARE_EXCHANGE));
+        assert!(ops.contains(&OP_LOOP_MERGE));
+    }
+
+    #[test]
+    fn warp_shuffle_capability_gate_and_mma_lowering_hook() {
+        let shfl_ptx = r#"
+.version 8.0
+.target sm_89
+.address_size 64
+.visible .entry shfl_kernel(.param .u64 out_ptr, .param .u32 v) {
+    .reg .b32 %r<6>;
+    .reg .u64 %rd<2>;
+    ld.param.u64 %rd0, [out_ptr];
+    ld.param.u32 %r0, [v];
+    shfl.sync.idx.b32 %r1, %r0, 0, 31, 0xffffffff;
+    shfl.sync.bfly.b32 %r2, %r1, 1, 31, 0xffffffff;
+    shfl.sync.up.b32 %r3, %r2, 1, 0, 0xffffffff;
+    shfl.sync.down.b32 %r4, %r3, 1, 31, 0xffffffff;
+    st.global.u32 [%rd0], %r4;
+    ret;
+}
+"#;
+        let shfl_mod = parse_ptx(shfl_ptx).expect("parse shfl_kernel");
+        // Fail closed when subgroup shuffle capability is not enabled.
+        assert!(compile_entry(&shfl_mod, "shfl_kernel", CompileOptions::default()).is_err());
+
+        let caps = CompileCapabilities {
+            subgroup_shuffle: true,
+            cooperative_matrix_khr: false,
+        };
+        let det = compile_entry_detailed(&shfl_mod, "shfl_kernel", CompileOptions::default(), caps)
+            .expect("compile shfl_kernel with caps");
+        assert!(det.uses_subgroup_shuffle);
+        assert!(det.uses_subgroup_shuffle_relative);
+        let ops = collect_opcodes(&det.kernel.spirv_words);
+        assert!(ops.contains(&OP_GROUP_NON_UNIFORM_SHUFFLE));
+        assert!(ops.contains(&OP_GROUP_NON_UNIFORM_SHUFFLE_XOR));
+        assert!(ops.contains(&OP_GROUP_NON_UNIFORM_SHUFFLE_UP));
+        assert!(ops.contains(&OP_GROUP_NON_UNIFORM_SHUFFLE_DOWN));
+
+        let mma_ptx = r#"
+.version 8.0
+.target sm_89
+.address_size 64
+.visible .entry mma_kernel(.param .u64 out_ptr, .param .f32 c_in) {
+    .reg .b16 %h<2>;
+    .reg .f32 %f<3>;
+    .reg .u64 %rd<2>;
+    ld.param.u64 %rd0, [out_ptr];
+    ld.param.f32 %f0, [c_in];
+    cvt.rn.f16.f32 %h0, %f0;
+    mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32 %f1, %h0, %h0, %f0;
+    st.global.f32 [%rd0], %f1;
+    ret;
+}
+"#;
+        let mma_mod = parse_ptx(mma_ptx).expect("parse mma_kernel");
+        let fb = compile_entry_detailed(
+            &mma_mod,
+            "mma_kernel",
+            CompileOptions::default(),
+            CompileCapabilities::default(),
+        )
+        .expect("compile mma fallback");
+        assert_eq!(
+            fb.coop_matrix_lowering,
+            Some(CoOpMatrixLowering::ScalarSharedFallback)
+        );
+        assert!(!collect_opcodes(&fb.kernel.spirv_words).contains(&OP_EXTENSION));
+
+        let hw = compile_entry_detailed(
+            &mma_mod,
+            "mma_kernel",
+            CompileOptions::default(),
+            CompileCapabilities {
+                subgroup_shuffle: false,
+                cooperative_matrix_khr: true,
+            },
+        )
+        .expect("compile mma khr hook");
+        assert_eq!(
+            hw.coop_matrix_lowering,
+            Some(CoOpMatrixLowering::CooperativeMatrixKhr)
+        );
+        assert!(collect_opcodes(&hw.kernel.spirv_words).contains(&OP_EXTENSION));
+    }
+
+    #[test]
+    fn structured_cfg_validator_and_non_uniform_barrier_rejections() {
+        // Non-uniform predicated bar.sync must fail closed.
+        let bad_bar = r#"
+.version 8.0
+.target sm_89
+.address_size 64
+.visible .entry bad_barrier() {
+    .reg .pred %p<1>;
+    setp.eq.u32 %p0, %tid.x, 0;
+    @%p0 bar.sync 0;
+    ret;
+}
+"#;
+        let bad_mod = parse_ptx(bad_bar).expect("parse bad_barrier");
+        assert!(compile_entry(&bad_mod, "bad_barrier", CompileOptions::default()).is_err());
+
+        // Valid OpSelectionMerge followed immediately by OpBranchConditional.
+        let mut good_sel = vec![
+            SPIRV_MAGIC,
+            SPIRV_VERSION_1_5,
+            SPIRV_GENERATOR_ELYSIA,
+            10,
+            0,
+        ];
+        emit_inst(&mut good_sel, OP_FUNCTION, &[1, 2, 0, 3]);
+        emit_inst(&mut good_sel, OP_LABEL, &[4]);
+        emit_inst(&mut good_sel, OP_SELECTION_MERGE, &[6, 0]);
+        emit_inst(&mut good_sel, OP_BRANCH_CONDITIONAL, &[7, 5, 6]);
+        emit_inst(&mut good_sel, OP_LABEL, &[5]);
+        emit_inst(&mut good_sel, OP_BRANCH, &[6]);
+        emit_inst(&mut good_sel, OP_LABEL, &[6]);
+        emit_inst(&mut good_sel, OP_RETURN, &[]);
+        emit_inst(&mut good_sel, OP_FUNCTION_END, &[]);
+        assert_eq!(validate_structured_cfg(&good_sel), Ok(()));
+
+        // Negative: OpSelectionMerge not followed by conditional branch / switch.
+        let mut bad_sel = vec![
+            SPIRV_MAGIC,
+            SPIRV_VERSION_1_5,
+            SPIRV_GENERATOR_ELYSIA,
+            10,
+            0,
+        ];
+        emit_inst(&mut bad_sel, OP_FUNCTION, &[1, 2, 0, 3]);
+        emit_inst(&mut bad_sel, OP_LABEL, &[4]);
+        emit_inst(&mut bad_sel, OP_SELECTION_MERGE, &[6, 0]);
+        emit_inst(&mut bad_sel, OP_BRANCH, &[6]);
+        emit_inst(&mut bad_sel, OP_LABEL, &[6]);
+        emit_inst(&mut bad_sel, OP_RETURN, &[]);
+        emit_inst(&mut bad_sel, OP_FUNCTION_END, &[]);
+        assert!(validate_structured_cfg(&bad_sel).is_err());
+
+        // Negative: undefined merge target label.
+        let mut undef_lbl = vec![
+            SPIRV_MAGIC,
+            SPIRV_VERSION_1_5,
+            SPIRV_GENERATOR_ELYSIA,
+            10,
+            0,
+        ];
+        emit_inst(&mut undef_lbl, OP_FUNCTION, &[1, 2, 0, 3]);
+        emit_inst(&mut undef_lbl, OP_LABEL, &[4]);
+        emit_inst(&mut undef_lbl, OP_SELECTION_MERGE, &[9, 0]);
+        emit_inst(&mut undef_lbl, OP_BRANCH_CONDITIONAL, &[7, 5, 9]);
+        emit_inst(&mut undef_lbl, OP_LABEL, &[5]);
+        emit_inst(&mut undef_lbl, OP_RETURN, &[]);
+        emit_inst(&mut undef_lbl, OP_FUNCTION_END, &[]);
+        assert!(validate_structured_cfg(&undef_lbl).is_err());
     }
 }

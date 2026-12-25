@@ -238,3 +238,97 @@ fn kani_staged_transfer_non_rebar_and_chunks() {
         }
     }
 }
+
+/// Zero-assume proof for BF16 widening/narrowing roundtrip and NaN safety.
+#[kani::proof]
+fn kani_bf16_roundtrip_and_nan_safety() {
+    use crate::ptx::{BF16_CANONICAL_QNAN, bf16_to_f32_bits, f32_to_bf16_rn};
+
+    let b: u16 = kani::any();
+    let widened = bf16_to_f32_bits(b);
+    let exp = (widened >> 23) & 0xFF;
+    let frac = widened & 0x007F_FFFF;
+    let narrowed = f32_to_bf16_rn(widened);
+    if exp == 0xFF && frac != 0 {
+        let sign = b & 0x8000;
+        assert_eq!(narrowed, sign | BF16_CANONICAL_QNAN);
+        assert!(((bf16_to_f32_bits(narrowed) >> 23) & 0xFF) == 0xFF);
+        assert!((bf16_to_f32_bits(narrowed) & 0x007F_FFFF) != 0);
+    } else {
+        assert_eq!(narrowed, b);
+    }
+}
+
+/// Zero-assume proof for FP16 NaN safety and signed zero preservation.
+#[kani::proof]
+#[kani::unwind(12)]
+fn kani_f16_nan_and_signed_zero_safety() {
+    use crate::ptx::{F16_CANONICAL_QNAN, f16_to_f32_bits, f32_to_f16_rn};
+
+    let h: u16 = kani::any();
+    let exp = (h >> 10) & 0x1F;
+    let frac = h & 0x03FF;
+    let f32_bits = f16_to_f32_bits(h);
+    let back = f32_to_f16_rn(f32_bits);
+    if exp == 0x1F && frac != 0 {
+        assert_eq!(back & 0x7FFF, F16_CANONICAL_QNAN);
+        assert!(((f16_to_f32_bits(back) >> 23) & 0xFF) == 0xFF);
+        assert!((f16_to_f32_bits(back) & 0x007F_FFFF) != 0);
+    } else if exp == 0 && frac == 0 {
+        assert_eq!(back, h);
+    } else if exp == 0x1F && frac == 0 {
+        assert_eq!(back, h);
+    } else if exp != 0 {
+        // Normal FP16 values roundtrip bit-exact through f32.
+        assert_eq!(back, h);
+    }
+}
+
+/// Zero-assume proof for shared-memory bounds checks and barrier uniformity gate.
+#[kani::proof]
+fn kani_shared_memory_bounds_and_barrier_uniformity() {
+    use crate::ptx::{MAX_SHARED_BYTES, is_shared_offset_in_bounds};
+    use crate::spirv::is_barrier_uniform;
+
+    let off: u32 = kani::any();
+    let access: u32 = kani::any();
+    let shared: u32 = kani::any();
+    let ok = is_shared_offset_in_bounds(off, access, shared);
+    if ok {
+        assert!(shared <= MAX_SHARED_BYTES);
+        assert!(off.checked_add(access).is_some());
+        assert!(off + access <= shared);
+    }
+    let depth: u32 = kani::any();
+    assert_eq!(is_barrier_uniform(depth), depth == 0);
+}
+
+/// Zero-assume proof for cooperative-matrix lowering selection fallback.
+#[kani::proof]
+fn kani_coop_matrix_lowering_selection_safe() {
+    use crate::ptx::PtxType;
+    use crate::spirv::{
+        CoOpMatrixLowering, CoOpMatrixTileSpec, select_mma_lowering, validate_coop_matrix_tile,
+    };
+
+    let elem = match kani::any::<u8>() % 4 {
+        0 => PtxType::F16,
+        1 => PtxType::BF16,
+        2 => PtxType::F32,
+        _ => PtxType::U32,
+    };
+    let spec = CoOpMatrixTileSpec {
+        m: kani::any(),
+        n: kani::any(),
+        k: kani::any(),
+        elem,
+    };
+    let negotiated: bool = kani::any();
+    let sel = select_mma_lowering(spec, negotiated);
+    if sel == CoOpMatrixLowering::CooperativeMatrixKhr {
+        assert!(negotiated);
+        assert!(validate_coop_matrix_tile(spec));
+    } else {
+        assert!(!negotiated || !validate_coop_matrix_tile(spec));
+    }
+}

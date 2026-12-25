@@ -20,6 +20,13 @@ symbols = ["bt_planner", "dyld_commpage"]
 binding = "model-bound"
 
 [[entry]]
+proof = "formal/verus/cuda_vk_ptx_spirv_invariants.rs"
+targets = ["crates/elysian-cuda-vk-core/src/ptx.rs", "crates/elysian-cuda-vk-core/src/spirv.rs"]
+symbols = ["is_shared_offset_in_bounds", "is_barrier_uniform", "is_valid_structured_merges", "f32_to_bf16_rn", "f32_to_f16_rn", "select_mma_lowering"]
+constants = { MAX_SHARED_BYTES = 65536 }
+binding = "model-bound"
+
+[[entry]]
 proof = "formal/verus/elynix_cli_invariants.rs"
 targets = ["crates/elynix/elynix-cli/src/lib.rs"]
 symbols = ["dispatch", "kani_proofs"]
