@@ -585,6 +585,15 @@ impl<B: ElyMallocHooks, const Q: usize> RelibcAllocator<B, Q> {
     }
 }
 
+/// Zero-wipes a slice in `#![no_std]` safe Rust with an optimization barrier
+/// so compilers cannot elide clearing before `ElyMalloc` block release/reuse.
+pub fn zero_wipe_bytes(buf: &mut [u8]) {
+    for b in buf.iter_mut() {
+        *b = 0;
+    }
+    core::hint::black_box(buf);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
