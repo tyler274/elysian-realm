@@ -92,7 +92,14 @@ impl StreamCoordinator {
     }
 
     /// Publishes the latest captured frame sequence number monotonically (`AcqRel`).
+    ///
+    /// Uses an `Acquire` read-before-RMW fast path so duplicate or stale frame
+    /// sequences never issue a locked `fetch_max` bus transaction.
     pub fn submit_frame(&self, frame: VideoFrameMeta) -> u64 {
+        let cur = self.last_frame_seq.load(Ordering::Acquire);
+        if frame.seq <= cur {
+            return cur;
+        }
         self.last_frame_seq
             .fetch_max(frame.seq, Ordering::AcqRel)
             .max(frame.seq)

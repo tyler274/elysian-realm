@@ -57,6 +57,28 @@ pub const fn check_kms_atomic_exclusivity(crtc_a_conn: i8, crtc_b_conn: i8) -> b
     }
 }
 
+/// Validates plane rectangle coordinates against CRTC dimensions without overflow.
+#[must_use]
+pub const fn validate_kms_plane_bounds(
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    crtc_w: u32,
+    crtc_h: u32,
+) -> bool {
+    if w == 0 || h == 0 || crtc_w == 0 || crtc_h == 0 {
+        return false;
+    }
+    let Some(x_end) = x.checked_add(w) else {
+        return false;
+    };
+    let Some(y_end) = y.checked_add(h) else {
+        return false;
+    };
+    x_end <= crtc_w && y_end <= crtc_h
+}
+
 /// Canonical IGT HDCP conformance vector table.
 pub const HDCP_VECTORS: &[HdcpVector] = &[
     HdcpVector {
@@ -108,5 +130,8 @@ mod tests {
         assert!(check_kms_atomic_exclusivity(0, 1));
         assert!(check_kms_atomic_exclusivity(-1, -1));
         assert!(!check_kms_atomic_exclusivity(2, 2));
+        assert!(validate_kms_plane_bounds(0, 0, 1920, 1080, 3840, 2160));
+        assert!(!validate_kms_plane_bounds(u32::MAX, 0, 2, 1080, 3840, 2160));
+        assert!(!validate_kms_plane_bounds(0, 0, 0, 1080, 3840, 2160));
     }
 }

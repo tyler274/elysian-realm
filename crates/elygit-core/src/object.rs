@@ -129,18 +129,21 @@ impl ObjectId {
         }
     }
 
+    /// Writes lowercase hexadecimal digits for this object ID into `out` without
+    /// heap allocation, returning the exact byte length written (`40` or `64`).
+    #[must_use]
+    pub fn to_hex_into(&self, out: &mut [u8; SHA256_LEN * 2]) -> usize {
+        encode_hex_into(self.as_bytes(), out)
+    }
+
     /// Formats this object ID as a lowercase hexadecimal string.
     #[must_use]
     pub fn to_hex_string(&self) -> String {
-        let bytes = self.as_bytes();
         let mut buf = [0u8; SHA256_LEN * 2];
-        let n = encode_hex_into(bytes, &mut buf);
-        // `HEX_LOWER` contains only valid ASCII bytes, so byte-as-char preserves UTF-8.
-        let mut s = String::with_capacity(n);
-        for &b in &buf[..n] {
-            s.push(b as char);
-        }
-        s
+        let n = self.to_hex_into(&mut buf);
+        // `HEX_LOWER` contains only valid ASCII bytes.
+        let s = core::str::from_utf8(&buf[..n]).expect("HEX_LOWER is valid ASCII");
+        String::from(s)
     }
 }
 

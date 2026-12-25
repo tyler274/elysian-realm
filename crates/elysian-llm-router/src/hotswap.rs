@@ -65,7 +65,7 @@ impl ActiveRouteSlot {
             let next = pack_route_slot(new_provider_id, next_gen);
             match self
                 .packed
-                .compare_exchange(cur, next, Ordering::AcqRel, Ordering::Acquire)
+                .compare_exchange_weak(cur, next, Ordering::AcqRel, Ordering::Acquire)
             {
                 Ok(_) => return (new_provider_id, next_gen),
                 Err(observed) => cur = observed,

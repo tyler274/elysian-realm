@@ -56,6 +56,49 @@ pub struct GpuDeviceDescriptor {
     pub open_kernel_supported: bool,
 }
 
+/// PCIe hot-unplug / bus-fault poison vendor or device ID (`DAB-1213`).
+pub const PCI_POISON_ID: u16 = 0xFFFF;
+/// Unprogrammed / invalid PCI vendor or device ID.
+pub const PCI_INVALID_ID: u16 = 0x0000;
+/// NVIDIA GeForce RTX 4090 (AD102 `sm_89`) PCI device ID.
+pub const DEVICE_RTX_4090_AD102: u16 = 0x2684;
+/// AMD Radeon 610M (Raphael/Zen 4/5 integrated GPU) PCI device ID.
+pub const DEVICE_RADEON_610M: u16 = 0x164E;
+
+/// Explicit target GPU hardware tier classification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GpuTier {
+    /// Discrete NVIDIA Ada Lovelace RTX 4090 (`sm_89`).
+    DiscreteAdaSm89,
+    /// Integrated AMD Radeon 610M display GPU.
+    IntegratedRadeon610M,
+    /// Intel Xe graphics tier.
+    IntelXe,
+    /// Qualcomm Adreno mobile/ARM64 GPU tier.
+    QualcommAdreno,
+    /// Generic software fallback tier (Lavapipe / llvmpipe).
+    GenericFallback,
+}
+
+/// Classifies a GPU descriptor into a concrete tier, rejecting poisoned PCI IDs.
+#[must_use]
+pub const fn classify_gpu_tier(desc: GpuDeviceDescriptor) -> GpuTier {
+    if desc.vendor_id == PCI_INVALID_ID
+        || desc.vendor_id == PCI_POISON_ID
+        || desc.device_id == PCI_INVALID_ID
+        || desc.device_id == PCI_POISON_ID
+    {
+        return GpuTier::GenericFallback;
+    }
+    match (vendor_from_pci_id(desc.vendor_id), desc.device_id) {
+        (GpuVendor::Nvidia, DEVICE_RTX_4090_AD102) => GpuTier::DiscreteAdaSm89,
+        (GpuVendor::Amd, DEVICE_RADEON_610M) => GpuTier::IntegratedRadeon610M,
+        (GpuVendor::Intel, _) => GpuTier::IntelXe,
+        (GpuVendor::Qualcomm, _) => GpuTier::QualcommAdreno,
+        _ => GpuTier::GenericFallback,
+    }
+}
+
 /// Driver selected by [`select_gpu_driver`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuDriverChoice {
@@ -101,6 +144,13 @@ const fn fallback(vendor: GpuVendor, reason: RejectionReason) -> SelectionResult
 pub const fn select_gpu_driver(desc: GpuDeviceDescriptor) -> SelectionResult {
     let vendor = vendor_from_pci_id(desc.vendor_id);
 
+    if desc.vendor_id == PCI_INVALID_ID
+        || desc.vendor_id == PCI_POISON_ID
+        || desc.device_id == PCI_INVALID_ID
+        || desc.device_id == PCI_POISON_ID
+    {
+        return fallback(vendor, RejectionReason::UnknownVendor);
+    }
     if matches!(vendor, GpuVendor::Unknown(_)) {
         return fallback(vendor, RejectionReason::UnknownVendor);
     }
@@ -237,6 +287,27 @@ mod tests {
         assert_eq!(
             qcom_x86.rejection,
             Some(RejectionReason::UnsupportedArchitecture)
+        );
+        let poisoned = select_gpu_driver(GpuDeviceDescriptor {
+            device_id: PCI_POISON_ID,
+            ..base_nvidia()
+        });
+        assert_eq!(poisoned.driver, GpuDriverChoice::GenericSoftware);
+        assert_eq!(poisoned.rejection, Some(RejectionReason::UnknownVendor));
+        assert_eq!(
+            classify_gpu_tier(GpuDeviceDescriptor {
+                device_id: DEVICE_RTX_4090_AD102,
+                ..base_nvidia()
+            }),
+            GpuTier::DiscreteAdaSm89
+        );
+        assert_eq!(
+            classify_gpu_tier(GpuDeviceDescriptor {
+                vendor_id: VENDOR_AMD,
+                device_id: DEVICE_RADEON_610M,
+                ..base_nvidia()
+            }),
+            GpuTier::IntegratedRadeon610M
         );
     }
 }

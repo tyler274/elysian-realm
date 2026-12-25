@@ -2,7 +2,7 @@
 
 use elynix_nar::{
     DirEntry, NarError, NarLimits, NarNode, decode_nar, decode_nar_with_limits, encode_nar,
-    hash_nar_node,
+    encoded_nar_len, hash_nar_node,
 };
 
 #[test]
@@ -38,10 +38,25 @@ fn nar_roundtrip_tree_and_hash_matches_encode() {
     };
 
     let bytes = encode_nar(&tree).unwrap();
+    let expected_len = encoded_nar_len(&tree).unwrap();
     let stats = hash_nar_node(&tree).unwrap();
+    assert_eq!(expected_len as usize, bytes.len());
     assert_eq!(stats.byte_len as usize, bytes.len());
     assert_eq!(stats.sha256, elynix_compat::Sha256::digest(&bytes));
     assert_eq!(decode_nar(&bytes).unwrap(), tree);
+
+    // Exercise >128 B non-stack token path in write_token and exact 8-byte alignment.
+    let big = NarNode::Regular {
+        executable: false,
+        contents: (0..256u16).map(|i| (i & 0xff) as u8).collect(),
+    };
+    let big_bytes = encode_nar(&big).unwrap();
+    assert_eq!(encoded_nar_len(&big).unwrap() as usize, big_bytes.len());
+    assert_eq!(decode_nar(&big_bytes).unwrap(), big);
+    assert_eq!(
+        hash_nar_node(&big).unwrap().sha256,
+        elynix_compat::Sha256::digest(&big_bytes)
+    );
 }
 
 #[test]

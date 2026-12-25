@@ -1,0 +1,20 @@
+# Drop-in proof manifest entry for Wave 67 Track 67J (DAB-1210, elygit fast paths).
+
+[[entry]]
+proof = "formal/verus/w67j_elygit_perf_invariants.rs"
+targets = [
+  "crates/elygit-core/src/fsck.rs",
+  "crates/elygit-core/src/object.rs",
+  "crates/elygit-core/src/pack_index.rs",
+  "crates/elygit/src/zlib.rs",
+  "crates/elygit/src/repo.rs",
+]
+symbols = [
+  "adler32",
+  "is_git_dot_component",
+  "ObjectId",
+  "Repository",
+  "zlib_compress_stored",
+]
+constants = { ADLER_NMAX = 5552, INDEX_HEADER_SIZE = 12 }
+binding = "model-bound"
