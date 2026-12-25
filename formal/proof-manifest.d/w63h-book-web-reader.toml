@@ -1,0 +1,12 @@
+# Drop-in proof manifest entry for DAB-1029 / DAB-1023 (elysian-book-web-reader).
+
+[[entry]]
+proof = "formal/verus/book_web_reader_invariants.rs"
+targets = [
+  "crates/elysian-book-web-reader/src/a11y.rs",
+  "crates/elysian-book-web-reader/src/escape.rs",
+  "crates/elysian-book-web-reader/src/bundle.rs",
+]
+symbols = ["is_a11y_config_compliant", "is_safe_href", "is_escaped_html_safe", "is_valid_route_base"]
+constants = { MIN_CONTRAST_RATIO_X100 = 450 }
+binding = "model-bound"
