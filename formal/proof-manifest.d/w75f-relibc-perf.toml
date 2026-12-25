@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/w75f_relibc_perf_invariants.rs"
+targets = [
+  "crates/elysian-relibc/src/abi.rs",
+  "crates/elysian-relibc/src/alloc_hook.rs",
+  "crates/elysian-relibc/src/pthread_futex.rs",
+]
+symbols = [
+  "REQUIRED_RELIBC_SYMBOLS",
+  "verify_symbol_contract",
+  "decode_syscall_ret",
+  "validate_v74_mmap_prot",
+  "align_up_checked",
+  "RelibcAllocator",
+  "zero_wipe_bytes",
+]
+constants = { LINUX_MAX_ERRNO = 4095, PROT_READ = 1, PROT_WRITE = 2, PROT_EXEC = 4 }
+binding = "model-bound"
