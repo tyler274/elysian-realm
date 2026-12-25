@@ -140,3 +140,90 @@ fn kani_fs_grant_denies_sensitive_targets() {
     let root = evaluate_fs_grant("/", access, &Allowlist::STRICT);
     assert_eq!(root.is_allow(), !access.is_rw());
 }
+
+#[kani::proof]
+fn kani_broker_advance_packed_state_monotonic_and_absorbing() {
+    let current: u64 = kani::any();
+    let next_seq: u64 = kani::any();
+    let res = crate::broker::advance_packed_state(current, next_seq);
+    if (current & crate::broker::REVOKED_BIT) != 0 {
+        assert_eq!(res, Err(crate::broker::BrokerError::WorkerRevoked));
+        return;
+    }
+    let last_seq = current & crate::broker::MAX_PACKED_SEQ;
+    if last_seq == crate::broker::MAX_PACKED_SEQ {
+        assert_eq!(res, Err(crate::broker::BrokerError::SequenceExhausted));
+        return;
+    }
+    if next_seq == 0 || next_seq > crate::broker::MAX_PACKED_SEQ || next_seq <= last_seq {
+        assert_eq!(res, Err(crate::broker::BrokerError::ReplayOrOutOfOrder));
+    } else {
+        assert_eq!(res, Ok(next_seq));
+        assert!(next_seq > last_seq);
+        assert!((next_seq & crate::broker::REVOKED_BIT) == 0);
+    }
+}
+
+#[kani::proof]
+fn kani_broker_peer_identity_rejects_missing_pidfd_and_reserved_cid() {
+    let peer = crate::broker::PeerIdentity {
+        pid: kani::any(),
+        uid: kani::any(),
+        gid: kani::any(),
+        pidfd_inode: kani::any(),
+        pidfd_generation: kani::any(),
+        vsock_cid: kani::any(),
+    };
+    let binding = crate::broker::WorkerBinding {
+        worker_id: kani::any(),
+        expected_uid: kani::any(),
+        expected_gid: kani::any(),
+        bound_pid: kani::any(),
+        bound_pidfd_inode: kani::any(),
+        bound_pidfd_generation: kani::any(),
+        bound_vsock_cid: kani::any(),
+        revoked: kani::any(),
+        branch_prefix: "tp/w-",
+    };
+    let res = crate::broker::verify_peer_identity(&peer, &binding);
+    if res.is_ok() {
+        assert!(!binding.revoked);
+        assert!(peer.pid != 0);
+        assert!(peer.pidfd_inode != 0);
+        assert!(peer.pidfd_generation != 0);
+        assert!(peer.uid == binding.expected_uid);
+        assert!(peer.gid == binding.expected_gid);
+        assert!(peer.pid == binding.bound_pid);
+        assert!(peer.pidfd_inode == binding.bound_pidfd_inode);
+        assert!(peer.pidfd_generation == binding.bound_pidfd_generation);
+        assert!(peer.vsock_cid >= crate::broker::MIN_GUEST_VSOCK_CID);
+        assert!(peer.vsock_cid < u32::MAX);
+        assert!(peer.vsock_cid == binding.bound_vsock_cid);
+    }
+}
+
+#[kani::proof]
+fn kani_broker_admin_scope_and_ttl_fail_closed() {
+    let scope_required: u16 = kani::any();
+    let granted_scopes: u16 = kani::any();
+    let ttl_secs: u64 = kani::any();
+    let issued_epoch_secs: u64 = kani::any();
+    let now_epoch_secs: u64 = kani::any();
+    let req = crate::broker::ApiRequest {
+        method: "GET",
+        route: "/api/v1/repos/status",
+        scope_required,
+        ttl_secs,
+        issued_epoch_secs,
+        now_epoch_secs,
+    };
+    let res = crate::broker::check_api_token_request(&req, granted_scopes);
+    if res.is_ok() {
+        assert!(ttl_secs >= 1 && ttl_secs <= crate::broker::MAX_TOKEN_TTL_SECS);
+        assert!(now_epoch_secs >= issued_epoch_secs);
+        assert!((scope_required & crate::broker::SCOPE_ADMIN_UNGATE) == 0);
+        assert!((granted_scopes & crate::broker::SCOPE_ADMIN_UNGATE) == 0);
+        assert!(scope_required != 0);
+        assert!((scope_required & granted_scopes) == scope_required);
+    }
+}
