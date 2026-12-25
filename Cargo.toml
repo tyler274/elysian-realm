@@ -9,6 +9,7 @@ members = [
     "crates/elygit-transport",
     "crates/elysian-acp-agent",
     "crates/elysian-agent-guardrails",
+    "crates/elysian-agent-sandbox",
     "crates/elysian-ai-copilot",
     "crates/elysian-bench-suite",
     "crates/elysian-book-audiobook",

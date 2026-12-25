@@ -687,6 +687,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-agent-sandbox"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-ai-copilot"
 version = "0.1.0"
 
