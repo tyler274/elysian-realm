@@ -4,16 +4,18 @@
   ...
 }:
 
-# Portable opt-in PhiLia093 (`crates/philia093`, derived from Edera Sprout, Apache-2.0)
-# Boot-on-ZFS switchover module. Legacy option paths (`elysian.boot.useSprout`,
-# `elysian.boot.sprout`, and `cyrene.boot.*`) remain supported via compatibility
-# aliases.
+# Portable PhiLia093 (`crates/philia093`, derived from Edera Sprout, Apache-2.0)
+# Boot-on-ZFS default bootloader module. Legacy option paths
+# (`elysian.boot.useSprout`, `elysian.boot.sprout`, and `cyrene.boot.*`) remain
+# supported via compatibility aliases.
 #
-# Safety gate:
+# Default policy:
 #   `elysian.boot.usePhiLia093` (and its legacy `elysian.boot.useSprout` /
 #   `cyrene.boot.usePhiLia093` / `cyrene.boot.useSprout` aliases) defaults to
-#   `false` so existing Lanzaboote deployments remain untouched until explicitly
-#   enabled by the operator.
+#   `true` in `elysian-realm` so PhiLia093 is enabled out of the box. Set
+#   `elysian.boot.usePhiLia093 = false;` to opt out to Lanzaboote. Note that
+#   Cyrene's separate `nixos` host config controls its own bare-metal Stage 1
+#   preflight (`usePhiLia093Default = false`).
 let
   cfg = config.elysian.boot;
   philiaCfg = cfg.philia093;
@@ -26,10 +28,14 @@ in
   ];
 
   options.elysian.boot = {
-    usePhiLia093 = lib.mkEnableOption ''
-      PhiLia093 UEFI bootloader in place of Lanzaboote (opt-in; keep false until
-      bare-metal switchover is explicitly approved by the owner)
-    '';
+    usePhiLia093 = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = ''
+        PhiLia093 UEFI bootloader in place of Lanzaboote (enabled by default in
+        `elysian-realm`; set to `false` to opt out to Lanzaboote).
+      '';
+    };
 
     philia093 = {
       package = lib.mkOption {
@@ -160,18 +166,20 @@ in
   };
 
   config = lib.mkIf cfg.usePhiLia093 {
-    # Explicitly disable Lanzaboote so only PhiLia093 owns `system.build.installBootLoader`.
+    # Explicitly disable Lanzaboote and systemd-boot so only PhiLia093 owns
+    # `system.build.installBootLoader`.
     boot.lanzaboote.enable = lib.mkForce false;
+    boot.loader.systemd-boot.enable = lib.mkForce false;
 
     boot.philia093 = {
-      enable = true;
-      pkiBundle = philiaCfg.pkiBundle;
-      configurationLimit = philiaCfg.configurationLimit;
-      menuStyle = philiaCfg.menuStyle;
-      blsStrictMode = philiaCfg.blsStrictMode;
-      drivers = philiaCfg.drivers;
-      extraProfiles = philiaCfg.extraProfiles;
-      settings = philiaCfg.settings;
+      enable = lib.mkDefault true;
+      pkiBundle = lib.mkDefault philiaCfg.pkiBundle;
+      configurationLimit = lib.mkDefault philiaCfg.configurationLimit;
+      menuStyle = lib.mkDefault philiaCfg.menuStyle;
+      blsStrictMode = lib.mkDefault philiaCfg.blsStrictMode;
+      drivers = lib.mkDefault philiaCfg.drivers;
+      extraProfiles = lib.mkDefault philiaCfg.extraProfiles;
+      settings = lib.mkDefault philiaCfg.settings;
     }
     # Avoid nested `lib.mkIf` inside `boot.philia093` so raw `_type = "if"`
     # values never reach option checks.

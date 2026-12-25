@@ -38,6 +38,13 @@ class TestWorkstationProfiles(unittest.TestCase):
           flake = builtins.getFlake "path:{REPO_ROOT}";
           lib = flake.inputs.nixpkgs.lib;
           pkgs = flake.inputs.nixpkgs.legacyPackages.x86_64-linux;
+          defaultEval = lib.evalModules {{
+            specialArgs = {{ inherit pkgs; }};
+            modules = [
+              flake.nixosModules.workstation-cyrene
+              ({STUB_OPTIONS})
+            ];
+          }};
           eval = lib.evalModules {{
             specialArgs = {{ inherit pkgs; }};
             modules = [
@@ -45,25 +52,41 @@ class TestWorkstationProfiles(unittest.TestCase):
               ({STUB_OPTIONS})
               {{
                 config.elysian.philia093.settings.menu.timeout = 7;
-                config.elysian.philia093.enable = true;
+                config.elysian.philia093.legacyUseSprout = true;
+              }}
+            ];
+          }};
+          legacyOptInEval = lib.evalModules {{
+            specialArgs = {{ inherit pkgs; }};
+            modules = [
+              flake.nixosModules.workstation-cyrene
+              ({STUB_OPTIONS})
+              {{
+                config.elysian.philia093.enable = false;
                 config.elysian.philia093.legacyUseSprout = true;
               }}
             ];
           }};
         in {{
+          defaultEnable = defaultEval.config.elysian.philia093.enable;
+          defaultFailedAssertions = map (a: a.message) (builtins.filter (a: !(a.assertion)) defaultEval.config.assertions);
           manifest = eval.config.elysian.workstations.cyrene.hardwareManifest;
           timeoutPreserved = eval.config.elysian.philia093.effectiveSettings.menu.timeout;
           preset = eval.config.elysian.philia093.effectiveSettings.menu.theme.preset;
           failedAssertions = map (a: a.message) (builtins.filter (a: !(a.assertion)) eval.config.assertions);
+          legacyOptInFailedAssertions = map (a: a.message) (builtins.filter (a: !(a.assertion)) legacyOptInEval.config.assertions);
         }}
         """
         data = _nix_eval(expr)
+        self.assertEqual(data["defaultEnable"], True)
+        self.assertEqual(data["defaultFailedAssertions"], [])
         self.assertEqual(data["manifest"]["gpu"]["primary"], "NVIDIA GeForce RTX 5090")
         self.assertEqual(data["manifest"]["cpu"]["model"], "AMD Ryzen 9 9950X3D")
         self.assertEqual(data["manifest"]["bootloader"]["defaultEnabled"], False)
         self.assertEqual(data["timeoutPreserved"], 7)
         self.assertEqual(data["preset"], "elysia-crystalline")
         self.assertEqual(len(data["failedAssertions"]), 1)
+        self.assertEqual(data["legacyOptInFailedAssertions"], [])
 
     def test_thinkpad_p16_gen2_manifest(self) -> None:
         expr = f"""

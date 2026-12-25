@@ -30,7 +30,7 @@ for the interactive LiveUSB installer TUI).
 ## Stack Components
 
 - **Kernel**: [Elysia](https://github.com/tyler274/Elysia) *(Miss Pink Elf♪; standalone Rust kernel repository)*
-- **Bootloader**: [PhiLia093](https://github.com/tyler274/PhiLia093) *(Hi♪ Love Elf♥; opt-in Boot-on-ZFS derived from Edera Sprout, Apache-2.0; `usePhiLia093 = false` by default, legacy `useSprout` alias preserved)*
+- **Bootloader**: [PhiLia093](https://github.com/tyler274/PhiLia093) *(Hi♪ Love Elf♥; default Boot-on-ZFS bootloader in `elysian-realm`, derived from Edera Sprout, Apache-2.0; `elysian.boot.usePhiLia093 = true` by default, opt out to Lanzaboote with `false`, legacy `useSprout` alias preserved)*
 - **Allocator**: [ElyMalloc](https://github.com/tyler274/ElyMalloc) *(Hi♪ Love Elf♥; standalone repo)*
 - **Linker**: [ElyLD](https://github.com/tyler274/ElyLD) *(Miss Pink Elf♪; standalone repo)*
 - **OS Stack & Tooling**: `elysian-realm` (this repository)
@@ -103,9 +103,12 @@ elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
   arguments are refused fail-closed.
 - **Deadlock-free swap**: ZVOL swap is refused by default; profiles default to
   Tier-0 `zswap` (`zstd`/`zsmalloc`) + Tier-1 encrypted raw/RAID1 swap.
-- **PhiLia093 opt-in gate**: `nix/modules/philia093.nix` defaults
+- **PhiLia093 default bootloader (opt-out to Lanzaboote)**: `nix/modules/philia093.nix` defaults
   `elysian.boot.usePhiLia093` (and its legacy `elysian.boot.useSprout`,
-  `cyrene.boot.usePhiLia093`, and `cyrene.boot.useSprout` aliases) to `false`.
+  `cyrene.boot.usePhiLia093`, and `cyrene.boot.useSprout` aliases) to `true` in
+  `elysian-realm`; set `elysian.boot.usePhiLia093 = false` to opt out to
+  Lanzaboote. Cyrene's separate `nixos` host configuration retains its own
+  bare-metal Stage 1 preflight guard (`usePhiLia093Default = false`).
 
 ## Examples
 
@@ -144,7 +147,7 @@ nix run .#elysian-examples-full-stack-e2e -- --results /tmp/w49a-results
 ## Migrated Nix Definitions
 
 - `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias)
-- `nix/modules/philia093.nix`: portable PhiLia093 Boot-on-ZFS module (`elysian.boot.usePhiLia093` / `elysian.boot.philia093` + `cyrene.boot` and legacy `useSprout`/`sprout` aliases)
+- `nix/modules/philia093.nix`: portable PhiLia093 Boot-on-ZFS module (default enabled in `elysian-realm`; `elysian.boot.usePhiLia093` / `elysian.boot.philia093` + `cyrene.boot` and legacy `useSprout`/`sprout` aliases)
 - `nix/examples/example-full-stack-desktop.nix`: full-stack bootable NixOS desktop example (`PhiLia093` + `Elysia` + `ElyMalloc` + `ElyLD` + ZFS/KDE)
 - `nix/packages/examples-full-stack-e2e/`: automated QEMU/OVMF Secure Boot + `swtpm` + KVM boot E2E runner
 - `nix/packages/live-usb-oracle/`: QEMU + OVMF Live-USB and installer oracle
