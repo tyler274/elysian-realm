@@ -42,6 +42,7 @@
 - [Chapter 22. Vulkan Tensor Cores, XMX, WMMA, and Ray Tracing Cores](ch22-vulkan-rt-tensor-cores.md)
 - [Chapter 23. Independent Multi-Kernel Proof Refereeing](ch23-proof-refereeing.md)
 - [Chapter 24. Swap-on-ZFS, NVMe-GPU P2P DMA, and Protected Media Playback](ch24-swap-p2p-media-hdcp.md)
+- [Chapter 25. ElyOS Toolchain and Self-Hosting Architecture](ch25-elyos-toolchain-and-selfhosting.md)
 - [Chapter 26. Self-Hosted Rust Forge Schema and Anti-Loop Mirroring](ch26-selfhosted-rust-forge.md)
 
 ---

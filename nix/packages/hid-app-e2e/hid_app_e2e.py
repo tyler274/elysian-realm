@@ -92,6 +92,46 @@ def validate_hid_report(report: dict[str, Any]) -> list[str]:
     return errs
 
 
+def wayland_socket_script(desktop_user: str) -> str:
+    """Root shell script that waits for Plasma and prints `WSOCK=<wayland-N>`.
+
+    Shared with `examples-full-stack-e2e` so app exercises run identically.
+    """
+    return f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+for i in $(seq 1 60); do
+  WSOCK=$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' 2>/dev/null | sort | head -n 1 || true)
+  if [ -n "$WSOCK" ] && pgrep -u {desktop_user} -f plasmashell >/dev/null; then
+    break
+  fi
+  sleep 2
+done
+sleep 6
+WSOCK=$(basename "$(find "/run/user/$UID_E" -maxdepth 1 -type s -name 'wayland-[0-9]*' | sort | head -n 1)")
+test -n "$WSOCK"
+echo "WSOCK=$WSOCK"
+"""
+
+
+def user_app_launch_script(
+    desktop_user: str, wsock: str, unit: str, app: str, *app_args: str, settle_s: int = 5
+) -> str:
+    """Root shell script launching a KDE app inside the user's Wayland session.
+
+    Mirrors the `systemd-run --user -M <user>@` pattern used by the HID suite.
+    """
+    quoted = " ".join(f'"{a}"' for a in app_args)
+    return f"""set -euo pipefail
+UID_E=$(id -u {desktop_user})
+systemd-run --user -M {desktop_user}@ \\
+  --setenv=WAYLAND_DISPLAY="{wsock}" --setenv=QT_QPA_PLATFORM=wayland \\
+  --setenv=XDG_RUNTIME_DIR="/run/user/$UID_E" --setenv=DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_E/bus" \\
+  --unit={unit} -- "$(command -v {app})" {quoted} >/dev/null 2>&1 || true
+sleep {settle_s}
+echo "{unit.upper()}_UP"
+"""
+
+
 def _apply_display_override(base_argv: list[str], watch: str | None) -> list[str]:
     out = list(base_argv)
     if "-display" in out:

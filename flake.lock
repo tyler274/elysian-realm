@@ -165,11 +165,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798000083,
-        "narHash": "sha256-jjkKxC0iA43cUryOB5H8/TwAs34o7oiDV/RvFHrcmt4=",
+        "lastModified": 1798081475,
+        "narHash": "sha256-3W8cd7kEDDmqTqbwEc1qd94hdFNyKP/FpvC2ETLCYw0=",
         "owner": "tyler274",
         "repo": "Elysia",
-        "rev": "0d2801a7dd55fa81b4ebffced989e0b637afe583",
+        "rev": "641383839ee33f314905094257cf392d4fff5ece",
         "type": "github"
       },
       "original": {

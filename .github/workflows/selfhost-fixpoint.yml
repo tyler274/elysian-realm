@@ -1,0 +1,33 @@
+name: Self-Hosting Fixpoint
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fixpoint:
+    name: Stage1/Stage2/Stage3 fixpoint gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run fixpoint harness against checked-in ladder
+        run: |
+          python3 -W error -B nix/packages/selfhost-fixpoint/selfhost_fixpoint.py \
+            ladder \
+            --ladder nix/packages/selfhost-gap-oracle/selfhost-ladder.json \
+            --allow-xfail \
+            --json-out "$RUNNER_TEMP/selfhost-fixpoint-report.json"
+      - name: Upload fixpoint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selfhost-fixpoint-report
+          path: ${{ runner.temp }}/selfhost-fixpoint-report.json
+          if-no-files-found: ignore

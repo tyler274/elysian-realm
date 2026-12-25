@@ -1,0 +1,44 @@
+{
+  "drv_path": "/nix/store/jf9mb9vrmngi95sw75c2mnryl2248929-glibc-elyld-2.44-79.drv",
+  "elyld_coverage_percent": 99.286,
+  "name": "glibc-elyld",
+  "non_elyld_files": [
+    "/nix/store/b595iz5p53fs9lgf9204vrcmis10b2pp-libidn2-2.3.8/lib/libidn2.so.0.4.0",
+    "/nix/store/f2i0dpmh1pbk1mbjn4kbp1ddixm946ma-libunistring-1.4.2/lib/libunistring.so.5.2.1"
+  ],
+  "non_elyld_files_count": 2,
+  "packages": {
+    "libidn2-2.3.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libunistring-1.4.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    }
+  },
+  "schema": "elyos-link-audit/v1",
+  "seed_paths": [],
+  "seed_patterns": [
+    "^bootstrap-tools$",
+    "^bootstrap-stage\\d+-",
+    "^glibc-\\d",
+    "^gcc-\\d+\\.\\d+\\.\\d+-lib$",
+    "^gcc-\\d+\\.\\d+\\.\\d+-libgcc$",
+    "^libgcc-\\d",
+    "^xgcc-\\d",
+    "^rustc-bootstrap-",
+    "^cargo-bootstrap-"
+  ],
+  "store_paths": 4,
+  "totals": {
+    "elf": 281,
+    "elyld": 278,
+    "non_elyld": 2,
+    "seed_elf": 1
+  }
+}

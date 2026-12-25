@@ -63,6 +63,18 @@ class TestExamplesFullStackE2E(unittest.TestCase):
         self.assertFalse(maps_bad)
         self.assertEqual(miss_bad, ["plasmashell"])
 
+    def test_coredump_and_journal_parsers(self) -> None:
+        self.assertTrue(mod.parse_coredumpctl("No coredumps found.\n")[0])
+        ok, detail = mod.parse_coredumpctl(
+            "TIME PID UID GID SIG COREFILE EXE SIZE\nMon 2026-12-23 1234 1000 100 SIGSEGV present /nix/store/x-kate/bin/kate 1.2M\n"
+        )
+        self.assertFalse(ok)
+        self.assertIn("1 coredump", detail)
+        self.assertTrue(mod.parse_journal_crashes("pipewire: missing device\nsddm: auth ok\n")[0])
+        ok_j, hits = mod.parse_journal_crashes("kernel: kate[1234]: segfault at 0 ip 00007f\nplasmashell: ok\n")
+        self.assertFalse(ok_j)
+        self.assertEqual(len(hits), 1)
+
     def test_zfs_and_elysia_boot_parsers(self) -> None:
         ok, issues = mod.parse_zfs_health(
             "pool 'rpool' is healthy\n",
@@ -87,6 +99,19 @@ class TestExamplesFullStackE2E(unittest.TestCase):
         self.assertFalse(el_missing_exit)
         el_bad, _ = mod.parse_elysia_boot_serial("Linux version 6.12\n")
         self.assertFalse(el_bad)
+
+    def test_parse_app_elymalloc_maps_ignores_pty_echo(self) -> None:
+        raw = (
+            "if [ -n \"$pid\" ]; then echo PID=$pid; grep -ciE 'mimalloc|elymalloc' /proc/$pid/maps; fi\r\n"
+            "PID=1862\r\n"
+            "10\r\n"
+        )
+        ok, detail = mod.parse_app_elymalloc_maps(raw, "konsole")
+        self.assertTrue(ok)
+        self.assertEqual(detail, "pid=1862 elymalloc_maps=10")
+        ok2, detail2 = mod.parse_app_elymalloc_maps("echo PID=$pid;\r\nPID=none\r\n", "kate")
+        self.assertFalse(ok2)
+        self.assertEqual(detail2, "kate not running")
 
 
 if __name__ == "__main__":

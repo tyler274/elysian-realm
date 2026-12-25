@@ -120,6 +120,14 @@ nix eval .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drv
 nix run .#elysian-examples-full-stack-e2e -- --results /tmp/w49a-results
 ```
 
+## Self-Hosting Toolchain
+
+- **`overlays.elyosToolchain`** (`nix/overlays/elyos-toolchain.nix`): composes `ElyLD`, `ElyMalloc` (`replaceMimalloc`), and `elyosToolchainPackages`, exposing `pkgs.selfhostCore` (core compiler/build closure linked with `ElyLD`) and opt-in `legacyPackages.x86_64-linux.pkgsElyOSWorld` / `exampleDesktopElyOSWorld`.
+- **`elyos-link-audit`** (`nix/packages/elyos-link-audit/`): audits ELF `.comment` sections to verify `ElyLD` link provenance and enforce shrink-only non-`ElyLD` caps and derivation freshness against committed reports.
+- **`selfhost-gap-oracle`** (`nix/packages/selfhost-gap-oracle/`): runs the 9-step self-hosting ladder inside an `Elysia` guest booted on `elysia-zfs` (`root=zfs:<dataset>`), parses serial output into `selfhost-ladder.json`, and enforces a monotonic pass-count ratchet.
+- **`selfhost-fixpoint`** (`nix/packages/selfhost-fixpoint/`): compares stage1 (host-built), stage2 (built offline inside `Elysia`), and stage3 `selfhostCore` digests (with optional `diffoscope` JSON reports). Reports an honest `xfail` naming the blocking ladder step until `nix_build_sandboxed` passes.
+- Companion chapter: [`docs/book/src/ch25-elyos-toolchain-and-selfhosting.md`](docs/book/src/ch25-elyos-toolchain-and-selfhosting.md).
+
 ## Migrated Nix Definitions
 
 - `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias)

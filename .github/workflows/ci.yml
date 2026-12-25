@@ -60,6 +60,13 @@ jobs:
       - run: python3 -W error -B -m unittest discover -s nix/packages/elysian-oracles -p 'test_*.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/packages/hw-oracles -p 'test_*.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/packages/examples-full-stack-e2e -p 'test_*.py' -v
+      - run: python3 -W error -B -m unittest discover -s nix/packages/elyos-link-audit -p 'test_*.py' -v
+      - run: python3 -W error -B -m unittest discover -s nix/packages/selfhost-gap-oracle -p 'test_*.py' -v
+      - run: |
+          python3 -W error -B nix/packages/selfhost-gap-oracle/selfhost_gap_oracle.py ratchet \
+            --current nix/packages/selfhost-gap-oracle/selfhost-ladder.json \
+            --baseline nix/packages/selfhost-gap-oracle/selfhost-ladder.json
+      - run: python3 -W error -B -m unittest discover -s nix/packages/selfhost-fixpoint -p 'test_*.py' -v
       - name: Enforce zero stale-brand refs across tracked files
         run: |
           ./scripts/check-no-stale-brand-refs.sh --self-test
@@ -133,10 +140,25 @@ jobs:
         uses: DeterminateSystems/nix-installer-action@v16
       - if: runner.environment == 'github-hosted'
         uses: DeterminateSystems/magic-nix-cache-action@v9
-      - name: Evaluate example NixOS configurations
+      - name: Evaluate example NixOS configurations and check ElyLD link-audit caps
         run: |
-          nix eval .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath
-          nix eval .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath
+          set -euo pipefail
+          glibc_drv="$(nix eval --raw .#legacyPackages.x86_64-linux.glibcElyld.drvPath)"
+          echo "glibc-elyld: $glibc_drv"
+          python3 -W error -B nix/packages/elyos-link-audit/elyos_link_audit.py \
+            --report nix/packages/elyos-link-audit/reports/glibc-elyld.json \
+            --name glibc-elyld \
+            --expect-drv-path "$glibc_drv" \
+            --cap-file nix/packages/elyos-link-audit/caps.json
+          for name in selfhost-core desktop liveusb; do
+            python3 -W error -B nix/packages/elyos-link-audit/elyos_link_audit.py \
+              --report "nix/packages/elyos-link-audit/reports/${name}.json" \
+              --name "$name" \
+              --cap-file nix/packages/elyos-link-audit/caps.json
+          done
+          nix eval --raw .#selfhostCore.drvPath; echo
+          nix eval --raw .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath; echo
+          nix eval --raw .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath; echo
       # Renders the real activation snippet from the flake example and runs it
       # in bash with a stub `zfs`, a sanoid pool, and no `sed`, like the PATH
       # that NixOS gives activation scripts.

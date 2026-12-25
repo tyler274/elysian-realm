@@ -49,6 +49,11 @@
         config.allowUnfree = true;
       };
 
+      elyosToolchainOverlay = import ./nix/overlays/elyos-toolchain.nix {
+        inherit nixpkgs elyld elymalloc philia093;
+        elysianRealmSrc = self;
+      };
+
       elysian-realm = pkgs.rustPlatform.buildRustPackage {
         pname = "elysian-realm";
         version = "0.1.0-alpha.2";
@@ -310,22 +315,57 @@
         modules = [
           elymalloc.nixosModules.memoryAllocator
           ./nix/modules/live-usb.nix
-          {
-            nixpkgs.config.allowUnfree = true;
-            elysian.liveUsb.elysiaDemoEfi = "${elysia.packages.${system}.elysia-uefi}/share/elysia/elysia-x86_64.efi";
-            environment.systemPackages = [ elysia-nixos-guest.elysia-elyld-probe ];
-            system.stateVersion = "25.11";
-          }
+          (
+            { pkgs, lib, ... }:
+            {
+              nixpkgs.config.allowUnfree = true;
+              nixpkgs.overlays = [ elyosToolchainOverlay ];
+              elysian.liveUsb.elysiaDemoEfi = "${elysia.packages.${system}.elysia-uefi}/share/elysia/elysia-x86_64.efi";
+              environment.systemPackages = [
+                elysia-nixos-guest.elysia-elyld-probe
+                # ElyLD-linked self-hosting toolchain (DAB-781); wins on PATH.
+                (lib.hiPrio pkgs.selfhostCore)
+              ];
+              system.stateVersion = "25.11";
+            }
+          )
         ];
       };
 
       example-full-stack-desktop = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit inputs; };
+        specialArgs = { inherit inputs elyosToolchainOverlay; };
         modules = [
           ./nix/examples/example-full-stack-desktop.nix
           {
             nixpkgs.config.allowUnfree = true;
+          }
+        ];
+      };
+
+      elyos-link-audit = pkgs.callPackage ./nix/packages/elyos-link-audit { };
+      selfhost-gap-oracle = pkgs.callPackage ./nix/packages/selfhost-gap-oracle { };
+      selfhost-fixpoint = pkgs.callPackage ./nix/packages/selfhost-fixpoint { };
+      pkgsElyOS = import nixpkgs {
+        inherit system;
+        config.allowUnfree = true;
+        overlays = [ elyosToolchainOverlay ];
+      };
+      inherit (pkgsElyOS) selfhostCore pkgsElyOSWorld glibcElyld;
+
+      # Opt-in: the desktop example with every final-stage package built by
+      # the ElyLD stdenv (`config.replaceStdenv`). Used only for the
+      # bounded background world-build report, never as a default.
+      example-full-stack-desktop-elyos-world = nixpkgs.lib.nixosSystem {
+        inherit system;
+        specialArgs = { inherit inputs elyosToolchainOverlay; };
+        modules = [
+          ./nix/examples/example-full-stack-desktop.nix
+          {
+            nixpkgs.config = {
+              allowUnfree = true;
+              replaceStdenv = { pkgs }: pkgs.useElyldLinker pkgs.stdenv;
+            };
           }
         ];
       };
@@ -350,6 +390,16 @@
       };
     in
     {
+      overlays.elyosToolchain = elyosToolchainOverlay;
+
+      # Opt-in ElyLD-stdenv world (`config.replaceStdenv`); never used by
+      # default configurations.
+      legacyPackages.${system} = {
+        inherit pkgsElyOSWorld glibcElyld;
+        exampleDesktopElyOSWorld = example-full-stack-desktop-elyos-world.config.system.build.toplevel;
+        selfhostCoreSeedRoots = selfhostCore.seedRoots;
+      };
+
       nixosModules = {
         live-usb = ./nix/modules/live-usb.nix;
         polkit = ./nix/modules/polkit.nix;
@@ -387,6 +437,7 @@
 
       packages.${system} = {
         default = elysian-realm;
+        inherit selfhostCore elyos-link-audit selfhost-gap-oracle selfhost-fixpoint;
         inherit elysian-realm live-usb-oracle zfs-provision;
         inherit elysian-hw-p16-gen2-oracle elysian-hw-surface-arm64-oracle;
         inherit elysian-cyrene-preflight;

@@ -13,6 +13,7 @@
   lib,
   pkgs,
   inputs,
+  elyosToolchainOverlay,
   ...
 }:
 let
@@ -97,11 +98,17 @@ in
     enablePreRebuildWrapper = true;
   };
 
+  # ElyOS toolchain overlay (DAB-781): ElyMalloc + replaceMimalloc + ElyLD
+  # stdenv adapter, and the ElyLD-linked `selfhostCore` toolchain.
+  nixpkgs.overlays = [ elyosToolchainOverlay ];
+
   # ElyMalloc as system-wide allocator (`environment.memoryAllocator.provider = "elymalloc"`).
   environment.memoryAllocator.provider = "elymalloc";
 
   # Include ElyLD-linked probe binary and PhiLia093 CLI tooling.
   environment.systemPackages = [
+    # ElyLD-linked self-hosting toolchain; wins on PATH over default tools.
+    (lib.hiPrio pkgs.selfhostCore)
     elysiaGuest.elysia-elyld-probe
     inputs.philia093.packages.${system}.philia093-nixos-tool
     pkgs.sbctl

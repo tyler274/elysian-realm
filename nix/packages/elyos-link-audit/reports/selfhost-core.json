@@ -1,0 +1,237 @@
+{
+  "drv_path": "/nix/store/4kkqp3dllv4jki2pbgqnxgjs4m45gq4m-elyos-selfhost-core.drv",
+  "elyld_coverage_percent": 86.991,
+  "name": "selfhost-core",
+  "non_elyld_files": [
+    "/nix/store/0gwwn07428z6q83kf628bbp2sszhg5if-mpfr-4.2.2/lib/libmpfr.so.6.2.2",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/bin/bash",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/accept",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/basename",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/chmod",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/csv",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/cut",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/dirname",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/dsv",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/fdflags",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/finfo",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/fltexpr",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/getconf",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/head",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/id",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/kv",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/ln",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/logname",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/mkdir",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/mkfifo",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/mktemp",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/mypid",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/pathchk",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/print",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/printenv",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/push",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/realpath",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/rm",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/rmdir",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/seq",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/setpgid",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/sleep",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/stat",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/strftime",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/strptime",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/sync",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/tee",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/truefalse",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/tty",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/uname",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/unlink",
+    "/nix/store/0pyz2yqh3dicxn8sgiqgbvp052rxm42h-bash-5.3p20/lib/bash/whoami",
+    "/nix/store/14gml0m5a8bzv4wsdr64arsmbglqpxni-binutils-2.46-lib/lib/bfd-plugins/libdep.so",
+    "/nix/store/14gml0m5a8bzv4wsdr64arsmbglqpxni-binutils-2.46-lib/lib/libbfd-2.46.so",
+    "/nix/store/14gml0m5a8bzv4wsdr64arsmbglqpxni-binutils-2.46-lib/lib/libctf-nobfd.so.0.0.0",
+    "/nix/store/14gml0m5a8bzv4wsdr64arsmbglqpxni-binutils-2.46-lib/lib/libctf.so.0.0.0",
+    "/nix/store/14gml0m5a8bzv4wsdr64arsmbglqpxni-binutils-2.46-lib/lib/libopcodes-2.46.so",
+    "/nix/store/14gml0m5a8bzv4wsdr64arsmbglqpxni-binutils-2.46-lib/lib/libsframe.so.3.0.0",
+    "/nix/store/199max9zwc7d3jw3yjjkyb7j2l46bwj7-expand-response-params/bin/expand-response-params",
+    "/nix/store/27a9j1rnr0mimah3yzbmvgnqi2c26yxa-xz-5.8.4/lib/liblzma.so.5.8.4"
+  ],
+  "non_elyld_files_count": 131,
+  "packages": {
+    "acl-2.4.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "attr-2.6.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "bash-5.3p20": {
+      "elf": 41,
+      "elyld": 0,
+      "non_elyld": 41,
+      "seed": false
+    },
+    "binutils-2.46": {
+      "elf": 17,
+      "elyld": 0,
+      "non_elyld": 17,
+      "seed": false
+    },
+    "binutils-2.46-lib": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "bzip2-1.0.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "coreutils-9.12": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "ed-1.22.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "expand-response-params": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "findutils-4.11.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "gawk-5.4.1": {
+      "elf": 15,
+      "elyld": 0,
+      "non_elyld": 15,
+      "seed": false
+    },
+    "gcc-16.2.0": {
+      "elf": 21,
+      "elyld": 0,
+      "non_elyld": 21,
+      "seed": false
+    },
+    "gmp-6.3.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gmp-with-cxx-6.3.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "gnugrep-3.12": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gnused-4.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gzip-1.15": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "isl-0.20": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmpc-1.4.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "mpfr-4.2.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "patch-2.8.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "pcre2-10.49": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "xz-5.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xz-5.8.4-bin": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "zlib-1.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    }
+  },
+  "schema": "elyos-link-audit/v1",
+  "seed_paths": [
+    "/nix/store/3r57nrabqka34f0rscv7i167sivz3fly-gcc-16.2.0-lib",
+    "/nix/store/5yk9i4x442q0gi3xhjwlkmzq30m8dxmr-xgcc-16.2.0-libgcc",
+    "/nix/store/b595iz5p53fs9lgf9204vrcmis10b2pp-libidn2-2.3.8",
+    "/nix/store/f2i0dpmh1pbk1mbjn4kbp1ddixm946ma-libunistring-1.4.2",
+    "/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79",
+    "/nix/store/i2fnvbk2zf0ja5aqqg18gygfkv001y9m-gcc-16.2.0-libgcc"
+  ],
+  "seed_patterns": [
+    "^bootstrap-tools$",
+    "^bootstrap-stage\\d+-",
+    "^glibc-\\d",
+    "^gcc-\\d+\\.\\d+\\.\\d+-lib$",
+    "^gcc-\\d+\\.\\d+\\.\\d+-libgcc$",
+    "^libgcc-\\d",
+    "^xgcc-\\d",
+    "^rustc-bootstrap-",
+    "^cargo-bootstrap-"
+  ],
+  "store_paths": 212,
+  "totals": {
+    "elf": 1315,
+    "elyld": 876,
+    "non_elyld": 131,
+    "seed_elf": 308
+  }
+}
