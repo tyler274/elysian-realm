@@ -1,0 +1,6 @@
+[[entry]]
+proof = "formal/verus/agent_guardrails_invariants.rs"
+targets = ["crates/elysian-agent-guardrails/src/capability.rs", "crates/elysian-agent-guardrails/src/hitl.rs", "crates/elysian-agent-guardrails/src/kill_switch.rs", "crates/elysian-agent-guardrails/src/untrusted.rs", "crates/elysian-agent-guardrails/src/zfs_tx.rs"]
+symbols = ["CapSet", "TokenLedger", "KillSwitch", "UntrustedText", "ZfsTxMachine"]
+constants = { ALL_CAPABILITY_BITS = 127, HIGH_STAKES_CAP_BITS = 92, MAX_CONSUMED_TOKENS = 64, MAX_UNTRUSTED_BYTES = 65536 }
+binding = "model-bound"
