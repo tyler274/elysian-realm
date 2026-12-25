@@ -19,6 +19,7 @@ members = [
     "crates/elysian-book-render",
     "crates/elysian-book-web-reader",
     "crates/elysian-bpf-oracle",
+    "crates/elysian-cri-runtime",
     "crates/elysian-cuda-ecosystem",
     "crates/elysian-cuda-ml-abi",
     "crates/elysian-cuda-ml-libs",
