@@ -76,3 +76,18 @@ and parses serial output into `elyos-selfhost-ladder/v1` JSON:
 
 CI checks `selfhost-ladder.json` monotonically so the number of passing steps
 can only stay equal or increase.
+
+## 25.4. End-to-End Desktop Showcase Video (`DAB-1214`)
+
+<!-- SHOWCASE_VIDEO_SLOT:68L -->
+This section reserves the book embed for the unmocked QEMU/KVM boot-to-desktop
+showcase capture produced by Wave 68 Track 68L (`scripts/desktop-showcase-video/`
+and `assets/demos/`):
+
+1. **Scene 1 (Boot to desktop):** `PhiLia093` UEFI -> `Elysia` kernel -> ZFS -> SDDM -> Wayland/KDE Plasma.
+2. **Scene 2 (Video playback):** Royalty-free test video clip inside a desktop media player.
+3. **Scene 3 (Audio playback):** Royalty-free music track with non-silent guest WAV capture muxed into the output recording.
+4. **Scene 4 (Live IDE dev loop):** Live Rust edit, compile, and test pass inside the guest desktop.
+
+*Status:* Awaiting final poster, manifest, and H.264 MP4 / WebM release-asset URLs under `assets/demos/` from Track 68L (`DAB-1214`).
+<!-- /SHOWCASE_VIDEO_SLOT:68L -->
