@@ -1,0 +1,11 @@
+# Drop-in proof manifest entry for DAB-1013 and DAB-1012 (elysian-forge-schema).
+
+[[entry]]
+proof = "formal/verus/forge_schema_invariants.rs"
+targets = [
+  "crates/elysian-forge-schema/src/untrusted.rs",
+  "crates/elysian-forge-schema/src/reconcile.rs",
+]
+symbols = ["authorize_control_plane", "decide_reconcile_raw", "next_epoch", "MirrorFence"]
+constants = { MAX_MIRROR_HOPS = 2, ORIGIN_CANONICAL = 0, ORIGIN_MIRROR_BOT = 1, ORIGIN_EXTERNAL_USER = 2, DIR_NO_OP = 0, DIR_CANONICAL_TO_EXTERNAL = 1, DIR_EXTERNAL_TO_CANONICAL = 2, EFFECT_NONE = 0, EFFECT_CANONICAL_ALLOWED = 1, TEXT_CANONICAL_OWNER = 0, TEXT_EXTERNAL_IMPORTED = 1, TEXT_BOT_GENERATED = 2 }
+binding = "model-bound"
