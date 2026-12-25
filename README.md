@@ -45,7 +45,7 @@ for the interactive LiveUSB installer TUI).
 
 ## Companion Book & Papers
 
-- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (17 chapters, Foreword, Preface, Appendix A, Glossary, Citation Index, Colophon)
+- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-26 on `main`, with `ch27`-`ch28` in progress for CUDA-over-Vulkan, ZFS agent sandboxes, and Purple-Team / malicious-hardware notes under `DAB-586`/`DAB-1212`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
 - **Companion arXiv-ready paper drafts (P1–P8)**: [`docs/papers/`](docs/papers/)
 
 ## CLI Overview
@@ -128,6 +128,19 @@ nix run .#elysian-examples-full-stack-e2e -- --results /tmp/w49a-results
 - **`selfhost-fixpoint`** (`nix/packages/selfhost-fixpoint/`): compares stage1 (host-built), stage2 (built offline inside `Elysia`), and stage3 `selfhostCore` digests (with optional `diffoscope` JSON reports). Reports an honest `xfail` naming the blocking ladder step until `nix_build_sandboxed` passes.
 - Companion chapter: [`docs/book/src/ch25-elyos-toolchain-and-selfhosting.md`](docs/book/src/ch25-elyos-toolchain-and-selfhosting.md).
 
+### Recent Wave 53-67 Status & Measured Benchmarks
+
+**Recently merged on `main`:**
+
+- Pure-safe `elysian-bench-suite` regression ratchet (`#205`, `DAB-1037`), M18 E2E deploy oracle (`#204`, `DAB-1061`), live `vulkan-hw` CI (`#203`, `DAB-1133`), PyTorch/Triton/ONNX/first-party GPU conformance (`#194`, `#196`, `#197`, `#201`), `elygit` TAP 13/14 harness (`#200`, `DAB-1054`), declarative `zed-elyos` (`#199`, `DAB-1060`), and Whispersync book reader/renderer (`#193`, `#198`).
+
+**Open Wave 66-68 PRs (in review / not yet merged on `main`):**
+
+- **Self-hosting & ElyLD coverage (`#208`, `DAB-1151`, open):** Live Cyrene KVM ladder **`0/9 -> 1/9`** (`cc_hello` passing, zero `syscall nr=275`); `selfhost-core` ElyLD coverage **`86.991% -> 87.876%`** (`non_elyld`: `131 -> 125`).
+- **CUDA-over-Vulkan 3-ICD perf & ER-1/ER-2 hardening (`#206`, `DAB-1150`, open):** AMD RADV `gemm_512` `6.437 ms -> 2.108 ms` (**`3.05x`**, `hw_gpu_cross_vendor`), `gemm_512` A/B **`2.78x`**; Mesa Lavapipe `gemm_256` A/B `3.974 ms -> 1.668 ms` (**`2.38x`**); `desc_update_skips` **`58/64` (`90.6%`)** on RTX 4090 and AMD RADV; growable descriptor pools + overflow-free GEMM tile math + fail-closed `VUID-00340`/`VUID-00341` buffer-range checks.
+- **Purple-Team `PT-4` parser hardening (`#207`, `DAB-1163`, open):** Delimiter/sanitizer ordering (`CWE-180`), protocol v2/SSH injection checks (`CWE-93`/`CWE-88`), route base smuggling, submodule/bundle checks, and `elygit` index/symref/symlink bounds.
+- **`[M22]` ZFS agent sandboxes (`#209`-`#212`, open):** `elysian-oci-oracle` 8-vector audit harness (`#209`), `elysian-agent-sandbox` (`#210`), `elysian-token-broker` (`#211`), and `elysian-fields` sandbox profiles (`#212`).
+
 ## Migrated Nix Definitions
 
 - `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias)
@@ -147,6 +160,10 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 cargo publish --dry-run
 ```
+
+## Showcase Demo (`DAB-1214`)
+
+Real, unmocked QEMU/KVM end-to-end boot-to-desktop footage (`PhiLia093` UEFI -> `Elysia` kernel -> ZFS -> SDDM/Wayland -> video/music playback -> live IDE edit-compile-test loop) is being captured under Track `68L` (`DAB-1214`). Once published, the poster, manifest, and release-asset video link will live under `assets/demos/`.
 
 ## License
 
