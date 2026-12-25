@@ -248,6 +248,9 @@ pub fn is_valid_profile_id(id: &str) -> bool {
 }
 
 /// Validate a repository slug (`owner/name`, non-empty safe ASCII segments).
+///
+/// Rejects `.`, `..`, leading/trailing dots, consecutive `..`, extra `/`,
+/// backslashes, NUL/control bytes, whitespace, and shell metacharacters.
 pub fn is_valid_repo(repo: &str) -> bool {
     let Some((owner, name)) = repo.split_once('/') else {
         return false;
@@ -256,10 +259,15 @@ pub fn is_valid_repo(repo: &str) -> bool {
         return false;
     }
     let check_seg = |seg: &str| {
-        seg.len() <= 100
-            && seg
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+        let bytes = seg.as_bytes();
+        !bytes.is_empty()
+            && bytes.len() <= 100
+            && bytes[0] != b'.'
+            && bytes[bytes.len() - 1] != b'.'
+            && !seg.contains("..")
+            && bytes
+                .iter()
+                .all(|&b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
     };
     check_seg(owner) && check_seg(name)
 }
@@ -267,7 +275,8 @@ pub fn is_valid_repo(repo: &str) -> bool {
 /// Validate a relative cache path rooted at `expected_prefix`.
 ///
 /// Rejects empty paths, absolute paths, traversal segments (`.` or `..`),
-/// backslashes, control characters, whitespace, and shell metacharacters.
+/// case-insensitive `.zfs` segments, backslashes, control characters,
+/// whitespace, and shell metacharacters.
 pub fn is_safe_rel_cache_path(path: &str, expected_prefix: &str) -> bool {
     let bytes = path.as_bytes();
     if bytes.is_empty() || bytes.len() > 256 || bytes[0] == b'/' || bytes[bytes.len() - 1] == b'/' {
@@ -293,7 +302,7 @@ pub fn is_safe_rel_cache_path(path: &str, expected_prefix: &str) -> bool {
     while i <= bytes.len() {
         if i == bytes.len() || bytes[i] == b'/' {
             let seg = &bytes[seg_start..i];
-            if seg.is_empty() || seg == b"." || seg == b".." {
+            if seg.is_empty() || seg == b"." || seg == b".." || seg.eq_ignore_ascii_case(b".zfs") {
                 return false;
             }
             seg_start = i + 1;
@@ -653,7 +662,28 @@ mod tests {
         assert!(!is_valid_repo("/leading"));
         assert!(!is_valid_repo("trailing/"));
         assert!(!is_valid_repo("a/b/c"));
+        assert!(!is_valid_repo("../.."));
+        assert!(!is_valid_repo("./foo"));
+        assert!(!is_valid_repo("foo/.."));
+        assert!(!is_valid_repo("foo/.hidden"));
+        assert!(!is_valid_repo("foo/bar..baz"));
+        assert!(!is_valid_repo("a\\b"));
+        assert!(!is_valid_repo("a/b\0c"));
+        assert!(!is_valid_repo("a/b;id"));
         assert!(is_valid_repo("tyler274/elysian-realm"));
+        assert!(is_valid_repo("tyler274/repo.v2"));
+        assert!(!is_safe_rel_cache_path(
+            "agents/elysian/cache/.zfs/snapshot",
+            SANDBOX_CACHE_ROOT
+        ));
+        assert!(!is_safe_rel_cache_path(
+            "agents/elysian/cache/.ZFS/x",
+            SANDBOX_CACHE_ROOT
+        ));
+        assert!(!is_safe_rel_cache_path(
+            "agents/elysian/cache/.Zfs",
+            SANDBOX_CACHE_ROOT
+        ));
         assert!(!is_safe_rel_cache_path(
             "/agents/elysian/cache",
             SANDBOX_CACHE_ROOT

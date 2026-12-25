@@ -228,10 +228,22 @@ def is_valid_profile_id(profile_id: str) -> bool:
 
 
 def is_valid_repo(repo: str) -> bool:
+    if "\x00" in repo or "\\" in repo:
+        return False
     parts = repo.split("/")
     if len(parts) != 2:
         return False
-    return bool(REPO_SEG_RE.match(parts[0]) and REPO_SEG_RE.match(parts[1]))
+    for seg in parts:
+        if (
+            not seg
+            or seg in (".", "..")
+            or seg.startswith(".")
+            or seg.endswith(".")
+            or ".." in seg
+            or not REPO_SEG_RE.match(seg)
+        ):
+            return False
+    return True
 
 
 def is_safe_rel_cache_path(path: str, expected_prefix: str = SANDBOX_CACHE_ROOT) -> bool:
@@ -240,7 +252,7 @@ def is_safe_rel_cache_path(path: str, expected_prefix: str = SANDBOX_CACHE_ROOT)
     if path != expected_prefix and not path.startswith(expected_prefix + "/"):
         return False
     for seg in path.split("/"):
-        if not seg or seg in (".", ".."):
+        if not seg or seg in (".", "..") or seg.lower() == ".zfs":
             return False
     for ch in path:
         if ord(ch) <= 0x20 or ord(ch) == 0x7F or ch in UNSAFE_CACHE_CHARS:
@@ -360,16 +372,31 @@ def evaluate_dx_budget(
 
 
 def materialize_cache_dirs(base_root: Path, layout: SandboxCacheLayout) -> List[str]:
-    """Create canonical cache subdirectories inside base_root without escaping it."""
+    """Create canonical cache subdirectories inside base_root without escaping it.
+
+    Walks every relative path segment without following symlinks and rejects any
+    symlink segment or target resolving outside base_root or into `audit/`.
+    """
     validate_cache_layout(layout)
     resolved_root = base_root.resolve()
+    forbidden_audit = (resolved_root / "agents" / "elysian" / "audit").resolve()
     created: List[str] = []
     for rel in layout.as_dict().values():
-        candidate = (resolved_root / rel)
-        resolved_candidate = candidate.resolve()
-        if resolved_candidate != resolved_root and resolved_root not in resolved_candidate.parents:
-            raise ProfileValidationError(f"cache path escapes base root: {rel!r}")
-        resolved_candidate.mkdir(parents=True, exist_ok=True)
+        cur = resolved_root
+        for seg in rel.split("/"):
+            if seg.lower() == ".zfs" or seg in ("", ".", ".."):
+                raise ProfileValidationError(f"unsafe cache path segment: {seg!r}")
+            cur = cur / seg
+            if cur.is_symlink():
+                raise ProfileValidationError(f"symlink segment forbidden in cache path: {rel!r}")
+            if cur.exists() and not cur.is_dir():
+                raise ProfileValidationError(f"non-directory segment in cache path: {rel!r}")
+            resolved_cur = cur.resolve()
+            if resolved_cur != resolved_root and resolved_root not in resolved_cur.parents:
+                raise ProfileValidationError(f"cache path escapes base root: {rel!r}")
+            if resolved_cur == forbidden_audit or forbidden_audit in resolved_cur.parents:
+                raise ProfileValidationError(f"cache path targets protected audit dir: {rel!r}")
+            cur.mkdir(exist_ok=True)
         created.append(rel)
     return created
 
@@ -384,7 +411,7 @@ def run_dx_latency_bench(profile: SandboxProfile, iterations: int = 5) -> Dict[s
     spawn_samples_ms: List[float] = []
     rollback_samples_ms: List[float] = []
 
-    with tempfile.TemporaryDirectory(prefix=f"obn-dx-{profile.id}-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=f"elysian-dx-{profile.id}-") as tmp:
         root = Path(tmp)
         seed_ws = root / "seed"
         seed_ws.mkdir()

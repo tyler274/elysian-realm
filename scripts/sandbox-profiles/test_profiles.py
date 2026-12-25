@@ -72,6 +72,14 @@ class SandboxProfilesTest(unittest.TestCase):
             dataclasses.replace(base, repo="/leading"),
             dataclasses.replace(base, repo="trailing/"),
             dataclasses.replace(base, repo="a/b/c"),
+            dataclasses.replace(base, repo="../.."),
+            dataclasses.replace(base, repo="./foo"),
+            dataclasses.replace(base, repo="foo/.."),
+            dataclasses.replace(base, repo="foo/.hidden"),
+            dataclasses.replace(base, repo="foo/bar..baz"),
+            dataclasses.replace(base, repo="a\\b"),
+            dataclasses.replace(base, repo="a/b\x00c"),
+            dataclasses.replace(base, repo="a/b;id"),
             dataclasses.replace(base, vcpus=0),
             dataclasses.replace(base, memory_mib=128),
             dataclasses.replace(base, components=()),
@@ -79,14 +87,27 @@ class SandboxProfilesTest(unittest.TestCase):
                 base,
                 caches=profiles.SandboxCacheLayout(bevy="agents/elysian/cache/../escape"),
             ),
+            dataclasses.replace(
+                base,
+                caches=profiles.SandboxCacheLayout(shaders="agents/elysian/cache/.zfs/snapshot"),
+            ),
+            dataclasses.replace(
+                base,
+                caches=profiles.SandboxCacheLayout(shaders="agents/elysian/cache/.ZFS/snapshot"),
+            ),
         ):
             with self.assertRaises(profiles.ProfileValidationError):
                 profiles.validate_profile(bad)
 
+        self.assertTrue(profiles.is_valid_repo("tyler274/elysian-realm"))
+        self.assertTrue(profiles.is_valid_repo("tyler274/repo.v2"))
         self.assertFalse(profiles.is_safe_rel_cache_path("/agents/elysian/cache"))
         self.assertFalse(profiles.is_safe_rel_cache_path("agents/elysian/cache_evil"))
         self.assertFalse(profiles.is_safe_rel_cache_path("agents/elysian/cache/a;id"))
         self.assertFalse(profiles.is_safe_rel_cache_path("agents/elysian/cache/./x"))
+        self.assertFalse(profiles.is_safe_rel_cache_path("agents/elysian/cache/.zfs/snapshot"))
+        self.assertFalse(profiles.is_safe_rel_cache_path("agents/elysian/cache/.ZFS/x"))
+        self.assertFalse(profiles.is_safe_rel_cache_path("agents/elysian/cache/.Zfs"))
 
     def test_dx_budget_strict_and_bench_runs(self) -> None:
         self.assertEqual(
@@ -117,6 +138,26 @@ class SandboxProfilesTest(unittest.TestCase):
         self.assertEqual(check["status"], "ok")
         self.assertEqual(check["canonical_profile_count"], 9)
         self.assertIsNotNone(check["rust_source_cross_checked"])
+
+    def test_materialize_cache_dirs_rejects_intra_root_audit_symlink(self) -> None:
+        p = profiles.PROFILE_BY_ID["elysian-fields"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audit_dir = root / "agents" / "elysian" / "audit"
+            audit_dir.mkdir(parents=True)
+            cache_dir = root / "agents" / "elysian" / "cache"
+            cache_dir.mkdir(parents=True)
+            (cache_dir / "bevy").symlink_to(audit_dir)
+            with self.assertRaises(profiles.ProfileValidationError):
+                profiles.materialize_cache_dirs(root, p.caches)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audit_dir = root / "agents" / "elysian" / "audit"
+            audit_dir.mkdir(parents=True)
+            (root / "agents" / "elysian" / "cache").symlink_to(audit_dir)
+            with self.assertRaises(profiles.ProfileValidationError):
+                profiles.materialize_cache_dirs(root, p.caches)
 
     def test_cli_exit_codes(self) -> None:
         self.assertEqual(profiles.main(["--self-check"]), 0)
