@@ -49,3 +49,26 @@ fn loom_lease_drain_before_reap_zero_leak() {
         assert_eq!(g.state(), DatasetState::Reaped);
     });
 }
+
+#[test]
+fn loom_audit_latch_failure_dominates_pass() {
+    use crate::escape_audit::{AtomicAuditLatch, AuditLatchState};
+
+    loom::model(|| {
+        let latch = Arc::new(AtomicAuditLatch::new());
+        let l1 = Arc::clone(&latch);
+        let l2 = Arc::clone(&latch);
+
+        let t_pass = thread::spawn(move || l1.seal_pass());
+        let t_fail = thread::spawn(move || l2.seal_fail());
+
+        let _pass_won = t_pass.join().unwrap();
+        let fail_won = t_fail.join().unwrap();
+        assert!(
+            fail_won,
+            "seal_fail must always dominate Open or SealedPass"
+        );
+        assert_eq!(latch.state(), AuditLatchState::SealedFail);
+        assert!(!latch.seal_pass());
+    });
+}
