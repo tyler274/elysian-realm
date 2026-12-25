@@ -10,7 +10,9 @@ use elysian_book_render::manifest::to_hex_lower;
 
 use crate::WebReaderError;
 use crate::a11y::{AccessibilityConfig, validate_a11y_config, validate_rendered_html_a11y};
-use crate::escape::{escape_html_strict, sanitize_href};
+use crate::escape::{
+    escape_html_strict, has_legacy_verus_slash_zero_str, is_safe_proof_uri, sanitize_href,
+};
 
 /// Canonical URL route prefix shared by `calibre-web` and `DabneyMoeWebsite`.
 pub const WEB_READER_ROUTE_BASE: &str = "/elysian/book";
@@ -189,6 +191,47 @@ pub fn render_seek_response_json(resp: &SeekResponse) -> String {
     }
     out.push('}');
     out
+}
+
+/// Validates a proof-citation tooltip anchor URI (`verus://`, `kani://`,
+/// `loom://`, `lean://`).
+pub fn validate_tooltip_proof_uri(uri: &str) -> Result<(), WebReaderError> {
+    if is_safe_proof_uri(uri) {
+        Ok(())
+    } else {
+        Err(WebReaderError::InvalidProofUri)
+    }
+}
+
+/// Rejects legacy Verus slash-zero notation in tooltip text in favor of
+/// `N verified (0 errors)`.
+pub fn validate_tooltip_verus_text(text: &str) -> Result<(), WebReaderError> {
+    if has_legacy_verus_slash_zero_str(text) {
+        Err(WebReaderError::LegacyVerusNotation)
+    } else {
+        Ok(())
+    }
+}
+
+/// Validates that Whispersync narration segments `(start_ms, end_ms)` are
+/// non-empty, strictly positive in duration, and monotonically non-overlapping.
+pub fn validate_narration_timing_monotonic(segments: &[(u64, u64)]) -> Result<(), WebReaderError> {
+    if segments.is_empty() {
+        return Err(WebReaderError::InvalidNarrationTiming);
+    }
+    let mut prev_end: Option<u64> = None;
+    for &(start_ms, end_ms) in segments {
+        if start_ms >= end_ms {
+            return Err(WebReaderError::InvalidNarrationTiming);
+        }
+        if let Some(pe) = prev_end
+            && start_ms < pe
+        {
+            return Err(WebReaderError::InvalidNarrationTiming);
+        }
+        prev_end = Some(end_ms);
+    }
+    Ok(())
 }
 
 /// Builds the complete interactive Whispersync + proof-tooltip web reader

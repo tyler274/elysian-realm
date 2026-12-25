@@ -92,3 +92,50 @@ fn kani_coverage_bps_bounded_and_monotone() {
         }
     }
 }
+
+#[kani::proof]
+#[kani::unwind(16)]
+fn kani_proof_uri_scheme_and_safety() {
+    let b: u8 = kani::any();
+    let sample = [
+        b'v', b'e', b'r', b'u', b's', b':', b'/', b'/', b'a', b'.', b'r', b's', b,
+    ];
+    let ok = crate::proof_uri::validate_proof_uri_bytes(&sample).is_ok();
+    let bad =
+        b <= 0x20 || b == 0x7F || matches!(b, b'"' | b'\'' | b'<' | b'>' | b'\\' | b'`' | b'?');
+    assert_eq!(ok, !bad);
+    assert!(crate::proof_uri::validate_proof_uri_bytes(b"https://a.rs").is_err());
+    assert!(crate::proof_uri::validate_proof_uri_bytes(b"verus://../a.rs").is_err());
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn kani_legacy_verus_slash_zero_detected() {
+    let d: u8 = kani::any();
+    let tail: u8 = kani::any();
+    let buf = [d, b'/', b'0', tail];
+    let flagged = crate::proof_uri::contains_legacy_verus_slash_zero(&buf);
+    if d.is_ascii_digit() && !tail.is_ascii_digit() {
+        assert!(flagged);
+    } else if !d.is_ascii_digit() {
+        assert!(!flagged);
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(4)]
+fn kani_narration_segments_monotonic_non_overlap() {
+    let s0 = crate::proof_uri::NarrationSegment {
+        start_ms: kani::any(),
+        end_ms: kani::any(),
+    };
+    let s1 = crate::proof_uri::NarrationSegment {
+        start_ms: kani::any(),
+        end_ms: kani::any(),
+    };
+    let ok = crate::proof_uri::validate_narration_segments(&[s0, s1]).is_ok();
+    assert_eq!(
+        ok,
+        s0.start_ms < s0.end_ms && s0.end_ms <= s1.start_ms && s1.start_ms < s1.end_ms
+    );
+}

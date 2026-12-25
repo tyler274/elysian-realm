@@ -17,6 +17,7 @@
 pub mod audit;
 pub mod doi;
 pub mod proof_narration;
+pub mod proof_uri;
 pub mod source_ref;
 
 #[cfg(kani)]
@@ -31,6 +32,11 @@ pub use proof_narration::{
     CANONICAL_CH27_29_CONCEPTS, MAX_COVERAGE_BPS, ProofCitationCoverageReport,
     ProofNarrationConcept, audit_proof_narration_coverage, coverage_bps,
     render_proof_concept_tooltip,
+};
+pub use proof_uri::{
+    MAX_PROOF_SYMBOL_LEN, MAX_PROOF_URI_LEN, NarrationSegment, ProofAnchor, ProofScheme,
+    contains_legacy_verus_slash_zero, parse_proof_scheme_bytes, parse_proof_uri,
+    validate_narration_segments, validate_proof_uri_bytes, validate_verus_report_text,
 };
 pub use source_ref::{
     MAX_PATH_LEN, MAX_REPO_LEN, SHA1_HEX_LEN, SourceRef, escape_tooltip_html,
@@ -84,4 +90,10 @@ pub enum CitationError {
     UnknownPaperId,
     /// Citation lacks both a valid DOI and an explicit pre-DOI waiver/ISBN.
     MissingDoiWithoutWaiver,
+    /// Proof-citation tooltip anchor URI failed scheme, path, or fragment checks.
+    InvalidProofUri,
+    /// Verus summary used forbidden legacy slash-zero notation instead of `N verified (0 errors)`.
+    LegacyVerusNotation,
+    /// Whispersync narration segments violated positive duration or non-overlapping monotonicity.
+    InvalidNarrationTiming,
 }
