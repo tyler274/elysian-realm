@@ -1,0 +1,26 @@
+[package]
+name = "elysian-e2e-deploy-oracle"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe end-to-end checkout, Zed ACP + voice, guardrails, ElyLD/ElyMalloc build, ZFS snapshot/deploy/fault-injection/rollback oracle and JSON report emitter"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-acp-agent = { path = "../elysian-acp-agent" }
+elysian-agent-guardrails = { path = "../elysian-agent-guardrails" }
+elysian-skydive-overlay = { path = "../elysian-skydive-overlay" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"

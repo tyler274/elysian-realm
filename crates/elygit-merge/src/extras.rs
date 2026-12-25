@@ -82,6 +82,11 @@ pub fn format_bundle_v2_header(header: &BundleV2Header) -> Result<String, MergeE
         out.push('-');
         out.push_str(&oid.to_hex_string());
         if !comment.is_empty() {
+            if comment.bytes().any(|b| b == b'\n' || b == b'\r' || b == 0) {
+                return Err(MergeError::InvalidBundle(
+                    "bundle prerequisite comment contains control character".into(),
+                ));
+            }
             out.push(' ');
             out.push_str(comment);
         }
@@ -170,7 +175,8 @@ fn find_scheme_sep(bytes: &[u8]) -> Option<usize> {
     None
 }
 
-/// Validates a submodule URL rejecting `ext::`, `file://`, and embedded credentials.
+/// Validates a submodule URL rejecting `ext::`, `file://`, embedded credentials,
+/// control/whitespace bytes, shell metacharacters, and leading-`'-'` hosts.
 #[must_use]
 pub fn is_safe_submodule_url(url: &str) -> bool {
     let bytes = url.as_bytes();
@@ -181,8 +187,22 @@ pub fn is_safe_submodule_url(url: &str) -> bool {
     {
         return false;
     }
+    let is_bad_byte = |b: u8| -> bool {
+        b <= 0x20
+            || b == 0x7f
+            || matches!(
+                b,
+                b';' | b'|' | b'&' | b'`' | b'$' | b'\\' | b'\'' | b'"' | b'(' | b')' | b'<' | b'>'
+            )
+    };
+    if bytes.iter().any(|&b| is_bad_byte(b)) {
+        return false;
+    }
     if let Some(auth_start) = find_scheme_sep(bytes) {
         let mut i = auth_start;
+        if i < bytes.len() && bytes[i] == b'-' {
+            return false;
+        }
         while i < bytes.len() && bytes[i] != b'/' && bytes[i] != b'?' && bytes[i] != b'#' {
             if bytes[i] == b'@' {
                 return false;
@@ -193,15 +213,22 @@ pub fn is_safe_submodule_url(url: &str) -> bool {
             || has_scheme_ignore_ascii_case(bytes, b"ssh://")
             || has_scheme_ignore_ascii_case(bytes, b"git://");
     }
-    // Allow SCP-style git@host:path only without ASCII control bytes or traversal.
+    // Allow SCP-style git@host:path only without traversal or option-like host.
+    let mut host_start = 0usize;
     let mut has_colon = false;
     let mut i = 0;
     while i < bytes.len() {
         let b = bytes[i];
-        if b < 0x20 || b == 0x7f {
-            return false;
+        if b == b'@' && !has_colon {
+            if i == 0 {
+                return false;
+            }
+            host_start = i + 1;
         }
         if b == b':' {
+            if i == host_start || bytes[host_start] == b'-' {
+                return false;
+            }
             has_colon = true;
         }
         if b == b'.' && i + 1 < bytes.len() && bytes[i + 1] == b'.' {
@@ -209,7 +236,7 @@ pub fn is_safe_submodule_url(url: &str) -> bool {
         }
         i += 1;
     }
-    has_colon
+    has_colon && host_start < bytes.len() && bytes[host_start] != b'-'
 }
 
 /// Parses and validates `.gitmodules` content fail-closed.
@@ -256,7 +283,12 @@ pub fn parse_gitmodules(content: &str) -> Result<Vec<SubmoduleSpec>, MergeError>
             .and_then(|s| s.strip_suffix("\"]"))
         {
             flush(&mut name, &mut path, &mut url, &mut out)?;
-            if rest.is_empty() || rest.contains("..") || rest.contains('/') {
+            if rest.is_empty()
+                || rest.contains("..")
+                || rest.contains('/')
+                || rest.contains('\\')
+                || rest.bytes().any(|b| b < 0x20 || b == 0x7f)
+            {
                 return Err(MergeError::InvalidSubmodule(format!(
                     "unsafe submodule name: {rest}"
                 )));
@@ -455,6 +487,23 @@ mod tests {
         assert!(
             parse_gitmodules("[submodule \"bad\"]\n\tpath = ../escape\n\turl = ext::id\n").is_err()
         );
+        assert!(
+            parse_gitmodules(
+                "[submodule \"bad\\x\"]\n\tpath = ok\n\turl = https://example.org/r.git\n"
+            )
+            .is_err()
+        );
+        assert!(!is_safe_submodule_url("git@-oProxyCommand=true:org/r.git"));
+        assert!(!is_safe_submodule_url("git@host;true:org/r.git"));
+        assert!(!is_safe_submodule_url(
+            "https://example.org/r.git\nmalicious"
+        ));
+        assert!(!is_safe_submodule_url("https://-bad/r.git"));
+        let bad_bundle = BundleV2Header {
+            prerequisites: vec![(target, "base\n0000 refs/heads/evil".into())],
+            refs: vec![(target, "refs/heads/main".into())],
+        };
+        assert!(format_bundle_v2_header(&bad_bundle).is_err());
 
         let ptr = LfsPointer {
             oid: ObjectId::Sha256([0xab; 32]),
