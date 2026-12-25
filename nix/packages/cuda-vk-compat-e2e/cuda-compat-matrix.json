@@ -1,0 +1,734 @@
+{
+  "generated_by": "nix/packages/cuda-vk-compat-e2e/run_compat.py",
+  "schema": "elysian-cuda-vk-compat-matrix/v1",
+  "summary": {
+    "fail": 0,
+    "pass": 8,
+    "total": 140,
+    "xfail": 132
+  },
+  "toolkits": {
+    "11.8": {
+      "shared": {
+        "atomics_histogram": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/atomics_histogram: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/cublas_gemm: error while loading shared libraries: libcublas.so.11: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcublas.so.11",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/cuda_graphs: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/device_props: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/fp16_math: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/nvml_query: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "nvrtc_jit": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/nvrtc_jit: error while loading shared libraries: libnvrtc.so.11.2: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libnvrtc.so.11.2",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/sass_only_fail_closed: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "saxpy": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/saxpy: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/shared_reduce: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/streams_events: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/unified_memory: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/vector_add: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "/tmp/w52x-52f-11-8/bin/shared/warp_shuffle_reduce: error while loading shared libraries: libcudart.so.11.0: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.11.0",
+          "status": "xfail"
+        }
+      },
+      "static": {
+        "atomics_histogram": {
+          "detail": "cudaMalloc failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "/tmp/w52x-52f-11-8/bin/static/cublas_gemm: error while loading shared libraries: libcublas.so.11: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcublas.so.11",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "setup failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "cudaGetDeviceCount failed: 100 (no CUDA-capable device is detected) count=0",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "cudaMalloc failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "nvmlInit_v2 failed: 9 (Driver Not Loaded)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "nvrtc_jit": {
+          "detail": "/tmp/w52x-52f-11-8/bin/static/nvrtc_jit: error while loading shared libraries: libnvrtc.so.11.2: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libnvrtc.so.11.2",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "FAIL_CLOSED_INIT=100 (no CUDA-capable device is detected)",
+          "reason": "exit_20",
+          "status": "xfail"
+        },
+        "saxpy": {
+          "detail": "cudaMalloc failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "cudaMalloc failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "stream/event create failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "cudaGetDevice failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "cudaMalloc(a) failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "cudaMalloc failed: 100 (no CUDA-capable device is detected)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        }
+      }
+    },
+    "12.6": {
+      "shared": {
+        "atomics_histogram": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "cublasSgemm failed: 7",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "pre-existing main 127dd98a bug: SAMPLE_0: got 0.0 != 14.0 (err=1.4000e+01)",
+          "reason": "golden_mismatch",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "/tmp/w52x-52f-12-6/bin/shared/device_props: symbol lookup error: /tmp/w52x-52f-12-6/bin/shared/device_props: undefined symbol: cudaGetDeviceProperties_v2, version libcudart.so.12",
+          "reason": "undefined_symbol:cudaGetDeviceProperties_v2",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "llvmpipe (LLVM 21.1.8, 256 bits) drv=elysian-cuda-vk-12.4",
+          "status": "pass"
+        },
+        "nvrtc_jit": {
+          "detail": "nvrtc log: error: pure-Rust NVRTC frontend supports validated PTX pass-through only (no .entry found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "CUDA_ERROR_NOT_FOUND (500)",
+          "status": "pass"
+        },
+        "saxpy": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "async pipeline failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "/tmp/w52x-52f-12-6/bin/shared/unified_memory: /nix/store/bwgzal9argamvr11capswb8z13wclgf6-elysian-cuda-vk-0.1.0/lib/libcudart.so.12: no version information available (required by /tmp/w52x-52f-12-6/bin/shared/unified_memory)",
+          "reason": "crash:SIGSEGV",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "launch failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        }
+      },
+      "static": {
+        "atomics_histogram": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "setup failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "cudaGetDeviceCount failed: 36 (API call is not supported in the installed CUDA driver) count=0",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "llvmpipe (LLVM 21.1.8, 256 bits) drv=elysian-cuda-vk-12.4",
+          "status": "pass"
+        },
+        "nvrtc_jit": {
+          "detail": "nvrtc log: error: pure-Rust NVRTC frontend supports validated PTX pass-through only (no .entry found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "FAIL_CLOSED_INIT=36 (API call is not supported in the installed CUDA driver)",
+          "reason": "exit_20",
+          "status": "xfail"
+        },
+        "saxpy": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "stream/event create failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "cudaGetDevice failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "cudaMalloc(a) failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        }
+      }
+    },
+    "12.9": {
+      "shared": {
+        "atomics_histogram": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "cublasSgemm failed: 7",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "pre-existing main 127dd98a bug: SAMPLE_0: got 0.0 != 14.0 (err=1.4000e+01)",
+          "reason": "golden_mismatch",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "/tmp/w52x-52f-12-9/bin/shared/device_props: symbol lookup error: /tmp/w52x-52f-12-9/bin/shared/device_props: undefined symbol: cudaGetDeviceProperties_v2, version libcudart.so.12",
+          "reason": "undefined_symbol:cudaGetDeviceProperties_v2",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "llvmpipe (LLVM 21.1.8, 256 bits) drv=elysian-cuda-vk-12.4",
+          "status": "pass"
+        },
+        "nvrtc_jit": {
+          "detail": "nvrtc log: error: pure-Rust NVRTC frontend supports validated PTX pass-through only (no .entry found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "CUDA_ERROR_NOT_FOUND (500)",
+          "status": "pass"
+        },
+        "saxpy": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "async pipeline failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "/tmp/w52x-52f-12-9/bin/shared/unified_memory: /nix/store/bwgzal9argamvr11capswb8z13wclgf6-elysian-cuda-vk-0.1.0/lib/libcudart.so.12: no version information available (required by /tmp/w52x-52f-12-9/bin/shared/unified_memory)",
+          "reason": "crash:SIGSEGV",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "launch failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "launch/sync failed: 500 (named symbol not found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        }
+      },
+      "static": {
+        "atomics_histogram": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "setup failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "cudaGetDeviceCount failed: 36 (API call is not supported in the installed CUDA driver) count=0",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "llvmpipe (LLVM 21.1.8, 256 bits) drv=elysian-cuda-vk-12.4",
+          "status": "pass"
+        },
+        "nvrtc_jit": {
+          "detail": "nvrtc log: error: pure-Rust NVRTC frontend supports validated PTX pass-through only (no .entry found)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "FAIL_CLOSED_INIT=36 (API call is not supported in the installed CUDA driver)",
+          "reason": "exit_20",
+          "status": "xfail"
+        },
+        "saxpy": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "stream/event create failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "cudaGetDevice failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "cudaMalloc(a) failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "cudaMalloc failed: 36 (API call is not supported in the installed CUDA driver)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        }
+      }
+    },
+    "13.0": {
+      "shared": {
+        "atomics_histogram": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/atomics_histogram: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/cublas_gemm: error while loading shared libraries: libcublas.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcublas.so.13",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/cuda_graphs: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/device_props: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/fp16_math: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/nvml_query: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "nvrtc_jit": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/nvrtc_jit: error while loading shared libraries: libnvrtc.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libnvrtc.so.13",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/sass_only_fail_closed: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "saxpy": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/saxpy: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/shared_reduce: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/streams_events: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/unified_memory: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/vector_add: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "/tmp/w52x-52f-13-0/bin/shared/warp_shuffle_reduce: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        }
+      },
+      "static": {
+        "atomics_histogram": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "/tmp/w52x-52f-13-0/bin/static/cublas_gemm: error while loading shared libraries: libcublas.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcublas.so.13",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "setup failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "cudaGetDeviceCount failed: 35 (CUDA driver version is insufficient for CUDA runtime version) count=0",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "llvmpipe (LLVM 21.1.8, 256 bits) drv=elysian-cuda-vk-12.4",
+          "status": "pass"
+        },
+        "nvrtc_jit": {
+          "detail": "/tmp/w52x-52f-13-0/bin/static/nvrtc_jit: error while loading shared libraries: libnvrtc.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libnvrtc.so.13",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "FAIL_CLOSED_INIT=35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "exit_20",
+          "status": "xfail"
+        },
+        "saxpy": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "stream/event create failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "cudaGetDevice failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "cudaMalloc(a) failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        }
+      }
+    },
+    "13.5": {
+      "shared": {
+        "atomics_histogram": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/atomics_histogram: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/cublas_gemm: error while loading shared libraries: libcublas.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcublas.so.13",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/cuda_graphs: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/device_props: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/fp16_math: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/nvml_query: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "nvrtc_jit": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/nvrtc_jit: error while loading shared libraries: libnvrtc.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libnvrtc.so.13",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/sass_only_fail_closed: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "saxpy": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/saxpy: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/shared_reduce: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/streams_events: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/unified_memory: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/vector_add: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "/tmp/w52x-52f-13-5/bin/shared/warp_shuffle_reduce: error while loading shared libraries: libcudart.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcudart.so.13",
+          "status": "xfail"
+        }
+      },
+      "static": {
+        "atomics_histogram": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "cublas_gemm": {
+          "detail": "/tmp/w52x-52f-13-5/bin/static/cublas_gemm: error while loading shared libraries: libcublas.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libcublas.so.13",
+          "status": "xfail"
+        },
+        "cuda_graphs": {
+          "detail": "setup failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "device_props": {
+          "detail": "cudaGetDeviceCount failed: 35 (CUDA driver version is insufficient for CUDA runtime version) count=0",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "fp16_math": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "nvml_query": {
+          "detail": "llvmpipe (LLVM 21.1.8, 256 bits) drv=elysian-cuda-vk-12.4",
+          "status": "pass"
+        },
+        "nvrtc_jit": {
+          "detail": "/tmp/w52x-52f-13-5/bin/static/nvrtc_jit: error while loading shared libraries: libnvrtc.so.13: cannot open shared object file: No such file or directory",
+          "reason": "missing_soname:libnvrtc.so.13",
+          "status": "xfail"
+        },
+        "sass_only_fail_closed": {
+          "detail": "FAIL_CLOSED_INIT=35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "exit_20",
+          "status": "xfail"
+        },
+        "saxpy": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "shared_reduce": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "streams_events": {
+          "detail": "stream/event create failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "unified_memory": {
+          "detail": "cudaGetDevice failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "vector_add": {
+          "detail": "cudaMalloc(a) failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        },
+        "warp_shuffle_reduce": {
+          "detail": "cudaMalloc failed: 35 (CUDA driver version is insufficient for CUDA runtime version)",
+          "reason": "cuda_api_error",
+          "status": "xfail"
+        }
+      }
+    }
+  }
+}

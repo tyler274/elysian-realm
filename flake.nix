@@ -3,6 +3,8 @@
 
   inputs = {
     nixpkgs.url = "git+https://github.com/nixos/nixpkgs.git?ref=nixos-unstable&shallow=1";
+    # Pinned nixos-24.11 snapshot providing CUDA 11.8 (removed from nixpkgs 25.05+).
+    nixpkgs-cuda-legacy.url = "github:NixOS/nixpkgs/50ab793786d9de88ee30ec4e4c24fb4236fc2674";
     lanzaboote = {
       url = "git+https://github.com/nix-community/lanzaboote.git?shallow=1";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -29,6 +31,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-cuda-legacy,
       lanzaboote,
       philia093,
       elyld,
@@ -38,6 +41,10 @@
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs {
+        inherit system;
+        config.allowUnfree = true;
+      };
+      legacyCudaPkgs = import nixpkgs-cuda-legacy {
         inherit system;
         config.allowUnfree = true;
       };
@@ -115,7 +122,9 @@
         src = self;
         cargoLock.lockFile = ./Cargo.lock;
         cargoBuildFlags = [ "-p" "elysian-cuda-vk" ];
-        cargoTestFlags = [ "-p" "elysian-cuda-vk" ];
+        # Integration tests (c_abi_conformance, hw_gpu_cross_vendor) require a live
+        # Vulkan/Lavapipe ICD and run outside the build sandbox in CI.
+        cargoTestFlags = [ "-p" "elysian-cuda-vk" "--lib" ];
         postInstall = ''
           mkdir -p "$out/lib"
           so=""
@@ -255,6 +264,19 @@
       vodka-oracle = pkgs.callPackage ./nix/packages/vodka-oracle { };
       cuda-vk-hw-bench = pkgs.callPackage ./nix/packages/cuda-vk-hw-bench { };
       vk-hw-accel-oracle = pkgs.callPackage ./nix/packages/vk-hw-accel-oracle { };
+      # Wave 52F unmodified nvcc CUDA binary compatibility matrix (DAB-800).
+      cuda-vk-compat-e2e = pkgs.callPackage ./nix/packages/cuda-vk-compat-e2e { };
+      mkCudaCompatCorpus =
+        toolkitLabel: cudaPackages:
+        pkgs.callPackage ./nix/packages/cuda-vk-compat-e2e/mk-corpus.nix {
+          inherit cudaPackages toolkitLabel;
+          arch = "80";
+        };
+      cuda-vk-compat-corpus-11-8 = mkCudaCompatCorpus "11.8" legacyCudaPkgs.cudaPackages_11_8;
+      cuda-vk-compat-corpus-12-6 = mkCudaCompatCorpus "12.6" pkgs.cudaPackages_12_6;
+      cuda-vk-compat-corpus-12-9 = mkCudaCompatCorpus "12.9" pkgs.cudaPackages_12_9;
+      cuda-vk-compat-corpus-13-0 = mkCudaCompatCorpus "13.0" pkgs.cudaPackages_13_0;
+      cuda-vk-compat-corpus-13-5 = mkCudaCompatCorpus "13.5" pkgs.cudaPackages_13_5;
 
       live-usb-zfs-harness = pkgs.writeShellScriptBin "elysian-live-usb-zfs-harness" ''
         export PATH="${
@@ -427,6 +449,12 @@
           vodka-oracle
           cuda-vk-hw-bench
           vk-hw-accel-oracle
+          cuda-vk-compat-e2e
+          cuda-vk-compat-corpus-11-8
+          cuda-vk-compat-corpus-12-6
+          cuda-vk-compat-corpus-12-9
+          cuda-vk-compat-corpus-13-0
+          cuda-vk-compat-corpus-13-5
           elysian-examples-full-stack-e2e
           ;
         elysia-nixos-rootfs = elysia-nixos-guest.elysia-nixos-rootfs;
@@ -482,6 +510,7 @@
         elysian-zfs-rollback = mkApp elysian-zfs-rollback;
         elysian-scratch-hw-torture = mkApp elysian-scratch-hw-torture;
         philia-rebuild-oracle = mkApp philia-rebuild-oracle;
+        cuda-vk-compat-e2e = mkApp cuda-vk-compat-e2e;
         elysian-examples-full-stack-e2e = mkApp elysian-examples-full-stack-e2e;
       };
 
@@ -535,6 +564,7 @@
           vodka-oracle
           cuda-vk-hw-bench
           vk-hw-accel-oracle
+          cuda-vk-compat-e2e
           ;
       };
 
