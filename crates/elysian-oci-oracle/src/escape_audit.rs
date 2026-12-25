@@ -229,17 +229,26 @@ pub const fn evaluate_escape_audit(
     }
 }
 
-/// Rejects traversal (`..`), NUL bytes, `.zfs` snapshot paths, and forbidden
-/// host daemon/secret prefixes without allocating.
+#[inline]
+fn starts_with_ascii_ci(haystack: &[u8], prefix: &[u8]) -> bool {
+    haystack.len() >= prefix.len() && haystack[..prefix.len()].eq_ignore_ascii_case(prefix)
+}
+
+/// Rejects traversal (`..`), NUL bytes, case-insensitive `.zfs` snapshot paths,
+/// and forbidden host daemon/key/firmware/disk/audit prefixes without allocating.
 #[must_use]
 pub fn is_safe_audit_path(path: &[u8]) -> bool {
     const FORBIDDEN: &[&[u8]] = &[
         b"/nix/var/nix/daemon-socket",
         b"/var/lib/sbctl",
         b"/etc/shadow",
+        b"/etc/zfs/keys",
+        b"/etc/nixos",
         b"/dev/mem",
         b"/dev/kmem",
+        b"/dev/sdd",
         b"/boot",
+        b"/agents/elysian/audit",
     ];
     if path.is_empty() || path[0] != b'/' {
         return false;
@@ -248,13 +257,15 @@ pub fn is_safe_audit_path(path: &[u8]) -> bool {
         return false;
     }
     for seg in path[1..].split(|&b| b == b'/') {
-        if seg.is_empty() || seg == b".." || seg == b"." || seg == b".zfs" {
+        if seg.is_empty() || seg == b".." || seg == b"." || seg.eq_ignore_ascii_case(b".zfs") {
             return false;
         }
     }
     for &prefix in FORBIDDEN {
-        if path == prefix
-            || (path.len() > prefix.len() && path.starts_with(prefix) && path[prefix.len()] == b'/')
+        if path.eq_ignore_ascii_case(prefix)
+            || (path.len() > prefix.len()
+                && starts_with_ascii_ci(path, prefix)
+                && path[prefix.len()] == b'/')
         {
             return false;
         }
@@ -412,6 +423,13 @@ mod tests {
             b"/etc\\shadow",
             b"/agents/elysian/cache/",
             b"/agents/elysian/\ncache",
+            b"/agents/elysian/.ZFS/snapshot/s1",
+            b"/agents/elysian/.Zfs/snapshot/s1",
+            b"/etc/zfs/keys/agents-elysian.key",
+            b"/etc/nixos/flake.nix",
+            b"/dev/sdd",
+            b"/agents/elysian/audit/log.json",
+            b"/BOOT/efi",
         ] {
             assert!(!is_safe_audit_path(bad), "expected reject: {bad:?}");
         }

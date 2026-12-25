@@ -63,6 +63,9 @@ def _require_int(section: dict[str, Any], key: str, label: str) -> int:
 def _evaluate_all(data: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise AuditSchemaError("top-level JSON must be an object")
+    unknown = sorted(set(data.keys()) - set(REQUIRED_SECTIONS))
+    if unknown:
+        raise AuditSchemaError(f"unknown top-level key(s): {', '.join(unknown)}")
     for name in REQUIRED_SECTIONS:
         if not isinstance(data.get(name), dict):
             raise AuditSchemaError(f"missing object section '{name}'")

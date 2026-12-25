@@ -96,6 +96,11 @@ class TestSandboxEscapeAudit(unittest.TestCase):
         with self.assertRaises(audit.AuditSchemaError):
             audit.evaluate_config(bad)
 
+        extra = _hardened_fixture()
+        extra["unknown_bypass"] = True
+        with self.assertRaises(audit.AuditSchemaError):
+            audit.evaluate_config(extra)
+
         with tempfile.TemporaryDirectory() as tmp:
             ok_path = Path(tmp) / "ok.json"
             gap_path = Path(tmp) / "gap.json"
