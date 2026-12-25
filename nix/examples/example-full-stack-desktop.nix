@@ -105,12 +105,17 @@ in
   # ElyMalloc as system-wide allocator (`environment.memoryAllocator.provider = "elymalloc"`).
   environment.memoryAllocator.provider = "elymalloc";
 
-  # Include ElyLD-linked probe binary and PhiLia093 CLI tooling.
+  # Include ElyLD-linked probe binary, PhiLia093 CLI tooling, and native
+  # showcase desktop applications (DAB-1214 / DAB-1243) so captures require
+  # zero overlayfs mounts.
   environment.systemPackages = [
     # ElyLD-linked self-hosting toolchain; wins on PATH over default tools.
     (lib.hiPrio pkgs.selfhostCore)
     elysiaGuest.elysia-elyld-probe
     inputs.philia093.packages.${system}.philia093-nixos-tool
+    pkgs.mpv
+    pkgs.kdePackages.elisa
+    pkgs.zed-editor
     pkgs.sbctl
     pkgs.efibootmgr
   ];
