@@ -1,0 +1,25 @@
+[[entry]]
+proof = "formal/verus/w71b_elevation_installer_invariants.rs"
+targets = [
+    "crates/elysian-recovery-ctl/src/elevation.rs",
+    "crates/elysian-install-gui/src/headless.rs",
+]
+symbols = [
+    "ElevationScope",
+    "ElevationError",
+    "ElevationRequest",
+    "ElevationToken",
+    "ElevationBroker",
+    "pure_check_token_policy",
+    "LiveUsbStage",
+    "DeviceProbe",
+    "PartitionSpec",
+    "HeadlessError",
+    "HeadlessInstaller",
+    "validate_device_probe",
+    "ranges_overlap",
+    "validate_partition_layout",
+    "parse_voice_dictation",
+]
+constants = { AMBIENT_ROOT_UID = 0, MIN_ELEVATION_TTL_SECS = 1, MAX_ELEVATION_TTL_SECS = 300, MAX_NONCE_SLOTS = 16, MAX_SCOPE_TARGET_LEN = 128, CAPACITY_POISON_32 = 4294967295, CAPACITY_POISON_64 = 18446744073709551615, MIN_INSTALL_DISK_BYTES = 17179869184, SECTOR_ALIGN_BYTES = 4096, MAX_PARTITIONS = 8 }
+binding = "model-bound"
