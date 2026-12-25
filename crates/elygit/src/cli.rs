@@ -609,8 +609,14 @@ fn cmd_add(args: &[String], cwd: &Path) -> Result<(), CliError> {
     for rel in to_add {
         validate_repo_path(&rel)?;
         let full_path = root.join(String::from_utf8_lossy(&rel).as_ref());
-        let data = fs::read(&full_path)?;
         let mode = file_mode(&full_path)?;
+        // Store symlink target bytes directly instead of dereferencing links
+        // that may escape the repository root.
+        let data = if mode == EntryMode::Symlink {
+            read_symlink_bytes(&full_path)?
+        } else {
+            fs::read(&full_path)?
+        };
         let oid = repo.write_object(ObjectKind::Blob, &data)?;
         index_map.insert(
             rel.clone(),
@@ -625,6 +631,20 @@ fn cmd_add(args: &[String], cwd: &Path) -> Result<(), CliError> {
     }
 
     repo.write_index(index_map.into_values().collect())
+}
+
+#[cfg(unix)]
+fn read_symlink_bytes(path: &Path) -> Result<Vec<u8>, CliError> {
+    use std::os::unix::ffi::OsStrExt;
+    Ok(fs::read_link(path)?.as_os_str().as_bytes().to_vec())
+}
+
+#[cfg(not(unix))]
+fn read_symlink_bytes(path: &Path) -> Result<Vec<u8>, CliError> {
+    Ok(fs::read_link(path)?
+        .to_string_lossy()
+        .into_owned()
+        .into_bytes())
 }
 
 #[cfg(unix)]
