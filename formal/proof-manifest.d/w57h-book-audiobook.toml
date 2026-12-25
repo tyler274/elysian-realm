@@ -1,0 +1,13 @@
+# Drop-in proof manifest entry for DAB-1026 / DAB-1023 (elysian-book-audiobook).
+
+[[entry]]
+proof = "formal/verus/book_audiobook_invariants.rs"
+targets = [
+  "crates/elysian-book-audiobook/src/pronunciation.rs",
+  "crates/elysian-book-audiobook/src/stardict.rs",
+  "crates/elysian-book-audiobook/src/epub.rs",
+  "crates/elysian-book-audiobook/src/registry.rs",
+]
+symbols = ["validate_pronunciation_token", "stardict_range_in_bounds", "is_narration_item_clean", "PublicationRegistry"]
+constants = { MAX_PRONUNCIATION_CHARS = 64, MAX_STARDICT_DICT_BYTES = 67108864, MIN_PRONUNCIATION_CHARS = 1 }
+binding = "model-bound"

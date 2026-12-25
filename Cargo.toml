@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     ".",
     "crates/elysian-ai-copilot",
+    "crates/elysian-book-audiobook",
     "crates/elysian-book-citations",
     "crates/elysian-cuda-p2p-oracle",
     "crates/elysian-cuda-vk",
