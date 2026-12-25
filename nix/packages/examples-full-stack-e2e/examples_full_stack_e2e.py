@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import struct
 import subprocess
@@ -31,7 +32,11 @@ for _p in (SOAK_DIR, HID_DIR):
 
 import live_bringup as lb  # noqa: E402
 from elysian_cyrene_vm_e2e_soak import SafetyError, validate_ephemeral_path  # noqa: E402
-from hid_app_e2e import build_display_args  # noqa: E402
+from hid_app_e2e import (  # noqa: E402
+    build_display_args,
+    user_app_launch_script,
+    wayland_socket_script,
+)
 from qmp_helper import QmpClient  # noqa: E402
 
 SCHEMA = "elysian-examples-full-stack-e2e/v1"
@@ -47,6 +52,16 @@ FULL_CHECKS: tuple[str, ...] = (
     "zfs-root",
     "elysia-kernel-boot",
 )
+APP_CHECKS: tuple[str, ...] = (
+    "app-konsole",
+    "app-dolphin",
+    "app-kate",
+    "app-systemsettings",
+    "app-kinfocenter",
+    "no-coredumps",
+    "journal-no-crash",
+)
+CRASH_RE = re.compile(r"segfault|SIGSEGV|SIGABRT|core dumped|\babort(ed)?\b|general protection", re.IGNORECASE)
 FAST_CHECKS: tuple[str, ...] = (
     "philia093-menu",
     "secureboot-on",
@@ -133,6 +148,117 @@ def parse_elysia_boot_serial(serial_text: str) -> tuple[bool, list[str]]:
     if "ELYSIA_EXIT=0" not in serial_text:
         issues.append("missing ELYSIA_EXIT=0 marker on serial")
     return (len(issues) == 0), issues
+
+
+def parse_coredumpctl(output: str) -> tuple[bool, str]:
+    """`coredumpctl list` must report no coredumps."""
+    text = output.strip()
+    if not text or "No coredumps found" in text:
+        return True, "no coredumps"
+    rows = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("TIME")]
+    return False, f"{len(rows)} coredump row(s): {rows[0][:160] if rows else text[:160]}"
+
+
+def parse_journal_crashes(output: str) -> tuple[bool, list[str]]:
+    """Return crash-like lines (segfault/abort/SIGSEGV) from `journalctl -b -p err`."""
+    hits = [ln.strip() for ln in output.splitlines() if CRASH_RE.search(ln)]
+    return (not hits), hits[:10]
+
+
+def parse_app_elymalloc_maps(output: str, app: str) -> tuple[bool, str]:
+    """Parse `PID=<num>\\n<count>` from `con.run_cmd`, ignoring PTY echo `PID=$pid`."""
+    m = re.search(r"(?m)^\r*PID=(\d+|none)\s*[\r\n]+(\d+)?", output)
+    if not m or m.group(1) == "none":
+        return False, f"{app} not running"
+    count = int(m.group(2) or 0)
+    return count > 0, f"pid={m.group(1)} elymalloc_maps={count}"
+
+
+def _app_elymalloc_mapped(con: "lb.QemuConsole", user: str, app: str) -> tuple[bool, str]:
+    out = con.run_cmd(
+        f"pid=$(pgrep -u {user} -f '{app}' | tail -n1 || true); "
+        f"if [ -n \"$pid\" ]; then echo PID=$pid; grep -ciE 'mimalloc|elymalloc' /proc/$pid/maps || true; else echo PID=none; fi",
+        timeout_s=30.0,
+        label=f"maps-{app}",
+    )
+    return parse_app_elymalloc_maps(out, app)
+
+
+def run_app_exercise(
+    con: "lb.QemuConsole", qmp_sock: Path, results_dir: Path, checks: dict[str, dict[str, Any]], user: str = "elysian"
+) -> None:
+    """Exercise Konsole, Dolphin, Kate, System Settings, and Info Center via USB HID."""
+    wsock_out = con.run_cmd(wayland_socket_script(user), timeout_s=180.0, label="apps-wsock")
+    m = re.search(r"WSOCK=(wayland-\d+)", wsock_out)
+    wsock = m.group(1) if m else "wayland-1"
+
+    # Konsole: HID-typed command writes a token to a file.
+    token = f"ELYOS_APP_{secrets.token_hex(4)}"
+    con.run_cmd(f"rm -f /tmp/elyos_konsole.txt\n{user_app_launch_script(user, wsock, 'elyos-app-konsole', 'konsole')}", timeout_s=60.0, label="app-konsole-launch")
+    with QmpClient(str(qmp_sock), timeout_sec=15.0) as qmp:
+        qmp.type_text(f"echo {token} > /tmp/elyos_konsole.txt", press_enter=True, hold_time_ms=20, delay_ms=20)
+    time.sleep(1.5)
+    lb.capture_screenshot(qmp_sock, results_dir, "app-konsole")
+    typed = token in con.run_cmd("cat /tmp/elyos_konsole.txt 2>/dev/null || true", timeout_s=20.0, label="app-konsole-verify")
+    em_ok, em = _app_elymalloc_mapped(con, user, "konsole")
+    _record(checks, "app-konsole", typed and em_ok, f"hid_typed={typed} {em}")
+
+    # Dolphin: HID Ctrl+Shift+N creates a folder.
+    box = f"/home/{user}/elyos-dolphin-box"
+    con.run_cmd(
+        f"rm -rf {box}; mkdir -p {box}; chown {user}:users {box}\n"
+        + user_app_launch_script(user, wsock, "elyos-app-dolphin", "dolphin", box, settle_s=6),
+        timeout_s=60.0,
+        label="app-dolphin-launch",
+    )
+    with QmpClient(str(qmp_sock), timeout_sec=15.0) as qmp:
+        qmp.click("left", x=640, y=260, width=1280, height=800, hold_time_ms=50)
+        time.sleep(0.3)
+        qmp.key_combo(["ctrl", "shift", "n"], hold_time_ms=50)
+        time.sleep(0.8)
+        qmp.type_text("elyosfolder", press_enter=True, hold_time_ms=25, delay_ms=25)
+    time.sleep(1.5)
+    lb.capture_screenshot(qmp_sock, results_dir, "app-dolphin")
+    created = "elyosfolder" in con.run_cmd(f"ls -A {box} || true", timeout_s=20.0, label="app-dolphin-verify")
+    em_ok, em = _app_elymalloc_mapped(con, user, "dolphin")
+    _record(checks, "app-dolphin", created and em_ok, f"folder_created={created} {em}")
+
+    # Kate: HID-typed text saved with Ctrl+S.
+    note = f"/home/{user}/elyos-kate-note.txt"
+    text = f"ElyOS Kate {secrets.token_hex(4)}"
+    con.run_cmd(
+        f"rm -f {note}; touch {note}; chown {user}:users {note}\n"
+        + user_app_launch_script(user, wsock, "elyos-app-kate", "kate", note, settle_s=7),
+        timeout_s=60.0,
+        label="app-kate-launch",
+    )
+    with QmpClient(str(qmp_sock), timeout_sec=15.0) as qmp:
+        qmp.click("left", x=640, y=420, width=1280, height=800, hold_time_ms=50)
+        time.sleep(0.3)
+        qmp.type_text(text, press_enter=True, hold_time_ms=25, delay_ms=25)
+        time.sleep(0.4)
+        qmp.key_combo(["ctrl", "s"], hold_time_ms=50)
+    time.sleep(1.5)
+    lb.capture_screenshot(qmp_sock, results_dir, "app-kate")
+    saved = text in con.run_cmd(f"cat {note} 2>/dev/null || true", timeout_s=20.0, label="app-kate-verify")
+    em_ok, em = _app_elymalloc_mapped(con, user, "kate")
+    _record(checks, "app-kate", saved and em_ok, f"saved={saved} {em}")
+
+    # System Settings and Info Center: launch, render, stay alive.
+    for app, check in (("systemsettings", "app-systemsettings"), ("kinfocenter", "app-kinfocenter")):
+        con.run_cmd(user_app_launch_script(user, wsock, f"elyos-app-{app}", app, settle_s=9), timeout_s=60.0, label=f"{check}-launch")
+        lb.capture_screenshot(qmp_sock, results_dir, check)
+        em_ok, em = _app_elymalloc_mapped(con, user, app)
+        _record(checks, check, em_ok, f"alive {em}" if em_ok else em)
+
+    cd_ok, cd_detail = parse_coredumpctl(
+        con.run_cmd("coredumpctl list --no-pager 2>&1 || true", timeout_s=30.0, label="coredumpctl")
+    )
+    _record(checks, "no-coredumps", cd_ok, cd_detail)
+    jr_ok, jr_hits = parse_journal_crashes(
+        con.run_cmd("journalctl -b -p err --no-pager -o cat 2>&1 | tail -n 400 || true", timeout_s=60.0, label="journal-err")
+    )
+    _record(checks, "journal-no-crash", jr_ok, "no segfault/abort lines" if jr_ok else "; ".join(jr_hits))
 
 
 def generate_ephemeral_pki(pki_dir: Path) -> tuple[str, Path, Path, Path]:
@@ -728,6 +854,9 @@ def run_e2e(args: argparse.Namespace) -> dict[str, Any]:
                 em_ok = ("plasmashell" in em_mapped) and (len(em_mapped) >= 2)
                 em_detail = f"mapped in: {','.join(em_mapped)}" if em_mapped else "no ElyMalloc mappings found"
                 _record(checks, "elymalloc-active", em_ok, em_detail)
+
+                # App-exercise phase (DAB-781): reuse hid-app-e2e launch helpers.
+                run_app_exercise(con1, qmp1, results_dir, checks)
         finally:
             con1.poweroff_and_wait(timeout_s=10.0)
             if con1.proc is not None and con1.proc.poll() is None:

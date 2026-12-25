@@ -1,0 +1,58 @@
+{
+  "passed_steps": [],
+  "schema": "elyos-selfhost-ladder/v1",
+  "steps": {
+    "build_elyld": {
+      "detail": "",
+      "status": "not_run",
+      "trace_hints": []
+    },
+    "build_elymalloc": {
+      "detail": "",
+      "status": "not_run",
+      "trace_hints": []
+    },
+    "build_elysia_kernel": {
+      "detail": "",
+      "status": "not_run",
+      "trace_hints": []
+    },
+    "cargo_offline": {
+      "detail": "",
+      "status": "not_run",
+      "trace_hints": []
+    },
+    "cc_hello": {
+      "detail": "rc=139",
+      "status": "fail",
+      "trace_hints": [
+        "[   29.812972] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7"
+      ]
+    },
+    "make_small": {
+      "detail": "rc=2",
+      "status": "fail",
+      "trace_hints": [
+        "[   69.418211] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7",
+        "[   73.623808] arch::x86_64::exceptions::syscall: Unhandled x86_64 syscall nr=275 at RIP=0x77ffff5e9df7"
+      ]
+    },
+    "nix_build_sandboxed": {
+      "detail": "",
+      "status": "not_run",
+      "trace_hints": []
+    },
+    "nix_build_unsandboxed": {
+      "detail": "",
+      "status": "not_run",
+      "trace_hints": []
+    },
+    "nix_store_version": {
+      "detail": "",
+      "status": "not_run",
+      "trace_hints": []
+    }
+  },
+  "steps_passed": 0,
+  "steps_total": 9
+}

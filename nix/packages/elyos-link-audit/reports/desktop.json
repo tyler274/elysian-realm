@@ -1,0 +1,5997 @@
+{
+  "drv_path": "/nix/store/vy2r1w3mar1lw74jc07sp2pzf8rjklbp-nixos-system-elysian-full-stack-27.05.20261216.23bf328.drv",
+  "elyld_coverage_percent": 9.326,
+  "name": "desktop",
+  "non_elyld_files": [
+    "/nix/store/01jwh08qcqffl7ankgzzq819wbc8r9j2-knewstuff-5.116.0/lib/libKF5NewStuff.so.5.116.0",
+    "/nix/store/01jwh08qcqffl7ankgzzq819wbc8r9j2-knewstuff-5.116.0/lib/libKF5NewStuffCore.so.5.116.0",
+    "/nix/store/01jwh08qcqffl7ankgzzq819wbc8r9j2-knewstuff-5.116.0/lib/libKF5NewStuffWidgets.so.5.116.0",
+    "/nix/store/01vccfgbq40i11x1s54190yxdi5fjkqi-kdnssd-5.116.0/lib/libKF5DNSSD.so.5.116.0",
+    "/nix/store/02931kdgncw7w84bzfih9jcwhvgyy3as-syndication-5.116.0/lib/libKF5Syndication.so.5.116.0",
+    "/nix/store/02d623pf88yiyh88dk382cfyc1pbcg09-libmnl-1.0.5/lib/libmnl.so.0.2.0",
+    "/nix/store/046iyw9pflfnahlryx9mmrvpygxcm2b0-kiconthemes-6.33.0/bin/.kiconfinder6-wrapped",
+    "/nix/store/046iyw9pflfnahlryx9mmrvpygxcm2b0-kiconthemes-6.33.0/bin/kiconfinder6",
+    "/nix/store/046iyw9pflfnahlryx9mmrvpygxcm2b0-kiconthemes-6.33.0/lib/libKF6IconThemes.so.6.33.0",
+    "/nix/store/046iyw9pflfnahlryx9mmrvpygxcm2b0-kiconthemes-6.33.0/lib/libKF6IconWidgets.so.6.33.0",
+    "/nix/store/046iyw9pflfnahlryx9mmrvpygxcm2b0-kiconthemes-6.33.0/lib/qt-6/plugins/kiconthemes6/iconengines/KIconEnginePlugin.so",
+    "/nix/store/046iyw9pflfnahlryx9mmrvpygxcm2b0-kiconthemes-6.33.0/lib/qt-6/qml/org/kde/iconthemes/libiconthemesplugin.so",
+    "/nix/store/04gsl6wzh1q7yr5vza4mc5hl8l98nfhv-ostree-2026.2/bin/ostree",
+    "/nix/store/04gsl6wzh1q7yr5vza4mc5hl8l98nfhv-ostree-2026.2/bin/rofiles-fuse",
+    "/nix/store/04gsl6wzh1q7yr5vza4mc5hl8l98nfhv-ostree-2026.2/lib/libostree-1.so.1.0.0",
+    "/nix/store/04gsl6wzh1q7yr5vza4mc5hl8l98nfhv-ostree-2026.2/lib/ostree/ostree-prepare-root",
+    "/nix/store/04gsl6wzh1q7yr5vza4mc5hl8l98nfhv-ostree-2026.2/lib/ostree/ostree-remount",
+    "/nix/store/04gsl6wzh1q7yr5vza4mc5hl8l98nfhv-ostree-2026.2/lib/systemd/system-generators/ostree-system-generator",
+    "/nix/store/068r0svc1kvvn4rybpbymzynpydy9xjs-syntax-highlighting-5.116.0/lib/libKF5SyntaxHighlighting.so.5.116.0",
+    "/nix/store/06cyr6qdhrfsjcl2wcgn8q2yg9l4hxph-nfs-utils-3.2.1-lib/lib/libnfsidmap.so.1.0.0",
+    "/nix/store/06cyr6qdhrfsjcl2wcgn8q2yg9l4hxph-nfs-utils-3.2.1-lib/lib/libnfsidmap/nsswitch.so",
+    "/nix/store/06cyr6qdhrfsjcl2wcgn8q2yg9l4hxph-nfs-utils-3.2.1-lib/lib/libnfsidmap/regex.so",
+    "/nix/store/06cyr6qdhrfsjcl2wcgn8q2yg9l4hxph-nfs-utils-3.2.1-lib/lib/libnfsidmap/static.so",
+    "/nix/store/06cyr6qdhrfsjcl2wcgn8q2yg9l4hxph-nfs-utils-3.2.1-lib/lib/libnfsidmap/umich_ldap.so",
+    "/nix/store/06cyr6qdhrfsjcl2wcgn8q2yg9l4hxph-nfs-utils-3.2.1-lib/libexec/nfsrahead",
+    "/nix/store/06dflb9x8klj8fkshq6fampbav2awdqd-kquickcharts-6.33.0/lib/libQuickCharts.so.6.33.0",
+    "/nix/store/06dflb9x8klj8fkshq6fampbav2awdqd-kquickcharts-6.33.0/lib/libQuickChartsControls.so.6.33.0",
+    "/nix/store/06dflb9x8klj8fkshq6fampbav2awdqd-kquickcharts-6.33.0/lib/qt-6/qml/org/kde/quickcharts/controls/libQuickChartsControlsplugin.so",
+    "/nix/store/06dflb9x8klj8fkshq6fampbav2awdqd-kquickcharts-6.33.0/lib/qt-6/qml/org/kde/quickcharts/libQuickChartsplugin.so",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/bin/.union-ruleinspector-wrapped",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/bin/.union-styletool-wrapped",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/bin/union-ruleinspector",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/bin/union-styletool",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/libUnion.so.6.8.4",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/libUnionQuickImpl.so.6.8.4",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/libUnionQuickStyle.so.6.8.4",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/qt-6/plugins/kf6/kirigami/platform/org.kde.union.so",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/qt-6/plugins/styles/UnionWidgetsStyle.so",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/qt-6/plugins/union/union-colorprovider-kcolorscheme.so",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/qt-6/plugins/union/union-input-css.so",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/qt-6/plugins/union/union-platform-plasma.so",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/qt-6/qml/org/kde/union/impl/libUnionQuickImplplugin.so",
+    "/nix/store/06p2hchjp9lgbr18g7nq9d279l3srdak-union-6.8.4/lib/qt-6/qml/org/kde/union/libUnionQuickStyleplugin.so",
+    "/nix/store/07l1lqz0289h8kan8vcy1bs7xb1fj4lr-kio-extras-26.12.0/lib/libkioarchive6.so.6.0.0",
+    "/nix/store/07l1lqz0289h8kan8vcy1bs7xb1fj4lr-kio-extras-26.12.0/lib/qt-6/plugins/kcm_trash.so",
+    "/nix/store/07l1lqz0289h8kan8vcy1bs7xb1fj4lr-kio-extras-26.12.0/lib/qt-6/plugins/kf6/kded/filenamesearchmodule.so",
+    "/nix/store/07l1lqz0289h8kan8vcy1bs7xb1fj4lr-kio-extras-26.12.0/lib/qt-6/plugins/kf6/kded/smbwatcher.so",
+    "/nix/store/07l1lqz0289h8kan8vcy1bs7xb1fj4lr-kio-extras-26.12.0/lib/qt-6/plugins/kf6/kded/wpad_detector.so",
+    "/nix/store/07l1lqz0289h8kan8vcy1bs7xb1fj4lr-kio-extras-26.12.0/lib/qt-6/plugins/kf6/kfileitemaction/forgetfileitemaction.so",
+    "/nix/store/07l1lqz0289h8kan8vcy1bs7xb1fj4lr-kio-extras-26.12.0/lib/qt-6/plugins/kf6/kfileitemaction/kactivitymanagerd_fileitem_linking_plugin.so"
+  ],
+  "non_elyld_files_count": 8527,
+  "packages": {
+    "abseil-cpp-20260817.0": {
+      "elf": 94,
+      "elyld": 0,
+      "non_elyld": 94,
+      "seed": false
+    },
+    "accounts-qt-1.17": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "accountsservice-26.27.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "acl-2.4.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "acl-2.4.0-bin": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "aha-0.5.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "akonadi-26.12.0": {
+      "elf": 35,
+      "elyld": 0,
+      "non_elyld": 35,
+      "seed": false
+    },
+    "akonadi-calendar-26.12.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "akonadi-contacts-26.12.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "akonadi-import-wizard-26.12.0": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "akonadi-mime-26.12.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "akonadi-search-26.12.0": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "akonadiconsole-26.12.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "akregator-26.12.0": {
+      "elf": 18,
+      "elyld": 0,
+      "non_elyld": 18,
+      "seed": false
+    },
+    "alsa-lib-1.2.16.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "alsa-plugins-1.2.12": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "alsa-utils-1.2.16": {
+      "elf": 22,
+      "elyld": 0,
+      "non_elyld": 22,
+      "seed": false
+    },
+    "appstream-1.2.3": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "appstream-qt-1.2.3": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "ark-26.12.0": {
+      "elf": 15,
+      "elyld": 0,
+      "non_elyld": 15,
+      "seed": false
+    },
+    "aspell-0.60.8.3": {
+      "elf": 12,
+      "elyld": 0,
+      "non_elyld": 12,
+      "seed": false
+    },
+    "at-spi2-core-2.62.1": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "attica-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "attica-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "attr-2.6.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "attr-2.6.0-bin": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "audit-4.2.1-lib": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "aurorae-6.8.4": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "avahi-0.8": {
+      "elf": 13,
+      "elyld": 0,
+      "non_elyld": 13,
+      "seed": false
+    },
+    "baloo-6.33.0": {
+      "elf": 20,
+      "elyld": 0,
+      "non_elyld": 20,
+      "seed": false
+    },
+    "baloo-widgets-26.12.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "bash-5.3p20": {
+      "elf": 41,
+      "elyld": 0,
+      "non_elyld": 41,
+      "seed": false
+    },
+    "bash-interactive-5.3p20": {
+      "elf": 41,
+      "elyld": 0,
+      "non_elyld": 41,
+      "seed": false
+    },
+    "bcache-tools-1.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "bind-9.20.31-host": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "bind-9.20.31-lib": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "binutils-2.46": {
+      "elf": 17,
+      "elyld": 0,
+      "non_elyld": 17,
+      "seed": false
+    },
+    "binutils-2.46-lib": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "bison-3.8.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "bluez-5.87": {
+      "elf": 62,
+      "elyld": 0,
+      "non_elyld": 62,
+      "seed": false
+    },
+    "boost-1.91.0": {
+      "elf": 42,
+      "elyld": 0,
+      "non_elyld": 42,
+      "seed": false
+    },
+    "breeze-6.8.4": {
+      "elf": 8,
+      "elyld": 0,
+      "non_elyld": 8,
+      "seed": false
+    },
+    "breeze-6.8.4-qt5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "breeze-icons-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "brltty-6.9.1": {
+      "elf": 69,
+      "elyld": 0,
+      "non_elyld": 69,
+      "seed": false
+    },
+    "btrfs-progs-7.3": {
+      "elf": 8,
+      "elyld": 0,
+      "non_elyld": 8,
+      "seed": false
+    },
+    "bubblewrap-0.13.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "bzip2-1.0.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "bzip2-1.0.8-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "c-dvar-1.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "c-ini-1.1.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "c-rbtree-3.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "c-shquote-1.1.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "c-utf8-1.1.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "cairo-1.18.6": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "calendarsupport-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "cargo-nightly-2026-12-15": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "cdparanoia-iii-10.2": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "cfitsio-4.7.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "cgif-0.5.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "chromaprint-1.6.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "cjson-1.7.19": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "clinfo-3.1.26.09.26": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "clippy-preview-nightly-2026-12-15": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "coreutils-9.12": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "coreutils-full-9.12": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "cpio-2.15": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "cracklib-2.10.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "cryptsetup-2.8.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "cups-2.4.20": {
+      "elf": 53,
+      "elyld": 0,
+      "non_elyld": 53,
+      "seed": false
+    },
+    "cups-2.4.20-lib": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "curl-8.23.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "curl-8.23.0-bin": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "cxx-rust-cssparser-1.1.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "dav1d-1.5.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "db-4.8.30": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "db-5.3.28": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "dbus-1.16.4": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "dbus-1.16.4-lib": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "dbus-broker-37": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "dconf-51.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "dconf-51.0-lib": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "ddcutil-3.0.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "desktop-file-utils-0.28": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "dhcpcd-10.5.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "discount-3.0.2.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "discover-6.8.4": {
+      "elf": 12,
+      "elyld": 0,
+      "non_elyld": 12,
+      "seed": false
+    },
+    "djvulibre-3.5.30-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "dmidecode-3.7": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "dnsmasq-2.93": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "dolphin-26.12.0": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "dolphin-plugins-26.12.0": {
+      "elf": 8,
+      "elyld": 0,
+      "non_elyld": 8,
+      "seed": false
+    },
+    "dosfstools-4.2": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "dotconf-1.4.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "double-conversion-3.4.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "dragon-media-backend-0.90.1": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "drkonqi-6.8.4": {
+      "elf": 16,
+      "elyld": 0,
+      "non_elyld": 16,
+      "seed": false
+    },
+    "duktape-2.7.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "e2fsprogs-1.47.4": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "e2fsprogs-1.47.4-bin": {
+      "elf": 17,
+      "elyld": 0,
+      "non_elyld": 17,
+      "seed": false
+    },
+    "ebook-tools-0.2.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "ed-1.22.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "editorconfig-core-c-0.12.11": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "efibootmgr-18": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "efivar-39": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "elfutils-0.195": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "elfutils-0.195-bin": {
+      "elf": 19,
+      "elyld": 0,
+      "non_elyld": 19,
+      "seed": false
+    },
+    "elisa-26.12.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "ell-0.83": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "elysia-kernel-x86_64-0.1.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "espeak-ng-1.52.0.1-unstable-2025-09-09": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "ethtool-7.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "eventviews-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "exfat-1.4.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "exiv2-0.28.9": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "exiv2-0.28.9-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "expand-response-params": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "expat-2.11.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "f2fs-tools-1.16.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "f2fs-tools-1.16.0-lib": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "faad2-2.11.4": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "fdk-aac-2.0.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ffado-2.5.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ffmpeg-8.1.3-lib": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "ffmpeg-9.0.2-lib": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "ffmpeg-headless-9.0.2-lib": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "ffmpegthumbs-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "fftw-double-3.3.11": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "fftw-double-3.3.11-dev": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "fftw-single-3.3.11": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "file-5.48": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "findutils-4.11.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "flac-1.5.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "flatpak-1.18.6": {
+      "elf": 20,
+      "elyld": 0,
+      "non_elyld": 20,
+      "seed": false
+    },
+    "flex-2.6.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "flite-2.2-lib": {
+      "elf": 13,
+      "elyld": 0,
+      "non_elyld": 13,
+      "seed": false
+    },
+    "fluidsynth-2.5.6": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "font-util-1.4.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "fontconfig-2.18.4-bin": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "fontconfig-2.18.4-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "frameworkintegration-5.116.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "frameworkintegration-5.116.0-bin": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "frameworkintegration-6.33.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "freeglut-3.8.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "freerdp-3.34.0": {
+      "elf": 21,
+      "elyld": 0,
+      "non_elyld": 21,
+      "seed": false
+    },
+    "freetype-2.14.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "fribidi-1.0.18": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "fstrm-0.6.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "fuse-3.18.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "fuse-3.18.2-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "fwupd-2.1.10": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "fwupd-2.1.10-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "game-music-emu-0.6.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gawk-5.4.1": {
+      "elf": 15,
+      "elyld": 0,
+      "non_elyld": 15,
+      "seed": false
+    },
+    "gcc-16.2.0": {
+      "elf": 21,
+      "elyld": 0,
+      "non_elyld": 21,
+      "seed": false
+    },
+    "gd-2.3.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gdb-host-cpu-only-17.2": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "gdk-pixbuf-2.44.8": {
+      "elf": 12,
+      "elyld": 0,
+      "non_elyld": 12,
+      "seed": false
+    },
+    "geoclue-2.8.2": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "ghostscript-with-X-10.08.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "giflib-6.1.3": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "glib-2.90.1": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "glib-2.90.1-bin": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "glib-2.90.1-dev": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "glib-networking-2.90.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "glslang-16.6.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "glu-9.0.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gmp-6.3.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gmp-with-cxx-6.3.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "gnome-desktop-51.0": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "gnugrep-3.12": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gnum4-1.4.21": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gnupg-2.4.9": {
+      "elf": 27,
+      "elyld": 0,
+      "non_elyld": 27,
+      "seed": false
+    },
+    "gnuplot-6.0.6": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "gnused-4.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gnutls-3.8.14": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "gobject-introspection-1.86.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "gobject-introspection-1.86.0-dev": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "gpgme-2.3.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gpgmepp-2.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gpsd-3.28": {
+      "elf": 53,
+      "elyld": 0,
+      "non_elyld": 53,
+      "seed": false
+    },
+    "grantleetheme-26.12.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "graphene-1.10.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "graphite2-1.3.15": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "groff-1.24.2": {
+      "elf": 23,
+      "elyld": 0,
+      "non_elyld": 23,
+      "seed": false
+    },
+    "gsm-1.0.24": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "gssdp-1.6.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gst-plugins-bad-1.28.9": {
+      "elf": 170,
+      "elyld": 0,
+      "non_elyld": 170,
+      "seed": false
+    },
+    "gst-plugins-base-1.28.9": {
+      "elf": 48,
+      "elyld": 0,
+      "non_elyld": 48,
+      "seed": false
+    },
+    "gst-plugins-good-1.28.9": {
+      "elf": 73,
+      "elyld": 0,
+      "non_elyld": 73,
+      "seed": false
+    },
+    "gstreamer-1.28.9": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "gtest-1.18.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "gtk+3-3.24.52": {
+      "elf": 22,
+      "elyld": 0,
+      "non_elyld": 22,
+      "seed": false
+    },
+    "gtk4-4.24.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "gupnp-1.6.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gupnp-igd-1.6.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gusb-0.4.9": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "gwenview-26.12.0": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "gzip-1.15": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "harfbuzz-14.5.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "hdf5-cpp-1.14.6": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "hostname-debian-3.25": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "hunspell-1.7.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "hwloc-2.15.0-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ibus-1.5.34": {
+      "elf": 26,
+      "elyld": 0,
+      "non_elyld": 26,
+      "seed": false
+    },
+    "icu4c-78.3": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "ijs-10.08.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "imagemagick-7.1.2-37": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "imath-3.2.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "incidenceeditor-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "inih-62": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "iniparser-4.2.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "iproute2-7.3.0": {
+      "elf": 18,
+      "elyld": 0,
+      "non_elyld": 18,
+      "seed": false
+    },
+    "iptables-1.8.13": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "iptables-1.8.13-lib": {
+      "elf": 120,
+      "elyld": 0,
+      "non_elyld": 120,
+      "seed": false
+    },
+    "iputils-20250605": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "isl-0.20": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "jansson-2.15.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "jbig2dec-0.20": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "jemalloc-5.4.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "jq-1.8.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "jq-1.8.2-bin": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "json-c-0.19": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "json-glib-1.10.8": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "judy-1.0.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kaccounts-integration-26.12.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "kactivities-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kactivities-5.116.0-bin": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "kactivities-stats-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kactivitymanagerd-6.8.4": {
+      "elf": 10,
+      "elyld": 0,
+      "non_elyld": 10,
+      "seed": false
+    },
+    "kaddressbook-26.12.0": {
+      "elf": 10,
+      "elyld": 0,
+      "non_elyld": 10,
+      "seed": false
+    },
+    "karchive-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "karchive-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kate-26.12.0": {
+      "elf": 42,
+      "elyld": 0,
+      "non_elyld": 42,
+      "seed": false
+    },
+    "kauth-5.116.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "kauth-6.33.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "kbd-2.9.0": {
+      "elf": 32,
+      "elyld": 0,
+      "non_elyld": 32,
+      "seed": false
+    },
+    "kbookmarks-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kbookmarks-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kcalendarcore-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kcmutils-6.33.0": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "kcodecs-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kcodecs-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kcolorpicker-0.3.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kcolorscheme-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kcompletion-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kcompletion-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kconfig-5.116.0": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "kconfig-6.33.0": {
+      "elf": 12,
+      "elyld": 0,
+      "non_elyld": 12,
+      "seed": false
+    },
+    "kconfigwidgets-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kconfigwidgets-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kcontacts-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kcoreaddons-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kcoreaddons-5.116.0-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kcoreaddons-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kcrash-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kcrash-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kdav-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kdbusaddons-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kdbusaddons-6.33.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "kde-cli-tools-6.8.4": {
+      "elf": 33,
+      "elyld": 0,
+      "non_elyld": 33,
+      "seed": false
+    },
+    "kde-gtk-config-6.8.4": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "kde-inotify-survey-26.12.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "kdeclarative-6.33.0": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "kdecoration-6.8.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kded-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kdegraphics-mobipocket-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kdegraphics-thumbnailers-26.12.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kdepim-runtime-26.12.0": {
+      "elf": 74,
+      "elyld": 0,
+      "non_elyld": 74,
+      "seed": false
+    },
+    "kdeplasma-addons-6.8.4": {
+      "elf": 57,
+      "elyld": 0,
+      "non_elyld": 57,
+      "seed": false
+    },
+    "kdesu-6.33.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "kdiagram-3.0.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kdnssd-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kdnssd-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kdoctools-5.116.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "kdoctools-6.33.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "kdsoap-2.2.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kdsoap-ws-discovery-client-0.4.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kexec-tools-2.0.32": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "keyutils-1.6.3-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kfilemetadata-6.33.0": {
+      "elf": 21,
+      "elyld": 0,
+      "non_elyld": 21,
+      "seed": false
+    },
+    "kglobalaccel-5.116.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "kglobalaccel-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kglobalacceld-6.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kguiaddons-5.116.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "kguiaddons-6.33.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "khelpcenter-26.12.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "kholidays-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "ki18n-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "ki18n-5.116.0-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "ki18n-6.33.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "kiconthemes-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kiconthemes-5.116.0-bin": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kiconthemes-6.33.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "kidentitymanagement-26.12.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kidletime-6.33.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kimageannotator-0.7.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kimageformats-6.33.0": {
+      "elf": 24,
+      "elyld": 0,
+      "non_elyld": 24,
+      "seed": false
+    },
+    "kimap-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kinfocenter-6.8.4": {
+      "elf": 31,
+      "elyld": 0,
+      "non_elyld": 31,
+      "seed": false
+    },
+    "kio-5.116.0": {
+      "elf": 48,
+      "elyld": 0,
+      "non_elyld": 48,
+      "seed": false
+    },
+    "kio-6.33.0": {
+      "elf": 33,
+      "elyld": 0,
+      "non_elyld": 33,
+      "seed": false
+    },
+    "kio-admin-26.12.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kio-extras-26.12.0": {
+      "elf": 44,
+      "elyld": 0,
+      "non_elyld": 44,
+      "seed": false
+    },
+    "kio-extras-kf5-24.02.2": {
+      "elf": 38,
+      "elyld": 0,
+      "non_elyld": 38,
+      "seed": false
+    },
+    "kio-fuse-5.1.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kirigami-6.33.0": {
+      "elf": 28,
+      "elyld": 0,
+      "non_elyld": 28,
+      "seed": false
+    },
+    "kirigami-addons-1.16.2": {
+      "elf": 22,
+      "elyld": 0,
+      "non_elyld": 22,
+      "seed": false
+    },
+    "kirigami2-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kissfft-float-131.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kitemmodels-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kitemviews-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kitemviews-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kjobwidgets-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kjobwidgets-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kldap-26.12.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "kmail-26.12.0": {
+      "elf": 38,
+      "elyld": 0,
+      "non_elyld": 38,
+      "seed": false
+    },
+    "kmail-account-wizard-26.12.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kmailtransport-26.12.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kmbox-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kmenuedit-6.8.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kmime-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kmod-31-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "knewstuff-5.116.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "knewstuff-5.116.0-bin": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "knewstuff-6.33.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "knighttime-6.8.4": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "knotifications-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "knotifications-5.116.0-bin": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "knotifications-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "knotifyconfig-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "konsole-26.12.0": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "kontact-26.12.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kontactinterface-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "korganizer-26.12.0": {
+      "elf": 26,
+      "elyld": 0,
+      "non_elyld": 26,
+      "seed": false
+    },
+    "kpackage-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kpackage-6.33.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "kparts-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kpimtextedit-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kpipewire-6.8.4": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "kpty-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kquickcharts-6.33.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kquickimageeditor-0.7.0.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "krb5-1.22.3-lib": {
+      "elf": 17,
+      "elyld": 0,
+      "non_elyld": 17,
+      "seed": false
+    },
+    "krdp-6.8.4": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "krunner-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kscreen-6.8.4": {
+      "elf": 10,
+      "elyld": 0,
+      "non_elyld": 10,
+      "seed": false
+    },
+    "kscreenlocker-6.8.4": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "kservice-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kservice-5.116.0-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kservice-6.33.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "ksmtp-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kstatusnotifieritem-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ksvg-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "ksystemstats-6.8.4": {
+      "elf": 17,
+      "elyld": 0,
+      "non_elyld": 17,
+      "seed": false
+    },
+    "ktextaddons-2.3.0": {
+      "elf": 45,
+      "elyld": 0,
+      "non_elyld": 45,
+      "seed": false
+    },
+    "ktexteditor-6.33.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "ktexttemplate-6.33.0": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "ktextwidgets-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ktextwidgets-5.116.0-bin": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ktextwidgets-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ktnef-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kunifiedpush-26.12.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kunitconversion-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kuserfeedback-6.33.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "kwallet-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kwallet-6.33.0": {
+      "elf": 8,
+      "elyld": 0,
+      "non_elyld": 8,
+      "seed": false
+    },
+    "kwallet-pam-6.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kwalletmanager-26.12.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "kwayland-5.116.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kwayland-6.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kwayland-integration-6.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kwidgetsaddons-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kwidgetsaddons-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "kwin-6.8.4": {
+      "elf": 70,
+      "elyld": 0,
+      "non_elyld": 70,
+      "seed": false
+    },
+    "kwindowsystem-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kwindowsystem-6.33.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kwrited-6.8.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "kxmlgui-5.116.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "kxmlgui-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "lame-4.0-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "layer-shell-qt-6.8.4": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "lcms2-2.19.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ldacbt-2.0.72": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ldns-1.9.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "leptonica-1.87.0": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "lerc-4.3.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "less-710": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libaacs-0.11.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libaccounts-glib-1.27": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libadwaita-1.10.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libaec-1.1.8": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libaio-0.3.113": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libajantv2-18.0.0": {
+      "elf": 27,
+      "elyld": 0,
+      "non_elyld": 27,
+      "seed": false
+    },
+    "libao-1.2.2": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libaom-3.15.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libapparmor-5.0.2": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libappimage-1.0.4-5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libarchive-3.8.10-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libass-0.17.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libassuan-3.0.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libasyncns-0.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libatasmart-0.19": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libavc1394-0.5.4": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "libavif-1.4.2": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "libb2-0.98.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libbdplus-0.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libblockdev-3.5.0": {
+      "elf": 20,
+      "elyld": 0,
+      "non_elyld": 20,
+      "seed": false
+    },
+    "libbluray-1.4.1": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libbpf-1.8.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libbs2b-3.1.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libbytesize-2.12": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libcaca-0.99.beta20": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libcamera-0.8.0": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "libcanberra-0.30": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "libcap-2.78": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "libcap-2.78-lib": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libcbor-0.14.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libcddb-1.3.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libcdio-2.4.0-lib": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "libcerf-3.9": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libconfig-1.8.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libdaemon-0.14": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libdatrie-2019-12-20-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libdbusmenu-gtk3-16.04.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libdbusmenu-qt5-0.9.3+16": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libdc1394-2.2.7": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libde265-1.1.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libdecor-0.2.5": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libdeflate-1.26": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libdicom-1.3.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libdisplay-info-0.4.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libdmtx-0.7.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libdovi-3.3.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libdrm-2.4.134": {
+      "elf": 10,
+      "elyld": 0,
+      "non_elyld": 10,
+      "seed": false
+    },
+    "libdrm-2.4.134-bin": {
+      "elf": 19,
+      "elyld": 0,
+      "non_elyld": 19,
+      "seed": false
+    },
+    "libdv-1.0.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libdvbpsi-1.3.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libdvdcss-1.5.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libdvdnav-6.1.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libdvdread-7.0.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libebml-1.4.7": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libebur128-1.2.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libedit-20260508-3.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libei-1.6.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "libepoxy-1.5.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libetebase-0.5.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libevdev-1.14.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libexif-0.6.26": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libffi-3.8.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libfido2-1.17.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libfontenc-1.1.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libfreeaptx-0.2.2": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libfyaml-0.9.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libgcrypt-1.12.4-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libglvnd-1.7.0": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "libgpg-error-1.61": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libgravatar-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libgudev-238": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libheif-1.23.7-lib": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libhwy-1.4.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libical-3.0.20": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "libice-1.1.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libiec61883-1.2.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libimagequant-4.4.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libimobiledevice-1.4.0": {
+      "elf": 22,
+      "elyld": 0,
+      "non_elyld": 22,
+      "seed": false
+    },
+    "libimobiledevice-glue-1.3.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libinput-1.33.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libipt-2.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libjack2-1.9.22": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libjcat-0.2.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libjpeg-turbo-3.2.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libjxl-0.13.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libkate-0.4.3": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "libkcddb-26.12.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libkdcraw-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libkdepim-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libkexiv2-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libkgapi-26.12.0": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "libkleo-26.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libksba-1.8.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libkscreen-6.8.4": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libksieve-26.12.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libksysguard-6.8.4": {
+      "elf": 19,
+      "elyld": 0,
+      "non_elyld": 19,
+      "seed": false
+    },
+    "liblc3-1.1.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "liblouis-3.39.0": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "liblqr-1-0.4.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmad-0.16.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmatroska-1.7.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmbim-1.34.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libmd-1.3.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmicrodns-0.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmicrohttpd-1.0.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmnl-1.0.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmodplug-0.8.9.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmpc-1.4.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libmpg123-1.33.7": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "libmtp-1.1.23": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libmusicbrainz-5.1.0-unstable-2025-07-12": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libmysofa-1.3.5": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libndctl-83": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "libndp-1.9": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libnetfilter_conntrack-1.1.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libnfnetlink-1.0.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libnftnl-1.3.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libnice-0.1.24": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libnotify-0.8.9": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libnvme-1.16.2": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libogg-1.3.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libopenmpt-0.8.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libopus-1.6.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libpaper-2.2.8": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libpcap-1.10.7-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libpciaccess-0.19": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libpipeline-1.5.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libplacebo-5.264.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libplasma-6.8.4": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "libplist-2.7.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libpng-apng-1.6.59": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libpq-18.7": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libproxy-0.5.12": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libpsl-0.23.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libpulseaudio-17.0": {
+      "elf": 75,
+      "elyld": 0,
+      "non_elyld": 75,
+      "seed": false
+    },
+    "libpwquality-1.4.5-lib": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libqaccessibilityclient-0.6.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libqalculate-5.13.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libqmi-1.38.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libqrtr-glib-1.4.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libraqm-0.11.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libraw-0.22.3-lib": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libraw1394-2.1.2": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "libressl-4.4.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libressl-4.4.1-nc": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "librist-0.2.11": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "librsvg-2.63.4": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libsamplerate-0.2.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libsecret-0.21.8.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libselinux-3.11": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libshout-2.4.6": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libsm-1.2.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libsndfile-1.2.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libsodium-1.0.22-unstable-2026-11-07": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libsoup-3.8.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libspectre-0.2.12": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libsrtp-2.8.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libssh-0.12.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libtasn1-4.21.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libtatsu-1.1.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libthai-0.1.30": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libtheora-1.2.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libtiff-4.7.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libtiger-0.3.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libtool-2.6.2-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libtpms-0.10.2-unstable-2026-05-06": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libtraceevent-1.9.1": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "libtracefs-1.8.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libultrahdr-1.4.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libunwind-1.8.3": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "libupnp-1.14.25": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "liburcu-0.15.7": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "liburing-2.14": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libusb-1.0.30": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libusbmuxd-2.1.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libuv-1.53.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libva-2.24.1": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "libva-minimal-2.24.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libva-utils-2.24.0": {
+      "elf": 25,
+      "elyld": 0,
+      "non_elyld": 25,
+      "seed": false
+    },
+    "libvdpau-1.5": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libvlc-3.0.24": {
+      "elf": 359,
+      "elyld": 0,
+      "non_elyld": 359,
+      "seed": false
+    },
+    "libvmaf-3.0.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libvorbis-1.3.7": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "libvpx-1.17.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libwacom-2.20.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libwebp-1.6.0": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "libx11-1.8.14": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libxau-1.0.12": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxaw-1.0.16": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libxcb-1.17.0": {
+      "elf": 25,
+      "elyld": 0,
+      "non_elyld": 25,
+      "seed": false
+    },
+    "libxcb-cursor-0.1.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxcb-image-0.4.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxcb-keysyms-0.4.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxcb-render-util-0.3.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxcb-util-0.4.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxcb-wm-0.4.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libxcomposite-0.4.7": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxcursor-1.2.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxcvt-0.1.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libxdamage-1.1.7": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxdmcp-1.1.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxext-1.3.7": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxfixes-6.0.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxfont_2-2.0.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxft-2.3.9": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxi-1.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxinerama-1.1.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxkbcommon-1.13.2": {
+      "elf": 16,
+      "elyld": 0,
+      "non_elyld": 16,
+      "seed": false
+    },
+    "libxkbfile-1.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxml2-2.15.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxmlb-0.3.27-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxmu-1.3.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libxpm-3.5.20": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxpresent-1.0.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxrandr-1.5.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxrender-0.9.13": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxscrnsaver-1.2.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxshmfence-1.3.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxslt-1.1.45": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libxt-1.3.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxtst-1.2.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxv-1.0.13": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxxf86dga-1.1.7": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libxxf86vm-1.1.7": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libyaml-0.2.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "libyuv-1908": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "libzip-1.11.4": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "lilv-0.28.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "linux-pam-1.7.3": {
+      "elf": 52,
+      "elyld": 0,
+      "non_elyld": 52,
+      "seed": false
+    },
+    "llvm-21.1.8-lib": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "llvm-tools-preview-nightly-2026-12-15": {
+      "elf": 16,
+      "elyld": 0,
+      "non_elyld": 16,
+      "seed": false
+    },
+    "lm-sensors-3.6.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "lm-sensors-3.6.2-bin": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "lmdb-0.9.37": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "logrotate-3.22.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "lrdf-0.6.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "lsof-4.99.7": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "lttng-ust-2.15.1": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "lua-5.2.4": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "lua-5.4.9": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "lua-5.5.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "lvm2-2.03.41-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "lvm2-2.03.41-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "lzo-2.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "mailcommon-26.12.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "mailimporter-26.12.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "make-initrd-ng-0.1.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "malcontent-0.13.1-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "malloc-provider-elymalloc": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "man-db-2.13.1": {
+      "elf": 13,
+      "elyld": 0,
+      "non_elyld": 13,
+      "seed": false
+    },
+    "mariadb-connector-c-3.3.5": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "mariadb-server-11.4.14": {
+      "elf": 98,
+      "elyld": 0,
+      "non_elyld": 98,
+      "seed": false
+    },
+    "matio-1.6.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "mbedtls-3.6.7": {
+      "elf": 62,
+      "elyld": 0,
+      "non_elyld": 62,
+      "seed": false
+    },
+    "mbrola-bin-3.3-unstable-2024-01-29": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "mcpp-2.7.2.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "md4c-0.5.3-lib": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "mdadm-4.6": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "merkuro-26.12.0": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "mesa-26.3.2": {
+      "elf": 24,
+      "elyld": 0,
+      "non_elyld": 24,
+      "seed": false
+    },
+    "mesa-demos-9.0.0": {
+      "elf": 310,
+      "elyld": 0,
+      "non_elyld": 310,
+      "seed": false
+    },
+    "mesa-libgbm-26.1.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "messagelib-26.12.0": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "milou-6.8.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "mimetreeparser-26.12.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "ministream-0.99.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "minizip-1.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "mjpegtools-2.2.1-lib": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "mkpasswd-5.6.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "modemmanager-1.24.2": {
+      "elf": 57,
+      "elyld": 0,
+      "non_elyld": 57,
+      "seed": false
+    },
+    "modemmanager-qt-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "mpdecimal-4.0.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "mpfr-4.2.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "mpg123-1.33.7": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "mtdev-1.1.7": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "mtools-4.0.50": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "nano-9.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ncompress-5.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "neon-0.37.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "net-tools-2.10": {
+      "elf": 10,
+      "elyld": 0,
+      "non_elyld": 10,
+      "seed": false
+    },
+    "nettle-3.10.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "networkmanager-1.58.1": {
+      "elf": 20,
+      "elyld": 0,
+      "non_elyld": 20,
+      "seed": false
+    },
+    "networkmanager-qt-6.33.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "newt-0.52.24": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "nfs-utils-3.2.1": {
+      "elf": 22,
+      "elyld": 0,
+      "non_elyld": 22,
+      "seed": false
+    },
+    "nftables-1.1.7": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "nghttp2-1.70.0-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "ngtcp2-1.26.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "nilfs-utils-2.3.1": {
+      "elf": 15,
+      "elyld": 0,
+      "non_elyld": 15,
+      "seed": false
+    },
+    "nixos-init-0.1.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "nixos-system-elysian-full-stack-27.05.20261216.23bf328": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "npth-1.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "nsncd-1.6.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "nspr-4.40": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "nss-3.125.1": {
+      "elf": 11,
+      "elyld": 0,
+      "non_elyld": 11,
+      "seed": false
+    },
+    "ntfs3g-2026.11.30": {
+      "elf": 21,
+      "elyld": 0,
+      "non_elyld": 21,
+      "seed": false
+    },
+    "numactl-2.0.18": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "ocl-icd-2.3.5": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "okular-26.12.0": {
+      "elf": 18,
+      "elyld": 0,
+      "non_elyld": 18,
+      "seed": false
+    },
+    "oniguruma-6.9.10-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "openal-soft-1.24.3": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "openapv-1.1.2.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "openconnect-9.21": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "opencore-amr-0.1.6": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "openexr-3.5.4": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "openfec-1.4.2.12": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "openh264-2.6.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "openjdk-minimal-jre-21.0.13.1+2": {
+      "elf": 28,
+      "elyld": 0,
+      "non_elyld": 28,
+      "seed": false
+    },
+    "openjpeg-2.5.4": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "openslide-4.0.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "openssh-10.6p2": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "openssl-3.5.9": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "openssl-3.5.9-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "openvpn-2.6.23": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "opusfile-0.12": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "orc-0.4.44": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "orca-51.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "ostree-2026.2": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "p11-kit-0.26.5": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "p11-kit-0.26.5-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "packagekit-qt-1.1.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "pango-1.58.2": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "parted-3.8": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "patch-2.8.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "pcaudiolib-1.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "pciutils-3.15.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "pcre2-10.49": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "pcsclite-2.5.3-lib": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "perl-5.42.3-env": {
+      "elf": 31,
+      "elyld": 0,
+      "non_elyld": 31,
+      "seed": false
+    },
+    "perl5.42.3-Clone-0.46": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "perl5.42.3-Compress-Raw-Bzip2-2.218": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "perl5.42.3-Compress-Raw-Zlib-2.222": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "perl5.42.3-DBD-MariaDB-1.23": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "perl5.42.3-DBI-1.656": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "perl5.42.3-Net-DBus-1.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "perl5.42.3-Params-Util-1.102": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "perl5.42.3-TermReadKey-2.38": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "perl5.42.3-XML-Parser-2.46": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "philia093-nixos-tool-0.0.31": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "phonon-4.12.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "phonon-vlc-0.12.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "picotts-0-unstable-2021-05-06": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "pimcommon-26.12.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "pipewire-1.6.12": {
+      "elf": 110,
+      "elyld": 0,
+      "non_elyld": 110,
+      "seed": false
+    },
+    "pixman-0.46.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "pkg-config-0.29.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "plasma-activities-6.8.4": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "plasma-activities-stats-6.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "plasma-browser-integration-6.8.4": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "plasma-desktop-6.8.4": {
+      "elf": 63,
+      "elyld": 0,
+      "non_elyld": 63,
+      "seed": false
+    },
+    "plasma-integration-6.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "plasma-integration-6.8.4-qt5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "plasma-keyboard-6.8.4": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "plasma-nano-6.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "plasma-nm-6.8.4": {
+      "elf": 29,
+      "elyld": 0,
+      "non_elyld": 29,
+      "seed": false
+    },
+    "plasma-pa-6.8.4": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "plasma-sdk-6.8.4": {
+      "elf": 13,
+      "elyld": 0,
+      "non_elyld": 13,
+      "seed": false
+    },
+    "plasma-systemmonitor-6.8.4": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "plasma-workspace-6.8.4": {
+      "elf": 187,
+      "elyld": 0,
+      "non_elyld": 187,
+      "seed": false
+    },
+    "plasma5support-6.8.4": {
+      "elf": 27,
+      "elyld": 0,
+      "non_elyld": 27,
+      "seed": false
+    },
+    "plutosvg-0.0.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "plutovg-1.3.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "polkit-128": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "polkit-128-bin": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "polkit-kde-agent-1-6.8.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "polkit-qt-1-0.114.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "polkit-qt-1-0.201.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "poppler-glib-26.11.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "poppler-qt6-26.11.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "popt-1.19": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "potrace-1.16": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "power-profiles-daemon-0.30": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "powerdevil-6.8.4": {
+      "elf": 27,
+      "elyld": 0,
+      "non_elyld": 27,
+      "seed": false
+    },
+    "ppp-2.5.5": {
+      "elf": 16,
+      "elyld": 0,
+      "non_elyld": 16,
+      "seed": false
+    },
+    "prison-6.33.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "procps-4.0.7": {
+      "elf": 19,
+      "elyld": 0,
+      "non_elyld": 19,
+      "seed": false
+    },
+    "protobuf-36.2-lib": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "protobuf-c-1.5.2-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "pulseaudio-17.0": {
+      "elf": 93,
+      "elyld": 0,
+      "non_elyld": 93,
+      "seed": false
+    },
+    "pulseaudio-qt-1.9.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "purpose-6.33.0": {
+      "elf": 24,
+      "elyld": 0,
+      "non_elyld": 24,
+      "seed": false
+    },
+    "python3-3.14.10": {
+      "elf": 79,
+      "elyld": 0,
+      "non_elyld": 79,
+      "seed": false
+    },
+    "python3-3.14.10-env": {
+      "elf": 10,
+      "elyld": 0,
+      "non_elyld": 10,
+      "seed": false
+    },
+    "python3.14-dbus-python-1.4.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "python3.14-gst-python-1.28.9": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "python3.14-markupsafe-3.0.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "python3.14-psutil-7.2.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "python3.14-pycairo-1.29.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "python3.14-pygobject-3.58.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "python3.14-setproctitle-1.3.8": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "qca-2.3.12": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "qgpgme-2.2.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "qqc2-breeze-style-6.8.4": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "qqc2-desktop-style-6.33.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "qrca-26.12.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "qrencode-4.1.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "qt5compat-6.12.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "qtbase-5.15.19": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "qtbase-5.15.19-bin": {
+      "elf": 31,
+      "elyld": 0,
+      "non_elyld": 31,
+      "seed": false
+    },
+    "qtbase-6.12.1": {
+      "elf": 88,
+      "elyld": 0,
+      "non_elyld": 88,
+      "seed": false
+    },
+    "qtdeclarative-5.15.19": {
+      "elf": 8,
+      "elyld": 0,
+      "non_elyld": 8,
+      "seed": false
+    },
+    "qtdeclarative-5.15.19-bin": {
+      "elf": 32,
+      "elyld": 0,
+      "non_elyld": 32,
+      "seed": false
+    },
+    "qtdeclarative-6.12.1": {
+      "elf": 133,
+      "elyld": 0,
+      "non_elyld": 133,
+      "seed": false
+    },
+    "qtgraphicaleffects-5.15.19": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "qtgraphs-6.12.1": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "qtimageformats-6.12.1": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "qtkeychain-0.17.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "qtlocation-6.12.1": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "qtmultimedia-6.12.1": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "qtnetworkauth-6.12.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "qtpositioning-6.12.1": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "qtquick3d-6.12.1": {
+      "elf": 32,
+      "elyld": 0,
+      "non_elyld": 32,
+      "seed": false
+    },
+    "qtquickcontrols-5.15.19": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "qtquickcontrols2-5.15.19": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "qtquickcontrols2-5.15.19-bin": {
+      "elf": 8,
+      "elyld": 0,
+      "non_elyld": 8,
+      "seed": false
+    },
+    "qtquicktimeline-6.12.1": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "qtsensors-6.12.1": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "qtserialport-6.12.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "qtshadertools-6.12.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "qtspeech-6.12.1": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "qtsvg-5.15.19": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "qtsvg-5.15.19-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "qtsvg-6.12.1": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "qttools-5.15.19": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "qttools-5.15.19-bin": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "qttools-6.12.1": {
+      "elf": 25,
+      "elyld": 0,
+      "non_elyld": 25,
+      "seed": false
+    },
+    "qtvirtualkeyboard-6.12.1": {
+      "elf": 19,
+      "elyld": 0,
+      "non_elyld": 19,
+      "seed": false
+    },
+    "qtwayland-5.15.19": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "qtwayland-5.15.19-bin": {
+      "elf": 29,
+      "elyld": 0,
+      "non_elyld": 29,
+      "seed": false
+    },
+    "qtwayland-6.12.1": {
+      "elf": 25,
+      "elyld": 0,
+      "non_elyld": 25,
+      "seed": false
+    },
+    "qtwebchannel-6.12.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "qtwebengine-6.140.0": {
+      "elf": 15,
+      "elyld": 0,
+      "non_elyld": 15,
+      "seed": false
+    },
+    "qtwebsockets-6.12.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "qtwebview-6.12.1": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "qtx11extras-5.15.19": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "raptor2-2.0.16": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "rdma-core-66.0": {
+      "elf": 72,
+      "elyld": 0,
+      "non_elyld": 72,
+      "seed": false
+    },
+    "readline-8.3p3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "roc-toolkit-0.4.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "rsync-3.5.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "rtkit-0.14": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "rtmpdump-2.6": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "rubberband-4.0.0": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "rust-analyzer-preview-nightly-2026-12-15": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "rust-nightly-2026-12-15": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "rust-std-nightly-2026-12-15": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "rust-std-nightly-2026-12-15-2026-12-15": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "rustc-nightly-2026-12-15": {
+      "elf": 12,
+      "elyld": 0,
+      "non_elyld": 12,
+      "seed": false
+    },
+    "rustfmt-preview-nightly-2026-12-15": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "samba-4.25.1": {
+      "elf": 351,
+      "elyld": 0,
+      "non_elyld": 351,
+      "seed": false
+    },
+    "sbc-2.2": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "sbctl-0.18": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "sbsigntool-0.9.5": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "sddm-unwrapped-0.21.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "sddm-wrapped": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "sdl2-compat-2.32.74": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "sdl3-3.4.20-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "sdl3-ttf-3.2.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-chsh-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-fusermount3-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-ksgrd_network_helper-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-ksystemstats_intel_helper-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-kwin_wayland-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-mount-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-newgidmap-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-newgrp-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-newuidmap-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-passwd-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-sg-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-su-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-sudo-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-sudoedit-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-umount-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "security-wrapper-unix_chkpwd-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "serd-0.32.10": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "shaderc-2026.1-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "shadow-4.20.4-su": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "shared-mime-info-2.5.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "signond-8.61-unstable-2023-11-24": {
+      "elf": 12,
+      "elyld": 0,
+      "non_elyld": 12,
+      "seed": false
+    },
+    "slang-2.3.3": {
+      "elf": 20,
+      "elyld": 0,
+      "non_elyld": 20,
+      "seed": false
+    },
+    "snappy-1.2.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "socat-1.8.1.3": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "solid-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "solid-5.116.0-bin": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "solid-6.33.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "sonic-unstable-2020-12-27": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "sonnet-5.116.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "sonnet-5.116.0-bin": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "sonnet-6.33.0": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "sord-0.16.22": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "soundtouch-2.4.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "source-highlight-3.1.9": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "sox-14.4.2-unstable-2021-05-09-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "soxr-0.1.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "spandsp-0.0.6": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "spectacle-6.8.4": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "speech-dispatcher-0.12.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "speex-1.2.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "speexdsp-1.2.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "squashfuse-0.6.5": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "sratom-0.6.22": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "srt-1.5.7": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "stoken-0.93": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "strace-7.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "strongswan-6.2.0": {
+      "elf": 77,
+      "elyld": 0,
+      "non_elyld": 77,
+      "seed": false
+    },
+    "stub-ld-x86_64-unknown-linux-musl": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "sudo-1.9.17p2": {
+      "elf": 13,
+      "elyld": 0,
+      "non_elyld": 13,
+      "seed": false
+    },
+    "svt-av1-4.1.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "switch-to-configuration-0.1.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "syndication-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "syndication-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "syntax-highlighting-5.116.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "syntax-highlighting-5.116.0-bin": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "syntax-highlighting-6.33.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "sysstat-12.8.1": {
+      "elf": 8,
+      "elyld": 0,
+      "non_elyld": 8,
+      "seed": false
+    },
+    "systemd-262.2": {
+      "elf": 186,
+      "elyld": 0,
+      "non_elyld": 186,
+      "seed": false
+    },
+    "systemd-minimal-262.2": {
+      "elf": 96,
+      "elyld": 0,
+      "non_elyld": 96,
+      "seed": false
+    },
+    "systemd-minimal-libs-262.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "systemsettings-6.8.4": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "taglib-1.13.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "taglib-2.2.1": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "talloc-2.5.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "tcl-8.6.16": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "tdb-1.4.15": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "tesseract-5.5.5": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "tevent-0.17.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "thin-provisioning-tools-1.3.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "threadweaver-6.33.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "time-1.10": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "tinysparql-3.12.0": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "tpm2-abrmd-3.1.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "tpm2-tools-5.8": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "tpm2-tss-4.2.2": {
+      "elf": 17,
+      "elyld": 0,
+      "non_elyld": 17,
+      "seed": false
+    },
+    "tree-2.3.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "twolame-2017-09-27": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "udisks-2.11.2": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "umockdev-0.19.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "unbound-1.26.2-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "union-6.8.4": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "unixodbc-2.3.14": {
+      "elf": 9,
+      "elyld": 0,
+      "non_elyld": 9,
+      "seed": false
+    },
+    "upower-1.91.6": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "uriparser-1.0.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "usbutils-019": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "util-linux-2.42.4-lib": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "util-linux-2.42.4-mount": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "util-linux-2.42.4-swap": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "util-linux-minimal-2.42.4-bin": {
+      "elf": 108,
+      "elyld": 0,
+      "non_elyld": 108,
+      "seed": false
+    },
+    "util-linux-minimal-2.42.4-lib": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "util-linux-minimal-2.42.4-login": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "util-linux-minimal-2.42.4-swap": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "v4l-utils-1.32.0": {
+      "elf": 10,
+      "elyld": 0,
+      "non_elyld": 10,
+      "seed": false
+    },
+    "vamp-plugin-sdk-2.10": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "vid.stab-1.1.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "vips-8.19.0": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "vo-aacenc-0.1.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "volume_key-0.3.11": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "vulkan-loader-1.4.363.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "vulkan-tools-1.4.363.0": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "wavpack-5.9.0": {
+      "elf": 5,
+      "elyld": 0,
+      "non_elyld": 5,
+      "seed": false
+    },
+    "wayland-1.26.0": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "wayland-utils-1.3.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "webrtc-audio-processing-1.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "webrtc-audio-processing-2.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "which-2.25": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "wildmidi-0.5.0": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "wireplumber-0.5.21": {
+      "elf": 21,
+      "elyld": 0,
+      "non_elyld": 21,
+      "seed": false
+    },
+    "wpa_supplicant-2.12.2": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "x264-0-unstable-2025-09-10-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "x265-4.3": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "xapian-1.4.31": {
+      "elf": 15,
+      "elyld": 0,
+      "non_elyld": 15,
+      "seed": false
+    },
+    "xauth-1.1.5": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xdg-dbus-proxy-0.1.9": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xdg-desktop-portal-1.22.1": {
+      "elf": 12,
+      "elyld": 0,
+      "non_elyld": 12,
+      "seed": false
+    },
+    "xdg-desktop-portal-gtk-1.15.3": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "xdg-desktop-portal-kde-6.8.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "xdg-user-dirs-0.20": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "xdpyinfo-1.4.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xfsprogs-7.2.1": {
+      "elf": 3,
+      "elyld": 0,
+      "non_elyld": 3,
+      "seed": false
+    },
+    "xfsprogs-7.2.1-bin": {
+      "elf": 14,
+      "elyld": 0,
+      "non_elyld": 14,
+      "seed": false
+    },
+    "xkbcomp-1.5.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xmessage-1.0.7": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "xrdb-1.2.3": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xsettingsd-1.0.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "xvidcore-1.3.7": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xwayland-26.1.0": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xxhash-0.8.4": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "xz-5.8.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "xz-5.8.4-bin": {
+      "elf": 4,
+      "elyld": 0,
+      "non_elyld": 4,
+      "seed": false
+    },
+    "zanshin-26.12.0": {
+      "elf": 7,
+      "elyld": 0,
+      "non_elyld": 7,
+      "seed": false
+    },
+    "zenity-4.2.2": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "zimg-3.0.6": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "zint-2.16.0-lib": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "zix-0.8.2": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "zlib-1.4": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    },
+    "zstd-1.6.0-bin": {
+      "elf": 2,
+      "elyld": 0,
+      "non_elyld": 2,
+      "seed": false
+    },
+    "zvbi-0.2.46": {
+      "elf": 6,
+      "elyld": 0,
+      "non_elyld": 6,
+      "seed": false
+    },
+    "zxing-cpp-3.1.1": {
+      "elf": 1,
+      "elyld": 0,
+      "non_elyld": 1,
+      "seed": false
+    }
+  },
+  "schema": "elyos-link-audit/v1",
+  "seed_paths": [
+    "/nix/store/3r57nrabqka34f0rscv7i167sivz3fly-gcc-16.2.0-lib",
+    "/nix/store/5yk9i4x442q0gi3xhjwlkmzq30m8dxmr-xgcc-16.2.0-libgcc",
+    "/nix/store/b595iz5p53fs9lgf9204vrcmis10b2pp-libidn2-2.3.8",
+    "/nix/store/f2i0dpmh1pbk1mbjn4kbp1ddixm946ma-libunistring-1.4.2",
+    "/nix/store/fnbham638axrrfpkmkhrmkhs50d76cyh-glibc-2.44-79",
+    "/nix/store/i2fnvbk2zf0ja5aqqg18gygfkv001y9m-gcc-16.2.0-libgcc"
+  ],
+  "seed_patterns": [
+    "^bootstrap-tools$",
+    "^bootstrap-stage\\d+-",
+    "^glibc-\\d",
+    "^gcc-\\d+\\.\\d+\\.\\d+-lib$",
+    "^gcc-\\d+\\.\\d+\\.\\d+-libgcc$",
+    "^libgcc-\\d",
+    "^xgcc-\\d",
+    "^rustc-bootstrap-",
+    "^cargo-bootstrap-"
+  ],
+  "store_paths": 1706,
+  "totals": {
+    "elf": 9713,
+    "elyld": 877,
+    "non_elyld": 8527,
+    "seed_elf": 309
+  }
+}
