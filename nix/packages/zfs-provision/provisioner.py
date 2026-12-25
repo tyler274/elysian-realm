@@ -22,6 +22,9 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = 1
+FLASH_ASHIFT_MIN = 9
+FLASH_ASHIFT_FLOOR = 12
+FLASH_ASHIFT_MAX = 16
 VALID_TOPOLOGIES = ("single", "mirror", "raidz1", "raidz2", "raidz3")
 MIN_DISKS = {
     "single": 1,
@@ -65,6 +68,109 @@ SPROUT_STAGE1_PATHS = [
 
 class ProvisionerError(ValueError):
     """Raised when a storage specification or execution precondition fails."""
+
+
+def _ceil_log2(value: int) -> int:
+    if value <= 1:
+        return 0
+    return (value - 1).bit_length()
+
+
+def recommended_ashift_from_lbads_npwg(lbads: int, npwg_blocks: int = 1) -> int:
+    """Compute flash-aware OpenZFS ashift from NVMe lbads and NPWG (floor 12, cap 16)."""
+    if isinstance(lbads, bool) or not isinstance(lbads, int) or lbads < FLASH_ASHIFT_MIN or lbads > FLASH_ASHIFT_MAX:
+        raise ProvisionerError(
+            f"invalid NVMe lbads {lbads!r} (expected integer in [{FLASH_ASHIFT_MIN}, {FLASH_ASHIFT_MAX}])"
+        )
+    if isinstance(npwg_blocks, bool) or not isinstance(npwg_blocks, int) or npwg_blocks < 0:
+        raise ProvisionerError(f"invalid NVMe npwg_blocks {npwg_blocks!r} (expected non-negative int)")
+    granularity = 1 if npwg_blocks == 0 else npwg_blocks
+    pref_bytes = (1 << lbads) * granularity
+    raw = _ceil_log2(pref_bytes)
+    return max(FLASH_ASHIFT_FLOOR, min(FLASH_ASHIFT_MAX, raw))
+
+
+def nvme_geometry_from_sysfs_sizes(
+    logical_bs: int, physical_bs: int, min_io_bytes: int = 0
+) -> tuple[int, int]:
+    """Derive `(lbads, npwg_blocks)` from Linux sysfs queue byte values."""
+    if isinstance(logical_bs, bool) or not isinstance(logical_bs, int) or logical_bs <= 0 or (logical_bs & (logical_bs - 1)) != 0:
+        raise ProvisionerError(f"invalid logical_block_size {logical_bs!r} (must be power of two)")
+    lbads = logical_bs.bit_length() - 1
+    if lbads < FLASH_ASHIFT_MIN or lbads > FLASH_ASHIFT_MAX:
+        raise ProvisionerError(f"logical_block_size {logical_bs} yields out-of-range lbads {lbads}")
+    pref = max(physical_bs, min_io_bytes)
+    npwg_blocks = 1 if pref <= logical_bs else (pref + logical_bs - 1) // logical_bs
+    return lbads, npwg_blocks
+
+
+def derive_disk_ashift_from_sysfs(
+    logical_bs: int, physical_bs: int, min_io_bytes: int = 0
+) -> int:
+    """Derive recommended OpenZFS ashift (floored at 12) from sysfs queue byte values."""
+    lbads, npwg_blocks = nvme_geometry_from_sysfs_sizes(logical_bs, physical_bs, min_io_bytes)
+    return recommended_ashift_from_lbads_npwg(lbads, npwg_blocks)
+
+
+def _base_block_dev_name(dev_name: str) -> str:
+    if dev_name.startswith("nvme"):
+        if "p" in dev_name:
+            prefix, part = dev_name.rsplit("p", 1)
+            if prefix and part.isdigit():
+                return prefix
+        return dev_name
+    return dev_name.rstrip("0123456789")
+
+
+def probe_nvme_geometry_sysfs(disk: str) -> tuple[int, int] | None:
+    """Best-effort read of NVMe `(lbads, npwg_blocks)` from `/sys/block/<dev>/queue`."""
+    if not isinstance(disk, str) or not disk.startswith("/dev/"):
+        return None
+    if any(ch in disk for ch in ("\n", "\r", "\x00")) or ".." in Path(disk).parts:
+        return None
+    resolved = os.path.realpath(disk)
+    dev_name = os.path.basename(resolved)
+    queue_dir = Path("/sys/block") / dev_name / "queue"
+    if not queue_dir.is_dir():
+        base = _base_block_dev_name(dev_name)
+        if not base:
+            return None
+        queue_dir = Path("/sys/block") / base / "queue"
+        if not queue_dir.is_dir():
+            return None
+    try:
+        logical_bs = int((queue_dir / "logical_block_size").read_text(encoding="utf-8").strip())
+        try:
+            physical_bs = int((queue_dir / "physical_block_size").read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            physical_bs = logical_bs
+        try:
+            min_io = int((queue_dir / "minimum_io_size").read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            min_io = 0
+        return nvme_geometry_from_sysfs_sizes(logical_bs, physical_bs, min_io)
+    except (OSError, ValueError, ProvisionerError):
+        return None
+
+
+def _resolve_pool_nvme_geometry(raw_geom: Any, ctx: str) -> int | None:
+    if raw_geom is None:
+        return None
+    entries = raw_geom if isinstance(raw_geom, list) else [raw_geom]
+    if not entries:
+        raise ProvisionerError(f"{ctx}.nvme_geometry: array must not be empty")
+    best = FLASH_ASHIFT_FLOOR
+    for idx, entry in enumerate(entries):
+        ectx = f"{ctx}.nvme_geometry[{idx}]" if isinstance(raw_geom, list) else f"{ctx}.nvme_geometry"
+        if not isinstance(entry, dict):
+            raise ProvisionerError(f"{ectx}: must be an object")
+        if "lbads" not in entry:
+            raise ProvisionerError(f"{ectx}: missing integer field 'lbads'")
+        npwg = entry.get("npwg_blocks", entry.get("npwg", 1))
+        rec = recommended_ashift_from_lbads_npwg(entry["lbads"], npwg)
+        if rec > best:
+            best = rec
+    return best
 
 
 def partition_path(disk: str, part_num: int) -> str:
@@ -553,9 +659,34 @@ def _validate_and_normalize_spec(
                 f"got {len(disks)}"
             )
 
-        ashift = pool.get("ashift", 12)
-        if not isinstance(ashift, int) or ashift < 9 or ashift > 16:
-            raise ProvisionerError(f"{ctx} ({name}): ashift must be an int in [9, 16]")
+        detected_ashift = _resolve_pool_nvme_geometry(pool.get("nvme_geometry"), ctx)
+        raw_ashift = pool.get("ashift")
+        if raw_ashift is None or (isinstance(raw_ashift, str) and raw_ashift.lower() == "auto") or (
+            not isinstance(raw_ashift, bool) and raw_ashift == 0
+        ):
+            ashift = detected_ashift if detected_ashift is not None else FLASH_ASHIFT_FLOOR
+        elif (
+            isinstance(raw_ashift, int)
+            and not isinstance(raw_ashift, bool)
+            and FLASH_ASHIFT_MIN <= raw_ashift <= FLASH_ASHIFT_MAX
+        ):
+            ashift = raw_ashift
+            if detected_ashift is not None:
+                if ashift < FLASH_ASHIFT_FLOOR:
+                    warnings.append(
+                        f"{ctx} ({name}): explicit ashift={ashift} is below flash-aware floor "
+                        f"{FLASH_ASHIFT_FLOOR} (recommended ashift={detected_ashift})"
+                    )
+                elif ashift < detected_ashift:
+                    warnings.append(
+                        f"{ctx} ({name}): explicit ashift={ashift} is below NVMe NPWG optimal "
+                        f"ashift={detected_ashift}"
+                    )
+        else:
+            raise ProvisionerError(
+                f"{ctx} ({name}): ashift must be 'auto', 0, or an int in "
+                f"[{FLASH_ASHIFT_MIN}, {FLASH_ASHIFT_MAX}]"
+            )
         pool["ashift"] = ashift
         pool["boot"] = bool(pool.get("boot", False))
         pool["post_boot_import"] = bool(pool.get("post_boot_import", False))
