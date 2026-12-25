@@ -43,8 +43,10 @@ pub enum Command {
         tier: ContainmentTier,
         /// Validated ZFS root dataset.
         root: String,
-        /// Optional `AF_VSOCK` guest CID for Zed Remote-SSH.
-        vsock_cid: Option<u32>,
+        /// Required unique `AF_VSOCK` guest CID (`>= 100`, `< u32::MAX`).
+        vsock_cid: u32,
+        /// Caller-supplied monotonic ACP lifecycle sequence number (`>= 1`).
+        seq: u64,
         /// Emit OpenSSH client config stanza for Zed Remote-SSH.
         emit_zed_ssh: bool,
     },
@@ -56,6 +58,8 @@ pub enum Command {
         label: String,
         /// Validated ZFS root dataset.
         root: String,
+        /// Caller-supplied monotonic ACP lifecycle sequence number (`>= 1`).
+        seq: u64,
     },
     /// Roll back a worker dataset to a snapshot.
     Rollback {
@@ -65,6 +69,8 @@ pub enum Command {
         label: String,
         /// Validated ZFS root dataset.
         root: String,
+        /// Caller-supplied monotonic ACP lifecycle sequence number (`>= 1`).
+        seq: u64,
     },
     /// Diff two snapshots of a worker dataset.
     Diff {
@@ -76,6 +82,8 @@ pub enum Command {
         to_label: String,
         /// Validated ZFS root dataset.
         root: String,
+        /// Caller-supplied monotonic ACP lifecycle sequence number (`>= 1`).
+        seq: u64,
     },
     /// Inspect pool capacity and quota bounds.
     Pool {
@@ -92,6 +100,8 @@ pub enum Command {
         worker_id: String,
         /// Validated ZFS root dataset.
         root: String,
+        /// Caller-supplied monotonic ACP lifecycle sequence number (`>= 1`).
+        seq: u64,
     },
 }
 
@@ -113,15 +123,26 @@ fn parse_u32_arg(raw: &str, err: &'static str) -> Result<u32, SandboxError> {
         .map_err(|_| SandboxError::InvalidCliArgs(err))
 }
 
-fn parse_u16_octal_or_dec(raw: &str) -> Result<u16, SandboxError> {
-    if let Some(oct) = raw.strip_prefix("0o") {
-        u16::from_str_radix(oct, 8).map_err(|_| SandboxError::InvalidSpoolMode)
-    } else if raw.starts_with('0') && raw.len() == 4 {
-        u16::from_str_radix(raw, 8).map_err(|_| SandboxError::InvalidSpoolMode)
-    } else {
-        raw.parse::<u16>()
-            .map_err(|_| SandboxError::InvalidSpoolMode)
+fn parse_u64_seq(raw: &str) -> Result<u64, SandboxError> {
+    let seq = raw
+        .parse::<u64>()
+        .map_err(|_| SandboxError::InvalidCliArgs("bad --seq"))?;
+    if seq == 0 {
+        return Err(SandboxError::NonMonotonicHookSeq);
     }
+    Ok(seq)
+}
+
+/// Parses a POSIX mode unambiguously as octal (`"1733"`, `"01733"`, `"0o1733"`, `"0O1733"`).
+pub fn parse_spool_mode_octal(raw: &str) -> Result<u16, SandboxError> {
+    let digits = raw
+        .strip_prefix("0o")
+        .or_else(|| raw.strip_prefix("0O"))
+        .unwrap_or(raw);
+    if digits.is_empty() || !digits.bytes().all(|b| matches!(b, b'0'..=b'7')) {
+        return Err(SandboxError::InvalidSpoolMode);
+    }
+    u16::from_str_radix(digits, 8).map_err(|_| SandboxError::InvalidSpoolMode)
 }
 
 /// Parses CLI arguments (excluding `argv[0]`) strictly and fail-closed.
@@ -179,7 +200,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, SandboxError> {
                         let val = rest
                             .get(i)
                             .ok_or(SandboxError::InvalidCliArgs("missing --spool-mode value"))?;
-                        spool_mode = validate_spool_mode(parse_u16_octal_or_dec(val)?)?;
+                        spool_mode = validate_spool_mode(parse_spool_mode_octal(val)?)?;
                     }
                     _ => return Err(SandboxError::InvalidCliArgs("unexpected doctor flag")),
                 }
@@ -196,6 +217,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, SandboxError> {
             let mut tier: Option<ContainmentTier> = None;
             let mut root = String::from(AGENTS_ROOT_DATASET);
             let mut vsock_cid: Option<u32> = None;
+            let mut seq: Option<u64> = None;
             let mut emit_zed_ssh = false;
             let mut i = 0;
             while i < flags.len() {
@@ -232,6 +254,13 @@ pub fn parse_args(args: &[String]) -> Result<Command, SandboxError> {
                         }
                         vsock_cid = Some(cid);
                     }
+                    "--seq" => {
+                        i += 1;
+                        let val = flags
+                            .get(i)
+                            .ok_or(SandboxError::InvalidCliArgs("missing --seq value"))?;
+                        seq = Some(parse_u64_seq(val)?);
+                    }
                     "--emit-zed-ssh" => emit_zed_ssh = true,
                     _ => return Err(SandboxError::InvalidCliArgs("unexpected spawn flag")),
                 }
@@ -239,12 +268,15 @@ pub fn parse_args(args: &[String]) -> Result<Command, SandboxError> {
             }
             let profile = profile.ok_or(SandboxError::InvalidCliArgs("missing --profile"))?;
             let tier = tier.ok_or(SandboxError::InvalidCliArgs("missing --tier"))?;
+            let vsock_cid = vsock_cid.ok_or(SandboxError::InvalidCliArgs("missing --cid"))?;
+            let seq = seq.ok_or(SandboxError::InvalidCliArgs("missing --seq"))?;
             Ok(Command::Spawn {
                 worker_id,
                 profile,
                 tier,
                 root,
                 vsock_cid,
+                seq,
                 emit_zed_ssh,
             })
         }
@@ -256,11 +288,12 @@ pub fn parse_args(args: &[String]) -> Result<Command, SandboxError> {
             }
             let worker_id = validate_worker_id(&rest[0])?.to_owned();
             let label = validate_snapshot_label(&rest[1])?.to_owned();
-            let root = parse_optional_root(&rest[2..])?;
+            let (root, seq) = parse_root_and_seq(&rest[2..])?;
             Ok(Command::Checkpoint {
                 worker_id,
                 label,
                 root,
+                seq,
             })
         }
         "rollback" => {
@@ -271,11 +304,12 @@ pub fn parse_args(args: &[String]) -> Result<Command, SandboxError> {
             }
             let worker_id = validate_worker_id(&rest[0])?.to_owned();
             let label = validate_snapshot_label(&rest[1])?.to_owned();
-            let root = parse_optional_root(&rest[2..])?;
+            let (root, seq) = parse_root_and_seq(&rest[2..])?;
             Ok(Command::Rollback {
                 worker_id,
                 label,
                 root,
+                seq,
             })
         }
         "diff" => {
@@ -287,12 +321,13 @@ pub fn parse_args(args: &[String]) -> Result<Command, SandboxError> {
             let worker_id = validate_worker_id(&rest[0])?.to_owned();
             let from_label = validate_snapshot_label(&rest[1])?.to_owned();
             let to_label = validate_snapshot_label(&rest[2])?.to_owned();
-            let root = parse_optional_root(&rest[3..])?;
+            let (root, seq) = parse_root_and_seq(&rest[3..])?;
             Ok(Command::Diff {
                 worker_id,
                 from_label,
                 to_label,
                 root,
+                seq,
             })
         }
         "pool" => {
@@ -347,21 +382,47 @@ pub fn parse_args(args: &[String]) -> Result<Command, SandboxError> {
                 return Err(SandboxError::InvalidCliArgs("reap requires <worker-id>"));
             }
             let worker_id = validate_worker_id(&rest[0])?.to_owned();
-            let root = parse_optional_root(&rest[1..])?;
-            Ok(Command::Reap { worker_id, root })
+            let (root, seq) = parse_root_and_seq(&rest[1..])?;
+            Ok(Command::Reap {
+                worker_id,
+                root,
+                seq,
+            })
         }
         _ => Err(SandboxError::InvalidCliArgs("unknown subcommand")),
     }
 }
 
-fn parse_optional_root(rest: &[String]) -> Result<String, SandboxError> {
-    match rest {
-        [] => Ok(String::from(AGENTS_ROOT_DATASET)),
-        [flag, val] if flag == "--root" => Ok(validate_dataset_name(val)?.to_owned()),
-        _ => Err(SandboxError::InvalidCliArgs(
-            "unexpected trailing arguments",
-        )),
+fn parse_root_and_seq(rest: &[String]) -> Result<(String, u64), SandboxError> {
+    let mut root = String::from(AGENTS_ROOT_DATASET);
+    let mut seq: Option<u64> = None;
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--root" => {
+                i += 1;
+                let val = rest
+                    .get(i)
+                    .ok_or(SandboxError::InvalidCliArgs("missing --root value"))?;
+                root = validate_dataset_name(val)?.to_owned();
+            }
+            "--seq" => {
+                i += 1;
+                let val = rest
+                    .get(i)
+                    .ok_or(SandboxError::InvalidCliArgs("missing --seq value"))?;
+                seq = Some(parse_u64_seq(val)?);
+            }
+            _ => {
+                return Err(SandboxError::InvalidCliArgs(
+                    "unexpected trailing arguments",
+                ));
+            }
+        }
+        i += 1;
     }
+    let seq = seq.ok_or(SandboxError::InvalidCliArgs("missing --seq"))?;
+    Ok((root, seq))
 }
 
 /// Builds a validated, shell-free plan for `cmd`.
@@ -425,20 +486,24 @@ pub fn build_plan(cmd: &Command) -> Result<CommandPlan, SandboxError> {
             tier,
             root,
             vsock_cid,
+            seq,
             emit_zed_ssh,
         } => {
             let ds = worker_dataset(root, worker_id)?;
             let origin = snapshot_spec(&format!("{root}/base"), "origin")?;
-            let cid = vsock_cid.unwrap_or(100);
+            let cid = *vsock_cid;
             if !is_valid_vsock_cid(cid) {
                 return Err(SandboxError::InvalidVsockCid);
+            }
+            if *seq == 0 {
+                return Err(SandboxError::NonMonotonicHookSeq);
             }
             let zed_ssh_config = if *emit_zed_ssh {
                 Some(ZedRemoteConfig::new(worker_id, profile, cid, 2222)?.render_ssh_config())
             } else {
                 None
             };
-            let hook = AcpHookEnvelope::new(1, AcpHookKind::Spawn, worker_id, *tier, None)?;
+            let hook = AcpHookEnvelope::new(*seq, AcpHookKind::Spawn, worker_id, *tier, None)?;
             let argv_steps = vec![
                 vec!["zfs".into(), "clone".into(), origin, ds.clone()],
                 vec![
@@ -466,11 +531,15 @@ pub fn build_plan(cmd: &Command) -> Result<CommandPlan, SandboxError> {
             worker_id,
             label,
             root,
+            seq,
         } => {
             let ds = worker_dataset(root, worker_id)?;
             let snap = snapshot_spec(&ds, label)?;
+            if *seq == 0 {
+                return Err(SandboxError::NonMonotonicHookSeq);
+            }
             let hook = AcpHookEnvelope::new(
-                1,
+                *seq,
                 AcpHookKind::Checkpoint,
                 worker_id,
                 ContainmentTier::MicroVm,
@@ -487,11 +556,15 @@ pub fn build_plan(cmd: &Command) -> Result<CommandPlan, SandboxError> {
             worker_id,
             label,
             root,
+            seq,
         } => {
             let ds = worker_dataset(root, worker_id)?;
             let snap = snapshot_spec(&ds, label)?;
+            if *seq == 0 {
+                return Err(SandboxError::NonMonotonicHookSeq);
+            }
             let hook = AcpHookEnvelope::new(
-                1,
+                *seq,
                 AcpHookKind::Rollback,
                 worker_id,
                 ContainmentTier::MicroVm,
@@ -509,12 +582,16 @@ pub fn build_plan(cmd: &Command) -> Result<CommandPlan, SandboxError> {
             from_label,
             to_label,
             root,
+            seq,
         } => {
             let ds = worker_dataset(root, worker_id)?;
             let from_snap = snapshot_spec(&ds, from_label)?;
             let to_snap = snapshot_spec(&ds, to_label)?;
+            if *seq == 0 {
+                return Err(SandboxError::NonMonotonicHookSeq);
+            }
             let hook = AcpHookEnvelope::new(
-                1,
+                *seq,
                 AcpHookKind::Diff,
                 worker_id,
                 ContainmentTier::MicroVm,
@@ -553,10 +630,17 @@ pub fn build_plan(cmd: &Command) -> Result<CommandPlan, SandboxError> {
                 zed_ssh_config: None,
             })
         }
-        Command::Reap { worker_id, root } => {
+        Command::Reap {
+            worker_id,
+            root,
+            seq,
+        } => {
             let ds = worker_dataset(root, worker_id)?;
+            if *seq == 0 {
+                return Err(SandboxError::NonMonotonicHookSeq);
+            }
             let hook = AcpHookEnvelope::new(
-                1,
+                *seq,
                 AcpHookKind::Reap,
                 worker_id,
                 ContainmentTier::MicroVm,
@@ -584,7 +668,9 @@ mod tests {
     fn all_eight_subcommands_plan_safely() {
         for argv in [
             s(&["init", "--max-workers", "4"]),
-            s(&["doctor"]),
+            s(&["doctor", "--spool-mode", "1733"]),
+            s(&["doctor", "--spool-mode", "01733"]),
+            s(&["doctor", "--spool-mode", "0o1733"]),
             s(&[
                 "spawn",
                 "w-1",
@@ -594,11 +680,13 @@ mod tests {
                 "microvm",
                 "--cid",
                 "120",
+                "--seq",
+                "10",
                 "--emit-zed-ssh",
             ]),
-            s(&["checkpoint", "w-1", "cp-01"]),
-            s(&["rollback", "w-1", "cp-01"]),
-            s(&["diff", "w-1", "cp-01", "cp-02"]),
+            s(&["checkpoint", "w-1", "cp-01", "--seq", "11"]),
+            s(&["rollback", "w-1", "cp-01", "--seq", "12"]),
+            s(&["diff", "w-1", "cp-01", "cp-02", "--seq", "13"]),
             s(&[
                 "pool",
                 "--max-workers",
@@ -608,17 +696,35 @@ mod tests {
                 "--refquota-gib",
                 "32",
             ]),
-            s(&["reap", "w-1"]),
+            s(&["reap", "w-1", "--seq", "14"]),
         ] {
             let cmd = parse_args(&argv).unwrap();
             let plan = build_plan(&cmd).unwrap();
             assert!(!plan.argv_steps.is_empty());
         }
+        let cp =
+            build_plan(&parse_args(&s(&["checkpoint", "w-1", "cp-01", "--seq", "42"])).unwrap())
+                .unwrap();
+        assert!(cp.acp_hook.unwrap().contains("\"seq\":42"));
     }
 
     #[test]
-    fn rejects_traversal_shell_and_reserved_cid() {
-        assert!(parse_args(&s(&["spawn", "../evil", "--profile", "p", "--tier", "ns"])).is_err());
+    fn rejects_traversal_shell_reserved_cid_and_missing_seq() {
+        assert!(
+            parse_args(&s(&[
+                "spawn",
+                "../evil",
+                "--profile",
+                "p",
+                "--tier",
+                "ns",
+                "--cid",
+                "120",
+                "--seq",
+                "1"
+            ]))
+            .is_err()
+        );
         assert!(
             parse_args(&s(&[
                 "spawn",
@@ -628,12 +734,49 @@ mod tests {
                 "--tier",
                 "microvm",
                 "--cid",
-                "2"
+                "2",
+                "--seq",
+                "1"
             ]))
             .is_err()
         );
-        assert!(parse_args(&s(&["checkpoint", "w1", ".zfs"])).is_err());
+        // Default CID 100 collision prevented: --cid is required.
+        assert!(
+            parse_args(&s(&[
+                "spawn",
+                "w1",
+                "--profile",
+                "p",
+                "--tier",
+                "microvm",
+                "--seq",
+                "1"
+            ]))
+            .is_err()
+        );
+        // Hardcoded seq=1 prevented: --seq is required and must be >= 1.
+        assert!(
+            parse_args(&s(&[
+                "spawn",
+                "w1",
+                "--profile",
+                "p",
+                "--tier",
+                "microvm",
+                "--cid",
+                "120"
+            ]))
+            .is_err()
+        );
+        assert!(parse_args(&s(&["checkpoint", "w1", "cp-1"])).is_err());
+        assert!(parse_args(&s(&["checkpoint", "w1", "cp-1", "--seq", "0"])).is_err());
+        assert!(parse_args(&s(&["checkpoint", "w1", ".zfs", "--seq", "1"])).is_err());
         assert!(parse_args(&s(&["doctor", "--spool-mode", "0777"])).is_err());
+        assert!(parse_args(&s(&["doctor", "--spool-mode", "1738"])).is_err());
+        assert!(parse_args(&s(&["doctor", "--spool-mode", "0o"])).is_err());
         assert!(parse_args(&s(&["init", "--root", "agents/legacy/other"])).is_err());
+        assert!(crate::config::validate_unique_vsock_cids(&[100, 101, 102]).is_ok());
+        assert!(crate::config::validate_unique_vsock_cids(&[100, 100]).is_err());
+        assert!(crate::config::validate_unique_vsock_cids(&[2, 100]).is_err());
     }
 }

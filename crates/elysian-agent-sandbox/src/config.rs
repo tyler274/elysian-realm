@@ -80,6 +80,25 @@ pub const fn is_valid_vsock_cid(cid: u32) -> bool {
     cid >= MIN_AGENT_VSOCK_CID && cid < u32::MAX
 }
 
+/// Validates that every `AF_VSOCK` CID in a worker pool is non-reserved and unique.
+pub fn validate_unique_vsock_cids(cids: &[u32]) -> Result<(), SandboxError> {
+    let mut i = 0;
+    while i < cids.len() {
+        if !is_valid_vsock_cid(cids[i]) {
+            return Err(SandboxError::InvalidVsockCid);
+        }
+        let mut j = i + 1;
+        while j < cids.len() {
+            if cids[i] == cids[j] {
+                return Err(SandboxError::InvalidVsockCid);
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
 /// Validates that a POSIX mode enforces sticky drop-only semantics (`0o1733`).
 ///
 /// Rejects missing sticky bit (`0o1000`), any group/other read permission
