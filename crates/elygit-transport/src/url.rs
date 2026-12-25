@@ -74,6 +74,65 @@ pub fn is_safe_repo_path(path: &str) -> bool {
     true
 }
 
+/// Returns `true` if `host` is non-empty, does not start with `'-'`, and
+/// contains no whitespace, control bytes, or shell/URI metacharacters.
+#[must_use]
+pub fn is_safe_host(host: &str) -> bool {
+    let bytes = host.as_bytes();
+    if bytes.is_empty() || bytes[0] == b'-' {
+        return false;
+    }
+    bytes.iter().all(|&b| {
+        b > 0x20
+            && b != 0x7f
+            && !matches!(
+                b,
+                b';' | b'|'
+                    | b'&'
+                    | b'`'
+                    | b'$'
+                    | b'\\'
+                    | b'\''
+                    | b'"'
+                    | b'('
+                    | b')'
+                    | b'<'
+                    | b'>'
+                    | b'@'
+                    | b'/'
+                    | b'?'
+                    | b'#'
+            )
+    })
+}
+
+fn is_safe_ssh_user(user: &str) -> bool {
+    let bytes = user.as_bytes();
+    if bytes.is_empty() || bytes[0] == b'-' {
+        return false;
+    }
+    bytes.iter().all(|&b| {
+        b > 0x20
+            && b != 0x7f
+            && !matches!(
+                b,
+                b';' | b'|'
+                    | b'&'
+                    | b'`'
+                    | b'$'
+                    | b'\\'
+                    | b'\''
+                    | b'"'
+                    | b'('
+                    | b')'
+                    | b'<'
+                    | b'>'
+                    | b'/'
+                    | b':'
+            )
+    })
+}
+
 /// Parses and validates an `https://` or `ssh://` (or SCP-style `user@host:path`)
 /// Git remote URL, failing closed on `http://`, `file://`, `ext::`, embedded
 /// HTTPS credentials, shell metacharacters, or `..` traversal.
@@ -110,7 +169,16 @@ pub fn parse_remote_url(raw: &str) -> Result<ParsedRemoteUrl, TransportError> {
             .split_once('/')
             .ok_or_else(|| TransportError::InvalidUrl("remote URL missing repo path".into()))?;
         let host_port = if scheme == TransportScheme::Ssh {
-            authority.split_once('@').map_or(authority, |(_, hp)| hp)
+            if let Some((user, hp)) = authority.split_once('@') {
+                if !is_safe_ssh_user(user) {
+                    return Err(TransportError::InvalidUrl(
+                        "unsafe SSH username in remote URL".into(),
+                    ));
+                }
+                hp
+            } else {
+                authority
+            }
         } else {
             if authority.contains('@') {
                 return Err(TransportError::InvalidUrl(
@@ -135,12 +203,21 @@ pub fn parse_remote_url(raw: &str) -> Result<ParsedRemoteUrl, TransportError> {
     }
 
     // SCP-like SSH syntax: [user@]host:path
-    let after_user = trimmed.split_once('@').map_or(trimmed, |(_, r)| r);
+    let after_user = if let Some((user, rest)) = trimmed.split_once('@') {
+        if !is_safe_ssh_user(user) {
+            return Err(TransportError::InvalidUrl(format!(
+                "unsafe SCP-style SSH username: {trimmed}"
+            )));
+        }
+        rest
+    } else {
+        trimmed
+    };
     let (host, repo_raw) = after_user
         .split_once(':')
         .ok_or_else(|| TransportError::InvalidUrl(format!("unrecognized remote URL: {trimmed}")))?;
     let repo_path = repo_raw.trim_start_matches('/').trim_end_matches('/');
-    if host.is_empty() || !is_safe_repo_path(repo_path) {
+    if !is_safe_host(host) || !is_safe_repo_path(repo_path) {
         return Err(TransportError::InvalidUrl(format!(
             "unsafe SCP-style SSH remote URL: {trimmed}"
         )));
@@ -160,8 +237,8 @@ fn parse_host_port(authority: &str, default_port: u16) -> Result<(String, u16), 
     if let Some((h, p)) = authority.rsplit_once(':')
         && !authority.ends_with(']')
     {
-        if h.is_empty() {
-            return Err(TransportError::InvalidUrl("empty host".into()));
+        if !is_safe_host(h) {
+            return Err(TransportError::InvalidUrl(format!("unsafe host '{h}'")));
         }
         let port = p
             .parse::<u16>()
@@ -170,6 +247,11 @@ fn parse_host_port(authority: &str, default_port: u16) -> Result<(String, u16), 
             return Err(TransportError::InvalidUrl("port 0 is invalid".into()));
         }
         return Ok((h.to_owned(), port));
+    }
+    if !is_safe_host(authority) {
+        return Err(TransportError::InvalidUrl(format!(
+            "unsafe host '{authority}'"
+        )));
     }
     Ok((authority.to_owned(), default_port))
 }
@@ -386,6 +468,14 @@ mod tests {
             "https://user:pass@forge.example.org/repo.git",
             "https://forge.example.org/../secret.git",
             "ssh://forge.example.org/repo;id.git",
+            "git@-oProxyCommand=true:owner/demo.git",
+            "-oProxyCommand=true:owner/demo.git",
+            "ssh://git@-oProxyCommand=true/owner/demo.git",
+            "ssh://host;bad:22/owner/demo.git",
+            "git@host;bad:owner/demo.git",
+            "https://host bad/owner/demo.git",
+            "https://host$(sub)/owner/demo.git",
+            "git@bad user@host:owner/demo.git",
         ] {
             assert!(parse_remote_url(bad).is_err(), "must reject {bad}");
         }
