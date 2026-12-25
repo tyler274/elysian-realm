@@ -1,0 +1,26 @@
+[package]
+name = "elygit-tap-harness"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Strict TAP 13/14 parser, upstream Git t/*.sh conformance catalog and ratchet, differential runner, and fail-closed ElyOS self-hosting cutover gate for ElyGit"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elygit-core = { path = "../elygit-core" }
+elygit-merge = { path = "../elygit-merge" }
+elygit-transport = { path = "../elygit-transport" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
