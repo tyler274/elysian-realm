@@ -1,0 +1,8 @@
+# Drop-in proof manifest entry for DAB-1014 and DAB-1012 (elysian-forge-git).
+
+[[entry]]
+proof = "formal/verus/forge_git_invariants.rs"
+targets = ["crates/elysian-forge-git/src/policy.rs"]
+symbols = ["evaluate_pre_receive_raw", "next_snapshot_seq", "PushUpdateFence"]
+constants = { VERDICT_ACCEPT = 0, VERDICT_REJECT_UNSIGNED = 1, VERDICT_REJECT_MISSING_DCO = 2, VERDICT_REJECT_NON_FF_PROTECTED = 3, VERDICT_REJECT_DELETE_PROTECTED = 4, VERDICT_REJECT_UNTRUSTED_ACTOR = 5, VERDICT_REJECT_BAD_REF_NAME = 6, VERDICT_REJECT_BAD_SIGNATURE = 8 }
+binding = "model-bound"
