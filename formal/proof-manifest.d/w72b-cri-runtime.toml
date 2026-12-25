@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/w72b_cri_runtime_invariants.rs"
+targets = [
+    "crates/elysian-cri-runtime/src/fsm.rs",
+    "crates/elysian-cri-runtime/src/buildkit.rs",
+    "crates/elysian-cri-runtime/src/net_policy.rs",
+]
+symbols = [
+    "SandboxPhase",
+    "ContainerPhase",
+    "pack_sandbox_latch",
+    "unpack_sandbox_latch",
+    "is_ssrf_forbidden_addr",
+    "validate_rootless_net_config",
+]
+constants = { PHASE_MASK = 7, EPOCH_SHIFT = 3, MAX_DAG_NODES = 128, MAX_LAYERS = 128, MIN_UNPRIVILEGED_PORT = 1024 }
+binding = "model-bound"

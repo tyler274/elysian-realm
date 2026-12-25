@@ -756,6 +756,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-cri-runtime"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-cuda-ecosystem"
 version = "0.1.0-alpha.1"
 dependencies = [
