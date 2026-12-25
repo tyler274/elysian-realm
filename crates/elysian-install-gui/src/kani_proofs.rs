@@ -125,3 +125,136 @@ fn kani_step_navigation_safe_and_gated() {
     ));
     assert!(!state.can_confirm_install());
 }
+
+#[kani::proof]
+fn kani_headless_rejects_poison_capacity_and_bad_sector() {
+    use crate::headless::{
+        CAPACITY_POISON_32, CAPACITY_POISON_64, DeviceProbe, HeadlessError, MIN_INSTALL_DISK_BYTES,
+        validate_device_probe,
+    };
+
+    let capacity_bytes: u64 = kani::any();
+    let sector_size: u32 = kani::any();
+    let has_existing_zpool: bool = kani::any();
+    let read_only: bool = kani::any();
+
+    let probe = DeviceProbe {
+        capacity_bytes,
+        sector_size,
+        has_existing_zpool,
+        read_only,
+    };
+    let res = validate_device_probe(&probe);
+
+    if capacity_bytes == CAPACITY_POISON_32 || capacity_bytes == CAPACITY_POISON_64 {
+        assert_eq!(res, Err(HeadlessError::PoisonedCapacity));
+    } else if capacity_bytes < MIN_INSTALL_DISK_BYTES {
+        assert_eq!(res, Err(HeadlessError::CapacityTooSmall));
+    } else if sector_size == 0
+        || sector_size == u32::MAX
+        || !sector_size.is_power_of_two()
+        || sector_size < 512
+        || sector_size > 65536
+    {
+        assert_eq!(res, Err(HeadlessError::InvalidSectorSize));
+    } else if has_existing_zpool || read_only {
+        assert_eq!(res, Err(HeadlessError::ProtectedTarget));
+    } else {
+        assert_eq!(res, Ok(()));
+    }
+}
+
+#[kani::proof]
+fn kani_headless_partition_overlap_and_oob_rejected() {
+    use crate::headless::{
+        DeviceProbe, HeadlessError, MIN_INSTALL_DISK_BYTES, PartitionKind, PartitionSpec,
+        SECTOR_ALIGN_BYTES, ranges_overlap, validate_partition_layout,
+    };
+
+    let probe = DeviceProbe {
+        capacity_bytes: MIN_INSTALL_DISK_BYTES * 2,
+        sector_size: 4096,
+        has_existing_zpool: false,
+        read_only: false,
+    };
+    let s0: u64 = kani::any();
+    let l0: u64 = kani::any();
+    let s1: u64 = kani::any();
+    let l1: u64 = kani::any();
+
+    let parts = [
+        PartitionSpec {
+            start_byte: s0,
+            len_byte: l0,
+            kind: PartitionKind::Esp,
+        },
+        PartitionSpec {
+            start_byte: s1,
+            len_byte: l1,
+            kind: PartitionKind::ZfsRoot,
+        },
+    ];
+    let res = validate_partition_layout(&probe, &parts);
+
+    if res.is_ok() {
+        assert!(l0 > 0 && l1 > 0);
+        assert!(s0.is_multiple_of(SECTOR_ALIGN_BYTES) && l0.is_multiple_of(SECTOR_ALIGN_BYTES));
+        assert!(s1.is_multiple_of(SECTOR_ALIGN_BYTES) && l1.is_multiple_of(SECTOR_ALIGN_BYTES));
+        let e0 = s0.checked_add(l0).unwrap();
+        let e1 = s1.checked_add(l1).unwrap();
+        assert!(e0 <= probe.capacity_bytes && e1 <= probe.capacity_bytes);
+        assert!(!ranges_overlap(s0, l0, s1, l1));
+    } else if s0.checked_add(l0).is_none() || s1.checked_add(l1).is_none() {
+        assert_eq!(res, Err(HeadlessError::InvalidPartitionBounds));
+    }
+}
+
+#[kani::proof]
+fn kani_headless_stage_transition_strict_linear() {
+    use crate::headless::LiveUsbStage;
+
+    let from_idx: usize = kani::any();
+    let to_idx: usize = kani::any();
+    if from_idx >= LiveUsbStage::ALL.len() || to_idx >= LiveUsbStage::ALL.len() {
+        return;
+    }
+    let from = LiveUsbStage::ALL[from_idx];
+    let to = LiveUsbStage::ALL[to_idx];
+    assert_eq!(from.can_transition_to(to), to_idx == from_idx + 1);
+}
+
+#[kani::proof]
+#[kani::unwind(12)]
+fn kani_voice_dispatch_never_advances_or_bypasses_kill_switch() {
+    use crate::headless::{HeadlessInstaller, VoiceDispatchOutcome, VoiceRejectReason};
+
+    let mut inst = HeadlessInstaller::new();
+    let stage_before = inst.stage;
+    let enabled: bool = kani::any();
+    let kill_switch: bool = kani::any();
+    let cmd_epoch: u64 = kani::any();
+    let expected_epoch: u64 = kani::any();
+    inst.voice_hook_enabled = enabled;
+
+    let outcome = inst.dispatch_voice_command("status", cmd_epoch, expected_epoch, kill_switch);
+    assert_eq!(inst.stage, stage_before);
+    assert!(!inst.install_executed);
+    assert!(!inst.verified);
+
+    if !enabled {
+        assert_eq!(
+            outcome,
+            VoiceDispatchOutcome::Rejected(VoiceRejectReason::HookDisabled)
+        );
+    } else if kill_switch {
+        assert_eq!(
+            outcome,
+            VoiceDispatchOutcome::Rejected(VoiceRejectReason::KillSwitchTripped)
+        );
+    } else if cmd_epoch != expected_epoch {
+        assert_eq!(
+            outcome,
+            VoiceDispatchOutcome::Rejected(VoiceRejectReason::StaleEpoch)
+        );
+    }
+}

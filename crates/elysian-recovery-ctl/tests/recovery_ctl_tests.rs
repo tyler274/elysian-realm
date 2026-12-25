@@ -155,3 +155,224 @@ fn all_four_scenarios_are_forensic_first() {
         assert!(rw.steps.iter().any(|s| s.mutating));
     }
 }
+
+#[test]
+fn elevation_broker_enforces_least_privilege_ttl_hitl_and_single_use() {
+    use elysian_recovery_ctl::{
+        ElevationBroker, ElevationError, ElevationRequest, ElevationScope, MAX_ELEVATION_TTL_SECS,
+        MAX_NONCE_SLOTS,
+    };
+
+    let broker = ElevationBroker::new();
+
+    // Ambient root UID 0 and ambient_root_requested=true are unconditionally denied.
+    assert!(broker.arm_hitl().is_ok());
+    assert_eq!(
+        broker.mint_token(&ElevationRequest {
+            caller_uid: 0,
+            ambient_root_requested: false,
+            scope: ElevationScope::InstallPartitionDisk,
+            target: "/dev/nvme-scratch0",
+            ttl_secs: 30,
+            issued_at_secs: 100,
+            hitl_confirmed: true,
+        }),
+        Err(ElevationError::AmbientRootForbidden)
+    );
+    assert_eq!(
+        broker.mint_token(&ElevationRequest {
+            caller_uid: 1000,
+            ambient_root_requested: true,
+            scope: ElevationScope::InstallPartitionDisk,
+            target: "/dev/nvme-scratch0",
+            ttl_secs: 30,
+            issued_at_secs: 100,
+            hitl_confirmed: true,
+        }),
+        Err(ElevationError::AmbientRootForbidden)
+    );
+
+    // Invalid TTL bounds and overflow rejected.
+    assert_eq!(
+        broker.mint_token(&ElevationRequest {
+            caller_uid: 1000,
+            ambient_root_requested: false,
+            scope: ElevationScope::InstallPartitionDisk,
+            target: "/dev/nvme-scratch0",
+            ttl_secs: 0,
+            issued_at_secs: 100,
+            hitl_confirmed: true,
+        }),
+        Err(ElevationError::InvalidTtl)
+    );
+    assert_eq!(
+        broker.mint_token(&ElevationRequest {
+            caller_uid: 1000,
+            ambient_root_requested: false,
+            scope: ElevationScope::InstallPartitionDisk,
+            target: "/dev/nvme-scratch0",
+            ttl_secs: MAX_ELEVATION_TTL_SECS + 1,
+            issued_at_secs: 100,
+            hitl_confirmed: true,
+        }),
+        Err(ElevationError::InvalidTtl)
+    );
+    assert_eq!(
+        broker.mint_token(&ElevationRequest {
+            caller_uid: 1000,
+            ambient_root_requested: false,
+            scope: ElevationScope::InstallPartitionDisk,
+            target: "/dev/nvme-scratch0",
+            ttl_secs: 10,
+            issued_at_secs: u64::MAX - 5,
+            hitl_confirmed: true,
+        }),
+        Err(ElevationError::InvalidTtl)
+    );
+
+    // Valid mint burns the HITL latch; second mint without re-arming fails.
+    let token = broker
+        .mint_token(&ElevationRequest {
+            caller_uid: 1000,
+            ambient_root_requested: false,
+            scope: ElevationScope::InstallCreateZfsPool,
+            target: "scratch",
+            ttl_secs: 60,
+            issued_at_secs: 100,
+            hitl_confirmed: true,
+        })
+        .expect("mint must succeed");
+    assert!(!broker.is_hitl_armed());
+    assert_eq!(
+        broker.mint_token(&ElevationRequest {
+            caller_uid: 1000,
+            ambient_root_requested: false,
+            scope: ElevationScope::InstallCreateZfsPool,
+            target: "scratch",
+            ttl_secs: 60,
+            issued_at_secs: 100,
+            hitl_confirmed: true,
+        }),
+        Err(ElevationError::HitlNotConfirmed)
+    );
+
+    // Caller, scope, target, clock regression, and expiry checks fail closed.
+    assert_eq!(
+        broker.consume_token(
+            &token,
+            1001,
+            ElevationScope::InstallCreateZfsPool,
+            "scratch",
+            120
+        ),
+        Err(ElevationError::CallerMismatch)
+    );
+    assert_eq!(
+        broker.consume_token(
+            &token,
+            1000,
+            ElevationScope::InstallEnrollSecureBoot,
+            "scratch",
+            120
+        ),
+        Err(ElevationError::ScopeMismatch)
+    );
+    assert_eq!(
+        broker.consume_token(
+            &token,
+            1000,
+            ElevationScope::InstallCreateZfsPool,
+            "rpool",
+            120
+        ),
+        Err(ElevationError::TargetMismatch)
+    );
+    assert_eq!(
+        broker.consume_token(
+            &token,
+            1000,
+            ElevationScope::InstallCreateZfsPool,
+            "scratch",
+            99
+        ),
+        Err(ElevationError::TokenExpired)
+    );
+    assert_eq!(
+        broker.consume_token(
+            &token,
+            1000,
+            ElevationScope::InstallCreateZfsPool,
+            "scratch",
+            160
+        ),
+        Err(ElevationError::TokenExpired)
+    );
+
+    // Exact match succeeds once; replay fails closed.
+    assert_eq!(
+        broker.consume_token(
+            &token,
+            1000,
+            ElevationScope::InstallCreateZfsPool,
+            "scratch",
+            159
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        broker.consume_token(
+            &token,
+            1000,
+            ElevationScope::InstallCreateZfsPool,
+            "scratch",
+            159
+        ),
+        Err(ElevationError::NonceReplay)
+    );
+
+    // Bounded table capacity enforced.
+    for i in 0..MAX_NONCE_SLOTS {
+        assert!(broker.arm_hitl().is_ok());
+        assert!(
+            broker
+                .mint_token(&ElevationRequest {
+                    caller_uid: 1000,
+                    ambient_root_requested: false,
+                    scope: ElevationScope::RecoveryReadOnlyImport,
+                    target: "rpool",
+                    ttl_secs: 60,
+                    issued_at_secs: 200 + i as u64,
+                    hitl_confirmed: true,
+                })
+                .is_ok()
+        );
+    }
+    assert!(broker.arm_hitl().is_ok());
+    assert_eq!(
+        broker.mint_token(&ElevationRequest {
+            caller_uid: 1000,
+            ambient_root_requested: false,
+            scope: ElevationScope::RecoveryReadOnlyImport,
+            target: "rpool",
+            ttl_secs: 60,
+            issued_at_secs: 300,
+            hitl_confirmed: true,
+        }),
+        Err(ElevationError::TableFull)
+    );
+
+    // Revocation kill-switch is absorbing.
+    broker.revoke_all();
+    assert!(broker.is_revoked());
+    assert_eq!(broker.arm_hitl(), Err(ElevationError::Revoked));
+    assert_eq!(
+        broker.consume_token(
+            &token,
+            1000,
+            ElevationScope::InstallCreateZfsPool,
+            "scratch",
+            120
+        ),
+        Err(ElevationError::Revoked)
+    );
+}
