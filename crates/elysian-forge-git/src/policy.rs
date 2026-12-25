@@ -10,6 +10,114 @@ use elysian_forge_schema::entities::GitRefKind;
 
 /// Maximum ref updates accepted in one atomic push batch.
 pub const MAX_PUSH_UPDATES: usize = 64;
+/// Maximum byte length permitted for a single Git ref name (`CWE-22`/`CWE-400`).
+pub const MAX_REF_NAME_LEN: usize = 256;
+/// Maximum slash-delimited nesting depth permitted for a Git ref name.
+pub const MAX_REF_DEPTH: usize = 16;
+/// Default maximum raw `git-receive-pack` request body size (`64 MiB`).
+pub const MAX_RECEIVE_PACK_BYTES: usize = 64 * 1024 * 1024;
+/// Default maximum declared object count in a pushed Git packfile (`CWE-400`).
+pub const MAX_PACK_OBJECTS: u32 = 50_000;
+/// Maximum permitted uncompressed-to-compressed packfile expansion ratio.
+pub const MAX_PACK_EXPANSION_RATIO: u64 = 64;
+/// Minimum valid Git packfile length (`12`-byte header + `20`-byte SHA-1 trailer).
+pub const MIN_PACKFILE_BYTES: usize = 32;
+
+/// Reason a pushed Git packfile failed pre-unpack `CWE-400` bounds checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PackfileReject {
+    /// Request body exceeded the configured maximum byte size.
+    TooLarge,
+    /// Packfile was shorter than the mandatory header + trailer.
+    Truncated,
+    /// Missing `PACK` magic signature.
+    InvalidMagic,
+    /// Packfile version was not `2` or `3`.
+    UnsupportedVersion(u32),
+    /// Declared object count exceeded the configured quota.
+    TooManyObjects(u32),
+    /// Declared uncompressed size exceeded the expansion-ratio guard.
+    ZipBombRatioExceeded,
+}
+
+/// Overflow-free `CWE-400` zip-bomb expansion-ratio guard.
+#[must_use]
+pub const fn is_pack_expansion_safe(
+    compressed_bytes: u64,
+    declared_uncompressed_bytes: u64,
+    max_ratio: u64,
+) -> bool {
+    if compressed_bytes == 0 {
+        return declared_uncompressed_bytes == 0;
+    }
+    (declared_uncompressed_bytes as u128) <= (compressed_bytes as u128) * (max_ratio as u128)
+}
+
+/// Validates a Git packfile header and size quotas before invoking `git receive-pack`.
+pub fn validate_packfile_limits(
+    pack: &[u8],
+    max_bytes: usize,
+    max_objects: u32,
+    max_expansion_ratio: u64,
+) -> Result<u32, PackfileReject> {
+    if pack.len() > max_bytes {
+        return Err(PackfileReject::TooLarge);
+    }
+    if pack.len() < MIN_PACKFILE_BYTES {
+        return Err(PackfileReject::Truncated);
+    }
+    if &pack[0..4] != b"PACK" {
+        return Err(PackfileReject::InvalidMagic);
+    }
+    let version = u32::from_be_bytes([pack[4], pack[5], pack[6], pack[7]]);
+    if version != 2 && version != 3 {
+        return Err(PackfileReject::UnsupportedVersion(version));
+    }
+    let obj_count = u32::from_be_bytes([pack[8], pack[9], pack[10], pack[11]]);
+    if obj_count > max_objects {
+        return Err(PackfileReject::TooManyObjects(obj_count));
+    }
+    // Lower bound: each non-empty object requires at least 1 compressed byte.
+    let payload_bytes = (pack.len() - MIN_PACKFILE_BYTES) as u64;
+    if obj_count > 0 && payload_bytes == 0 {
+        return Err(PackfileReject::Truncated);
+    }
+    if !is_pack_expansion_safe(
+        pack.len() as u64,
+        (obj_count as u64).saturating_mul(16),
+        max_expansion_ratio,
+    ) {
+        return Err(PackfileReject::ZipBombRatioExceeded);
+    }
+    Ok(obj_count)
+}
+
+/// Scans leading `git-receive-pack` pkt-lines using checked arithmetic and
+/// returns the starting byte offset of an attached `PACK` payload, if any.
+#[must_use]
+pub fn find_pack_offset_in_receive_pack(body: &[u8]) -> Option<usize> {
+    let mut pos = 0usize;
+    let mut cmd_count = 0usize;
+    while let Some(hdr_end) = pos.checked_add(4) {
+        if hdr_end > body.len() {
+            return None;
+        }
+        let len_str = std::str::from_utf8(&body[pos..hdr_end]).ok()?;
+        let pkt_len = usize::from_str_radix(len_str, 16).ok()?;
+        pos = hdr_end;
+        if pkt_len == 0 {
+            return if pos < body.len() { Some(pos) } else { None };
+        }
+        let payload_len = pkt_len.checked_sub(4)?;
+        let next = pos.checked_add(payload_len)?;
+        if next > body.len() || cmd_count >= MAX_PUSH_UPDATES {
+            return None;
+        }
+        cmd_count += 1;
+        pos = next;
+    }
+    None
+}
 
 /// Verdict code: push satisfies every security and policy gate.
 pub const VERDICT_ACCEPT: u8 = 0;
@@ -142,51 +250,77 @@ pub const fn evaluate_pre_receive_raw(
 
 /// Returns `true` when `ref_name` is a protected branch or release ref.
 #[must_use]
+#[inline]
 pub fn is_protected_ref(ref_name: &str) -> bool {
-    ref_name == "refs/heads/main"
-        || ref_name == "refs/heads/master"
-        || ref_name.starts_with("refs/heads/release/")
+    let b = ref_name.as_bytes();
+    if b.len() < 15 || !b.starts_with(b"refs/heads/") {
+        return false;
+    }
+    let rest = &b[11..];
+    rest == b"main" || rest == b"master" || rest.starts_with(b"release/")
 }
 
 /// Classifies a validated Git ref name into the canonical schema [`GitRefKind`].
 #[must_use]
+#[inline]
 pub fn classify_ref_kind(ref_name: &str) -> Option<GitRefKind> {
     if !is_valid_ref_name(ref_name) {
         return None;
     }
-    if ref_name.starts_with("refs/heads/") {
-        Some(GitRefKind::Branch)
-    } else if ref_name.starts_with("refs/tags/") {
-        Some(GitRefKind::Tag)
-    } else if ref_name.starts_with("refs/pull/") {
-        Some(GitRefKind::PullRequest)
-    } else {
-        None
+    let b = ref_name.as_bytes();
+    match b.get(5).copied() {
+        Some(b'h') if b.starts_with(b"refs/heads/") => Some(GitRefKind::Branch),
+        Some(b't') if b.starts_with(b"refs/tags/") => Some(GitRefKind::Tag),
+        Some(b'p') if b.starts_with(b"refs/pull/") => Some(GitRefKind::PullRequest),
+        _ => None,
     }
 }
 
-/// Validates a Git ref name strictly against traversal, control bytes, and
-/// malformed endings.
+/// Validates a Git ref name in a single zero-allocation byte pass against
+/// path traversal (`..`, `.` segments, leading/trailing `.`), `.lock`
+/// suffixes on any segment, control bytes, excessive depth, and malformed
+/// endings (`CWE-22`, `CWE-400`).
 #[must_use]
+#[inline]
 pub fn is_valid_ref_name(ref_name: &str) -> bool {
-    if !ref_name.starts_with("refs/") || ref_name.len() <= 5 || ref_name.len() > 256 {
+    let bytes = ref_name.as_bytes();
+    if bytes.len() <= 5 || bytes.len() > MAX_REF_NAME_LEN || !bytes.starts_with(b"refs/") {
         return false;
     }
-    if ref_name.contains("..")
-        || ref_name.contains("//")
-        || ref_name.contains("@{")
-        || ref_name.ends_with('/')
-        || ref_name.ends_with(".lock")
-        || ref_name.ends_with('.')
-    {
-        return false;
-    }
-    for b in ref_name.bytes() {
+    let mut seg_start = 5usize;
+    let mut slash_count = 1usize;
+    let mut prev = b'/';
+    let mut i = 5usize;
+    while i < bytes.len() {
+        let b = bytes[i];
         if b <= 0x20 || b == 0x7f || matches!(b, b'~' | b'^' | b':' | b'?' | b'*' | b'[' | b'\\') {
             return false;
         }
+        if b == b'/' {
+            let seg = &bytes[seg_start..i];
+            if seg.is_empty()
+                || seg[0] == b'.'
+                || seg[seg.len() - 1] == b'.'
+                || seg.ends_with(b".lock")
+            {
+                return false;
+            }
+            slash_count += 1;
+            if slash_count > MAX_REF_DEPTH {
+                return false;
+            }
+            seg_start = i + 1;
+        } else if (b == b'.' && prev == b'.') || (b == b'{' && prev == b'@') {
+            return false;
+        }
+        prev = b;
+        i += 1;
     }
-    true
+    let last_seg = &bytes[seg_start..];
+    !last_seg.is_empty()
+        && last_seg[0] != b'.'
+        && last_seg[last_seg.len() - 1] != b'.'
+        && !last_seg.ends_with(b".lock")
 }
 
 /// Validates a repository slug used in Smart HTTP and SSH paths.
@@ -363,5 +497,70 @@ mod tests {
         assert_eq!(fence.record_snapshot(7), 1);
         assert_eq!(fence.current_seq(), 7);
         assert_eq!(next_snapshot_seq(u64::MAX), None);
+    }
+
+    #[test]
+    fn rejects_segment_traversal_lock_and_deep_refs_cwe22_cwe400() {
+        assert!(!is_valid_ref_name("refs/./heads/main"));
+        assert!(!is_valid_ref_name("refs/heads/.hidden/main"));
+        assert!(!is_valid_ref_name("refs/heads/foo./bar"));
+        assert!(!is_valid_ref_name("refs/heads/a.lock/b"));
+        assert!(!is_valid_ref_name("refs/heads/foo@{bar}"));
+        let deep = format!("refs/{}", "a/".repeat(MAX_REF_DEPTH) + "leaf");
+        assert!(!is_valid_ref_name(&deep));
+        assert_eq!(classify_ref_kind("refs/tags/v1.0.0"), Some(GitRefKind::Tag));
+        assert_eq!(
+            classify_ref_kind("refs/pull/42/head"),
+            Some(GitRefKind::PullRequest)
+        );
+        assert_eq!(classify_ref_kind("refs/heads/.bad"), None);
+    }
+
+    #[test]
+    fn packfile_limits_reject_zip_bomb_and_malformed_headers() {
+        let mut pack = vec![0u8; 40];
+        pack[0..4].copy_from_slice(b"PACK");
+        pack[4..8].copy_from_slice(&2u32.to_be_bytes());
+        pack[8..12].copy_from_slice(&1u32.to_be_bytes());
+        assert_eq!(validate_packfile_limits(&pack, 1024, 10, 64), Ok(1));
+
+        assert_eq!(
+            validate_packfile_limits(&pack, 16, 10, 64),
+            Err(PackfileReject::TooLarge)
+        );
+        assert_eq!(
+            validate_packfile_limits(&pack[..20], 1024, 10, 64),
+            Err(PackfileReject::Truncated)
+        );
+        let mut bad_magic = pack.clone();
+        bad_magic[0] = b'X';
+        assert_eq!(
+            validate_packfile_limits(&bad_magic, 1024, 10, 64),
+            Err(PackfileReject::InvalidMagic)
+        );
+        let mut bad_ver = pack.clone();
+        bad_ver[4..8].copy_from_slice(&99u32.to_be_bytes());
+        assert_eq!(
+            validate_packfile_limits(&bad_ver, 1024, 10, 64),
+            Err(PackfileReject::UnsupportedVersion(99))
+        );
+        let mut too_many = pack.clone();
+        too_many[8..12].copy_from_slice(&500u32.to_be_bytes());
+        assert_eq!(
+            validate_packfile_limits(&too_many, 1024, 10, 64),
+            Err(PackfileReject::TooManyObjects(500))
+        );
+        assert!(!is_pack_expansion_safe(100, 100 * 65, 64));
+        assert!(is_pack_expansion_safe(100, 100 * 64, 64));
+        assert!(!is_pack_expansion_safe(0, 1, 64));
+        assert!(is_pack_expansion_safe(u64::MAX, u64::MAX, 2));
+
+        let cmd = b"0000000000000000000000000000000000000000 1111111111111111111111111111111111111111 refs/heads/topic\n";
+        let mut body = format!("{:04x}", cmd.len() + 4).into_bytes();
+        body.extend_from_slice(cmd);
+        body.extend_from_slice(b"0000");
+        let off = body.len();
+        body.extend_from_slice(&pack);
+        assert_eq!(find_pack_offset_in_receive_pack(&body), Some(off));
     }
 }

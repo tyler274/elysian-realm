@@ -7,12 +7,13 @@
 //! [`elysian_forge_schema::untrusted::TextOrigin::BotGenerated`] origin.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use elysian_forge_schema::entities::{
     CheckRun, CiStatus, Comment, ContentHash, EntityId, GitRef, Label, Milestone, PrState,
     PullRequest, Release, Review, ReviewVerdict, WorkItem, WorkItemStatus,
 };
-use elysian_forge_schema::reconcile::{EventEnvelope, MirrorOrigin};
+use elysian_forge_schema::reconcile::{EventEnvelope, MAX_MIRROR_HOPS, MirrorOrigin};
 use elysian_forge_schema::untrusted::UntrustedText;
 
 use crate::transport::{HttpMethod, HttpRequest};
@@ -133,30 +134,39 @@ impl ForgeAdapter {
         }
     }
 
-    fn repo_prefix(&self) -> String {
+    fn write_repo_url(&self, suffix: &str) -> String {
+        let mut url = String::with_capacity(
+            self.api_base_url.len() + self.owner.len() + self.repo.len() + suffix.len() + 24,
+        );
+        url.push_str(&self.api_base_url);
         match self.provider {
             MirrorProvider::GitHub => {
-                format!("{}/repos/{}/{}", self.api_base_url, self.owner, self.repo)
+                url.push_str("/repos/");
+                url.push_str(&self.owner);
+                url.push('/');
+                url.push_str(&self.repo);
             }
             MirrorProvider::GitLab => {
-                format!(
-                    "{}/api/v4/projects/{}%2F{}",
-                    self.api_base_url, self.owner, self.repo
-                )
+                url.push_str("/api/v4/projects/");
+                url.push_str(&self.owner);
+                url.push_str("%2F");
+                url.push_str(&self.repo);
             }
             MirrorProvider::GiteaCodeberg => {
-                format!(
-                    "{}/api/v1/repos/{}/{}",
-                    self.api_base_url, self.owner, self.repo
-                )
+                url.push_str("/api/v1/repos/");
+                url.push_str(&self.owner);
+                url.push('/');
+                url.push_str(&self.repo);
             }
             MirrorProvider::AtomCodeGitCode => {
-                format!(
-                    "{}/api/v5/repos/{}/{}",
-                    self.api_base_url, self.owner, self.repo
-                )
+                url.push_str("/api/v5/repos/");
+                url.push_str(&self.owner);
+                url.push('/');
+                url.push_str(&self.repo);
             }
         }
+        url.push_str(suffix);
+        url
     }
 
     fn base_headers(hop_count: u8, etag: Option<&str>) -> BTreeMap<String, String> {
@@ -180,13 +190,19 @@ impl ForgeAdapter {
             MirrorProvider::GiteaCodeberg => format!("{}/api/v1/graphql", self.api_base_url),
             MirrorProvider::AtomCodeGitCode => format!("{}/api/v5/graphql", self.api_base_url),
         };
-        let query = format!(
-            "query {{ repository(owner:\"{}\", name:\"{}\") {{ pullRequest(number:{}) {{ title state updatedAt }} }} }}",
-            json_escape(&self.owner),
-            json_escape(&self.repo),
-            number
+        let mut query = String::with_capacity(self.owner.len() + self.repo.len() + 80);
+        query.push_str("query { repository(owner:\"");
+        json_escape_into(&mut query, &self.owner);
+        query.push_str("\", name:\"");
+        json_escape_into(&mut query, &self.repo);
+        let _ = write!(
+            query,
+            "\") {{ pullRequest(number:{number}) {{ title state updatedAt }} }} }}"
         );
-        let body = format!(r#"{{"query":"{}"}}"#, json_escape(&query));
+        let mut body = String::with_capacity(query.len() + 16);
+        body.push_str(r#"{"query":""#);
+        json_escape_into(&mut body, &query);
+        body.push_str(r#""}"#);
         HttpRequest {
             method: HttpMethod::Post,
             url,
@@ -195,7 +211,8 @@ impl ForgeAdapter {
         }
     }
 
-    /// Maps one canonical [`MirrorResource`] to a provider-specific outward HTTP request.
+    /// Maps one canonical [`MirrorResource`] to a provider-specific outward HTTP request
+    /// using single-buffer JSON escaping (avoiding intermediate allocations).
     #[must_use]
     pub fn build_outward_request(
         &self,
@@ -203,121 +220,138 @@ impl ForgeAdapter {
         hop_count: u8,
         etag: Option<&str>,
     ) -> HttpRequest {
-        let base = self.repo_prefix();
         let headers = Self::base_headers(hop_count, etag);
-        let (method, url, body) = match resource {
+        let (url, body) = match resource {
             MirrorResource::GitRef(r) => {
-                let path = match self.provider {
-                    MirrorProvider::GitLab => format!("{base}/repository/branches"),
-                    _ => format!("{base}/git/refs"),
+                let suffix = match self.provider {
+                    MirrorProvider::GitLab => "/repository/branches",
+                    _ => "/git/refs",
                 };
-                let body = format!(
-                    r#"{{"ref":"{}","sha":"{}","protected":{}}}"#,
-                    json_escape(&r.full_name),
-                    json_escape(&r.target_oid),
-                    r.protected
-                );
-                (HttpMethod::Post, path, body)
+                let mut body = String::with_capacity(r.full_name.len() + r.target_oid.len() + 48);
+                body.push_str(r#"{"ref":""#);
+                json_escape_into(&mut body, &r.full_name);
+                body.push_str(r#"","sha":""#);
+                json_escape_into(&mut body, &r.target_oid);
+                let _ = write!(body, r#"","protected":{}}}"#, r.protected);
+                (self.write_repo_url(suffix), body)
             }
             MirrorResource::WorkItem(w) => {
-                let path = format!("{base}/issues");
                 let state = match w.status {
                     WorkItemStatus::Done | WorkItemStatus::Cancelled => "closed",
                     _ => "open",
                 };
-                let marked_body = append_echo_marker(w.body.display_only(), hop_count);
-                let body = format!(
-                    r#"{{"key":"{}","title":"{}","body":"{}","state":"{}"}}"#,
-                    json_escape(&w.key),
-                    json_escape(w.title.display_only()),
-                    json_escape(&marked_body),
-                    state
-                );
-                (HttpMethod::Post, path, body)
+                let mut body =
+                    String::with_capacity(w.key.len() + w.title.len() + w.body.len() + 96);
+                body.push_str(r#"{"key":""#);
+                json_escape_into(&mut body, &w.key);
+                body.push_str(r#"","title":""#);
+                json_escape_into(&mut body, w.title.display_only());
+                body.push_str(r#"","body":""#);
+                json_escape_marked_body_into(&mut body, w.body.display_only(), hop_count);
+                body.push_str(r#"","state":""#);
+                body.push_str(state);
+                body.push_str(r#""}"#);
+                (self.write_repo_url("/issues"), body)
             }
             MirrorResource::PullRequest(pr) => {
-                let path = match self.provider {
-                    MirrorProvider::GitLab => format!("{base}/merge_requests"),
-                    _ => format!("{base}/pulls"),
+                let suffix = match self.provider {
+                    MirrorProvider::GitLab => "/merge_requests",
+                    _ => "/pulls",
                 };
                 let state = match pr.state {
                     PrState::Open | PrState::Draft => "open",
                     PrState::Merged => "merged",
                     PrState::Closed => "closed",
                 };
-                let marked_body = append_echo_marker(pr.body.display_only(), hop_count);
-                let body = format!(
-                    r#"{{"number":{},"title":"{}","body":"{}","head":"{}","base":"{}","state":"{}","draft":{}}}"#,
-                    pr.number,
-                    json_escape(pr.title.display_only()),
-                    json_escape(&marked_body),
-                    json_escape(&pr.head_ref),
-                    json_escape(&pr.base_ref),
-                    state,
+                let mut body = String::with_capacity(
+                    pr.title.len() + pr.body.len() + pr.head_ref.len() + pr.base_ref.len() + 128,
+                );
+                let _ = write!(body, r#"{{"number":{},"title":""#, pr.number);
+                json_escape_into(&mut body, pr.title.display_only());
+                body.push_str(r#"","body":""#);
+                json_escape_marked_body_into(&mut body, pr.body.display_only(), hop_count);
+                body.push_str(r#"","head":""#);
+                json_escape_into(&mut body, &pr.head_ref);
+                body.push_str(r#"","base":""#);
+                json_escape_into(&mut body, &pr.base_ref);
+                let _ = write!(
+                    body,
+                    r#"","state":"{state}","draft":{}}}"#,
                     pr.state == PrState::Draft
                 );
-                (HttpMethod::Post, path, body)
+                (self.write_repo_url(suffix), body)
             }
             MirrorResource::Comment(c) => {
-                let path = match self.provider {
-                    MirrorProvider::GitLab => format!("{base}/notes"),
-                    _ => format!("{base}/issues/comments"),
+                let suffix = match self.provider {
+                    MirrorProvider::GitLab => "/notes",
+                    _ => "/issues/comments",
                 };
-                let marked_body = append_echo_marker(c.body.display_only(), hop_count);
-                let body = format!(
-                    r#"{{"author":"{}","body":"{}"}}"#,
-                    json_escape(&c.author),
-                    json_escape(&marked_body)
-                );
-                (HttpMethod::Post, path, body)
+                let mut body = String::with_capacity(c.author.len() + c.body.len() + 64);
+                body.push_str(r#"{"author":""#);
+                json_escape_into(&mut body, &c.author);
+                body.push_str(r#"","body":""#);
+                json_escape_marked_body_into(&mut body, c.body.display_only(), hop_count);
+                body.push_str(r#""}"#);
+                (self.write_repo_url(suffix), body)
             }
             MirrorResource::Review(rev) => {
-                let path = match self.provider {
-                    MirrorProvider::GitLab => format!("{base}/merge_requests/approvals"),
-                    MirrorProvider::AtomCodeGitCode => format!("{base}/pulls/comments"),
-                    _ => format!("{base}/pulls/reviews"),
+                let suffix = match self.provider {
+                    MirrorProvider::GitLab => "/merge_requests/approvals",
+                    MirrorProvider::AtomCodeGitCode => "/pulls/comments",
+                    _ => "/pulls/reviews",
                 };
                 let verdict = match rev.verdict {
                     ReviewVerdict::Approved => "APPROVE",
                     ReviewVerdict::ChangesRequested => "REQUEST_CHANGES",
                     ReviewVerdict::Comment => "COMMENT",
                 };
-                let marked_body = append_echo_marker(rev.body.display_only(), hop_count);
-                let body = format!(
-                    r#"{{"reviewer":"{}","commit_id":"{}","event":"{}","body":"{}"}}"#,
-                    json_escape(&rev.reviewer),
-                    json_escape(&rev.commit_oid),
-                    verdict,
-                    json_escape(&marked_body)
+                let mut body = String::with_capacity(
+                    rev.reviewer.len() + rev.commit_oid.len() + rev.body.len() + 96,
                 );
-                (HttpMethod::Post, path, body)
+                body.push_str(r#"{"reviewer":""#);
+                json_escape_into(&mut body, &rev.reviewer);
+                body.push_str(r#"","commit_id":""#);
+                json_escape_into(&mut body, &rev.commit_oid);
+                body.push_str(r#"","event":""#);
+                body.push_str(verdict);
+                body.push_str(r#"","body":""#);
+                json_escape_marked_body_into(&mut body, rev.body.display_only(), hop_count);
+                body.push_str(r#""}"#);
+                (self.write_repo_url(suffix), body)
             }
             MirrorResource::Milestone(ms) => {
-                let path = format!("{base}/milestones");
                 let state = if ms.closed { "closed" } else { "open" };
-                let marked_desc = append_echo_marker(ms.description.display_only(), hop_count);
-                let body = format!(
-                    r#"{{"title":"{}","description":"{}","state":"{}"}}"#,
-                    json_escape(ms.title.display_only()),
-                    json_escape(&marked_desc),
-                    state
-                );
-                (HttpMethod::Post, path, body)
+                let mut body = String::with_capacity(ms.title.len() + ms.description.len() + 80);
+                body.push_str(r#"{"title":""#);
+                json_escape_into(&mut body, ms.title.display_only());
+                body.push_str(r#"","description":""#);
+                json_escape_marked_body_into(&mut body, ms.description.display_only(), hop_count);
+                body.push_str(r#"","state":""#);
+                body.push_str(state);
+                body.push_str(r#""}"#);
+                (self.write_repo_url("/milestones"), body)
             }
             MirrorResource::Label(lbl) => {
-                let path = format!("{base}/labels");
-                let body = format!(
-                    r#"{{"name":"{}","color":"{}","description":"{}"}}"#,
-                    json_escape(&lbl.name),
-                    json_escape(&lbl.color_hex),
-                    json_escape(lbl.description.display_only())
+                let mut body = String::with_capacity(
+                    lbl.name.len() + lbl.color_hex.len() + lbl.description.len() + 48,
                 );
-                (HttpMethod::Post, path, body)
+                body.push_str(r#"{"name":""#);
+                json_escape_into(&mut body, &lbl.name);
+                body.push_str(r#"","color":""#);
+                json_escape_into(&mut body, &lbl.color_hex);
+                body.push_str(r#"","description":""#);
+                json_escape_into(&mut body, lbl.description.display_only());
+                body.push_str(r#""}"#);
+                (self.write_repo_url("/labels"), body)
             }
             MirrorResource::CheckRun { check, commit_oid } => {
-                let path = match self.provider {
-                    MirrorProvider::GitHub => format!("{base}/check-runs"),
-                    _ => format!("{base}/statuses/{commit_oid}"),
+                let url = match self.provider {
+                    MirrorProvider::GitHub => self.write_repo_url("/check-runs"),
+                    _ => {
+                        let mut u = self.write_repo_url("/statuses/");
+                        u.push_str(commit_oid);
+                        u
+                    }
                 };
                 let state = match check.status {
                     CiStatus::Queued => "queued",
@@ -327,31 +361,40 @@ impl ForgeAdapter {
                     CiStatus::Cancelled => "cancelled",
                     CiStatus::Skipped => "skipped",
                 };
-                let body = format!(
-                    r#"{{"name":"{}","head_sha":"{}","status":"{}","summary":"{}"}}"#,
-                    json_escape(&check.name),
-                    json_escape(commit_oid),
-                    state,
-                    json_escape(check.summary.display_only())
+                let mut body = String::with_capacity(
+                    check.name.len() + commit_oid.len() + check.summary.len() + 64,
                 );
-                (HttpMethod::Post, path, body)
+                body.push_str(r#"{"name":""#);
+                json_escape_into(&mut body, &check.name);
+                body.push_str(r#"","head_sha":""#);
+                json_escape_into(&mut body, commit_oid);
+                body.push_str(r#"","status":""#);
+                body.push_str(state);
+                body.push_str(r#"","summary":""#);
+                json_escape_into(&mut body, check.summary.display_only());
+                body.push_str(r#""}"#);
+                (url, body)
             }
             MirrorResource::Release(rel) => {
-                let path = format!("{base}/releases");
-                let marked_notes = append_echo_marker(rel.notes.display_only(), hop_count);
-                let body = format!(
-                    r#"{{"tag_name":"{}","name":"{}","body":"{}","draft":{},"prerelease":{}}}"#,
-                    json_escape(&rel.tag_name),
-                    json_escape(rel.title.display_only()),
-                    json_escape(&marked_notes),
-                    rel.draft,
-                    rel.prerelease
+                let mut body = String::with_capacity(
+                    rel.tag_name.len() + rel.title.len() + rel.notes.len() + 96,
                 );
-                (HttpMethod::Post, path, body)
+                body.push_str(r#"{"tag_name":""#);
+                json_escape_into(&mut body, &rel.tag_name);
+                body.push_str(r#"","name":""#);
+                json_escape_into(&mut body, rel.title.display_only());
+                body.push_str(r#"","body":""#);
+                json_escape_marked_body_into(&mut body, rel.notes.display_only(), hop_count);
+                let _ = write!(
+                    body,
+                    r#"","draft":{},"prerelease":{}}}"#,
+                    rel.draft, rel.prerelease
+                );
+                (self.write_repo_url("/releases"), body)
             }
         };
         HttpRequest {
-            method,
+            method: HttpMethod::Post,
             url,
             headers,
             body,
@@ -359,7 +402,8 @@ impl ForgeAdapter {
     }
 
     /// Parses an inbound provider payload strictly into [`UntrustedText`] and
-    /// an anti-loop [`EventEnvelope`].
+    /// an anti-loop [`EventEnvelope`], using case-insensitive header lookup so
+    /// mixed-case headers cannot bypass echo/hop-limit detection (`CWE-835`).
     ///
     /// Never produces [`elysian_forge_schema::untrusted::TextOrigin::CanonicalOwner`] or
     /// [`MirrorOrigin::Canonical`].
@@ -374,18 +418,17 @@ impl ForgeAdapter {
         content_hash: ContentHash,
         sender_is_bot: bool,
     ) -> Result<InboundRecord, AdapterError> {
-        let header_echo = headers
-            .get(ECHO_HEADER)
-            .is_some_and(|v| v.eq_ignore_ascii_case(ECHO_HEADER_VALUE));
-        let body_echo = raw_body.contains(ECHO_BODY_PREFIX);
-        let is_echo_marker = header_echo || body_echo;
-        let hop_count = match headers.get("x-elysian-mirror-hop") {
+        let header_echo = find_header_ci(headers, ECHO_HEADER)
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case(ECHO_HEADER_VALUE));
+        let body_echo = contains_echo_body_marker(raw_body);
+        let hop_count = match find_header_ci(headers, "x-elysian-mirror-hop") {
             Some(v) => v
                 .trim()
                 .parse::<u8>()
                 .map_err(|_| AdapterError::InvalidNumber("x-elysian-mirror-hop"))?,
             None => extract_body_hop(raw_body).unwrap_or(0),
         };
+        let is_echo_marker = header_echo || body_echo || hop_count > MAX_MIRROR_HOPS;
 
         let origin = if sender_is_bot {
             MirrorOrigin::MirrorBot
@@ -415,20 +458,67 @@ impl ForgeAdapter {
             },
             title,
             body,
-            etag: headers.get("etag").cloned(),
+            etag: find_header_ci(headers, "etag").map(str::to_owned),
         })
     }
+}
+
+/// Case-insensitive lookup over HTTP headers (`CWE-835` echo-bypass guard).
+#[must_use]
+pub fn find_header_ci<'a>(headers: &'a BTreeMap<String, String>, target: &str) -> Option<&'a str> {
+    if let Some(exact) = headers.get(target) {
+        return Some(exact.as_str());
+    }
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(target))
+        .map(|(_, v)| v.as_str())
+}
+
+/// Detects canonical mirror echo comment markers case-insensitively and
+/// regardless of whitespace between `<!--` and `elysian-mirror-hop:`.
+#[must_use]
+pub fn contains_echo_body_marker(body: &str) -> bool {
+    let bytes = body.as_bytes();
+    let needle = b"elysian-mirror-hop:";
+    let mut i = 0usize;
+    while i + 4 < bytes.len() {
+        if &bytes[i..i + 4] == b"<!--" {
+            let mut j = i + 4;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if j + needle.len() <= bytes.len()
+                && bytes[j..j + needle.len()].eq_ignore_ascii_case(needle)
+            {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Appends the anti-loop mirror hop comment marker to markdown payloads.
 #[must_use]
 pub fn append_echo_marker(body: &str, hop_count: u8) -> String {
-    if body.contains(ECHO_BODY_PREFIX) {
+    if contains_echo_body_marker(body) {
         body.to_owned()
     } else if body.is_empty() {
         format!("{ECHO_BODY_PREFIX}{hop_count} -->")
     } else {
         format!("{body}\n\n{ECHO_BODY_PREFIX}{hop_count} -->")
+    }
+}
+
+fn json_escape_marked_body_into(out: &mut String, body: &str, hop_count: u8) {
+    json_escape_into(out, body);
+    if !contains_echo_body_marker(body) {
+        if !body.is_empty() {
+            out.push_str("\\n\\n");
+        }
+        out.push_str(ECHO_BODY_PREFIX);
+        let _ = write!(out, "{hop_count} -->");
     }
 }
 
@@ -439,24 +529,51 @@ fn extract_body_hop(body: &str) -> Option<u8> {
     rest[..end].trim().parse::<u8>().ok()
 }
 
+/// Writes RFC 8259 JSON-escaped `input` into `out` using contiguous clean-run
+/// slice copies (zero intermediate allocations).
+pub fn json_escape_into(out: &mut String, input: &str) {
+    let bytes = input.as_bytes();
+    let mut last = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let esc = match b {
+            b'"' => "\\\"",
+            b'\\' => "\\\\",
+            b'\n' => "\\n",
+            b'\r' => "\\r",
+            b'\t' => "\\t",
+            0..=0x1f => {
+                if last < i {
+                    out.push_str(&input[last..i]);
+                }
+                let _ = write!(out, "\\u{b:04x}");
+                i += 1;
+                last = i;
+                continue;
+            }
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        if last < i {
+            out.push_str(&input[last..i]);
+        }
+        out.push_str(esc);
+        i += 1;
+        last = i;
+    }
+    if last < bytes.len() {
+        out.push_str(&input[last..]);
+    }
+}
+
 /// Minimal RFC 8259 JSON string escaper for clean-room payload serialization.
 #[must_use]
 pub fn json_escape(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                use std::fmt::Write;
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
+    json_escape_into(&mut out, input);
     out
 }
 
@@ -692,5 +809,42 @@ mod tests {
         assert!(rec.envelope.is_echo_marker);
         assert_eq!(rec.envelope.hop_count, 1);
         assert_eq!(rec.etag.as_deref(), Some("\"e2\""));
+    }
+
+    #[test]
+    fn case_insensitive_echo_headers_and_body_markers_prevent_loops() {
+        let adapter = ForgeAdapter::new(
+            MirrorProvider::GitHub,
+            "https://api.github.com",
+            "tyler274",
+            "elysian-realm",
+        );
+        let mut headers = BTreeMap::new();
+        headers.insert("X-Elysian-Mirror-Origin".to_owned(), "CANONICAL".to_owned());
+        headers.insert("X-ELYSIAN-MIRROR-HOP".to_owned(), "2".to_owned());
+        headers.insert("ETag".to_owned(), "\"e9\"".to_owned());
+        let rec = adapter
+            .parse_inbound_envelope(
+                EntityId(2),
+                &headers,
+                "t",
+                "body",
+                10,
+                ContentHash(0x11),
+                false,
+            )
+            .unwrap();
+        assert!(rec.envelope.is_echo_marker);
+        assert_eq!(rec.envelope.hop_count, 2);
+        assert_eq!(rec.etag.as_deref(), Some("\"e9\""));
+
+        assert!(contains_echo_body_marker(
+            "ok\n<!--  ELYSIAN-MIRROR-HOP: 1 -->"
+        ));
+        assert!(!contains_echo_body_marker("plain comment"));
+
+        let mut esc = String::new();
+        json_escape_into(&mut esc, "clean\"quoted\\line\n\t\x01end");
+        assert_eq!(esc, "clean\\\"quoted\\\\line\\n\\t\\u0001end");
     }
 }

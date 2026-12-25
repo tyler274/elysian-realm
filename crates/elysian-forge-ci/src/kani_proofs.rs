@@ -100,3 +100,27 @@ const fn status_from_u8(tag: u8) -> CiStatus {
         _ => CiStatus::Skipped,
     }
 }
+
+#[kani::proof]
+fn kani_webhook_timestamp_window_no_overflow() {
+    use crate::auth::verify_webhook_timestamp_window;
+
+    let now: u64 = kani::any();
+    let ts: u64 = kani::any();
+    let skew: u64 = kani::any();
+    let ok = verify_webhook_timestamp_window(now, ts, skew);
+    let diff = if now >= ts { now - ts } else { ts - now };
+    assert_eq!(ok, diff <= skew);
+}
+
+#[kani::proof]
+fn kani_ct_eq_bytes_symmetric_and_reflexive() {
+    use crate::auth::ct_eq_bytes;
+
+    let a: [u8; 4] = kani::any();
+    let b: [u8; 4] = kani::any();
+    assert!(ct_eq_bytes(&a, &a));
+    assert_eq!(ct_eq_bytes(&a, &b), a == b);
+    assert_eq!(ct_eq_bytes(&a, &b), ct_eq_bytes(&b, &a));
+    assert!(!ct_eq_bytes(&a[..3], &b));
+}
