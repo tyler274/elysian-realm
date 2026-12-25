@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "ticket": "DAB-1082",
+  "epic": "DAB-1081",
+  "hardware_blocked_ticket": "DAB-638",
+  "max_xfail": 14,
+  "max_fail": 0,
+  "backends": [
+    {"id": "lavapipe", "tier": "reference-cpu", "os": "linux", "requires_hardware": false, "hardware_blocked_ticket": null},
+    {"id": "amd-radv", "tier": "production-discrete", "os": "linux", "requires_hardware": true, "hardware_blocked_ticket": "DAB-638"},
+    {"id": "intel-anv", "tier": "production-integrated", "os": "linux", "requires_hardware": true, "hardware_blocked_ticket": "DAB-638"},
+    {"id": "nvidia-vulkan", "tier": "production-discrete", "os": "linux", "requires_hardware": true, "hardware_blocked_ticket": "DAB-638"},
+    {"id": "moltenvk", "tier": "portability-layer", "os": "macos", "requires_hardware": true, "hardware_blocked_ticket": "DAB-638"},
+    {"id": "windows-vulkan", "tier": "production-discrete", "os": "windows", "requires_hardware": true, "hardware_blocked_ticket": "DAB-638"}
+  ],
+  "cuda_samples_categories": [
+    "0_Introduction",
+    "1_Utilities",
+    "2_Concepts_and_Techniques",
+    "3_CUDA_Features",
+    "4_CUDA_Libraries",
+    "5_Domain_Specific",
+    "6_Performance",
+    "7_libNVVM"
+  ],
+  "frameworks": [
+    {"id": "onnxruntime-cuda-ep", "provider": "CUDAExecutionProvider"},
+    {"id": "pytorch-test-cuda", "provider": "test_cuda.py+"}
+  ],
+  "first_party_workloads": [
+    "voicebox-rs",
+    "calibre-rs",
+    "elysian-studio",
+    "elysian-llm-router"
+  ],
+  "suites": [
+    {"domain": "cuda-samples", "suite_id": "0_Introduction", "backend": "lavapipe", "status": "xfail", "detail": "pending CMake/CTest runtime harness"},
+    {"domain": "cuda-samples", "suite_id": "1_Utilities", "backend": "lavapipe", "status": "xfail", "detail": "pending CMake/CTest runtime harness"},
+    {"domain": "cuda-samples", "suite_id": "2_Concepts_and_Techniques", "backend": "lavapipe", "status": "xfail", "detail": "pending CMake/CTest runtime harness"},
+    {"domain": "cuda-samples", "suite_id": "3_CUDA_Features", "backend": "lavapipe", "status": "xfail", "detail": "pending CMake/CTest runtime harness"},
+    {"domain": "cuda-samples", "suite_id": "4_CUDA_Libraries", "backend": "lavapipe", "status": "xfail", "detail": "pending CMake/CTest runtime harness"},
+    {"domain": "cuda-samples", "suite_id": "5_Domain_Specific", "backend": "lavapipe", "status": "xfail", "detail": "pending CMake/CTest runtime harness"},
+    {"domain": "cuda-samples", "suite_id": "6_Performance", "backend": "lavapipe", "status": "xfail", "detail": "pending CMake/CTest runtime harness"},
+    {"domain": "cuda-samples", "suite_id": "7_libNVVM", "backend": "lavapipe", "status": "xfail", "detail": "pending CMake/CTest runtime harness"},
+    {"domain": "onnxruntime", "suite_id": "onnxruntime-cuda-ep", "backend": "lavapipe", "status": "xfail", "detail": "pending CUDAExecutionProvider suite run"},
+    {"domain": "pytorch", "suite_id": "pytorch-test-cuda", "backend": "lavapipe", "status": "xfail", "detail": "pending test_cuda.py+ suite run"},
+    {"domain": "first-party", "suite_id": "voicebox-rs", "backend": "lavapipe", "status": "xfail", "detail": "pending end-to-end workload run"},
+    {"domain": "first-party", "suite_id": "calibre-rs", "backend": "lavapipe", "status": "xfail", "detail": "pending end-to-end workload run"},
+    {"domain": "first-party", "suite_id": "elysian-studio", "backend": "lavapipe", "status": "xfail", "detail": "pending end-to-end workload run"},
+    {"domain": "first-party", "suite_id": "elysian-llm-router", "backend": "lavapipe", "status": "xfail", "detail": "pending end-to-end workload run"},
+    {"domain": "cuda-samples", "suite_id": "0_Introduction", "backend": "amd-radv", "status": "skipped", "detail": "hardware-blocked: DAB-638"},
+    {"domain": "cuda-samples", "suite_id": "0_Introduction", "backend": "intel-anv", "status": "skipped", "detail": "hardware-blocked: DAB-638"},
+    {"domain": "cuda-samples", "suite_id": "0_Introduction", "backend": "nvidia-vulkan", "status": "skipped", "detail": "hardware-blocked: DAB-638"},
+    {"domain": "cuda-samples", "suite_id": "0_Introduction", "backend": "moltenvk", "status": "skipped", "detail": "hardware-blocked: DAB-638"},
+    {"domain": "cuda-samples", "suite_id": "0_Introduction", "backend": "windows-vulkan", "status": "skipped", "detail": "hardware-blocked: DAB-638"}
+  ]
+}
