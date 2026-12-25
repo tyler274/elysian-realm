@@ -43,4 +43,18 @@ mod proofs {
         let bad = "/tmp/store/00000000000000000000000000000000-foo";
         assert_eq!(StorePath::parse(bad), Err(StorePathError::WrongStoreDir));
     }
+
+    #[kani::proof]
+    fn kani_store_path_validate_rejects_wrong_dir_and_bad_sep() {
+        let bad_dir = "/tmp/store/00000000000000000000000000000000-foo";
+        assert_eq!(
+            StorePath::validate_in("/nix/store", bad_dir),
+            Err(StorePathError::WrongStoreDir)
+        );
+        let bad_sep = "/nix/store/00000000000000000000000000000000_foo";
+        assert_eq!(
+            StorePath::validate_in("/nix/store", bad_sep),
+            Err(StorePathError::MissingSeparator)
+        );
+    }
 }

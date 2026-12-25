@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::base32::{encode_hex, encode_nix_base32, is_nix_base32_char};
+use crate::base32::{NIX_BASE32_ALPHABET, is_nix_base32_char};
 use crate::sha256::Sha256;
 
 /// Default Nix store directory prefix.
@@ -72,24 +72,18 @@ pub struct StorePath {
 }
 
 impl StorePath {
-    /// Parse a full store path under `store_dir` (e.g. `/nix/store/<hash>-<name>`).
-    pub fn parse_in(store_dir: &str, full_path: &str) -> Result<Self, StorePathError> {
+    /// Validate a full store path under `store_dir` without allocating.
+    pub fn validate_in(store_dir: &str, full_path: &str) -> Result<(), StorePathError> {
         let prefix = store_dir.trim_end_matches('/');
         let rest = full_path
             .strip_prefix(prefix)
             .and_then(|s| s.strip_prefix('/'))
             .ok_or(StorePathError::WrongStoreDir)?;
-        let sp = Self::parse_base_name_in(prefix, rest)?;
-        Ok(sp)
+        Self::validate_base_name(rest)
     }
 
-    /// Parse a full store path under [`DEFAULT_STORE_DIR`].
-    pub fn parse(full_path: &str) -> Result<Self, StorePathError> {
-        Self::parse_in(DEFAULT_STORE_DIR, full_path)
-    }
-
-    /// Parse a store-path base name (`<32-char-hash>-<name>`) inside `store_dir`.
-    pub fn parse_base_name_in(store_dir: &str, base_name: &str) -> Result<Self, StorePathError> {
+    /// Validate a store-path base name (`<32-char-hash>-<name>`) without allocating.
+    pub fn validate_base_name(base_name: &str) -> Result<(), StorePathError> {
         let bytes = base_name.as_bytes();
         if bytes.len() < STORE_PATH_HASH_LEN + 2 {
             return Err(StorePathError::TooShort);
@@ -102,8 +96,28 @@ impl StorePath {
         if bytes[STORE_PATH_HASH_LEN] != b'-' {
             return Err(StorePathError::MissingSeparator);
         }
+        validate_store_name(&base_name[STORE_PATH_HASH_LEN + 1..])
+    }
+
+    /// Parse a full store path under `store_dir` (e.g. `/nix/store/<hash>-<name>`).
+    pub fn parse_in(store_dir: &str, full_path: &str) -> Result<Self, StorePathError> {
+        let prefix = store_dir.trim_end_matches('/');
+        let rest = full_path
+            .strip_prefix(prefix)
+            .and_then(|s| s.strip_prefix('/'))
+            .ok_or(StorePathError::WrongStoreDir)?;
+        Self::parse_base_name_in(prefix, rest)
+    }
+
+    /// Parse a full store path under [`DEFAULT_STORE_DIR`].
+    pub fn parse(full_path: &str) -> Result<Self, StorePathError> {
+        Self::parse_in(DEFAULT_STORE_DIR, full_path)
+    }
+
+    /// Parse a store-path base name (`<32-char-hash>-<name>`) inside `store_dir`.
+    pub fn parse_base_name_in(store_dir: &str, base_name: &str) -> Result<Self, StorePathError> {
+        Self::validate_base_name(base_name)?;
         let name = &base_name[STORE_PATH_HASH_LEN + 1..];
-        validate_store_name(name)?;
         Ok(Self {
             store_dir: store_dir.trim_end_matches('/').to_owned(),
             hash_part: base_name[..STORE_PATH_HASH_LEN].to_owned(),
@@ -153,10 +167,49 @@ impl fmt::Display for StorePath {
     }
 }
 
+const fn build_store_name_lut() -> [bool; 256] {
+    let mut lut = [false; 256];
+    let mut b = 0usize;
+    while b < 256 {
+        let c = b as u8;
+        lut[b] = c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.' | b'_' | b'?' | b'=');
+        b += 1;
+    }
+    lut
+}
+
+const STORE_NAME_BYTE_LUT: [bool; 256] = build_store_name_lut();
+
 /// Return `true` if `b` is allowed inside a Nix store-path name suffix.
 #[must_use]
 pub const fn is_valid_store_name_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.' | b'_' | b'?' | b'=')
+    STORE_NAME_BYTE_LUT[b as usize]
+}
+
+fn encode_hex_32(digest: &[u8; 32]) -> [u8; 64] {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = [0u8; 64];
+    for (i, &b) in digest.iter().enumerate() {
+        out[i * 2] = HEX[(b >> 4) as usize];
+        out[i * 2 + 1] = HEX[(b & 0x0f) as usize];
+    }
+    out
+}
+
+fn encode_nix_base32_20(input: &[u8; 20]) -> [u8; STORE_PATH_HASH_LEN] {
+    let mut out = [0u8; STORE_PATH_HASH_LEN];
+    for (idx, slot) in out.iter_mut().enumerate() {
+        let n = (STORE_PATH_HASH_LEN - 1) - idx;
+        let b = n * 5;
+        let i = b / 8;
+        let j = b % 8;
+        let mut c = input[i] >> j;
+        if i + 1 < 20 && j > 3 {
+            c |= input[i + 1] << (8 - j);
+        }
+        *slot = NIX_BASE32_ALPHABET[(c & 0x1f) as usize];
+    }
+    out
 }
 
 /// Validate a store-path name according to published Nix rules.
@@ -195,10 +248,25 @@ pub fn make_store_path(
 ) -> Result<StorePath, StorePathError> {
     validate_store_name(name)?;
     let prefix = store_dir.trim_end_matches('/');
-    let desc = format!("{tag}:sha256:{}:{prefix}:{name}", encode_hex(inner_sha256));
-    let compressed = compress_hash(&Sha256::digest(desc.as_bytes()));
-    let hash_part = encode_nix_base32(&compressed);
-    StorePath::parse_base_name_in(prefix, &format!("{hash_part}-{name}"))
+    let hex = encode_hex_32(inner_sha256);
+    let mut h = Sha256::new();
+    h.update(tag.as_bytes());
+    h.update(b":sha256:");
+    h.update(&hex);
+    h.update(b":");
+    h.update(prefix.as_bytes());
+    h.update(b":");
+    h.update(name.as_bytes());
+    let compressed = compress_hash(&h.finalize());
+    let hash_bytes = encode_nix_base32_20(&compressed);
+    let hash_part = std::str::from_utf8(&hash_bytes)
+        .map_err(|_| StorePathError::TooShort)?
+        .to_owned();
+    Ok(StorePath {
+        store_dir: prefix.to_owned(),
+        hash_part,
+        name: name.to_owned(),
+    })
 }
 
 /// Compute a `text` store path (as used by `builtins.toFile` and `.drv` files).
@@ -208,13 +276,32 @@ pub fn text_store_path(
     content: &[u8],
     references: &[&str],
 ) -> Result<StorePath, StorePathError> {
-    let mut tag = String::from("text");
-    for r in references {
-        tag.push(':');
-        tag.push_str(r);
-    }
+    validate_store_name(name)?;
+    let prefix = store_dir.trim_end_matches('/');
     let content_hash = Sha256::digest(content);
-    make_store_path(store_dir, &tag, &content_hash, name)
+    let hex = encode_hex_32(&content_hash);
+    let mut h = Sha256::new();
+    h.update(b"text");
+    for r in references {
+        h.update(b":");
+        h.update(r.as_bytes());
+    }
+    h.update(b":sha256:");
+    h.update(&hex);
+    h.update(b":");
+    h.update(prefix.as_bytes());
+    h.update(b":");
+    h.update(name.as_bytes());
+    let compressed = compress_hash(&h.finalize());
+    let hash_bytes = encode_nix_base32_20(&compressed);
+    let hash_part = std::str::from_utf8(&hash_bytes)
+        .map_err(|_| StorePathError::TooShort)?
+        .to_owned();
+    Ok(StorePath {
+        store_dir: prefix.to_owned(),
+        hash_part,
+        name: name.to_owned(),
+    })
 }
 
 /// Compute a recursive `source` store path from a NAR SHA-256 digest.
@@ -236,8 +323,12 @@ pub fn fixed_output_store_path(
     if recursive {
         return source_store_path(store_dir, name, sha256_digest);
     }
-    let inner_desc = format!("fixed:out:sha256:{}:", encode_hex(sha256_digest));
-    let inner = Sha256::digest(inner_desc.as_bytes());
+    let hex = encode_hex_32(sha256_digest);
+    let mut inner_h = Sha256::new();
+    inner_h.update(b"fixed:out:sha256:");
+    inner_h.update(&hex);
+    inner_h.update(b":");
+    let inner = inner_h.finalize();
     make_store_path(store_dir, "output:out", &inner, name)
 }
 
