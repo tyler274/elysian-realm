@@ -243,3 +243,29 @@ QEMU `q35` with OVMF enforcing Secure Boot, `swtpm`, and KVM (with a `--fast`
 CI mode skipping KDE/HID steps) and checks menu rendering, `SecureBoot`,
 `LoaderInfo`, `ElyMalloc` mappings, `elysia-elyld-probe`, ZFS health and
 rebuild snapshots, and `Elysia` kernel boot over serial.
+
+### Waves 48-52 Branding Guards & `root=zfs:<dataset>` Boot Addendum
+
+- **`Elysia#75` (`0d2801a7`, `DAB-775`, merged):** Standardized the kernel exit
+  marker on `ELYSIA_EXIT=`, updated keyring and boot-protocol types to
+  `PhiLia093Sbctl` / `BootProtocol::UefiPhilia093`, and replaced older brand
+  checks with shrink-only `scripts/check-no-stale-brand-refs.sh` (3-entry
+  allowlist in `Elysia`).
+- **`PhiLia093#34` (`ad77c31a`, `DAB-776`, merged):** Emits `PhiLia093` in UEFI
+  `LoaderInfo` and enforces `scripts/check-no-stale-brand-refs.sh`
+  (`--self-test` PASS).
+- **`elysian-realm#159` (`a43d42ce`, `DAB-774`) & `#160` (`0e91c770`,
+  `DAB-777`, merged):** Locked `flake.lock` onto `Elysia#75` and
+  `PhiLia093#34`; tightened `examples-full-stack-e2e` to require
+  `^PhiLia093\b` in `LoaderInfo` and `ELYSIA_EXIT=0` on serial; wired
+  `desktopSeed` + `liveIso` cold `rpool` provisioning inside an ephemeral KVM
+  guest; and enabled the shared stale-brand guard in CI.
+- **`Elysia#76` (`64138383`, `DAB-782`, merged):** Added unencrypted
+  `root=zfs:<dataset>` kernel command-line parsing on `x86_64`, validating the
+  dataset name fail-closed via `elysia_zfs::validate_root_dataset_name` while
+  keeping ext4 `root=/dev/vd*` and encrypted `elysia.zfs_root=` paths intact.
+  The pure-safe generator `make_root_smoke_pool` and
+  `scripts/test_x86_64_zfs_root_smoke.sh` passed KVM (`ELYSIA_EXIT=0`,
+  `0.71s`), TCG (`1.79s`), and a multi-segment OpenZFS 2.4 `rpool/elysia/root`
+  NixOS smoke (`67.3s`). Whole-disk GPT scanning on `virtio-blk` and
+  bare-metal `root=zfs:` boot remain pending follow-up work.

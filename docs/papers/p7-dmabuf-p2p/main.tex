@@ -111,7 +111,14 @@ defects long before touching physical hardware. Wave~41 userspace additions
 (\texttt{elysian-vk-hw-accel} 29-extension registry, \texttt{elysian-cuda-vk}
 cross-vendor compute, and \texttt{elysian-media-drm} HDCP/Widevine gating,
 \texttt{elysian-realm\#101/\#102/\#108}) build on the same fail-closed
-capability boundaries.
+capability boundaries. Wave~52 further expanded
+\texttt{elysian-cuda-vk-core} (\texttt{\#162}, \texttt{c913abdb}) with
+FP16/BF16, GLSL math, shared atomics, warp shuffle, structured CFG merge
+validation, and cooperative-matrix lowering \cite{khronos2024spirv15}, and
+hardened \texttt{elysian-cuda-vk} (\texttt{\#164}, \texttt{b32fcc72}) with a
+cross-platform RAII Vulkan loader \cite{khronos2022vulkan13} and 155 CUDA~12.x
+C~ABI exports (strict-provenance handles, Miri 27/27, Loom 2/2, Kani 6/6,
+Verus 20/20).
 
 \bibliographystyle{plain}
 \bibliography{references}

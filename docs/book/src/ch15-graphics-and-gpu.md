@@ -273,3 +273,54 @@ All three Cyrene ICDs expose ReBAR (`DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT
 so live allocations landed in `RebarDeviceLocalHostVisible` (`rebar=2,
 device_local_staged=0, host_visible=0`). The non-ReBAR `DeviceLocalStaged`
 chunked DMA staging planner is covered by unit tests, Miri, and Kani proofs.
+
+## 15.8. Wave 52 PTX-to-SPIR-V 1.5 Expansion & Cross-Platform CUDA 12.x ABI
+
+Wave 52 merged two foundational upgrades across `crates/elysian-cuda-vk-core/`
+and `crates/elysian-cuda-vk/`:
+
+- **Wave 52A (`elysian-realm#162`, `c913abdb`, `DAB-786`, merged):** Expanded
+  the `#![forbid(unsafe_code)]` PTX parser and SPIR-V 1.5 compute compiler
+  {{cite:khronos2024spirv15}} while keeping downstream `CompileOptions` and
+  `CompiledKernel` compatibility intact:
+  - Added `PtxType::F16` and `PtxType::BF16` with pure-integer IEEE-754
+    conversions (`f16_to_f32_bits`, `f32_to_f16_rn`, `bf16_to_f32_bits`,
+    `f32_to_bf16_rn`), vendor-agnostic SPIR-V 1.5 lowering requiring zero
+    `Float16`/`BFloat16` device capabilities, and overflow-checked
+    `is_shared_offset_in_bounds`.
+  - Failed closed on predicated non-uniform `@p bar.sync` / `@p barrier`,
+    added `atom.shared.<op>.<type>`, added `GLSL.std.450` math (`sqrt`,
+    `rsqrt`, `ex2`, `lg2`, `sin`, `cos`), and added warp shuffle
+    (`shfl.sync.{idx,bfly,down,up}`) behind
+    `CompileCapabilities::subgroup_shuffle`.
+  - Added `is_valid_structured_merges` / `validate_structured_cfg` enforced in
+    `compile_entry_detailed` and the `CoOpMatrixTileSpec` /
+    `select_mma_lowering` hook negotiating `SPV_KHR_cooperative_matrix` with
+    portable scalar/shared FMA fallback.
+  - Verified with `13/13` unit tests, Miri Tree Borrows (`13/13`, `0` leaks),
+    `4/4` new zero-`kani::assume` Kani `0.68.0` harnesses (`0/82` failed), and
+    Verus (`formal/verus/cuda_vk_ptx_spirv_invariants.rs`, `13` verified, `0`
+    errors).
+- **Wave 52B (`elysian-realm#164`, `b32fcc72`, `DAB-785`, merged):** Hardened
+  `crates/elysian-cuda-vk/` for cross-platform Vulkan {{cite:khronos2022vulkan13}}
+  loading and CUDA 12.x ABI parity:
+  - Isolated raw `dlopen`/`dlsym`/`dlclose` and Windows `kernel32` FFI inside
+    the RAII `VulkanLibrary` wrapper (`platform.rs`, covering Linux, FreeBSD,
+    Android, macOS MoltenVK portability extensions, and Windows) and switched
+    all `57` Vulkan function-pointer typedefs to `extern "system"`.
+  - Pinned `#[repr(C)]` CUDA 12.x ABI structs (`CUuuid`, `CudaDeviceProp` at
+    `1032` bytes, `CudaPointerAttributes`, `CUmemLocation`, `CUmemAccessDesc`)
+    with `size_of` / `offset_of!` unit tests, implemented `cuGetProcAddress` /
+    `cuGetProcAddress_v2`, and switched opaque handle conversions to strict
+    provenance (`ptr::without_provenance_mut` / `.addr()`).
+  - Exported `81/81` required symbols (`155` total `cu*`/`cuda*`/`__cuda*`
+    dynamic exports) and verified with `29/29` unit tests,
+    `c_abi_conformance` (`1/1`), `hw_gpu_cross_vendor` (`1/1`), Miri Tree
+    Borrows (`27/27`, `0` leaks), Loom DPOR (`2/2`), Kani `0.68.0`
+    zero-`kani::assume` harnesses (`6/6`), and Verus
+    (`formal/verus/cuda_vk_abi_invariants.rs`, `20` verified, `0` errors).
+
+Follow-up cross-platform packaging and extra shim work (`elysian-realm#163`,
+`DAB-787`) remains open in review. Native macOS MoltenVK, Windows `vulkan-1.dll`,
+FreeBSD/Android dynamic-loader runs, and bare-metal multi-vendor discrete GPU
+matrix validation (`DAB-638`) remain unverified.

@@ -126,7 +126,12 @@ and \texttt{zpool} binaries. Key threats and pending evaluations are:
     \texttt{DAB-632}) executed a 3-cycle clean-slate live KVM encrypted ZFS
     mirror soak (3/3 pass: 70.3\,s, 69.3\,s, 66.8\,s; 9/9 probes/cycle; 10
     VT-d IOMMU groups; decoy \texttt{agents} SHA-256 unchanged across every
-    cycle, \texttt{anti\_clobber\_ok: true}).
+    cycle, \texttt{anti\_clobber\_ok: true}). In Wave~51, \texttt{Elysia\#76}
+    (\texttt{64138383}, \texttt{DAB-782}) added unencrypted
+    \texttt{root=zfs:<dataset>} kernel command-line parsing validated
+    fail-closed via \texttt{validate\_root\_dataset\_name}, verified under QEMU
+    KVM (0.71\,s), TCG (1.79\,s), and a multi-segment OpenZFS~2.4
+    \texttt{rpool/elysia/root} NixOS smoke (67.3\,s).
 \end{enumerate}
 
 \section{Conclusion}

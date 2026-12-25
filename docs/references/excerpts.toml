@@ -161,3 +161,38 @@ doi_waiver = "Interactive game narrative / wiki reference (no DOI)"
 attribution = "HoYoverse, Honkai Impact 3rd (Elysian Realm arc, 2022)"
 license = "All rights reserved (naming attribution & original analytical paraphrase)"
 summary = "Digital memory-simulation archive preserving the Thirteen Flame-Chasers' legacy, centered on Elysia (Flame-Chaser #2), whose narrative variant is Cyrene."
+
+[[excerpt]]
+bib_key = "nist2024fips204"
+doi = "10.6028/NIST.FIPS.204"
+attribution = "NIST FIPS 204 (2024)"
+license = "U.S. Government public domain (paraphrased summary)"
+summary = "Standardizes ML-DSA (Module-Lattice-Based Digital Signature Algorithm), derived from CRYSTALS-Dilithium, for post-quantum authentication and signed artifact verification."
+
+[[excerpt]]
+bib_key = "khronos2022vulkan13"
+doi_waiver = "Khronos Group technical specification (no DOI)"
+attribution = "The Khronos Group, Vulkan 1.3 Specification"
+license = "CC BY 4.0 / Khronos Registry specification (paraphrased summary)"
+summary = "Defines the Vulkan 1.3 graphics and compute API, memory-model barriers, subgroup queries, dynamic pipeline caching, and cross-vendor loader interface."
+
+[[excerpt]]
+bib_key = "khronos2024spirv15"
+doi_waiver = "Khronos Group technical specification (no DOI)"
+attribution = "The Khronos Group, SPIR-V Unified Specification"
+license = "CC BY 4.0 / Khronos Registry specification (paraphrased summary)"
+summary = "Specifies the binary intermediate language for Vulkan shaders and compute kernels, including structured CFG merge rules, subgroup shuffles, atomics, and SPIR-V 1.5 capabilities."
+
+[[excerpt]]
+bib_key = "linux2024sched_ext"
+doi_waiver = "Linux kernel in-tree documentation (no DOI)"
+attribution = "Linux Kernel Organization, Documentation/scheduler/sched-ext.rst"
+license = "GPL-2.0 (paraphrased summary)"
+summary = "Documents the extensible scheduler class (sched_ext) merged in Linux v6.12, covering BPF callback hooks, dynamic load/unload safety, and automatic fallback."
+
+[[excerpt]]
+bib_key = "linux2024bpf_token"
+doi_waiver = "Linux kernel in-tree documentation (no DOI)"
+attribution = "Linux Kernel Organization, Documentation/bpf/bpf_token.rst"
+license = "GPL-2.0 (paraphrased summary)"
+summary = "Documents BPF_TOKEN privilege delegation merged in Linux v6.9, allowing scoped bpffs-backed delegation of BPF program, map, and attach capabilities."

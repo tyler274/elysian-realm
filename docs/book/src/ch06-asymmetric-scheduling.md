@@ -51,7 +51,8 @@ migrate promptly toward higher-capacity cores when capacity headroom exists.
 ## 6.3. Extensible Scheduling (`sched_ext`) & `cpuperf` Control Plane
 
 Elysia exposes a pure-safe `sched_ext` performance-control plane
-(`rt::scx_cpuperf`) aligned with Linux `v7.4` semantics:
+(`rt::scx_cpuperf`) aligned with Linux `v7.4` semantics
+{{cite:linux2024sched_ext}}:
 
 - **Fixed scale:** `SCX_CPUPERF_ONE = SCHED_CAPACITY_SCALE = 1024`, keeping
   policy requests unitless and independent of vendor clock tables.
@@ -98,3 +99,24 @@ are **never** encoded as Trusted Computing Base axioms.
 Hardware latency and energy-efficiency curves on bare-metal Zen 5 CCDs remain
 unmeasured outside simulation; host unit tests, Miri, and Kani currently verify
 logic and boundary invariants only.
+
+## 6.6. Wave 52 Firmware-Hint Kfunc Gate (`Elysia#79`, `DAB-535`)
+
+Merged in `Elysia#79` (`ac241c78`, `DAB-535`),
+`crates/sched/rt/src/scx_hint_gate.rs` adds a `#![no_std]`,
+`#![forbid(unsafe_code)]` lock-free `ScxFirmwareHintGate<N>` governing
+`sched_ext` firmware-hint updates {{cite:linux2024sched_ext}}:
+
+- Atomic per-CPU `scx_bpf_cpuperf` target words paired with a permanent,
+  one-way `HINT_RT_ISOLATED_BIT` latch so isolated hard-RT cores can never
+  revert to mutable firmware hints.
+- Monotonic HFI firmware-update generation counter and
+  `ScxCoreType` / `MAX_HFI_CLASSES` snapshot stamping.
+- `validate_hint_batch` enforcing hard-RT CPU-mask disjointness and
+  `SCX_CAP_PERF` checks prior to applying hint batches.
+
+Verified on `Elysia#79` with host tests (`2/2`), Miri Tree Borrows (`2/2`,
+`0` leaks), Loom DPOR (`2/2`), Kani `0.68.0` zero-`kani::assume` harnesses
+(`2/2`), and Verus (`formal/verus/scx_hint_bpf_token_invariants.rs`, `20`
+verified, `0` errors across both the `rt` and `bpf` invariants). Physical AMD
+Zen 5 HFI thermal-throttle MSR reads remain hardware-blocked (`DAB-638`).

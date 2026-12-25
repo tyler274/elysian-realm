@@ -305,6 +305,16 @@ covering:
     (\texttt{22ca856c}, \texttt{0cf68851}), the 7/7 live enforcing-OVMF
     \texttt{philia-rebuild-oracle} (\texttt{ce29f11f}), and the unified
     49-check \texttt{elysian-assurance-gate} (\texttt{29841d84}).
+    \item \textbf{Waves~48--52 proof co-location and boot hardening.} Kernel
+    proof crates and Verus specs moved out of \texttt{elysian-realm} into
+    \texttt{Elysia} (\texttt{Elysia\#70}--\#74, \texttt{PhiLia093\#33},
+    \texttt{elysian-realm\#154}--\#158), locking
+    \texttt{LEGACY\_KERNEL\_CRATES} at 0/0. Shared shrink-only stale-brand
+    guards and \texttt{PhiLia093}/\texttt{ELYSIA\_EXIT} standardization landed
+    across \texttt{Elysia\#75} (\texttt{0d2801a7}), \texttt{PhiLia093\#34}
+    (\texttt{ad77c31a}), and \texttt{elysian-realm\#159}--\#160, alongside
+    unencrypted \texttt{root=zfs:<dataset>} boot (\texttt{Elysia\#76},
+    \texttt{64138383}).
 \end{itemize}
 
 \section{Conclusion}

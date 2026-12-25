@@ -75,6 +75,22 @@ Loom `2/2`), and `Elysia#34` (`DAB-696`) adds Rust `kcfi` + Zen 5 `CET`
 shadow-stack verification (`kcfi_cet.rs`) and the monotonic `VTL1`
 `KeyGuardBridge` (`key_guard_bridge.rs`).
 
+In Wave 52, `Elysia#79` (`ac241c78`, `DAB-535` / `DAB-467`, merged) adds
+`crates/security/bpf/src/token_cap.rs` implementing a `#![no_std]`,
+`#![forbid(unsafe_code)]` signed `BPF_TOKEN` capability gate
+{{cite:linux2024bpf_token}}: `BpfTokenCapScope` enforces monotonic child
+delegation (`delegate_child`), `BpfAuthTokenGate<N>` models absorbing permanent
+revocation (`TOKEN_EMPTY -> TOKEN_ACTIVE -> TOKEN_REVOKED`), and
+`authorize_signed_bpf_load` unifies FIPS 204 ML-DSA envelope validation
+{{cite:nist2024fips204}} (`ebpf74::mldsa`), `PhiLia093` `/var/lib/sbctl` and
+`VTL1` PKI trust-anchor checks, active `BPF_TOKEN` delegation, and Capsicum
+capability-scoped BPF rights. Verified on `Elysia#79` with host tests (`1/1`),
+Miri Tree Borrows (`1/1`, `0` leaks), Loom DPOR (`1/1`), Kani `0.68.0`
+zero-`kani::assume` harnesses (`2/2`), and Verus
+(`formal/verus/scx_hint_bpf_token_invariants.rs`, `20` verified, `0` errors
+shared with the `rt` firmware-hint gate). Live `/var/lib/sbctl` keyring checks
+and end-to-end cryptographic ML-DSA-65 `sys_bpf` dispatch remain follow-up work.
+
 ## 13.5. Anti-Cheat Attestation & EAC v2 Signing Packet
 
 For partner anti-cheat attestation under the opt-in `elysian-eac` profile,

@@ -23,6 +23,7 @@ carry an explicit `doi_waiver` documenting rights status.
 | `levy2025tock` | Levy et al., *Tock: From Research To Securing 10 Million Computers*, SOSP '25 {{cite:levy2025tock}} | `10.1145/3731569.3764828` |
 | `necula1997pcc` | Necula, *Proof-Carrying Code*, POPL '97 {{cite:necula1997pcc}} | `10.1145/263699.263712` |
 | `nist2024fips203` | NIST, *Module-Lattice-Based Key-Encapsulation Mechanism Standard (FIPS 203)*, 2024 {{cite:nist2024fips203}} | `10.6028/NIST.FIPS.203` |
+| `nist2024fips204` | NIST, *Module-Lattice-Based Digital Signature Standard (FIPS 204)*, 2024 {{cite:nist2024fips204}} | `10.6028/NIST.FIPS.204` |
 | `villani2025treeborrows` | Villani et al., *Tree Borrows*, PLDI '25 {{cite:villani2025treeborrows}} | `10.1145/3735592` |
 
 ## Pre-DOI Classics, Textbooks & Narrative References (Explicit Waivers)
@@ -33,9 +34,13 @@ carry an explicit `doi_waiver` documenting rights status.
 | `hi3_elysian_realm` | HoYoverse, *Honkai Impact 3rd — Elysian Realm and Elysia*, 2022 {{cite:hi3_elysian_realm}} | Interactive game narrative / wiki reference |
 | `hsr_amphoreus` | HoYoverse, *Honkai: Star Rail — Amphoreus, Scepter δ-me13, and the Eternal Recurrence*, 2025 {{cite:hsr_amphoreus}} | Interactive game narrative / wiki reference |
 | `hsr_as_ive_written` | HoYoverse, *Honkai: Star Rail — As I've Written*, 2025 {{cite:hsr_as_ive_written}} | Interactive game narrative / wiki reference |
+| `khronos2022vulkan13` | Khronos Group, *Vulkan 1.3 Specification*, 2022 {{cite:khronos2022vulkan13}} | Khronos Registry specification (no DOI) |
+| `khronos2024spirv15` | Khronos Group, *SPIR-V Unified Specification* (incl. 1.5), 2024 {{cite:khronos2024spirv15}} | Khronos Registry specification (no DOI) |
+| `linux2024bpf_token` | Linux Kernel, *`BPF_TOKEN` Documentation*, 2024 {{cite:linux2024bpf_token}} | Linux kernel in-tree documentation (no DOI) |
+| `linux2024sched_ext` | Linux Kernel, *`sched_ext` Documentation*, 2024 {{cite:linux2024sched_ext}} | Linux kernel in-tree documentation (no DOI) |
 | `mckusick2014freebsd` | McKusick, Neville-Neil & Watson, *The Design and Implementation of the FreeBSD Operating System* (2nd ed.), 2014 {{cite:mckusick2014freebsd}} | Commercial textbook (ISBN `978-0321968975`, structural reference only) |
 | `watson2010capsicum` | Watson et al., *Capsicum: Practical Capabilities for UNIX*, USENIX Security '10 {{cite:watson2010capsicum}} | Pre-DOI open-access USENIX proceedings |
 | `zhang2010zfs` | Zhang et al., *End-to-End Data Integrity for File Systems: A ZFS Case Study*, USENIX FAST '10 {{cite:zhang2010zfs}} | Pre-DOI open-access USENIX proceedings |
 
-Total registered entries: **22** (**15** verified DOIs, **7** explicit waivers).
+Total registered entries: **27** (**16** verified DOIs, **11** explicit waivers).
 Validate consistency with `python3 -W error -B scripts/sync-citations.py`.
