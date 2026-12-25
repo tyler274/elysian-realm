@@ -1,0 +1,26 @@
+[package]
+name = "elysian-pytorch-cuda-conformance"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe PyTorch CUDA (test_cuda/test_nn/test_linalg/test_ops) and Triton/cuTile conformance harness built on elysian-cuda-vk-core and elysian-cuda-ml-libs"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-cuda-ecosystem = { path = "../elysian-cuda-ecosystem" }
+elysian-cuda-ml-libs = { path = "../elysian-cuda-ml-libs" }
+elysian-cuda-vk-core = { path = "../elysian-cuda-vk-core" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"
