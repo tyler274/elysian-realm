@@ -355,8 +355,38 @@ fn contains_ascii_ci(haystack: &[u8], needle_lower: &[u8]) -> bool {
     false
 }
 
+#[inline]
+fn contains_ipv4_cgnat(bytes: &[u8]) -> bool {
+    // Detects 100.64.0.0/10 (Tailscale / CGNAT SSRF target range).
+    let mut i = 0;
+    while i + 6 < bytes.len() {
+        if matches_prefix(bytes, i, b"100.") {
+            let prev_ok = i == 0 || !bytes[i - 1].is_ascii_digit();
+            if prev_ok {
+                let mut p = i + 4;
+                let mut octet2: u32 = 0;
+                let mut digits = 0;
+                while p < bytes.len() && bytes[p].is_ascii_digit() && digits < 3 {
+                    octet2 = octet2 * 10 + (bytes[p] - b'0') as u32;
+                    p += 1;
+                    digits += 1;
+                }
+                if digits > 0
+                    && (64..=127).contains(&octet2)
+                    && bytes.get(p) == Some(&b'.')
+                    && bytes.get(p + 1).is_some_and(u8::is_ascii_digit)
+                {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 /// Validates and normalizes an API route, rejecting traversal, encoded bypasses,
-/// control characters, and any `ungate` / admin route.
+/// control characters, SSRF targets, and any `ungate` / admin route.
 pub fn validate_api_route(route: &str) -> Result<(), BrokerError> {
     let bytes = route.as_bytes();
     if bytes.is_empty() || bytes.len() > MAX_ROUTE_BYTES || bytes[0] != b'/' {
@@ -399,10 +429,16 @@ pub fn validate_api_route(route: &str) -> Result<(), BrokerError> {
         i += 1;
     }
 
-    // Block ungate and admin endpoints anywhere in the route (including query strings).
+    // Block ungate, admin, and loopback/metadata/CGNAT SSRF targets anywhere in the route.
     if contains_ascii_ci(bytes, b"ungate")
         || contains_ascii_ci(bytes, b"/admin")
         || contains_ascii_ci(bytes, b"/internal/admin")
+        || contains_ascii_ci(bytes, b"127.0.0.1")
+        || contains_ascii_ci(bytes, b"localhost")
+        || contains_ascii_ci(bytes, b"169.254.169.254")
+        || contains_ascii_ci(bytes, b"[::1]")
+        || contains_ascii_ci(bytes, b"::1")
+        || contains_ipv4_cgnat(bytes)
     {
         return Err(BrokerError::AdminRouteForbidden);
     }
@@ -464,6 +500,40 @@ pub struct SignRequest<'a> {
     pub payload: &'a [u8],
 }
 
+#[inline]
+fn eq_ascii_ci(a: &str, b_lower: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b_lower.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < ab.len() {
+        if ascii_lower(ab[i]) != bb[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+#[inline]
+fn starts_with_ascii_ci(a: &str, prefix_lower: &str) -> bool {
+    let ab = a.as_bytes();
+    let pb = prefix_lower.as_bytes();
+    if ab.len() < pb.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < pb.len() {
+        if ascii_lower(ab[i]) != pb[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
 /// Validates a git branch name against syntax hazards, protected/default
 /// branches, and the worker's allowlisted prefix.
 pub fn validate_worker_branch(branch: &str, worker_prefix: &str) -> Result<(), BrokerError> {
@@ -472,7 +542,15 @@ pub fn validate_worker_branch(branch: &str, worker_prefix: &str) -> Result<(), B
         return Err(BrokerError::InvalidBranch);
     }
     for &b in raw {
-        if b <= 0x20 || b == 0x7f || b == b'\\' || b == b'~' || b == b'^' || b == b':' || b == b'*'
+        if b <= 0x20
+            || b == 0x7f
+            || b == b'\\'
+            || b == b'~'
+            || b == b'^'
+            || b == b':'
+            || b == b'*'
+            || b == b'?'
+            || b == b'['
         {
             return Err(BrokerError::InvalidBranch);
         }
@@ -488,23 +566,36 @@ pub fn validate_worker_branch(branch: &str, worker_prefix: &str) -> Result<(), B
     {
         return Err(BrokerError::InvalidBranch);
     }
-    if branch.starts_with("refs/tags/") {
+    if starts_with_ascii_ci(branch, "refs/tags/") {
         return Err(BrokerError::ProtectedBranchForbidden);
     }
     let short = branch.strip_prefix("refs/heads/").unwrap_or(branch);
-    if short.starts_with("refs/") {
+    if starts_with_ascii_ci(short, "refs/") {
         return Err(BrokerError::ProtectedBranchForbidden);
     }
-    if matches!(short, "main" | "master" | "main3" | "trunk" | "release")
-        || short.starts_with("release/")
-        || short.starts_with("HEAD")
+    if eq_ascii_ci(short, "main")
+        || eq_ascii_ci(short, "master")
+        || eq_ascii_ci(short, "main3")
+        || eq_ascii_ci(short, "trunk")
+        || eq_ascii_ci(short, "release")
+        || starts_with_ascii_ci(short, "release/")
+        || starts_with_ascii_ci(short, "head")
     {
         return Err(BrokerError::ProtectedBranchForbidden);
     }
     let prefix = worker_prefix
         .strip_prefix("refs/heads/")
         .unwrap_or(worker_prefix);
-    if prefix.is_empty() || !short.starts_with(prefix) || short.len() <= prefix.len() {
+    if prefix.is_empty() {
+        return Err(BrokerError::BranchPrefixDenied);
+    }
+    let allowed = if prefix.ends_with('/') || prefix.ends_with('-') {
+        short.starts_with(prefix) && short.len() > prefix.len()
+    } else {
+        short == prefix
+            || (short.starts_with(prefix) && short.as_bytes().get(prefix.len()) == Some(&b'/'))
+    };
+    if !allowed {
         return Err(BrokerError::BranchPrefixDenied);
     }
     Ok(())
@@ -527,12 +618,19 @@ pub fn has_valid_dco_signoff(commit_message: &str) -> bool {
         let Some(gt) = rest.rfind('>') else {
             continue;
         };
-        if gt != rest.len() - 1 || gt <= lt + 3 {
+        if gt != rest.len() - 1
+            || gt <= lt + 3
+            || rest.bytes().filter(|&b| b == b'<').count() != 1
+            || rest.bytes().filter(|&b| b == b'>').count() != 1
+        {
             continue;
         }
         let name = rest[..lt].trim();
         let email = &rest[lt + 1..gt];
-        if name.is_empty() || email.contains(' ') {
+        if name.is_empty()
+            || email.contains(' ')
+            || email.bytes().filter(|&b| b == b'@').count() != 1
+        {
             continue;
         }
         let Some(at) = email.find('@') else {
@@ -580,6 +678,44 @@ fn is_token_boundary_before(bytes: &[u8], pos: usize) -> bool {
     !(is_ascii_alnum(prev) || prev == b'_')
 }
 
+#[inline]
+fn matches_prefix_ci(bytes: &[u8], pos: usize, prefix_lower: &[u8]) -> bool {
+    let Some(slice) = bytes.get(pos..pos.saturating_add(prefix_lower.len())) else {
+        return false;
+    };
+    let mut i = 0;
+    while i < prefix_lower.len() {
+        if ascii_lower(slice[i]) != prefix_lower[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+#[inline]
+fn skip_secret_sep(bytes: &[u8], mut pos: usize) -> usize {
+    while matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+        pos += 1;
+    }
+    if matches!(bytes.get(pos), Some(b'"' | b'\'')) {
+        pos += 1;
+    }
+    while matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+        pos += 1;
+    }
+    if matches!(bytes.get(pos), Some(b':' | b'=')) {
+        pos += 1;
+    }
+    while matches!(bytes.get(pos), Some(b' ' | b'\t')) {
+        pos += 1;
+    }
+    if matches!(bytes.get(pos), Some(b'"' | b'\'')) {
+        pos += 1;
+    }
+    pos
+}
+
 /// Scans `payload` for private key headers, API tokens, access codes, and
 /// personal device serial markers prior to host-side signing.
 pub fn scan_for_secrets(payload: &[u8]) -> Result<(), BrokerError> {
@@ -613,12 +749,9 @@ pub fn scan_for_secrets(payload: &[u8]) -> Result<(), BrokerError> {
         (b"AKIA", 16, false),
         (b"ASIA", 16, false),
     ];
-    const ACCESS_CODE_MARKERS: &[&[u8]] = &[
-        b"BAMBU_ACCESS_CODE=",
-        b"OBN_ACCESS_CODE=",
-        b"access_code\":\"",
-    ];
-    const SERIAL_MARKERS: &[&[u8]] = &[b"BAMBU_DEV_ID=", b"serial_number\":\""];
+    const ACCESS_CODE_MARKERS: &[&[u8]] =
+        &[b"bambu_access_code", b"obn_access_code", b"access_code"];
+    const SERIAL_MARKERS: &[&[u8]] = &[b"bambu_dev_id", b"serial_number"];
 
     let mut i = 0;
     while i < payload.len() {
@@ -640,25 +773,19 @@ pub fn scan_for_secrets(payload: &[u8]) -> Result<(), BrokerError> {
                 }
             }
             for marker in ACCESS_CODE_MARKERS {
-                if matches_prefix(payload, i, marker) {
-                    let mut val_start = i + marker.len();
-                    if matches!(payload.get(val_start), Some(b'"' | b'\'')) {
-                        val_start += 1;
-                    }
-                    let tail = count_token_chars(payload, val_start, false);
-                    if tail >= 6 {
+                if matches_prefix_ci(payload, i, marker) {
+                    let after = i + marker.len();
+                    let val_start = skip_secret_sep(payload, after);
+                    if val_start > after && count_token_chars(payload, val_start, false) >= 6 {
                         return Err(BrokerError::SecretDetected(SecretKind::AccessCode));
                     }
                 }
             }
             for marker in SERIAL_MARKERS {
-                if matches_prefix(payload, i, marker) {
-                    let mut val_start = i + marker.len();
-                    if matches!(payload.get(val_start), Some(b'"' | b'\'')) {
-                        val_start += 1;
-                    }
-                    let tail = count_token_chars(payload, val_start, false);
-                    if tail >= 8 {
+                if matches_prefix_ci(payload, i, marker) {
+                    let after = i + marker.len();
+                    let val_start = skip_secret_sep(payload, after);
+                    if val_start > after && count_token_chars(payload, val_start, false) >= 8 {
                         return Err(BrokerError::SecretDetected(SecretKind::PersonalSerial));
                     }
                 }
@@ -1023,6 +1150,12 @@ mod tests {
             "/api/v1/proxy?target=/admin/users",
             "/api/v1/call?service=ungate",
             "/api/v1/call?next=/InTeRnAl/AdMiN/reset",
+            "/api/v1/proxy?url=http://127.0.0.1:8080",
+            "/api/v1/proxy?host=LocalHost",
+            "/api/v1/proxy?meta=169.254.169.254",
+            "/api/v1/proxy?v6=[::1]",
+            "/api/v1/proxy?tail=100.64.1.2",
+            "/api/v1/proxy?tail=100.127.255.254",
         ] {
             let mut r = ok;
             r.route = bad_route;
@@ -1137,6 +1270,64 @@ mod tests {
         fake_serial_quoted.push_str("\"00M09A123456789\"");
         assert_eq!(
             scan_for_secrets(fake_serial_quoted.as_bytes()),
+            Err(BrokerError::SecretDetected(SecretKind::PersonalSerial))
+        );
+
+        // Phase-2 Purple-Team (#4482) regressions:
+        // 1. Cross-worker prefix collision (worker-1 must not match worker-10-evil).
+        assert_eq!(validate_worker_branch("tp/worker-1", "tp/worker-1"), Ok(()));
+        assert_eq!(
+            validate_worker_branch("tp/worker-1/fix", "tp/worker-1"),
+            Ok(())
+        );
+        assert_eq!(
+            validate_worker_branch("tp/worker-10-evil", "tp/worker-1"),
+            Err(BrokerError::BranchPrefixDenied)
+        );
+        assert_eq!(
+            validate_worker_branch("tp/worker-1-evil", "tp/worker-1"),
+            Err(BrokerError::BranchPrefixDenied)
+        );
+        // 2. Git ref '?' and '[' rejection.
+        assert_eq!(
+            validate_worker_branch("tp/dab-1196-a?b", "tp/dab-1196-"),
+            Err(BrokerError::InvalidBranch)
+        );
+        assert_eq!(
+            validate_worker_branch("tp/dab-1196-a[0]", "tp/dab-1196-"),
+            Err(BrokerError::InvalidBranch)
+        );
+        // 3. Case-insensitive protected branches.
+        assert_eq!(
+            validate_worker_branch("MAIN", "main"),
+            Err(BrokerError::ProtectedBranchForbidden)
+        );
+        assert_eq!(
+            validate_worker_branch("ReLeAsE/1.0", "release/"),
+            Err(BrokerError::ProtectedBranchForbidden)
+        );
+        assert_eq!(
+            validate_worker_branch("ReFs/TaGs/v1.0", "refs/"),
+            Err(BrokerError::ProtectedBranchForbidden)
+        );
+        // 4. Multi-'@' DCO rejection.
+        assert!(!has_valid_dco_signoff(
+            "Signed-off-by: User <a@b@example.org>\n"
+        ));
+        assert!(!has_valid_dco_signoff(
+            "Signed-off-by: User <a@example.org> <b@example.org>\n"
+        ));
+        // 5. Spaced and case-insensitive secret markers.
+        let mut spaced_code = String::from("bambu_access_code");
+        spaced_code.push_str("  =  \"12345678\"");
+        assert_eq!(
+            scan_for_secrets(spaced_code.as_bytes()),
+            Err(BrokerError::SecretDetected(SecretKind::AccessCode))
+        );
+        let mut spaced_serial = String::from("Serial_Number");
+        spaced_serial.push_str(" : '00M09A123456789'");
+        assert_eq!(
+            scan_for_secrets(spaced_serial.as_bytes()),
             Err(BrokerError::SecretDetected(SecretKind::PersonalSerial))
         );
     }
