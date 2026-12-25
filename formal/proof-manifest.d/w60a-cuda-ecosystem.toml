@@ -1,0 +1,6 @@
+[[entry]]
+proof = "formal/verus/cuda_ecosystem_invariants.rs"
+targets = ["crates/elysian-cuda-ecosystem/src/backends.rs", "crates/elysian-cuda-ecosystem/src/registry.rs", "crates/elysian-cuda-ecosystem/src/suites.rs", "crates/elysian-cuda-ecosystem/src/ledger.rs", "crates/elysian-cuda-ecosystem/src/tolerance.rs"]
+symbols = ["BackendKind", "SuiteStatus", "is_transition_monotonic", "CudaSampleCategory", "WorkloadManifest", "SuiteRunLedger", "ledger_record_step", "is_within_scaled_tolerance"]
+constants = { BACKEND_COUNT = 6, CUDA_SAMPLE_CATEGORY_COUNT = 8, FIRST_PARTY_WORKLOAD_COUNT = 4, EXTERNAL_FRAMEWORK_COUNT = 2, MAX_REGISTRY_ENTRIES = 512, LEDGER_COUNTER_BITS = 15, LEDGER_COUNTER_MAX = 32767, LEDGER_FINALIZED_SHIFT = 63 }
+binding = "model-bound"
