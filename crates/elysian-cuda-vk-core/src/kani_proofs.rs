@@ -332,3 +332,105 @@ fn kani_coop_matrix_lowering_selection_safe() {
         assert!(!negotiated || !validate_coop_matrix_tile(spec));
     }
 }
+
+/// Zero-assume proof that LZ4 offset and output-length bounds checks reject
+/// zero, out-of-bounds, and overflowing runs without panicking.
+#[kani::proof]
+fn kani_lz4_bounds_and_bad_offset_rejected() {
+    use crate::decompress::{decompress_lz4_block, is_valid_lz4_offset, lz4_checked_output_len};
+
+    let off: usize = kani::any();
+    let produced: usize = kani::any();
+    let run_len: usize = kani::any();
+    let max_len: usize = kani::any();
+
+    assert_eq!(
+        is_valid_lz4_offset(off, produced),
+        off > 0 && off <= produced
+    );
+    assert!(!is_valid_lz4_offset(0, produced));
+    if produced < usize::MAX {
+        assert!(!is_valid_lz4_offset(produced + 1, produced));
+    }
+
+    if let Some(next) = lz4_checked_output_len(produced, run_len, max_len) {
+        assert!(produced.checked_add(run_len) == Some(next));
+        assert!(next <= max_len);
+    } else if let Some(sum) = produced.checked_add(run_len) {
+        assert!(sum > max_len);
+    }
+
+    // Concrete negative/positive witnesses through the production decoder.
+    assert!(decompress_lz4_block(&[0x10, b'A', 0x00, 0x00], None, 64).is_err());
+    assert!(decompress_lz4_block(&[0x10, b'A', 0x02, 0x00], None, 64).is_err());
+    let ok = decompress_lz4_block(&[0x20, b'O', b'K'], Some(2), 8).expect("valid literal block");
+    assert!(ok.len() == 2 && ok[0] == b'O' && ok[1] == b'K');
+}
+
+/// Zero-assume proof that fatbin wrapper validation accepts only magic
+/// `FATBINC_WRAPPER_MAGIC` with ABI version `1` or `2`.
+#[kani::proof]
+fn kani_fatbin_wrapper_versions_gated() {
+    use crate::ptx::{FATBINC_WRAPPER_MAGIC, is_supported_fatbin_wrapper, parse_fatbin_wrapper};
+
+    let magic: u32 = kani::any();
+    let version: u32 = kani::any();
+    assert_eq!(
+        is_supported_fatbin_wrapper(magic, version),
+        magic == FATBINC_WRAPPER_MAGIC && (version == 1 || version == 2)
+    );
+
+    // Concrete v1/v2/v3 witnesses through the full byte parser.
+    let mut bytes = [0u8; 24];
+    bytes[0..4].copy_from_slice(&FATBINC_WRAPPER_MAGIC.to_le_bytes());
+    bytes[4..8].copy_from_slice(&1u32.to_le_bytes());
+    bytes[8..16].copy_from_slice(&0x1000u64.to_le_bytes());
+    let hdr1 = parse_fatbin_wrapper(&bytes).expect("v1 must parse");
+    assert_eq!(hdr1.version, 1);
+    assert_eq!(hdr1.data_ptr, 0x1000);
+
+    bytes[4..8].copy_from_slice(&2u32.to_le_bytes());
+    let hdr2 = parse_fatbin_wrapper(&bytes).expect("v2 must parse");
+    assert_eq!(hdr2.version, 2);
+
+    bytes[4..8].copy_from_slice(&3u32.to_le_bytes());
+    assert!(parse_fatbin_wrapper(&bytes).is_err());
+}
+
+/// Zero-assume proof for PTX ISA `6.0..=9.9` and SM `50..=120` bounds gates.
+#[kani::proof]
+fn kani_ptx_version_and_sm_target_bounds() {
+    use crate::ptx::{
+        MAX_PTX_VERSION, MAX_SM_ARCH, MIN_PTX_VERSION, MIN_SM_ARCH, is_supported_ptx_version,
+        is_supported_sm_arch_num,
+    };
+
+    let maj: u32 = kani::any();
+    let min: u32 = kani::any();
+    let ok_ver = is_supported_ptx_version(maj, min);
+    assert_eq!(
+        ok_ver,
+        maj >= MIN_PTX_VERSION.0 && maj <= MAX_PTX_VERSION.0 && min <= MAX_PTX_VERSION.1
+    );
+
+    let arch: u32 = kani::any();
+    let ok_arch = is_supported_sm_arch_num(arch);
+    assert_eq!(ok_arch, arch >= MIN_SM_ARCH && arch <= MAX_SM_ARCH);
+}
+
+/// Zero-assume proof that SASS-only detection fails closed with
+/// `CUDA_ERROR_NO_BINARY_FOR_GPU` (`209`).
+#[kani::proof]
+fn kani_sass_only_detection_fail_closed() {
+    use crate::ptx::{CUDA_ERROR_NO_BINARY_FOR_GPU, PtxError, is_elf_cubin, is_sass_only_result};
+
+    let has_ptx: bool = kani::any();
+    let saw_elf: bool = kani::any();
+    assert_eq!(is_sass_only_result(has_ptx, saw_elf), !has_ptx && saw_elf);
+    assert_eq!(CUDA_ERROR_NO_BINARY_FOR_GPU, 209);
+    let err = PtxError::NoBinaryForGpu(String::new());
+    assert_eq!(err.cuda_error_code(), Some(CUDA_ERROR_NO_BINARY_FOR_GPU));
+
+    let hdr: [u8; 4] = kani::any();
+    assert_eq!(is_elf_cubin(&hdr), hdr == [0x7F, b'E', b'L', b'F']);
+}
