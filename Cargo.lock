@@ -1054,6 +1054,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-synth"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-zfs-delegate"
 version = "0.1.0-alpha.1"
 dependencies = [
