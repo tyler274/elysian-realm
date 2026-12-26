@@ -349,6 +349,11 @@
         ];
       };
 
+      subhost-l1-system = nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [ ./nix/subhost-l1-system.nix ];
+      };
+
       example-full-stack-desktop = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = { inherit inputs elyosToolchainOverlay; };
@@ -462,6 +467,7 @@
       nixosConfigurations = {
         elysian-live-usb = elysian-live-usb;
         example-full-stack-desktop = example-full-stack-desktop;
+        subhost-l1 = subhost-l1-system;
       };
 
       packages.${system} = {
@@ -478,6 +484,7 @@
           elysian-isolation-audit
           ;
         elysian-live-iso = elysian-live-usb.config.system.build.isoImage;
+        subhost-l1-image = subhost-l1-system.config.system.build.subhostL1Image;
         # Migrated Elysian sandbox & oracle suite (23Q-1a, DAB-662).
         elysian-live-usb-oracle = live-usb-oracle;
         elysian-cyrene-hw-oracle = cyrene-hw-oracle.elysian-cyrene-hw-oracle;
