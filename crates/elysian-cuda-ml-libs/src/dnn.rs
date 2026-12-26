@@ -2,6 +2,10 @@
 //! dot-product attention (SDPA), LayerNorm, RMSNorm, softmax, pooling, and activations.
 
 use crate::MlLibError;
+use crate::vk_shaders::{
+    MAX_FLASH_TILE_SIZE, VulkanMlDispatchPlan, VulkanMlKernelKind, div_ceil_workgroups,
+    emit_ml_shader, select_dispatch_target,
+};
 
 /// Elementwise activation function supported by the `libcudnn` reference layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +78,131 @@ impl Conv2dDesc {
             (w_pad - self.k_w) / self.stride_w + 1,
         ))
     }
+}
+
+/// Tiled online-softmax FlashAttention reference evaluator matching the
+/// `FlashAttentionTiled` Vulkan 1.3 kernel schedule (`O(tile_size)` working memory).
+pub fn flash_attention_tiled_ref(
+    seq_len: usize,
+    head_dim: usize,
+    tile_size: usize,
+    q: &[f32],
+    k: &[f32],
+    v: &[f32],
+    causal: bool,
+) -> Result<Vec<f32>, MlLibError> {
+    if seq_len == 0 || head_dim == 0 || tile_size == 0 || tile_size > MAX_FLASH_TILE_SIZE as usize {
+        return Err(MlLibError::InvalidDimension {
+            reason: "FlashAttention seq_len, head_dim, and tile_size must be valid non-zero bounds",
+        });
+    }
+    let expected = seq_len.checked_mul(head_dim).ok_or(MlLibError::Overflow {
+        reason: "FlashAttention tensor size overflow",
+    })?;
+    for (name, buf) in [("Q", q), ("K", k), ("V", v)] {
+        let _ = name;
+        if buf.len() < expected {
+            return Err(MlLibError::BufferLengthMismatch {
+                actual: buf.len(),
+                expected,
+            });
+        }
+    }
+    let scale = 1.0f64 / (head_dim as f64).sqrt();
+    let mut out = vec![0.0f32; expected];
+
+    for i in 0..seq_len {
+        let mut m_i = f64::NEG_INFINITY;
+        let mut l_i = 0.0f64;
+        let mut acc = vec![0.0f64; head_dim];
+        let max_j = if causal { i + 1 } else { seq_len };
+        let mut j_base = 0usize;
+        while j_base < max_j {
+            let j_end = (j_base + tile_size).min(max_j);
+            let mut m_tile = f64::NEG_INFINITY;
+            let mut scores = Vec::with_capacity(j_end - j_base);
+            for j in j_base..j_end {
+                let mut dot = 0.0f64;
+                for d in 0..head_dim {
+                    dot += f64::from(q[i * head_dim + d]) * f64::from(k[j * head_dim + d]);
+                }
+                let s = dot * scale;
+                if !s.is_finite() {
+                    return Err(MlLibError::NumericalFailure {
+                        reason: "FlashAttention score is non-finite",
+                    });
+                }
+                if s > m_tile {
+                    m_tile = s;
+                }
+                scores.push(s);
+            }
+            let m_new = m_i.max(m_tile);
+            let alpha = if m_i.is_finite() {
+                (m_i - m_new).exp()
+            } else {
+                0.0
+            };
+            let mut l_tile = 0.0f64;
+            for d in &mut acc {
+                *d *= alpha;
+            }
+            for (off, &s) in scores.iter().enumerate() {
+                let p = (s - m_new).exp();
+                l_tile += p;
+                let j = j_base + off;
+                for d in 0..head_dim {
+                    acc[d] += p * f64::from(v[j * head_dim + d]);
+                }
+            }
+            l_i = l_i * alpha + l_tile;
+            m_i = m_new;
+            j_base = j_end;
+        }
+        if l_i == 0.0 || !l_i.is_finite() {
+            return Err(MlLibError::NumericalFailure {
+                reason: "FlashAttention normalizer invalid",
+            });
+        }
+        let inv_l = 1.0 / l_i;
+        for d in 0..head_dim {
+            out[i * head_dim + d] = (acc[d] * inv_l) as f32;
+        }
+    }
+    Ok(out)
+}
+
+/// Builds a validated Vulkan 1.3 SPIR-V dispatch plan for a `cuDNN` primitive
+/// (`FlashAttentionTiled`, `Conv2dNchw`, or `NormSoftmax`).
+pub fn plan_dnn_vk_dispatch(
+    kind: VulkanMlKernelKind,
+    problem_elems: u32,
+    vulkan_available: bool,
+) -> Result<VulkanMlDispatchPlan, MlLibError> {
+    if !matches!(
+        kind,
+        VulkanMlKernelKind::FlashAttentionTiled
+            | VulkanMlKernelKind::Conv2dNchw
+            | VulkanMlKernelKind::NormSoftmax
+    ) {
+        return Err(MlLibError::Unsupported {
+            reason: "kernel kind is not a cuDNN primitive",
+        });
+    }
+    if problem_elems == 0 {
+        return Err(MlLibError::InvalidDimension {
+            reason: "cuDNN problem_elems must be non-zero",
+        });
+    }
+    let module = emit_ml_shader(kind)?;
+    let target = select_dispatch_target(kind, vulkan_available, false);
+    let gx = div_ceil_workgroups(problem_elems, module.local_size[0]);
+    Ok(VulkanMlDispatchPlan {
+        module,
+        target,
+        workgroups: [gx, 1, 1],
+        stages: 1,
+    })
 }
 
 /// CPU reference evaluator for NCHW 2D convolution.
@@ -449,5 +578,49 @@ mod tests {
         assert!((activation_ref(ActivationKind::Gelu, &[0.0])[0]).abs() < 1e-6);
         assert!((activation_ref(ActivationKind::Sigmoid, &[0.0])[0] - 0.5).abs() < 1e-6);
         assert!((activation_ref(ActivationKind::Tanh, &[0.0])[0]).abs() < 1e-6);
+    }
+
+    #[test]
+    fn flash_attention_matches_sdpa_across_tile_sizes() {
+        let seq = 5;
+        let dim = 4;
+        let q: Vec<f32> = (0..(seq * dim)).map(|i| (i as f32) * 0.1 - 0.5).collect();
+        let k: Vec<f32> = (0..(seq * dim))
+            .map(|i| ((i * 3) as f32) * 0.07 - 0.4)
+            .collect();
+        let v: Vec<f32> = (0..(seq * dim)).map(|i| ((i + 1) as f32) * 0.2).collect();
+
+        for causal in [false, true] {
+            let reference = sdpa_ref(seq, dim, &q, &k, &v, causal).unwrap();
+            for tile in [1, 2, 3, 8] {
+                let tiled = flash_attention_tiled_ref(seq, dim, tile, &q, &k, &v, causal).unwrap();
+                for (a, b) in reference.iter().zip(tiled.iter()) {
+                    assert!(
+                        (a - b).abs() < 1e-5,
+                        "mismatch causal={causal} tile={tile}: ref={a} tiled={b}"
+                    );
+                }
+            }
+        }
+        assert!(flash_attention_tiled_ref(seq, dim, 0, &q, &k, &v, false).is_err());
+        assert!(
+            flash_attention_tiled_ref(
+                seq,
+                dim,
+                (MAX_FLASH_TILE_SIZE as usize) + 1,
+                &q,
+                &k,
+                &v,
+                false
+            )
+            .is_err()
+        );
+        let plan =
+            plan_dnn_vk_dispatch(VulkanMlKernelKind::FlashAttentionTiled, 20, false).unwrap();
+        assert_eq!(plan.module.kind, VulkanMlKernelKind::FlashAttentionTiled);
+        assert!(matches!(
+            plan.target,
+            crate::vk_shaders::ExecutionTarget::CpuFallback { .. }
+        ));
     }
 }

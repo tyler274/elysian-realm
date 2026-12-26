@@ -6,6 +6,10 @@ use elysian_cuda_vk_core::coopmat::{
 };
 
 use crate::MlLibError;
+use crate::vk_shaders::{
+    VulkanMlDispatchPlan, VulkanMlKernelKind, div_ceil_workgroups, emit_ml_shader,
+    select_dispatch_target,
+};
 
 /// Maximum GEMM dimension accepted by validation helpers (`16384`).
 pub const MAX_GEMM_DIM: u32 = 16384;
@@ -78,6 +82,34 @@ pub enum GemmPipeline {
     CooperativeMatrix(CoopMatShape),
     /// Lowered to a portable Vulkan compute tiled GEMM shader.
     VulkanComputeTiled,
+}
+
+/// Builds a validated Vulkan 1.3 SPIR-V dispatch plan for a dense/batched GEMM descriptor
+/// (`F32`, `F16`, `BF16`, `I8`, `FP8 E4M3`, `FP8 E5M2`), selecting `VK_KHR_cooperative_matrix`
+/// when supported or gracefully falling back to portable tiled compute / CPU evaluation.
+pub fn plan_gemm_vk_dispatch(
+    desc: &GemmDesc,
+    support: CoopMatSupport,
+    vulkan_available: bool,
+) -> Result<VulkanMlDispatchPlan, MlLibError> {
+    let pipeline = select_gemm_pipeline(desc, support)?;
+    let (kind, coop_ok) = match pipeline {
+        GemmPipeline::CooperativeMatrix(_) if desc.dtype == GemmDtype::F16 => {
+            (VulkanMlKernelKind::GemmCoopMatF16F32, true)
+        }
+        _ => (VulkanMlKernelKind::GemmTiledF32, false),
+    };
+    let module = emit_ml_shader(kind)?;
+    let target = select_dispatch_target(kind, vulkan_available, coop_ok);
+    let gx = div_ceil_workgroups(desc.n, module.local_size[0]);
+    let gy = div_ceil_workgroups(desc.m, module.local_size[1]);
+    let gz = desc.batch_count.max(1);
+    Ok(VulkanMlDispatchPlan {
+        module,
+        target,
+        workgroups: [gx, gy, gz],
+        stages: 1,
+    })
 }
 
 /// Validates dimensions, batch count, and finite scalars for a [`GemmDesc`].
@@ -559,5 +591,39 @@ mod tests {
         let mut c2 = [0.0f32; 8];
         gemm_strided_batched_ref(&bdesc, &a2, 4, &b2, 4, &mut c2, 4).unwrap();
         assert_eq!(c2, [3.0, 4.0, 5.0, 6.0, 6.0, 8.0, 10.0, 12.0]);
+    }
+
+    #[test]
+    fn gemm_vk_dispatch_selects_coopmat_or_fallback() {
+        let desc = GemmDesc {
+            m: 32,
+            n: 32,
+            k: 32,
+            trans_a: MatOp::NoTrans,
+            trans_b: MatOp::NoTrans,
+            dtype: GemmDtype::F16,
+            batch_count: 1,
+            alpha: 1.0,
+            beta: 0.0,
+        };
+        let mut sup = CoopMatSupport::default();
+        let fallback = plan_gemm_vk_dispatch(&desc, sup, false).unwrap();
+        assert_eq!(fallback.module.kind, VulkanMlKernelKind::GemmTiledF32);
+        assert!(matches!(
+            fallback.target,
+            crate::vk_shaders::ExecutionTarget::CpuFallback { .. }
+        ));
+
+        sup.f16_f32_16x16x16 = true;
+        let coop = plan_gemm_vk_dispatch(&desc, sup, true).unwrap();
+        assert_eq!(coop.module.kind, VulkanMlKernelKind::GemmCoopMatF16F32);
+        assert_eq!(coop.target, crate::vk_shaders::ExecutionTarget::VulkanSpirv);
+
+        let fp8_desc = GemmDesc {
+            dtype: GemmDtype::Fp8E4m3,
+            ..desc
+        };
+        let fp8_plan = plan_gemm_vk_dispatch(&fp8_desc, sup, true).unwrap();
+        assert_eq!(fp8_plan.module.kind, VulkanMlKernelKind::GemmTiledF32);
     }
 }

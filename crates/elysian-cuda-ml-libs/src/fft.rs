@@ -4,6 +4,10 @@
 use core::f64::consts::PI;
 
 use crate::MlLibError;
+use crate::vk_shaders::{
+    VulkanMlDispatchPlan, VulkanMlKernelKind, div_ceil_workgroups, emit_ml_shader,
+    select_dispatch_target,
+};
 
 /// Double-precision complex scalar.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -63,6 +67,82 @@ fn require_pow2(n: usize) -> Result<(), MlLibError> {
     } else {
         Ok(())
     }
+}
+
+/// Computes the exact number of radix-2 butterfly stages (`log2(n) * rank`)
+/// for a `1D`/`2D`/`3D` power-of-two FFT of axis length `n`.
+pub const fn fft_stage_count(n: usize, rank: u8) -> Option<u32> {
+    if n == 0 || !n.is_power_of_two() || rank == 0 || rank > 3 {
+        return None;
+    }
+    Some(n.trailing_zeros() * (rank as u32))
+}
+
+/// Builds a validated `VkFFT`-class Vulkan 1.3 SPIR-V dispatch plan for a
+/// `1D`/`2D`/`3D` power-of-two radix-2 FFT (`r2c`/`c2r`/complex).
+pub fn fft_stage_plan_vk(
+    n: usize,
+    rank: u8,
+    vulkan_available: bool,
+) -> Result<VulkanMlDispatchPlan, MlLibError> {
+    let stages = fft_stage_count(n, rank).ok_or(MlLibError::InvalidDimension {
+        reason: "FFT requires power-of-two length and rank in 1..=3",
+    })?;
+    let total_butterflies = (n / 2).max(1) as u32;
+    let module = emit_ml_shader(VulkanMlKernelKind::FftRadix2Butterfly)?;
+    let target = select_dispatch_target(
+        VulkanMlKernelKind::FftRadix2Butterfly,
+        vulkan_available,
+        false,
+    );
+    let gx = div_ceil_workgroups(total_butterflies, module.local_size[0]);
+    Ok(VulkanMlDispatchPlan {
+        module,
+        target,
+        workgroups: [gx, 1, 1],
+        stages,
+    })
+}
+
+/// Staged Stockham-indexed 1D radix-2 butterfly FFT matching the per-stage
+/// dispatch order of the `FftRadix2Butterfly` Vulkan 1.3 kernel.
+pub fn fft_1d_radix2_staged_ref(
+    data: &[Complex64],
+    inverse: bool,
+) -> Result<Vec<Complex64>, MlLibError> {
+    let n = data.len();
+    require_pow2(n)?;
+    let mut src = data.to_vec();
+    let mut dst = vec![Complex64::new(0.0, 0.0); n];
+    let stages = n.trailing_zeros();
+    let sign = if inverse { 1.0 } else { -1.0 };
+
+    for s in 0..stages {
+        let half = 1usize << s;
+        let span = half << 1;
+        let groups = n / span;
+        for g in 0..groups {
+            for k in 0..half {
+                let angle = sign * 2.0 * PI * (k as f64) / (span as f64);
+                let tw = Complex64::new(angle.cos(), angle.sin());
+                let a = src[g * half + k];
+                let b = src[(g + groups) * half + k].mul(tw);
+                let out_base = g * span + k;
+                dst[out_base] = a.add(b);
+                dst[out_base + half] = a.sub(b);
+            }
+        }
+        core::mem::swap(&mut src, &mut dst);
+    }
+
+    if inverse {
+        let inv_n = 1.0 / (n as f64);
+        for val in &mut src {
+            val.re *= inv_n;
+            val.im *= inv_n;
+        }
+    }
+    Ok(src)
 }
 
 /// In-place-semantics 1D radix-2 Cooley-Tukey complex FFT.
@@ -263,5 +343,25 @@ mod tests {
             assert!((a.re - b.re).abs() < 1e-10);
             assert!((a.im - b.im).abs() < 1e-10);
         }
+    }
+
+    #[test]
+    fn fft_staged_stockham_matches_cooley_tukey_and_plan() {
+        let sig: Vec<Complex64> = (0..16)
+            .map(|i| Complex64::new((i as f64) * 0.5 - 3.0, ((i % 5) as f64) * 0.25))
+            .collect();
+        for inv in [false, true] {
+            let ct = fft_1d_c64(&sig, inv).unwrap();
+            let st = fft_1d_radix2_staged_ref(&sig, inv).unwrap();
+            for (a, b) in ct.iter().zip(st.iter()) {
+                assert!((a.re - b.re).abs() < 1e-10);
+                assert!((a.im - b.im).abs() < 1e-10);
+            }
+        }
+        let plan = fft_stage_plan_vk(16, 2, false).unwrap();
+        assert_eq!(plan.stages, 8);
+        assert_eq!(plan.module.kind, VulkanMlKernelKind::FftRadix2Butterfly);
+        assert!(fft_stage_plan_vk(12, 1, false).is_err());
+        assert!(fft_stage_plan_vk(16, 4, false).is_err());
     }
 }

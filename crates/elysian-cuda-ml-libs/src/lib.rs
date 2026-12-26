@@ -11,6 +11,7 @@ pub mod fft;
 pub mod nvrtc;
 pub mod rng;
 pub mod sparse_solver;
+pub mod vk_shaders;
 
 #[cfg(kani)]
 mod kani_proofs;
@@ -26,19 +27,28 @@ pub use abi::{
 };
 pub use blas::{
     CoopMatSupport, GemmDesc, GemmDtype, GemmPipeline, MAX_GEMM_DIM, MatOp, bf16_gemm_ref,
-    fp8_gemm_ref, gemm_strided_batched_ref, hgemm_ref, i8_gemm_ref, select_gemm_pipeline,
-    sgemm_ref, validate_gemm_desc,
+    fp8_gemm_ref, gemm_strided_batched_ref, hgemm_ref, i8_gemm_ref, plan_gemm_vk_dispatch,
+    select_gemm_pipeline, sgemm_ref, validate_gemm_desc,
 };
 pub use dnn::{
-    ActivationKind, Conv2dDesc, activation_ref, avg_pool2d_ref, conv2d_nchw_ref, layernorm_ref,
-    max_pool2d_ref, rmsnorm_ref, sdpa_ref, softmax_ref,
+    ActivationKind, Conv2dDesc, activation_ref, avg_pool2d_ref, conv2d_nchw_ref,
+    flash_attention_tiled_ref, layernorm_ref, max_pool2d_ref, plan_dnn_vk_dispatch, rmsnorm_ref,
+    sdpa_ref, softmax_ref,
 };
-pub use fft::{Complex64, fft_1d_c2r, fft_1d_c64, fft_1d_r2c, fft_2d_c64, fft_3d_c64};
+pub use fft::{
+    Complex64, fft_1d_c2r, fft_1d_c64, fft_1d_r2c, fft_1d_radix2_staged_ref, fft_2d_c64,
+    fft_3d_c64, fft_stage_count, fft_stage_plan_vk,
+};
 pub use nvrtc::{MAX_NVRTC_SOURCE_BYTES, NvrtcArtifact, NvrtcCompileOptions, compile_ptx_bridge};
 pub use rng::{Philox4x32, XorwowState};
 pub use sparse_solver::{
     CsrMatrix, cholesky_factor_solve_ref, csr_spmv_ref, lu_factor_solve_ref, qr_householder_ref,
     svd_jacobi_ref, validate_csr,
+};
+pub use vk_shaders::{
+    ExecutionTarget, MAX_FFT_STAGE_RADIX, MAX_FLASH_TILE_SIZE, MAX_SPIRV_WORDS, ML_SHADER_COUNT,
+    SPV_MAGIC, SPV_VERSION_1_6, VulkanMlDispatchPlan, VulkanMlKernelKind, VulkanMlShaderModule,
+    div_ceil_workgroups, emit_ml_shader, select_dispatch_target, validate_spirv_words,
 };
 
 /// Errors produced by clean-room CUDA ML library contract validation and evaluators.
