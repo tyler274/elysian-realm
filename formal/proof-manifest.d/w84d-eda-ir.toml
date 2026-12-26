@@ -1,0 +1,23 @@
+# Drop-in proof manifest entry for Wave 84 Track 84D (DAB-1437).
+
+[[entry]]
+proof = "formal/verus/w84d_eda_ir_frontends.rs"
+targets = [
+  "crates/elysian-eda-ir/src/limits.rs",
+  "crates/elysian-eda-ir/src/ir.rs",
+  "crates/elysian-sv/src/parser.rs",
+  "crates/elysian-vhdl/src/parser.rs",
+]
+symbols = [
+  "check_source_len",
+  "check_bitvector_width",
+  "check_slice_bounds",
+  "check_depth",
+  "vector_width_from_bounds",
+  "Design",
+  "AtomicIrSessionGate",
+  "parse_sv",
+  "parse_vhdl",
+]
+constants = { MAX_SOURCE_BYTES = 4194304, MAX_TOKENS = 262144, MAX_AST_DEPTH = 64, MAX_EXPR_DEPTH = 48, MAX_MODULES = 256, MAX_PORTS_PER_MODULE = 1024, MAX_SIGNALS_PER_MODULE = 4096, MAX_CLOCK_DOMAINS = 64, MAX_PROCESSES_PER_MODULE = 1024, MAX_STMTS_PER_PROCESS = 4096, MAX_EXPR_NODES = 16384, MAX_BITVECTOR_WIDTH = 4096, MAX_IDENT_LEN = 128, MAX_DIAGNOSTICS = 256 }
+binding = "model-bound"
