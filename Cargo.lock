@@ -1039,6 +1039,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-m32-escape-audit"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-nested-virt-oracle"
 version = "0.1.0-alpha.1"
 dependencies = [
