@@ -33,15 +33,19 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 38 numbered chapters are indexed in SUMMARY.md (ch01..ch37 plus
+        # 41 numbered chapters are indexed in SUMMARY.md (ch01..ch40 plus
         # ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 38)
+        self.assertEqual(len(indexed_chapters), 41)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
         self.assertIn("ch37-nested-subhost-and-cutover-lab.md", indexed_chapters)
+        self.assertIn("ch38-irontomb-elygit-dogfood.md", indexed_chapters)
+        self.assertIn("ch39-flake-consolidation-and-nfs-rdma.md", indexed_chapters)
+        self.assertIn("ch40-hotswap-fpga-and-uutils.md", indexed_chapters)
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m28-nested-zen5-profile.md").is_file())
+        self.assertTrue((ROOT / "docs" / "benchmarks" / "m23-hotswap-and-uutils-zen5.md").is_file())
 
     def test_official_book_title_consistent(self) -> None:
         title = "The Design and Implementation of the Elysian Realm Operating System - As I've Written"

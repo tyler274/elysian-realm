@@ -71,6 +71,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-hotswap-audit",
         "elysian-hsrforge-oracle",
         "elysian-gds-llm-oracle",
+        "elysian-hotswap-bench",
         "elysian-gpu-compat-oracle",
         "elysian-gpu-conformance",
         "elysian-hw-profiles",

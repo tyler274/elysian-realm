@@ -914,6 +914,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-hotswap-bench"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-hsrforge-oracle"
 version = "0.1.0"
 dependencies = [
