@@ -1,0 +1,16 @@
+[[entry]]
+proof = "formal/verus/w87d_zluda_oracle.rs"
+targets = [
+    "crates/elysian-zluda-oracle/src/trace.rs",
+    "crates/elysian-zluda-oracle/src/baseline.rs",
+    "crates/elysian-zluda-oracle/src/latch.rs",
+]
+symbols = [
+    "compare_trace_sequences",
+    "ratchet_suite_counts",
+    "AtomicOracleLatch",
+    "pack_oracle_word",
+    "unpack_oracle_word",
+]
+constants = { MAX_TRACE_EVENTS = 10000, MAX_SYMBOL_LEN = 128, CUDA_POISON_HANDLE = 18446744073709551615, MAX_ICD_NAME_LEN = 64, ORACLE_STATE_MASK = 7, ORACLE_EPOCH_SHIFT = 3, MAX_ORACLE_EPOCH = 2305843009213693951 }
+binding = "model-bound"
