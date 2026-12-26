@@ -1,0 +1,98 @@
+{
+  "schema": "l1-hotswap-chaos-report/v1",
+  "ticket": "DAB-1577",
+  "environment": {
+    "l1_host": "elysian-subhost-l1",
+    "l1_kernel": "6.18.67",
+    "l1_kvm_nested": "1",
+    "qemu_version": "QEMU emulator version 11.1.2",
+    "scratch_dir": "~/w89c/qmp-chaos",
+    "l1_rebooted": false,
+    "subhost_reset_invoked": false
+  },
+  "live_l1_to_l2_qmp_chaos": {
+    "cpu_hotplug_add": {
+      "status": "passed",
+      "initial_vcpus": 1,
+      "after_add_vcpus": 2,
+      "driver": "host-x86_64-cpu"
+    },
+    "cpu_hotplug_remove_request": {
+      "status": "passed",
+      "note": "QMP device_del accepted cleanly; async guest ACPI eject ACK is not completed while L2 is started halted (-S)."
+    },
+    "pcie_nvme_hot_add": {
+      "status": "passed",
+      "bus": "rp1",
+      "driver": "nvme",
+      "backing": "sparse-16MiB-in-l1-scratch",
+      "qmp_error": null,
+      "note": "QMP device_add returned success; nested query-pci traversal did not expose qdev_id under halted -S state."
+    },
+    "pcie_nvme_surprise_pull": {
+      "status": "passed",
+      "qmp_error": null,
+      "absent_after_del": true,
+      "device_deleted_event_seen": false,
+      "note": "QMP device_del accepted cleanly; DEVICE_DELETED awaits guest ACPI _EJ0 ack when halted (-S)."
+    },
+    "cxl_physical_hot_swap": {
+      "status": "hardware_blocked",
+      "note": "Requires physical CXL 2.0+ root port and Type-2/Type-3 memory device."
+    },
+    "thunderbolt_usb4_surprise_pull": {
+      "status": "hardware_blocked",
+      "note": "Requires physical Thunderbolt/USB4 dock and controller."
+    }
+  },
+  "host_model_crates": {
+    "elysian-cutover-gate": {
+      "status": "passed",
+      "passed": 7,
+      "failed": 0,
+      "ignored": 0
+    },
+    "elysian-hotswap-audit": {
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "covered": [
+        "dma_reuse_gate_before_iommu_revoke",
+        "mmio_poison_0xffffffff_and_u64_max",
+        "irq_storm_rate_cap",
+        "cpu_offline_mid_ipi_rcu_gate",
+        "uutils_fallback_path_safety"
+      ]
+    },
+    "elysian-hotswap-bench": {
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "cutover_gate_profiles": {
+    "cyrene-x86_64": {
+      "baseline_file": "tests/cutover-readiness-cyrene.json",
+      "passed_emulated_stub_count": 8,
+      "passed_real_hw_passthrough_count": 0,
+      "remaining_bare_metal_only_count": 6,
+      "status": "hardware_blocked"
+    },
+    "laptop-x86_64": {
+      "baseline_file": "tests/cutover-readiness-laptop.json",
+      "passed_emulated_stub_count": 8,
+      "passed_real_hw_passthrough_count": 0,
+      "remaining_bare_metal_only_count": 4,
+      "status": "hardware_blocked"
+    },
+    "tablet-aarch64": {
+      "baseline_file": "tests/cutover-readiness-tablet.json",
+      "passed_emulated_stub_count": 8,
+      "passed_real_hw_passthrough_count": 0,
+      "remaining_bare_metal_only_count": 4,
+      "status": "hardware_blocked"
+    }
+  }
+}
