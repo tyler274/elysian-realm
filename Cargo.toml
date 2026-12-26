@@ -74,6 +74,7 @@ members = [
   "crates/elysian-probe",
   "crates/elysian-pytorch-cuda-conformance",
   "crates/elysian-relibc",
+  "crates/elysian-sass-audit",
   "crates/elysian-sass-decode",
   "crates/elysian-sass-ir",
   "crates/elysian-sass-lift",
