@@ -1,0 +1,13 @@
+[[entry]]
+proof = "formal/verus/subhost_vm_state.rs"
+targets = [
+  "crates/elysian-subhost-ctl/src/state.rs",
+  "crates/elysian-subhost-ctl/src/policy.rs",
+  "crates/elysian-subhost-ctl/src/zfs_cow.rs",
+]
+symbols = [
+  "AtomicSubhostState",
+  "is_valid_transition",
+  "validate_config",
+]
+binding = "model-bound"
