@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/fault_lab_schedule.rs"
+targets = [
+    "crates/elysian-fault-lab/src/blkdebug.rs",
+    "crates/elysian-fault-lab/src/scenario.rs",
+    "crates/elysian-fault-lab/src/budget.rs",
+]
+symbols = [
+    "BlkdebugRule",
+    "validate_blkdebug_rule",
+    "should_inject_fault",
+    "PowerCutPoint",
+    "validate_power_cut_replay",
+    "evaluate_mmio_fault_injection",
+    "AtomicFaultCampaign",
+]
+constants = { MAX_BLKDEBUG_RULES = 32, MAX_ERRNO = 4095, MAX_PROBABILITY_BPS = 10000, MAX_FAULT_BUDGET = 1024, MAX_FAULT_STEPS = 64 }
+binding = "model-bound"

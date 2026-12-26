@@ -816,6 +816,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-fault-lab"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-nested-virt-oracle",
+ "loom",
+]
+
+[[package]]
 name = "elysian-firstparty-gpu-conformance"
 version = "0.1.0"
 dependencies = [

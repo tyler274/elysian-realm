@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "hardware_blocked_note": "[hardware-blocked: DAB-638] physical NVMe surprise-pull and bare-metal power-cut",
+  "host_probe": {
+    "kvm_present": true,
+    "kvm_amd_nested": true,
+    "qemu_present": false,
+    "vms_dir_present": true
+  },
+  "scenarios": [
+    {
+      "name": "nvme_blkdebug_eio_read",
+      "status": "env_blocked_qemu_missing",
+      "passed": 0,
+      "failed": 0,
+      "notes": "QMP blkdebug rule validation covered by unit/Kani/Verus proofs; live QEMU run pending qemu-system-x86_64"
+    },
+    {
+      "name": "nvme_blkdebug_eio_write",
+      "status": "env_blocked_qemu_missing",
+      "passed": 0,
+      "failed": 0,
+      "notes": "QMP blkdebug rule validation covered by unit/Kani/Verus proofs; live QEMU run pending qemu-system-x86_64"
+    },
+    {
+      "name": "nvme_blkdebug_eio_flush",
+      "status": "env_blocked_qemu_missing",
+      "passed": 0,
+      "failed": 0,
+      "notes": "QMP blkdebug rule validation covered by unit/Kani/Verus proofs; live QEMU run pending qemu-system-x86_64"
+    },
+    {
+      "name": "hard_power_cut_replay",
+      "status": "env_blocked_qemu_missing",
+      "passed": 0,
+      "failed": 0,
+      "notes": "Replay monotonicity invariant verified formally; live guest power-cut pending qemu-system-x86_64"
+    },
+    {
+      "name": "pcie_surprise_pull",
+      "status": "hardware_blocked",
+      "passed": 0,
+      "failed": 0,
+      "notes": "[hardware-blocked: DAB-638] physical PCIe hot-unplug requires dedicated test card"
+    },
+    {
+      "name": "mmio_poison_32_64",
+      "status": "passed_emulated_stub",
+      "passed": 4,
+      "failed": 0,
+      "notes": "Emulated poison checks verified via elysian-fault-lab::scenario composing elysian-nested-virt-oracle"
+    },
+    {
+      "name": "l2_nested_in_l1_isolation",
+      "status": "passed_emulated_stub",
+      "passed": 2,
+      "failed": 0,
+      "notes": "DMA/MMIO L0/L1/L2 disjointness verified via NestedL2FaultPlan::build; live L2 boot pending qemu-system-x86_64"
+    }
+  ]
+}
