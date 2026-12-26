@@ -1,5 +1,7 @@
 # Chapter 2. Kernel Organization & TCB Minimization
 
+> **Status:** `[Shipped]` (framekernel TCB boundaries and monotonic ratchets).
+
 Elysia separates kernel code into two strictly bounded tiers: a compact
 **audited Trusted Computing Base (TCB)** that encapsulates hardware registers,
 page-table updates, interrupt frames, DMA descriptors, and exception-table
@@ -86,7 +88,7 @@ User task executes syscall instruction
   |
   v
 [3. Pure-safe: subsystem validator crate (e.g., wait / futex / clone)]
-  #![forbid(unsafe_code)] — decodes bitflags, rejects unknown bits,
+  #![forbid(unsafe_code)]: decodes bitflags, rejects unknown bits,
   checks alignment/deadline overflow, enforces Linux errno ordering.
   Returns a typed plan enum or Err(Errno).
   |
@@ -107,8 +109,8 @@ User task executes syscall instruction
 
 This vertical slice explains why Elysia keeps both safety and velocity:
 
-- Every **bug-prone corner case**—integer overflow in timeouts, invalid flag
-  combinations, double-free of descriptor slots, stale wait status—lives in
+- Every **bug-prone corner case** (integer overflow in timeouts, invalid flag
+  combinations, double-free of descriptor slots, stale wait status) lives in
   steps 3 and 4, completely outside `unsafe`.
 - Hardware-facing steps 1, 2, 5, and 6 stay small, auditable, and generic over
   traits (`CpuOps`, mockable copy backends) so even concurrency ordering inside

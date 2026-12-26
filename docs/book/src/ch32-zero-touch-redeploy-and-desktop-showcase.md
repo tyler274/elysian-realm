@@ -1,5 +1,7 @@
 # Chapter 32. Zero-Touch Multi-Host Redeploy and Desktop Showcase
 
+> **Status:** `[Shipped]` (default `PhiLia093` module, 16-stage playbook, and KVM showcase manifest); physical host stages remain `[hardware-blocked: DAB-638]`.
+
 This chapter ties together the 16-stage zero-touch redeploy playbook
 (`DAB-1264`, `DAB-1033`), default `PhiLia093` Boot-on-ZFS integration
 (`DAB-1337`), and the reproducible QEMU/KVM boot-to-desktop showcase video

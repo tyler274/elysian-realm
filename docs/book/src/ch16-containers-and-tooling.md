@@ -1,5 +1,7 @@
 # Chapter 16. Rootless Containers, Delegation & elysian-realm
 
+> **Status:** `[Shipped]` (rootless containers, delegated ZFS leases, and `elysian-realm` CLI).
+
 Unprivileged container execution eliminates setuid binaries and ambient host
 root authority. In Elysia, **`elysian-realm`** serves as both the declarative
 control plane and the unified operator CLI connecting installation, ZFS
@@ -53,7 +55,7 @@ a container manager crashes. Elysia binds delegated `Elysia-ZFS` datasets
 
 - While the owner descriptor remains open, the container may clone, snapshot,
   and mount within its delegated quota without host root rights.
-- On normal exit—or abrupt crash/signal—closing the lease descriptor triggers
+- On normal exit (or abrupt crash/signal), closing the lease descriptor triggers
   deterministic atomic reclamation of ephemeral snapshots and clones.
 
 ## 16.4. Offline AI LiveUSB & Reproducible Provisioning

@@ -1,5 +1,7 @@
 # Chapter 1. Introduction & Architecture Overview
 
+> **Status:** `[Shipped]` (architecture overview and eight-part map).
+
 Welcome to *The Design and Implementation of the Elysian Realm Operating System - As I've Written* by Tyler Port.
 
 **Elysia** (part of **ElyOS**, the **Elysian-Realm Operating System** stack;
@@ -8,9 +10,9 @@ multi-forge mirrors) is a multi-architecture, memory-safe operating system stack
 targeting `x86_64`, `aarch64`, and `riscv64` with Linux ABI compatibility,
 end-to-end verified storage, sovereign networking, and hard real-time
 isolation. The book follows the proven subsystem-by-subsystem progression of
-classic BSD operating-system texts {{cite:mckusick2014freebsd}}—moving from
+classic BSD operating-system texts {{cite:mckusick2014freebsd}}, moving from
 boot and memory through processes, scheduling, storage, networking, and
-security—while applying Rust ownership semantics, capability-based isolation,
+security, while applying Rust ownership semantics, capability-based isolation,
 and machine-checked verification to every layer.
 
 This chapter introduces the goals that govern the entire stack, maps out its
@@ -143,23 +145,40 @@ commit and complete table.
 
 ## 1.5. How This Book Is Organized
 
-The remaining chapters are divided into five parts:
+The remaining chapters are divided into eight parts:
 
-- **Part I — Foundations & Architecture (Chapters 1–3):** Overall system goals,
+- **Part I - Foundations & Architecture (Chapters 1-3):** Overall system goals,
   intra-kernel TCB separation and the vertical syscall slice, and the measured
   UEFI boot chain into kernel main.
-- **Part II — Memory, Processes & Scheduling (Chapters 4–7):** Virtual and
+- **Part II - Memory, Processes & Scheduling (Chapters 4-7):** Virtual and
   physical memory, `ElyMalloc`, process/thread lifecycle, asymmetric scheduling,
   and hard real-time partitions.
-- **Part III — IPC, Storage & Devices (Chapters 8–11):** Inter-process
-  communication, `io_uring`, VFS and ACL semantics, `elysia-zfs`, and DMA-safe
-  device stacks.
-- **Part IV — Networking, Security & Virtualization (Chapters 12–14):** Packet
-  filtering, WireGuard, post-quantum SSH, capability confinement, and nested
-  virtualization.
-- **Part V — Graphics, Containers & Assurance (Chapters 15–17):** Display and
-  open GPU drivers, rootless containers, `elysian-realm`, and the full formal
-  verification pipeline.
+- **Part III - IPC, Storage & Filesystems (Chapters 8-11, 33-35):**
+  Inter-process communication, `io_uring`, VFS and ACL semantics, `elysia-zfs`,
+  DMA-safe device stacks, clean-room RW XFS v5 and F2FS, `xfstests`, and Zen 5
+  comparative filesystem benchmarks.
+- **Part IV - Networking, Security & Virtualization (Chapters 12-14, 14b):**
+  Packet filtering, WireGuard, post-quantum SSH, capability confinement, nested
+  virtualization, and the workstation hardware matrix.
+- **Part V - Graphics, Gaming & AI Runtime (Chapters 15, 21, 22, 24, 27):**
+  Display and open GPU drivers, hardened gaming (`elysian.gaming.vodka`),
+  Vulkan tensor/RT cores, swap-on-ZFS with P2P DMA and HDCP, and
+  CUDA-over-Vulkan.
+- **Part VI - Containers, Toolchain & Self-Hosted Ecosystem (Chapters 16, 18-20, 25, 26, 32):**
+  Rootless containers, offline AI co-pilot, `ElyNix`, ZFS CoW Cargo CAS and MCP,
+  self-hosting toolchain, IronTomb/`elygit` forge schema, and zero-touch
+  redeploy.
+- **Part VII - Formal Verification, Assurance & Purple Team (Chapters 17, 23, 28-31, Benchmarks):**
+  Four-tool formal verification, independent proof refereeing, ZFS agent
+  sandboxes, faulty/malicious hardware safeguards (`DAB-1213`), proof narration,
+  formal telemetry, and verified Zen 5 benchmarks.
+- **Part VIII - Future Horizons (`M23`-`M27`):** Hot-swap updates, open
+  FPGA/EDA, Zed Studio/MCP/hardware debugging, IronTomb/`elygit`,
+  Skydive/Zed/Ungate, and Audiobook Whispersync.
+
+Each chapter carries a concise status banner distinguishing `[Shipped]`
+codebase surfaces, `[In Progress]` active integrations, `[Planned]` roadmap
+items, and `[hardware-blocked: DAB-638]` bare-metal gates.
 
 Eight companion arXiv-ready research papers (**P1–P8**) live alongside the book
 under `docs/papers/`. In particular, **P1** expands on the framekernel TCB

@@ -1,5 +1,7 @@
 # Chapter 7. Hard Real-Time Partitions & Determinism Locks
 
+> **Status:** `[Shipped]` (EDF/CBS/PIP and hard-RT partition models); physical WCET lock tests remain `[hardware-blocked: DAB-638]`.
+
 Real-time workloads care less about average throughput than about bounded
 worst-case latency under adversarial best-effort load. Elysia builds temporal
 isolation inside `#![forbid(unsafe_code)]` crates (`rt` and `ftmr`), combining

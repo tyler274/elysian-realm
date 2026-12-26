@@ -1,5 +1,7 @@
 # Chapter 13. Capabilities, Landlock & Exploit Mitigations
 
+> **Status:** `[Shipped]` (Capsicum, Landlock, `mseal`, `pinsyscalls`, and `BPF_TOKEN` policy); physical mitigation WCET remains `[hardware-blocked: DAB-638]`.
+
 Security in Elysia is layered: no single mitigation is trusted to stand alone,
 and every policy engine lives inside a `#![no_std]` `#![forbid(unsafe_code)]`
 crate (`security`, `caps`, `seccomp`, `landlock`, `capsicum`) tested against

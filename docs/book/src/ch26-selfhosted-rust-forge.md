@@ -1,5 +1,7 @@
 # Chapter 26. Self-Hosted Rust Forge Schema and Anti-Loop Mirroring
 
+> **Status:** `[In Progress]` (`elysian-forge-*` and `elygit*` crates active with GitHub shadow parity).
+
 This chapter documents the canonical data model, untrusted-input isolation
 boundary, and idempotent multi-forge mirroring protocol implemented in
 `crates/elysian-forge-schema` (`DAB-1013`, `DAB-1012`). The crate is pure safe

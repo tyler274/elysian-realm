@@ -1,8 +1,10 @@
 # Chapter 8. IPC, Signals & io_uring
 
+> **Status:** `[Shipped]` (pipes, signals, Unix sockets, `epoll`, and `io_uring` validators).
+
 Inter-process communication defines how isolated address spaces coordinate
-without forfeiting least privilege. Elysia preserves familiar POSIX semantics—
-pipes, Unix domain sockets, signals, and event polling—while structuring
+without forfeiting least privilege. Elysia preserves familiar POSIX semantics
+(pipes, Unix domain sockets, signals, and event polling) while structuring
 protocol parsing and queue state machines inside `#![forbid(unsafe_code)]`
 crates so malformed messages and descriptor races fail closed before touching
 kernel memory.
@@ -68,7 +70,7 @@ validating ownership, length, and mapping permissions outside `unsafe`.
 ## 8.4. Fault Recovery & Copy-on-Write Checkpoints
 
 Rather than treating every unexpected user-mode fault as an opaque process
-crash—or exposing ambient kernel state inside signal handlers—Elysia isolates
+crash, or exposing ambient kernel state inside signal handlers, Elysia isolates
 controlled recovery through explicit contracts:
 
 - **Typed Fault-Report ABI:** Fault metadata travels across a versioned,

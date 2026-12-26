@@ -62,3 +62,16 @@ Key terms, architectural acronyms, and invariants used throughout
 | **RoCEv2 / UET** | RDMA over Converged Ethernet v2 and Ultra Ethernet Transport congestion/transport protocols (`DCQCN`/`ECN`). |
 | **RPCSEC_GSS** | Kerberos-authenticated ONC RPC security flavor with sequence-window replay protection and constant-time MIC verification. |
 | **VMBus** | Hyper-V paravirtualized lock-free single-slot-sentinel ring channel between guest and host. |
+
+## Additional Terms (Parts III-VIII & Waves 66-79)
+
+| Term | Definition |
+| --- | --- |
+| **`bcachefs`** | Modern copy-on-write Linux filesystem exercised alongside `ext4`, `xfs`, `f2fs`, and `Elysia-ZFS` under strict GPL/CDDL license isolation (`LICENSE-BOUNDARY.json`). |
+| **`DAB-1213`** | Faulty and malicious hardware threat-model policy treating PCIe/USB/Thunderbolt endpoints and firmware tables as potentially hostile (bounded MMIO polling, copy-once DMA validation, half-open disjointness, IRQ rate limits, poison-page quarantine). |
+| **`M23`-`M27`** | Forward-looking milestones covering hot-swap kernel/driver updates (`M23`), open FPGA/EDA tooling (`M24`), Zed Studio/MCP/hardware debugging (`M25`), IronTomb forge and `elygit` (`M26`), and Skydive/Zed/Ungate plus Audiobook Whispersync (`M27`). |
+| **ML-DSA** | Standardized module-lattice digital signature algorithm (`FIPS 204` {{cite:nist2024fips204}}) used for signed `BPF_TOKEN` and firmware hint envelopes. |
+| **PCC** | Proof-Carrying Code; paradigm pairing executable artifacts with independently checkable safety certificates {{cite:necula1997pcc}}. |
+| **`unsafe-ratchet`** | Monotonic five-repository `unsafe` inventory (`formal/unsafe-ratchet.json`, enforced by `crates/elysian-unsafe-audit`) preventing increases in production `unsafe` blocks, lines, or missing `SAFETY:` comments. |
+| **Whispersync** | Synchronized living-book narration contract enforcing strictly positive, non-overlapping segment timings paired with validated `verus://`, `kani://`, `loom://`, and `lean://` proof URIs. |
+| **`xfstests`** | Standard filesystem regression test suite executed against clean-room RW XFS v5 and F2FS drivers inside isolated KVM harnesses. |

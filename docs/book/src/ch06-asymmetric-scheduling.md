@@ -1,5 +1,7 @@
 # Chapter 6. Asymmetric Scheduling & sched_ext
 
+> **Status:** `[Shipped]` (`asym-sched`, `cpufreq`, and `sched_ext`); Zen 5 HFI thermal MSR reads remain `[hardware-blocked: DAB-638]`.
+
 Modern processors are rarely uniform pools of identical cores. Desktop and
 workstation silicon pairs 3D V-Cache core complexes (CCDs) with higher-boost
 frequency CCDs; client x86 designs combine performance and efficiency cores;
@@ -14,11 +16,11 @@ extensible hooks across focused crates:
 
 | Crate | Modules & Focus |
 | --- | --- |
-| `asym-sched` | `descriptor`, `arbitration`, `eas`, `migration`, `kani_proofs` — topology descriptors, firmware class ratings, 5-layer lattice, misfit migration, integer EAS `delta-E` |
-| `sched-policy` | `uclamp` — utilization clamping and policy bounds |
+| `asym-sched` | `descriptor`, `arbitration`, `eas`, `migration`, `kani_proofs`: topology descriptors, firmware class ratings, 5-layer lattice, misfit migration, integer EAS `delta-E` |
+| `sched-policy` | `uclamp`: utilization clamping and policy bounds |
 | `sched-state` | Pure-safe task scheduling state transitions |
-| `cpufreq` | `governors`, `pelt`, `uclamp`, `kani_proofs` — platform-neutral DVFS governors and Per-Entity Load Tracking |
-| `cpufreq-arm` | `amu`, `apple_dvfs`, `cppc`, `em_eas`, `scmi`, `kani_proofs` — ARM Activity Monitors, CPPC, SCMI, and Energy Model adapters |
+| `cpufreq` | `governors`, `pelt`, `uclamp`, `kani_proofs`: platform-neutral DVFS governors and Per-Entity Load Tracking |
+| `cpufreq-arm` | `amu`, `apple_dvfs`, `cppc`, `em_eas`, `scmi`, `kani_proofs`: ARM Activity Monitors, CPPC, SCMI, and Energy Model adapters |
 | `rt` (`scx_cpuperf`) | `sched_ext` `cpuperf` kfuncs, lazy preemption, proxy execution |
 
 By keeping the arbitration math in pure integer arithmetic (zero floating point

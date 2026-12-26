@@ -1,5 +1,7 @@
 # Chapter 15. Graphics, Wayland Display & Open GPU Stack
 
+> **Status:** `[Shipped]` (DRM/KMS and open GPU stack models); physical multi-vendor DRM/HDCP remains `[hardware-blocked: DAB-638]`.
+
 Desktop and compute workloads in Elysia rely on Wayland compositors, clean
 Direct Rendering Manager (DRM/KMS) buffer sharing, and explicit
 synchronization fences. Rather than embedding sprawling vendor C drivers inside
