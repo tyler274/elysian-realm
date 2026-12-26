@@ -1,0 +1,20 @@
+[[entry]]
+proof = "formal/verus/w96e_m37_audit.rs"
+targets = [
+  "crates/elysian-m37-audit/src/checks.rs",
+  "crates/elysian-m37-audit/src/latch.rs",
+]
+symbols = [
+  "check_pw_header_and_fd_budget",
+  "check_spa_pod_envelope",
+  "check_proxy_id_allocation",
+  "check_alsa_mmap_sync_ptr",
+  "check_alsa_ptr_delta_wrap",
+  "check_sync_ptr_atomic_order",
+  "check_graph_dag_admission",
+  "check_rt_priority_no_inversion",
+  "check_mixer_and_dll_bounds",
+  "AtomicM37AuditLatch",
+]
+constants = { PW_HEADER_BYTES = 16, MAX_MSG_BYTES = 1048576, MAX_FDS_PER_MSG = 16, MAX_POD_DEPTH = 16, MAX_POD_BYTES = 65536, POD_ALIGN = 8, MAX_PROXIES = 256, SND_PCM_SYNC_PTR_SIZE = 136, ALSA_MMAP_MAX_CHANNELS = 32, ALSA_MMAP_MAX_SAMPLE_BYTES = 8, ALSA_MMAP_MAX_BUFFER_FRAMES = 1048576, MAX_GRAPH_NODES = 128, MAX_GRAPH_EDGES = 512, MIN_RESAMPLER_TAPS = 4, MAX_RESAMPLER_TAPS = 64, RATIO_MIN_Q16 = 62260, RATIO_MAX_Q16 = 68812 }
+binding = "model-bound"
