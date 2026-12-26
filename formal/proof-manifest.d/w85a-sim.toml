@@ -1,0 +1,33 @@
+# Drop-in proof manifest entry for Wave 85 Track 85A (DAB-1439):
+# Dual-engine pure-Rust HDL timing and levelized compiled simulator.
+
+[[entry]]
+proof = "formal/verus/w85a_sim_timing.rs"
+targets = [
+    "crates/elysian-sim/src/logic.rs",
+    "crates/elysian-sim/src/sdf.rs",
+    "crates/elysian-sim/src/netlist.rs",
+    "crates/elysian-sim/src/trace.rs",
+    "crates/elysian-sim/src/cancel.rs",
+]
+symbols = [
+    "Logic4",
+    "not4",
+    "and4",
+    "or4",
+    "resolve4",
+    "SdfDelay",
+    "within_trace_byte_cap",
+    "SimCancelLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_SDF_DELAY_PS = 1000000000000
+MAX_SIGNALS = 65536
+MAX_GATES = 65536
+MAX_DFFS = 16384
+MAX_SDF_ENTRIES = 16384
+MAX_SDF_DEPTH = 32
+MAX_TRACE_ID_LEN = 64
+CANCEL_BIT = 9223372036854775808
