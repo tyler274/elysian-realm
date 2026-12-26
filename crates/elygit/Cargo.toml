@@ -13,6 +13,10 @@ publish = false
 name = "elygit"
 path = "src/main.rs"
 
+[[bin]]
+name = "elygit-shadow"
+path = "src/bin/elygit-shadow.rs"
+
 [dependencies]
 elygit-core = { path = "../elygit-core" }
 sha1 = "0.10.7"

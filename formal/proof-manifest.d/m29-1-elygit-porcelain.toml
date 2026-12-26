@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/elygit_porcelain_invariants.rs"
+targets = [
+  "crates/elygit/src/lib.rs",
+  "crates/elygit/src/porcelain.rs",
+  "crates/elygit/src/shadow.rs",
+  "crates/elygit-transport/src/session.rs",
+]
+symbols = [
+  "ShadowLayer",
+  "ResetMode",
+  "TextMergeResult",
+  "ShadowParityReport",
+  "TransportSession",
+  "enforce_outbound_write_allowed",
+]
+constants = { EXIT_OK = 0, EXIT_FAILURE = 1, EXIT_FATAL = 128, EXIT_USAGE = 129 }
+binding = "model-bound"

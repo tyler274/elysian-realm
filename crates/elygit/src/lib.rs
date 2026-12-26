@@ -21,7 +21,9 @@
 #![warn(missing_docs)]
 
 pub mod cli;
+pub mod porcelain;
 pub mod repo;
+pub mod shadow;
 pub mod signing;
 pub mod zlib;
 
@@ -56,6 +58,8 @@ pub enum CliError {
     Signing(String),
     /// Command returned a non-fatal failure (exit code `1`).
     CheckFailed(String),
+    /// Outbound write rejected because `shadow_mode` is enabled.
+    ShadowWriteBlocked(String),
     /// Filesystem or standard stream I/O failure.
     Io(String),
 }
@@ -73,6 +77,7 @@ impl CliError {
             | Self::Zlib(_)
             | Self::Format(_)
             | Self::Signing(_)
+            | Self::ShadowWriteBlocked(_)
             | Self::Io(_) => EXIT_FATAL,
         }
     }
@@ -101,6 +106,7 @@ impl fmt::Display for CliError {
             Self::Format(msg) => write!(f, "fatal: {msg}"),
             Self::Signing(msg) => write!(f, "error: signing failed: {msg}"),
             Self::CheckFailed(msg) => write!(f, "{msg}"),
+            Self::ShadowWriteBlocked(msg) => write!(f, "fatal: shadow mode write blocked: {msg}"),
             Self::Io(msg) => write!(f, "fatal: io error: {msg}"),
         }
     }

@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "shadow_mode": true,
+  "authoritative": "upstream_c_git",
+  "passed": 22,
+  "total": 22,
+  "parity_bps": 10000,
+  "checks": [
+    {
+      "command": "init",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "add",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "commit",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "rev-parse_parity",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": 0,
+      "detail": "exact_oid_match"
+    },
+    {
+      "command": "branch",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "switch",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "show",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "rev-list",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "tag",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "checkout",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "merge",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "diff",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "stash",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "reset",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "remote",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "worktree",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "cherry-pick",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "rebase",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "clone",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "fetch",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "pull",
+      "ok": true,
+      "elygit_code": 0,
+      "git_code": null,
+      "detail": "ok"
+    },
+    {
+      "command": "push_shadow_hard_blocked",
+      "ok": true,
+      "elygit_code": 128,
+      "git_code": null,
+      "detail": "hard_blocked_exit_128"
+    }
+  ]
+}
