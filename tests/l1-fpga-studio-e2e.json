@@ -1,0 +1,387 @@
+{
+  "schema": "elysian-l1-fpga-studio-e2e/v1",
+  "ticket": "DAB-1579",
+  "milestone": "M32",
+  "recorded_on": "elysian-subhost-l1",
+  "environment": {
+    "uname": "Linux elysian-subhost-l1 6.18.67 #1-NixOS SMP PREEMPT_DYNAMIC @1796515771 x86_64 GNU/Linux",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (built from a source tarball)",
+    "cargo": "cargo 1.99.0 (5f94df478 2026-08-27)",
+    "nproc": 8,
+    "usb_bus_present": false,
+    "sysfs_usb_present": true,
+    "sysfs_usb_devices": [],
+    "jtag_ftdi_present": false,
+    "ultra96v2_present": false,
+    "l1_linker_present": false,
+    "l1_linker_note": "L1 ships rustc/cargo without gcc/cc; binaries compiled on host x86_64-unknown-linux-gnu and executed live inside elysian-subhost-l1."
+  },
+  "e2e_flows": {
+    "mock_fabric_pr_dfx_swap": {
+      "status": "pass",
+      "crates": [
+        "elysian-pnr-dfx",
+        "elysian-fpga-broker"
+      ],
+      "tests_passed": 11,
+      "tests_failed": 0
+    },
+    "eda_lsp_and_zed_studio": {
+      "status": "pass",
+      "crates": [
+        "elysian-eda-lsp",
+        "elysian-zed-fpga",
+        "elysian-eda-view"
+      ],
+      "tests_passed": 9,
+      "tests_failed": 0
+    },
+    "mock_jtag_xvc_dap": {
+      "status": "pass",
+      "crates": [
+        "elysian-probe",
+        "elysian-hw-dbg"
+      ],
+      "tests_passed": 10,
+      "tests_failed": 0
+    },
+    "fpga_mcp_closed_loop": {
+      "status": "pass",
+      "crates": [
+        "elysian-fpga-mcp"
+      ],
+      "tests_passed": 4,
+      "tests_failed": 0
+    },
+    "synth_pnr_sta_and_vendor_dbs": {
+      "status": "pass",
+      "crates": [
+        "elysian-eda-ir",
+        "elysian-synth",
+        "elysian-pnr-place",
+        "elysian-pnr-route",
+        "elysian-pnr-sta-audit",
+        "elysian-pnr-sta-bench",
+        "elysian-fpga-db",
+        "elysian-fpga-amd",
+        "elysian-fpga-lattice-intel",
+        "elysian-fpga-emerging",
+        "elysian-fpga-eda-audit",
+        "elysian-fpga-eda-bench"
+      ],
+      "tests_passed": 54,
+      "tests_failed": 0
+    },
+    "usb_passthrough_non_storage": {
+      "status": "hardware-blocked",
+      "usb_bus_present": false,
+      "sysfs_usb_devices": [],
+      "jtag_ftdi_present": false,
+      "reason": "[hardware-blocked] No /dev/bus/usb node, no USB devices in /sys/bus/usb/devices, and no FTDI/JTAG ttyUSB device passed through into elysian-subhost-l1."
+    },
+    "physical_ultra96v2_hil": {
+      "status": "hardware-blocked",
+      "ultra96v2_present": false,
+      "reason": "[hardware-blocked] Physical Ultra96-V2 (xczu3eg) board and live JTAG/CoreSight hardware are not attached to L1."
+    }
+  },
+  "crates": {
+    "elysian-eda-ir": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 6.97,
+      "tests": [
+        "ir::tests::atomic_ir_gate_enforces_cap_and_absorbing_poison",
+        "ir::tests::diagnostic_sink_is_strictly_bounded",
+        "ir::tests::validates_canonical_design_and_rejects_duplicates_and_bad_slices"
+      ]
+    },
+    "elysian-eda-lsp": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 2.72,
+      "tests": [
+        "cdc::tests::flags_unsync_single_and_multibit_crossings",
+        "format::tests::emits_autofill_and_formats_idempotently",
+        "query::tests::invalidates_stale_entries_on_revision_bump"
+      ]
+    },
+    "elysian-eda-view": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 6.02,
+      "tests": [
+        "floorplan::tests::culls_outside_tiles_and_keeps_visible_tiles",
+        "waveform::tests::maps_samples_zero_copy_within_viewport_bounds"
+      ]
+    },
+    "elysian-fpga-amd": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 6.94,
+      "tests": [
+        "amd_parts_far_roundtrip_and_device_specs",
+        "crc32c_and_secded_ecc_primitives",
+        "fasm_roundtrip_assemble_verify_and_tamper_detection",
+        "verify_bitstream_rejects_crc_bypass_and_malformed_lengths"
+      ]
+    },
+    "elysian-fpga-broker": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 4.14,
+      "tests": [
+        "broker::tests::fault_rollback_and_expiry_restore_budget",
+        "broker::tests::lease_reconfigure_commit_preempt_conserves_budget",
+        "broker::tests::rejects_budget_overcommit_overlap_and_rollback",
+        "broker::tests::rejects_poison_iova_and_exercises_latch"
+      ]
+    },
+    "elysian-fpga-db": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 0,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 1.43,
+      "tests": []
+    },
+    "elysian-fpga-eda-audit": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 2.14,
+      "tests": [
+        "latch::tests::watchdog_fault_is_absorbing_and_blocks_commit_and_rearm",
+        "policy::tests::dma_pr_bitstream_watchdog_and_eda_audits_fail_closed"
+      ]
+    },
+    "elysian-fpga-eda-bench": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 3.4,
+      "tests": [
+        "stats::tests::summarizes_and_computes_speedup_bps",
+        "eda_bench::tests::strash_and_truth_table_match_expected",
+        "broker_bench::tests::pr_fault_and_desc_validation",
+        "stats::tests::telemetry_fault_is_absorbing"
+      ]
+    },
+    "elysian-fpga-emerging": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 7.9,
+      "tests": [
+        "far_roundtrip_and_reserved_rejection",
+        "reject_malformed_lengths_and_protected_frames",
+        "reject_mid_stream_cmd_rcrc_wipe",
+        "reject_post_crc_trailing_injection_and_duplicate_crc",
+        "all_ten_parts_assemble_and_verify"
+      ]
+    },
+    "elysian-fpga-lattice-intel": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 8,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 5.42,
+      "tests": [
+        "rejects_mid_stream_reset_crc_bypass",
+        "rejects_post_crc_injections_and_duplicate_crc",
+        "rejects_post_end_trailing_words_and_malformed_lengths",
+        "rejects_protected_writes_bad_sync_idcode_crc_and_ecc",
+        "roundtrip_all_intel_parts",
+        "unknown_part_and_far_reserved_bits_rejected",
+        "verify_latch_fault_is_absorbing",
+        "roundtrip_all_lattice_parts"
+      ]
+    },
+    "elysian-fpga-mcp": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 5.52,
+      "tests": [
+        "absorbing_revocation_and_expiry_block_all_calls",
+        "closed_loop_convergence_budget_hil_block_and_revocation",
+        "rpc_rejects_duplicate_keys_spoofed_nesting_oversize_and_traversal",
+        "rpc_initialize_list_and_call_consent_gates"
+      ]
+    },
+    "elysian-hw-dbg": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 3.04,
+      "tests": [
+        "latch::tests::cross_trigger_prevents_feedback_loop",
+        "latch::tests::dap_frame_codec_and_request_parser",
+        "latch::tests::debug_run_latch_lifecycle",
+        "latch::tests::discovers_multi_tap_chain_and_validates_bsdl_and_readback",
+        "latch::tests::ila_vio_clock_step_and_rtl_stub"
+      ]
+    },
+    "elysian-pnr-dfx": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 7,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 6.35,
+      "tests": [
+        "atomic_dfx_state_transitions_and_packing",
+        "floorplan_accepts_disjoint_aligned_partitions",
+        "floorplan_rejects_static_and_rp_overlaps_and_misalignment",
+        "frame_write_requires_decoupler",
+        "static_lock_blocks_static_and_foreign_mutations",
+        "static_lock_rollback_restores_partition_without_touching_static",
+        "pploc_routing_enforces_perimeter_edge_uniqueness_and_decoupler"
+      ]
+    },
+    "elysian-pnr-place": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 3.52,
+      "tests": [
+        "model::tests::geometry_predicates_fail_closed_on_overflow",
+        "model::tests::gpu_f32_decoder_handles_valid_and_poison_values",
+        "placer::tests::revoked_gate_rejects_gpu_dispatch",
+        "placer::tests::cpu_analytical_and_clean_gpu_accept_verified_placements",
+        "placer::tests::verifier_catches_overlap_fixed_move_type_mismatch_and_region_overflow",
+        "placer::tests::poisoned_gpu_proposals_rejected_and_fall_back_fail_closed"
+      ]
+    },
+    "elysian-pnr-route": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 2.88,
+      "tests": [
+        "congestion::tests::congestion_pack_unpack_and_ops",
+        "congestion::tests::router_latch_absorbing_fault_and_completion",
+        "drc::tests::accepts_legal_single_net",
+        "drc::tests::rejects_clock_isolation_and_domain_mismatch",
+        "router::tests::rejects_poisoned_accelerator_and_recovers_via_cpu_fallback",
+        "drc::tests::rejects_poison_and_unknown_and_duplicate_pip",
+        "router::tests::routes_two_contending_nets_on_mesh_with_cpu_drc",
+        "drc::tests::rejects_short_circuit_shared_pip_disconnected_and_budget",
+        "tests::end_to_end_bvh_router_and_drc_pipeline"
+      ]
+    },
+    "elysian-pnr-sta-audit": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 9.09,
+      "tests": [
+        "dfx_audit::tests::allows_in_window_write_and_blocks_static_escape",
+        "format_dos_audit::tests::allows_clean_sdc_and_rejects_dos_and_tcl_injection",
+        "placement_audit::tests::allows_legal_cell_and_rejects_poisoned_gpu_outputs",
+        "routing_audit::tests::allows_legal_segment_and_rejects_short_loop_bvh_clock_and_drc",
+        "solver_audit::tests::validates_solver_and_miter_bounds"
+      ]
+    },
+    "elysian-pnr-sta-bench": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 4.96,
+      "tests": [
+        "pnr_bench::tests::legality_drc_and_dfx_reject_violations",
+        "sim_sta_bench::tests::bit4_lec_and_sta_work",
+        "stats::tests::latch_fault_is_absorbing",
+        "stats::tests::stats_speedup_covers_fast_and_wide_paths"
+      ]
+    },
+    "elysian-probe": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 3.04,
+      "tests": [
+        "mock::tests::mock_probe_shifts_idcodes_and_injects_faults",
+        "mock::tests::swd_request_round_trip_and_ack_decode",
+        "mock::tests::tap_reset_and_transitions_match_ieee_1149_1",
+        "mock::tests::session_latch_lifecycle",
+        "mock::tests::wire_codecs_and_catalog_gates"
+      ]
+    },
+    "elysian-synth": {
+      "status": "pass",
+      "binaries": 2,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 4.64,
+      "tests": [
+        "constant_prop_mig_reduction_and_mux_folding",
+        "rejects_cycles_bad_patterns_and_invalid_lut_k",
+        "full_adder_strash_dce_and_lut_mapping_equiv_for_all_k",
+        "balance_reduces_depth_on_and_chain_and_dce_drops_dead_logic"
+      ]
+    },
+    "elysian-zed-fpga": {
+      "status": "pass",
+      "binaries": 1,
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_ms": 2.17,
+      "tests": [
+        "discovery::tests::discovers_clean_filelist_and_blocks_escapes",
+        "extension::tests::allows_sandbox_caps_and_rejects_forbidden_caps",
+        "grammars::tests::detects_all_six_fpga_languages",
+        "latch::tests::enforces_sandbox_before_active_and_absorbing_revoke"
+      ]
+    }
+  },
+  "totals": {
+    "crate_count": 20,
+    "binary_count": 29,
+    "crates_passed": 20,
+    "crates_failed": 0,
+    "tests_passed": 88,
+    "tests_failed": 0,
+    "tests_ignored": 0,
+    "total_elapsed_ms": 95.04
+  }
+}
