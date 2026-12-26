@@ -1041,6 +1041,13 @@ name = "elysian-install-gui"
 version = "0.1.0"
 
 [[package]]
+name = "elysian-l1-ci-runner"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-l1-selfhost"
 version = "0.1.0-alpha.1"
 dependencies = [

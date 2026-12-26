@@ -58,6 +58,7 @@ members = [
   "crates/elysian-hsrforge-oracle",
   "crates/elysian-hw-dbg",
   "crates/elysian-install-gui",
+  "crates/elysian-l1-ci-runner",
   "crates/elysian-l1-selfhost",
   "crates/elysian-l1-zfs-provision",
   "crates/elysian-libc-oracle",
