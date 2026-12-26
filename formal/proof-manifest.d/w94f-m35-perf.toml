@@ -1,0 +1,43 @@
+# Drop-in proof manifest entry for Wave 94 Track 94F (DAB-1652):
+# M35 L1 CI limits, degraded-soak ratchet, crates.io burst ledger, and cutover-preflight invariants.
+
+[[entry]]
+proof = "formal/verus/m35_perf_invariants.rs"
+targets = [
+    "crates/elysian-l1-ci-runner/src/lib.rs",
+    "crates/elysian-degraded-soak/src/scenarios.rs",
+    "crates/elysian-release-guard/src/crates_io_burst.rs",
+    "crates/elysian-cutover-preflight/src/policy.rs",
+]
+symbols = [
+    "validate_runner_limits",
+    "compute_pass_bps",
+    "check_soak_non_regression",
+    "evaluate_link_flap_policy",
+    "is_valid_burst_size",
+    "clamp_retry_after_secs",
+    "pack_burst_ledger",
+    "pack_cutover_word",
+    "unpack_cutover_word",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_CONCURRENT_JOBS = 8
+MAX_JOB_TIMEOUT_SECS = 7200
+MAX_JOB_MOUNTS = 16
+SOAK_SCENARIO_COUNT = 6
+SOAK_FS_COUNT = 4
+MAX_SOAK_STEPS = 128
+MAX_LINK_FLAPS = 8
+FULL_PASS_BPS = 10000
+MAX_BURST_SIZE = 5
+MAX_RETRY_AFTER_SECS = 3600
+LEDGER_FAULT_BIT = 0x8000000000000000
+LEDGER_COUNT_MASK = 0x001FFFFF
+LEDGER_SKIP_SHIFT = 21
+LEDGER_PUB_SHIFT = 42
+CUTOVER_FAULT_BIT = 1
+CUTOVER_EPOCH_SHIFT = 1
+MAX_ZFS_GEN = 1000000
+MAX_BOOT_SLOT = 255
