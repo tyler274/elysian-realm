@@ -1,0 +1,140 @@
+{
+  "schema": "elysian-eda-conformance-baseline/v1",
+  "ticket": "DAB-1579",
+  "milestone": "M32",
+  "base_commit": "e94ce4a1c61d75b804d01c1953b3f40ce7cf182b",
+  "recorded_on": "elysian-subhost-l1",
+  "non_regressing_floor": {
+    "crate_count": 20,
+    "crates_passed": 20,
+    "crates_failed": 0,
+    "tests_passed": 88,
+    "tests_failed": 0
+  },
+  "crates": {
+    "elysian-eda-ir": {
+      "status": "pass",
+      "passed": 3,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-eda-lsp": {
+      "status": "pass",
+      "passed": 3,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-eda-view": {
+      "status": "pass",
+      "passed": 2,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-fpga-amd": {
+      "status": "pass",
+      "passed": 4,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-fpga-broker": {
+      "status": "pass",
+      "passed": 4,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-fpga-db": {
+      "status": "pass",
+      "passed": 0,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-fpga-eda-audit": {
+      "status": "pass",
+      "passed": 2,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-fpga-eda-bench": {
+      "status": "pass",
+      "passed": 4,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-fpga-emerging": {
+      "status": "pass",
+      "passed": 5,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-fpga-lattice-intel": {
+      "status": "pass",
+      "passed": 8,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-fpga-mcp": {
+      "status": "pass",
+      "passed": 4,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-hw-dbg": {
+      "status": "pass",
+      "passed": 5,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-pnr-dfx": {
+      "status": "pass",
+      "passed": 7,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-pnr-place": {
+      "status": "pass",
+      "passed": 6,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-pnr-route": {
+      "status": "pass",
+      "passed": 9,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-pnr-sta-audit": {
+      "status": "pass",
+      "passed": 5,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-pnr-sta-bench": {
+      "status": "pass",
+      "passed": 4,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-probe": {
+      "status": "pass",
+      "passed": 5,
+      "failed": 0,
+      "binaries": 1
+    },
+    "elysian-synth": {
+      "status": "pass",
+      "passed": 4,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-zed-fpga": {
+      "status": "pass",
+      "passed": 4,
+      "failed": 0,
+      "binaries": 1
+    }
+  },
+  "hardware_blocked_gates": [
+    "usb_passthrough_non_storage",
+    "physical_ultra96v2_hil"
+  ]
+}
