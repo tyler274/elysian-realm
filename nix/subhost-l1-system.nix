@@ -1,5 +1,7 @@
 # Declarative L1 nested-SVM ElyOS sub-host NixOS system and UEFI GPT raw disk
-# image builder for Wave 83 Tracks 83I-A / 83J-A (DAB-1531, DAB-1540, M28.7, M28.8).
+# image builder for Wave 83 Tracks 83I-A / 83J-A (DAB-1531, DAB-1540, M28.7, M28.8)
+# and Wave 89 Track 89A-0a (DAB-1586: PhiLia093 bootloader with Elysia default
+# and Linux 6.18 fallback).
 #
 # Imports nix/subhost-dev-profile.nix so clones, temp files, Cargo caches, and
 # nested VM disks stay strictly on /agents/elysian/{host,vms}. Contains zero
@@ -8,12 +10,123 @@
   config,
   lib,
   pkgs,
+  inputs,
   modulesPath,
   ...
 }:
 
+let
+  system = pkgs.stdenv.hostPlatform.system;
+  philiaPkg = inputs.philia093.packages.${system}.philia093-efi;
+  philiaEfiPath = "${philiaPkg}/share/philia093/philia093-x86_64.efi";
+  elysiaUefiPkg = inputs.elysia.packages.${system}.elysia-uefi;
+  elysiaEfiPath = "${elysiaUefiPkg}/share/elysia/elysia-x86_64.efi";
+
+  # Zero-secret offline ESP installer for golden L1 raw images.
+  #
+  # nix/modules/philia093.nix enables boot.philia093 so module evaluation uses
+  # the canonical PhiLia093 configuration contract, while overriding the final
+  # installer script avoids reading host /var/lib/sbctl keys during offline
+  # make-disk-image.nix builds. Operators or CI harnesses sign the resulting
+  # ESP binaries with ephemeral test keys when verifying enforcing Secure Boot.
+  l1PhiliaInstallBootLoader =
+    pkgs.writers.writePython3 "install-l1-philia093-bootloader"
+      {
+        flakeIgnore = [ "E501" ];
+      }
+      ''
+        import json
+        import os
+        import shutil
+        import sys
+
+
+        def toml_quote(value: str) -> str:
+            return json.dumps(value)
+
+
+        def toml_string_list(values: list[str]) -> str:
+            return "[" + ", ".join(toml_quote(v) for v in values) + "]"
+
+
+        def main() -> None:
+            if len(sys.argv) < 2:
+                sys.stderr.write("usage: install-l1-philia093-bootloader <toplevel>\n")
+                sys.exit(2)
+
+            toplevel = os.path.realpath(sys.argv[1])
+            boot_json_path = os.path.join(toplevel, "boot.json")
+            with open(boot_json_path, "r", encoding="utf-8") as fh:
+                boot_doc = json.load(fh)
+            v1 = boot_doc["org.nixos.bootspec.v1"]
+
+            kernel_src = v1["kernel"]
+            initrd_src = v1["initrd"]
+            init_path = v1["init"]
+            kernel_version = v1.get("kernelVersion") or "6.18"
+            linux_params = [f"init={init_path}"] + list(v1.get("kernelParams", []))
+
+            esp = "${config.boot.loader.efi.efiSysMountPoint}"
+            dirs = [
+                os.path.join(esp, "EFI", "BOOT"),
+                os.path.join(esp, "EFI", "philia093"),
+                os.path.join(esp, "EFI", "elysia"),
+                os.path.join(esp, "EFI", "nixos"),
+            ]
+            for d in dirs:
+                os.makedirs(d, exist_ok=True)
+
+            shutil.copyfile("${philiaEfiPath}", os.path.join(esp, "EFI", "BOOT", "BOOTX64.EFI"))
+            shutil.copyfile("${philiaEfiPath}", os.path.join(esp, "EFI", "philia093", "philia093-x86_64.efi"))
+            shutil.copyfile("${elysiaEfiPath}", os.path.join(esp, "EFI", "elysia", "elysia-x86_64.efi"))
+            shutil.copyfile(kernel_src, os.path.join(esp, "EFI", "nixos", "linux-6.18.efi"))
+            shutil.copyfile(initrd_src, os.path.join(esp, "EFI", "nixos", "initrd-6.18"))
+
+            elysia_options = ["elysia.uefi=philia093-l1"]
+            philia_toml = "\n".join(
+                [
+                    "version = 1",
+                    "",
+                    "[options]",
+                    'menu-style = "basic"',
+                    "menu-timeout = 3",
+                    'default-entry = "elysia"',
+                    "",
+                    "[actions.boot-elysia.chainload]",
+                    'path = "\\\\EFI\\\\elysia\\\\elysia-x86_64.efi"',
+                    f"options = {toml_string_list(elysia_options)}",
+                    "",
+                    "[entries.elysia]",
+                    'title = "Elysia (Default)"',
+                    'sort-key = "00-elysia"',
+                    'actions = ["boot-elysia"]',
+                    "",
+                    "[actions.boot-linux-fallback.chainload]",
+                    'path = "\\\\EFI\\\\nixos\\\\linux-6.18.efi"',
+                    'linux-initrd = "\\\\EFI\\\\nixos\\\\initrd-6.18"',
+                    f"options = {toml_string_list(linux_params)}",
+                    "",
+                    "[entries.linux-618-fallback]",
+                    f"title = {toml_quote(f'NixOS Linux {kernel_version} (Fallback)')}",
+                    'sort-key = "10-linux-fallback"',
+                    'actions = ["boot-linux-fallback"]',
+                    "",
+                ]
+            )
+            toml_path = os.path.join(esp, "EFI", "philia093", "philia093.toml")
+            with open(toml_path, "w", encoding="utf-8") as fh:
+                fh.write(philia_toml)
+
+
+        if __name__ == "__main__":
+            main()
+      '';
+in
 {
   imports = [
+    inputs.lanzaboote.nixosModules.lanzaboote
+    inputs.philia093.nixosModules.philia093
+    ./modules/philia093.nix
     ./subhost-dev-profile.nix
     (modulesPath + "/profiles/qemu-guest.nix")
   ];
@@ -53,12 +166,44 @@
     ];
   };
 
-  boot.loader.systemd-boot = {
-    enable = true;
-    configurationLimit = 5;
+  # Replace systemd-boot with PhiLia093 (Elysia default + Linux 6.18 fallback).
+  boot.loader.systemd-boot.enable = lib.mkForce false;
+  boot.loader.efi = {
+    efiSysMountPoint = "/boot";
+    # Avoid touching host NVRAM and populate removable /EFI/BOOT/BOOTX64.EFI.
+    canTouchEfiVariables = false;
   };
-  # Avoid touching host NVRAM and populate removable /EFI/BOOT/BOOTX64.EFI.
-  boot.loader.efi.canTouchEfiVariables = false;
+
+  elysian.boot = {
+    usePhiLia093 = true;
+    philia093 = {
+      package = philiaPkg;
+      menuStyle = "basic";
+      configurationLimit = 5;
+      extraProfiles.elysia = {
+        title = "Elysia (Default)";
+        efiBinary = elysiaEfiPath;
+        sortKey = "00-elysia";
+        options = [ "elysia.uefi=philia093-l1" ];
+      };
+      settings = {
+        options = {
+          menu-timeout = 3;
+          menu-style = "basic";
+          default-entry = "elysia";
+        };
+      };
+    };
+  };
+
+  boot.philia093 = {
+    defaultEntry = "elysia";
+    sortKey = "10-linux-fallback";
+  };
+
+  # Override the sbctl-signing installer so offline image builds never touch
+  # /var/lib/sbctl or bake signing keys into the golden L1 raw image.
+  system.build.installBootLoader = lib.mkForce l1PhiliaInstallBootLoader;
 
   boot.kernelModules = [
     "kvm-amd"
