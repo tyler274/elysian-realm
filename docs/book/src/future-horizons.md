@@ -1,6 +1,6 @@
-# Future Horizons (`M23`-`M27`)
+# Future Horizons (`M23`-`M28`)
 
-> **Status:** `[In Progress]` / `[Planned]` roadmap across milestones `M23` through `M27`; physical hardware steps remain `[hardware-blocked: DAB-638]`.
+> **Status:** `[In Progress]` / `[Planned]` roadmap across milestones `M23` through `M28`; physical hardware steps remain `[hardware-blocked: DAB-638]`.
 
 Part VIII outlines the forward-looking engineering tracks following the core OS
 architecture, filesystem parity, formal telemetry, and desktop showcase
@@ -17,6 +17,7 @@ completion.
 | `M25` | Zed Studio, MCP & hardware debugging | `[In Progress]` | `nix/modules/zed-elyos.nix`, `elysian-acp-agent`, `elysian-agent-guardrails` |
 | `M26` | IronTomb forge & pure-Rust Git (`elygit`) | `[In Progress]` | `irontomb`, `elysian-forge-{schema,mirror,git,ci}`, `elygit*` |
 | `M27` | Skydive / Zed / Ungate & Audiobook Whispersync | `[In Progress]` | `elysian-skydive-{a11y,overlay}`, `elysian-book-{audiobook,director,render,web-reader}` |
+| `M28` | Nested Sub-Host & Pre-Cutover Lab | `[In Progress]` | `elysian-subhost-{ctl,mcp,audit}`, `elysian-fault-lab`, `elysian-cutover-gate` ([Chapter 37](ch37-nested-subhost-and-cutover-lab.md)) |
 
 ## Hot-Swap Kernel and Driver Updates (`M23`) `[Planned]`
 
@@ -97,3 +98,19 @@ verifiable proof links ([Chapter 30](ch30-proof-narration-and-ecosystem-matrix.m
   `loom://`, and `lean://` proof URIs; canonical `N verified (0 errors)` Verus
   reporting; strictly positive, non-overlapping Whispersync segments; and
   WCAG 2.2 AA contrast validation (`contrast_ratio_x100 >= 450`).
+
+## Nested Sub-Host and Pre-Cutover Lab (`M28`) `[In Progress]`
+
+Milestone `M28` (`DAB-1475` through `DAB-1480`) validates `Elysia` inside an
+isolated `L1` KVM sub-host VM on `Cyrene`'s `agents/elysian/vms` ZFS pool
+before any bare-metal cutover ([Chapter 37](ch37-nested-subhost-and-cutover-lab.md)):
+
+- **Lifecycle, fault lab, and dogfooding:** opt-in `elysian-subhost-vm.nix` +
+  `elysian-subhost-ctl`, `QMP blkdebug` NVMe chaos and `L2` nested runner
+  (`elysian-fault-lab`), scoped Host-to-`L1` MCP bridge (`elysian-subhost-mcp`),
+  and native `L1` dogfooding harness (`elysian-dogfood-harness`).
+- **Independent assurance & cutover gate:** `L2 -> L1 -> L0` escape audit
+  (`elysian-subhost-audit`), live Zen 5 nested overhead profile
+  ([`docs/benchmarks/m28-nested-zen5-profile.md`](../../benchmarks/m28-nested-zen5-profile.md)),
+  and fail-closed storage denylist + 3-device stub matrix
+  (`elysian-cutover-gate`).
