@@ -1,0 +1,224 @@
+{
+  "schema_version": 1,
+  "mode": "run",
+  "hardware_blocked_note": "[hardware-blocked: DAB-638] bare-metal NVMe 4-FS I/O",
+  "host": {
+    "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "arch": "x86_64",
+    "os": "Linux-7.3.8-x86_64-with-glibc2.44"
+  },
+  "benchmarks": [
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher4_native_512",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 26.91,
+      "p95_ns": 29.31,
+      "p99_ns": 29.52,
+      "min_ns": 26.85,
+      "max_ns": 29.59,
+      "payload_bytes": 512,
+      "p50_gb_s": 19.026
+    },
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher4_native_4k",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 225.3,
+      "p95_ns": 284.87,
+      "p99_ns": 309.74,
+      "min_ns": 211.59,
+      "max_ns": 312.49,
+      "payload_bytes": 4096,
+      "p50_gb_s": 18.18
+    },
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher4_native_64k",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 3524.5,
+      "p95_ns": 4185.22,
+      "p99_ns": 4625.24,
+      "min_ns": 3334.97,
+      "max_ns": 4796.99,
+      "payload_bytes": 65536,
+      "p50_gb_s": 18.594
+    },
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher2_native_64k",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 1559.29,
+      "p95_ns": 1587.74,
+      "p99_ns": 1611.87,
+      "min_ns": 1526.12,
+      "max_ns": 1621.82,
+      "payload_bytes": 65536,
+      "p50_gb_s": 42.029
+    },
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher4_byteswap_64k",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 4016.37,
+      "p95_ns": 4589.1,
+      "p99_ns": 5608.16,
+      "min_ns": 3639.07,
+      "max_ns": 6009.71,
+      "payload_bytes": 65536,
+      "p50_gb_s": 16.317
+    },
+    {
+      "fs": "fs-xfs",
+      "benchmark": "crc32c_512",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 757.92,
+      "p95_ns": 772.64,
+      "p99_ns": 780.37,
+      "min_ns": 734.39,
+      "max_ns": 781.81,
+      "payload_bytes": 512,
+      "p50_gb_s": 0.676
+    },
+    {
+      "fs": "fs-xfs",
+      "benchmark": "crc32c_4k",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 6173.99,
+      "p95_ns": 7758.66,
+      "p99_ns": 8517.01,
+      "min_ns": 6022.87,
+      "max_ns": 8556.94,
+      "payload_bytes": 4096,
+      "p50_gb_s": 0.663
+    },
+    {
+      "fs": "fs-xfs",
+      "benchmark": "crc32c_64k",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 97827.02,
+      "p95_ns": 99877.42,
+      "p99_ns": 100478.83,
+      "min_ns": 96564.14,
+      "max_ns": 100609.54,
+      "payload_bytes": 65536,
+      "p50_gb_s": 0.67
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "f2fs_crc32_512",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 756.08,
+      "p95_ns": 776.17,
+      "p99_ns": 791.87,
+      "min_ns": 744.99,
+      "max_ns": 795.86,
+      "payload_bytes": 512,
+      "p50_gb_s": 0.677
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "f2fs_crc32_4k",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 6191.22,
+      "p95_ns": 6317.8,
+      "p99_ns": 6329.43,
+      "min_ns": 6117.08,
+      "max_ns": 6330.76,
+      "payload_bytes": 4096,
+      "p50_gb_s": 0.662
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "f2fs_crc32_64k",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 97276.4,
+      "p95_ns": 101595.67,
+      "p99_ns": 105332.67,
+      "min_ns": 95621.89,
+      "max_ns": 106562.81,
+      "payload_bytes": 65536,
+      "p50_gb_s": 0.674
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "dentry_hash_64_names",
+      "status": "measured",
+      "rounds": 31,
+      "p50_ns": 2107.42,
+      "p95_ns": 2355.03,
+      "p99_ns": 2439.36,
+      "min_ns": 1931.8,
+      "max_ns": 2443.03,
+      "payload_bytes": 896,
+      "p50_gb_s": 0.425
+    },
+    {
+      "fs": "fs-bcachefs",
+      "benchmark": "bcachefs_checksum_and_btree_baseline",
+      "status": "pending_78a",
+      "rounds": 0,
+      "p50_ns": null,
+      "p95_ns": null,
+      "p99_ns": null
+    },
+    {
+      "fs": "fs-xfs",
+      "benchmark": "linux_mkfs_xfs_crc1_320m",
+      "status": "measured",
+      "rounds": 5,
+      "p50_ns": 5727291.0,
+      "p95_ns": 8996307.8,
+      "p99_ns": 9276590.36,
+      "min_ns": 5489844.0,
+      "max_ns": 9346661.0
+    },
+    {
+      "fs": "linux-ext4",
+      "benchmark": "linux_mkfs_ext4_64m",
+      "status": "measured",
+      "rounds": 5,
+      "p50_ns": 7184709.0,
+      "p95_ns": 11656521.2,
+      "p99_ns": 12520577.84,
+      "min_ns": 6418336.0,
+      "max_ns": 12736592.0
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "linux_mkfs_f2fs_128m",
+      "status": "skipped_tool_missing",
+      "missing_tools": [
+        "mkfs.f2fs",
+        "fsck.f2fs"
+      ],
+      "rounds": 0,
+      "p50_ns": null,
+      "p95_ns": null,
+      "p99_ns": null
+    },
+    {
+      "fs": "fs-bcachefs",
+      "benchmark": "linux_bcachefs_format_128m",
+      "status": "skipped_tool_missing",
+      "missing_tools": [
+        "bcachefs"
+      ],
+      "rounds": 0,
+      "p50_ns": null,
+      "p95_ns": null,
+      "p99_ns": null
+    }
+  ]
+}
