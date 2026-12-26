@@ -87,25 +87,41 @@ in
   config = lib.mkIf cfg.enable {
     assertions = [
       {
-        assertion = lib.hasPrefix ciDatasetPrefix cfg.ciDataset && !(lib.hasInfix ".." cfg.ciDataset);
+        assertion =
+          (cfg.ciDataset == ciDatasetPrefix || lib.hasPrefix "${ciDatasetPrefix}/" cfg.ciDataset)
+          && !(lib.hasInfix ".." cfg.ciDataset)
+          && !(lib.hasInfix "//" cfg.ciDataset);
         message = "services.elysianL1CiRunner.ciDataset must stay strictly under agents/elysian/ci.";
       }
       {
-        assertion = lib.hasPrefix "/agents/elysian/" cfg.workRoot && !(lib.hasInfix ".." cfg.workRoot);
+        assertion = builtins.match "^[A-Za-z0-9_-]{1,64}$" cfg.baseSnapshotTag != null;
+        message = "services.elysianL1CiRunner.baseSnapshotTag must match ^[A-Za-z0-9_-]{1,64}$.";
+      }
+      {
+        assertion =
+          lib.hasPrefix "/agents/elysian/" cfg.workRoot
+          && !(lib.hasInfix ".." cfg.workRoot)
+          && !(lib.hasInfix "//" cfg.workRoot);
         message = "services.elysianL1CiRunner.workRoot must stay strictly under /agents/elysian/.";
       }
       {
         assertion = lib.all (
           p:
-          !(
+          lib.hasPrefix "/" p
+          && p != "/"
+          && !(lib.hasInfix ".." p)
+          && !(lib.hasInfix "//" p)
+          && !(
             lib.hasPrefix "/boot" p
             || lib.hasPrefix "/var/lib/sbctl" p
             || lib.hasPrefix "/etc/nixos" p
             || lib.hasPrefix "/rpool" p
             || lib.hasPrefix "/tmp" p
+            || lib.hasPrefix "/dev/nvme" p
+            || lib.hasPrefix "/dev/sd" p
           )
         ) cfg.roCachePaths;
-        message = "services.elysianL1CiRunner.roCachePaths must not expose host boot, secrets, or rpool.";
+        message = "services.elysianL1CiRunner.roCachePaths must be absolute, traversal-free, and exclude host boot, secrets, devices, and rpool.";
       }
     ];
 
