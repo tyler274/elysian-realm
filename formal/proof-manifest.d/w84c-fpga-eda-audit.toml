@@ -1,0 +1,16 @@
+[[entry]]
+proof = "formal/verus/w84c_fpga_eda_audit.rs"
+targets = [
+    "crates/elysian-fpga-eda-audit/src/policy.rs",
+    "crates/elysian-fpga-eda-audit/src/latch.rs",
+]
+symbols = [
+    "audit_fpga_dma_window",
+    "audit_pr_decoupler_gate",
+    "audit_bitstream_trust",
+    "audit_watchdog_rollback",
+    "audit_eda_parse_limits",
+    "state_permits_pr_arm",
+]
+constants = { FPGA_PAGE_SIZE = 4096, FPGA_POISON_32 = 4294967295, FPGA_POISON_64 = 18446744073709551615, FPGA_MAX_PCR_INDEX = 23, MAX_EDA_AST_DEPTH = 128, MAX_EDA_NODES = 100000, MAX_EDA_BITVECTOR_WIDTH = 4096, MAX_EDA_INPUT_BYTES = 16777216, WATCHDOG_ARMED = 1, WATCHDOG_DECOUPLER_OPEN = 2, WATCHDOG_ROLLBACK_PENDING = 4, WATCHDOG_FAULT_LATCHED = 128 }
+binding = "model-bound"
