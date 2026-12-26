@@ -10,9 +10,14 @@ readme = "README.md"
 publish = false
 
 [dependencies]
+elysian-cubin-elf = { path = "../elysian-cubin-elf" }
 elysian-cuda-ecosystem = { path = "../elysian-cuda-ecosystem" }
 elysian-cuda-ml-libs = { path = "../elysian-cuda-ml-libs" }
 elysian-cuda-vk-core = { path = "../elysian-cuda-vk-core" }
+elysian-sass-decode = { path = "../elysian-sass-decode" }
+elysian-sass-ir = { path = "../elysian-sass-ir" }
+elysian-sass-lift = { path = "../elysian-sass-lift" }
+elysian-sass-opt = { path = "../elysian-sass-opt" }
 
 [target.'cfg(loom)'.dev-dependencies]
 loom = "0.7"

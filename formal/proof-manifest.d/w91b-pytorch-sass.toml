@@ -1,0 +1,18 @@
+# Drop-in proof manifest entry for Wave 91 Track 91B (DAB-1608, M33.6):
+# Three-tier PyTorch CUDA / Fatbin PTX / Stripped SASS parity policy.
+
+[[entry]]
+proof = "formal/verus/pytorch_sass_parity_policy.rs"
+targets = [
+    "crates/elysian-pytorch-cuda-conformance/src/sass_parity.rs",
+]
+symbols = [
+    "validate_tier_parity_entry",
+    "check_parity_no_regression",
+    "run_tier1_native_lib_parity",
+    "run_tier2_fatbin_ptx_parity",
+    "run_tier3_stripped_sass_parity",
+    "run_all_three_tiers",
+]
+constants = { TIER1_NATIVE_LIB = 1, TIER2_FATBIN_PTX = 2, TIER3_STRIPPED_SASS = 3, MAX_TIER_PASS_BPS = 10000, PARITY_MAX_ERR_BPS = 100 }
+binding = "model-bound"
