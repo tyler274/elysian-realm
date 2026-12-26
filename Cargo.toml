@@ -79,6 +79,7 @@ members = [
   "crates/elysian-sass-opt",
   "crates/elysian-sim",
   "crates/elysian-skydive-overlay",
+  "crates/elysian-sovereign-ssh",
   "crates/elysian-sta",
   "crates/elysian-stage4-bench",
   "crates/elysian-subhost-audit",
