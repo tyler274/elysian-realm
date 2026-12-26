@@ -1,5 +1,7 @@
 # Chapter 24. Swap-on-ZFS, NVMe-GPU P2P DMA, and Protected Media Playback
 
+> **Status:** `[In Progress]` (policy and media verification crates); physical NVMe-GPU P2P and HDCP remain `[hardware-blocked: DAB-638]`.
+
 This chapter summarizes the architecture and assurance boundaries connecting
 three systems tracks across Elysia and Elysian Realm: deadlock-free
 Swap-on-ZFS (`DAB-754`, Wave `41M`), NVMe-to-GPU peer-to-peer DMA (`DAB-755`,

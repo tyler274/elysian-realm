@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod abi_dispatch;
 pub mod backends;
 pub mod cuda13_coopmat;
 pub mod ledger;
@@ -13,6 +14,8 @@ pub mod selfhost_fixpoint;
 pub mod suites;
 pub mod tolerance;
 
+#[cfg(kani)]
+mod kani_abi_dispatch;
 #[cfg(kani)]
 mod kani_cuda13_coopmat;
 #[cfg(kani)]

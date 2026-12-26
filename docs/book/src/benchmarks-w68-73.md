@@ -1,5 +1,7 @@
 # Verified Zen 5 Benchmarks Compendium (Waves 68-73)
 
+> **Status:** `[Shipped]` (verified Waves 68-73 Zen 5 compendium); physical bare-metal rows remain `[hardware-blocked: DAB-638]`.
+
 This compendium records reproduced release-mode benchmark measurements from
 Waves 68-73 on the primary AMD Zen 5 test host (`AMD Ryzen 9 9950X3D`,
 `rustc 1.99.1`, `--release`, median of 3 runs). Unmeasured physical-device

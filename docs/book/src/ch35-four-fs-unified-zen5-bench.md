@@ -1,5 +1,7 @@
 # Chapter 35. Unified Four-Filesystem Zen 5 Comparative Benchmarks
 
+> **Status:** `[Shipped]` (Zen 5 paired A/B benchmark harness and results); bare-metal NVMe 4-FS I/O remains `[hardware-blocked: DAB-638]`.
+
 This chapter documents Wave 78 Track `78D` (`DAB-1396`): the independent
 reproducible Zen 5 (`--release`) comparative benchmark suite spanning Elysia's
 four clean-room filesystems (`elysia-zfs`, `fs-xfs`, `fs-f2fs`, and

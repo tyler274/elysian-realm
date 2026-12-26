@@ -1,5 +1,7 @@
 # Chapter 30. Proof Narration, Citation Tooltips, and the Ecosystem Matrix
 
+> **Status:** `[Shipped]` (`proof_narration.rs`, `proof_uri.rs`, web reader, and ecosystem matrix); physical targets remain `[hardware-blocked: DAB-638]`.
+
 This chapter documents the proof-narration citation coverage pipeline
 (`DAB-1252`, `DAB-586`), the formal proof-URI and Whispersync timing contract
 (`DAB-1300`), and the cross-repository ecosystem integration matrix

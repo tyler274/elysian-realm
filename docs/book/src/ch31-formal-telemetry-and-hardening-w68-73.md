@@ -1,5 +1,7 @@
 # Chapter 31. Formal Telemetry, Hardening, and Proof-Citation Standards (Waves 68-73)
 
+> **Status:** `[Shipped]` (Waves 68-73 hardening and telemetry snapshot); live bare-metal checks remain `[hardware-blocked: DAB-638]`.
+
 This chapter records the cross-repository hardening milestones, exact
 cumulative five-repository proof telemetry, and formal proof-citation tooltip
 standards established across Waves 68 through 73 (`DAB-1300`, `DAB-586`,

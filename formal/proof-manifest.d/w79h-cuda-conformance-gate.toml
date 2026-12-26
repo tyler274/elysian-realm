@@ -1,0 +1,10 @@
+[[entry]]
+proof = "formal/verus/w79h_cuda_conformance_gate_invariants.rs"
+targets = [
+    "crates/elysian-cuda-ecosystem/src/abi_dispatch.rs",
+]
+symbols = [
+    "validate_vram_alloc",
+]
+constants = { GPU_MAX_VRAM_BYTES = 25757220864, GPU_MAX_TIMEOUT_ITERS = 1024, GPU_MAX_LAUNCH_DIM = 65535, GPU_HEALTH_READY_BIT = 1, GPU_HEALTH_FAULT_BIT = 2 }
+binding = "model-bound"

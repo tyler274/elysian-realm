@@ -1,9 +1,11 @@
 # Chapter 14. Virtualization, Nested VMM & Confidential Computing
 
-Elysia spans three complementary virtualization models—lightweight
+> **Status:** `[Shipped]` (`vmm`, `nested-svm`, `vbs`, and L1/L2 containment); bare-metal nested Hyper-V remains `[hardware-blocked: DAB-638]`.
+
+Elysia spans three complementary virtualization models: lightweight
 Firecracker microVMs, a Capsicum-sandboxed `bhyve`-heritage userspace VMM
 (`elysia-bhyve`), and multi-architecture nested virtualization (`vmm`,
-`nested-svm`, `vbs`)—all structured around `#![forbid(unsafe_code)]` policy
+`nested-svm`, `vbs`), all structured around `#![forbid(unsafe_code)]` policy
 state machines.
 
 ## 14.1. Hypervisor & Nested Virtualization Crates

@@ -16,7 +16,7 @@ carry an explicit `doi_waiver` documenting rights status.
 | `jung2020stackedborrows` | Jung et al., *Stacked Borrows: An Aliasing Model for Rust*, POPL '20 {{cite:jung2020stackedborrows}} | `10.1145/3371109` |
 | `klein2009sel4` | Klein et al., *seL4: Formal Verification of an OS Kernel*, SOSP '09 {{cite:klein2009sel4}} | `10.1145/1629575.1629596` |
 | `klein2014sel4tocs` | Klein et al., *Comprehensive Formal Verification of an OS Microkernel*, ACM TOCS '14 {{cite:klein2014sel4tocs}} | `10.1145/2560537` |
-| `kroening2014cbmc` | Kroening & Tautschnig, *CBMC — C Bounded Model Checker*, TACAS '14 {{cite:kroening2014cbmc}} | `10.1007/978-3-642-54862-8_26` |
+| `kroening2014cbmc` | Kroening & Tautschnig, *CBMC - C Bounded Model Checker*, TACAS '14 {{cite:kroening2014cbmc}} | `10.1007/978-3-642-54862-8_26` |
 | `lattuada2023verus` | Lattuada et al., *Verus: Verifying Rust Programs using Linear Ghost Types*, OOPSLA '23 {{cite:lattuada2023verus}} | `10.1145/3586037` |
 | `leijen2019mimalloc` | Leijen, Zorn & de Moura, *Mimalloc: Free List Sharding in Action*, APLAS '19 {{cite:leijen2019mimalloc}} | `10.1007/978-3-030-34175-6_13` |
 | `levy2017tock` | Levy et al., *Multiprogramming a 64 kB Computer Safely and Efficiently*, SOSP '17 {{cite:levy2017tock}} | `10.1145/3132747.3132786` |
@@ -31,9 +31,9 @@ carry an explicit `doi_waiver` documenting rights status.
 | Key | Reference | Waiver Basis |
 | --- | --- | --- |
 | `bonwick2003zfs` | Bonwick et al., *The Zettabyte File System*, USENIX FAST '03 {{cite:bonwick2003zfs}} | Pre-DOI open-access USENIX proceedings |
-| `hi3_elysian_realm` | HoYoverse, *Honkai Impact 3rd — Elysian Realm and Elysia*, 2022 {{cite:hi3_elysian_realm}} | Interactive game narrative / wiki reference |
-| `hsr_amphoreus` | HoYoverse, *Honkai: Star Rail — Amphoreus, Scepter δ-me13, and the Eternal Recurrence*, 2025 {{cite:hsr_amphoreus}} | Interactive game narrative / wiki reference |
-| `hsr_as_ive_written` | HoYoverse, *Honkai: Star Rail — As I've Written*, 2025 {{cite:hsr_as_ive_written}} | Interactive game narrative / wiki reference |
+| `hi3_elysian_realm` | HoYoverse, *Honkai Impact 3rd - Elysian Realm and Elysia*, 2022 {{cite:hi3_elysian_realm}} | Interactive game narrative / wiki reference |
+| `hsr_amphoreus` | HoYoverse, *Honkai: Star Rail - Amphoreus, Scepter δ-me13, and the Eternal Recurrence*, 2025 {{cite:hsr_amphoreus}} | Interactive game narrative / wiki reference |
+| `hsr_as_ive_written` | HoYoverse, *Honkai: Star Rail - As I've Written*, 2025 {{cite:hsr_as_ive_written}} | Interactive game narrative / wiki reference |
 | `khronos2022vulkan13` | Khronos Group, *Vulkan 1.3 Specification*, 2022 {{cite:khronos2022vulkan13}} | Khronos Registry specification (no DOI) |
 | `khronos2024spirv15` | Khronos Group, *SPIR-V Unified Specification* (incl. 1.5), 2024 {{cite:khronos2024spirv15}} | Khronos Registry specification (no DOI) |
 | `linux2024bpf_token` | Linux Kernel, *`BPF_TOKEN` Documentation*, 2024 {{cite:linux2024bpf_token}} | Linux kernel in-tree documentation (no DOI) |

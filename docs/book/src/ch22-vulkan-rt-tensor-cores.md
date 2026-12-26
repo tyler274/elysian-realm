@@ -1,5 +1,7 @@
 # Chapter 22: Vulkan Tensor Cores, XMX, WMMA, and Ray Tracing Cores
 
+> **Status:** `[In Progress]` (Vulkan tensor/RT shader validators); physical XMX/WMMA/RT hardware remains `[hardware-blocked: DAB-638]`.
+
 `DAB-750` delivers cross-vendor hardware-acceleration support for Vulkan
 matrix engines (NVIDIA Tensor Cores, AMD WMMA, Intel XMX) and hardware ray
 tracing pipelines (`VK_KHR_acceleration_structure`, `VK_KHR_ray_query`,

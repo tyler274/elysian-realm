@@ -1,5 +1,7 @@
 # Chapter 23. Independent Multi-Kernel Proof Refereeing
 
+> **Status:** `[Shipped]` (`elysian-proof-referee` and NDJSON `3.1.0` certificate checking).
+
 Formal assurance for kernel and bootloader invariants should not trust the
 same runtime that builds or elaborates a candidate proof. Inspired by Drew
 Sutherland's OpenAI BSD independent verification pipeline

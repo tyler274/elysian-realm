@@ -1,0 +1,43 @@
+name: Subcrate README Coverage
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/subcrate-readmes.yml"
+      - "scripts/check-subcrate-readmes.py"
+      - "**/Cargo.toml"
+      - "**/README.md"
+      - "**/readme.md"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/subcrate-readmes.yml"
+      - "scripts/check-subcrate-readmes.py"
+      - "**/Cargo.toml"
+      - "**/README.md"
+      - "**/readme.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "subcrate-readmes-${{ github.event.pull_request.number || github.ref }}"
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  check-subcrate-readmes:
+    name: Subcrate README coverage and zero-em-dash guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Run subcrate README self-test and repository check
+        run: |
+          python3 -W error -B scripts/check-subcrate-readmes.py --self-test
+          python3 -W error -B scripts/check-subcrate-readmes.py --root .

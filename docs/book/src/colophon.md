@@ -14,7 +14,7 @@ Tyler Port's Bar Mitzvah Torah portion was **Numbers 13**, read at the
 **Western Wall annex** in a private ceremony in **Jerusalem**.
 
 With deep respect for independent operating-system craftsmanship, this book
-also nods to **TempleOS** by **Terry A. Davis**—a remarkable solo effort
+also nods to **TempleOS** by **Terry A. Davis**, a remarkable solo effort
 built from first principles out of pure dedication to computing.
 
 ## Production Notes

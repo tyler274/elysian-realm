@@ -1,0 +1,68 @@
+{
+  "schema": "cuda-conformance-baseline/v1",
+  "hardware_probe": {
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "compute_cap": "8.9",
+    "driver_version": "620.85.02",
+    "vram_mib": 24564,
+    "nvcc_present": false,
+    "vulkaninfo_present": false,
+    "vulkan_icds_present": [
+      "lvp_icd.x86_64.json",
+      "nvidia_icd.json",
+      "radeon_icd.x86_64.json"
+    ]
+  },
+  "host_crates": {
+    "elysian-cuda-ecosystem": {
+      "passed": 19,
+      "failed": 0,
+      "ignored": 0
+    },
+    "elysian-onnx-cuda-conformance": {
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0
+    },
+    "elysian-pytorch-cuda-conformance": {
+      "passed": 8,
+      "failed": 0,
+      "ignored": 0
+    },
+    "elysian-firstparty-gpu-conformance": {
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "external_suites": {
+    "cuda_samples": {
+      "abi_modes": ["cu130", "legacy_11_12"],
+      "status": "hardware_blocked",
+      "passed": 0,
+      "failed": 0,
+      "unverified_reason": "External upstream NVIDIA CUDA Samples binaries and nvcc toolchain are not installed in this environment."
+    },
+    "onnx_runtime_cuda_ep": {
+      "abi_modes": ["cu130", "legacy_11_12"],
+      "status": "hardware_blocked",
+      "passed": 0,
+      "failed": 0,
+      "unverified_reason": "External ONNX Runtime CUDAExecutionProvider test wheel/models are not bundled in this repository."
+    },
+    "pytorch_cuda_parity": {
+      "abi_modes": ["cu130", "legacy_11_12"],
+      "status": "hardware_blocked",
+      "passed": 0,
+      "failed": 0,
+      "unverified_reason": "External PyTorch CUDA test suite and compiled extension fixtures are not bundled in this repository."
+    },
+    "voicebox_llm_inference": {
+      "abi_modes": ["cu130", "legacy_11_12"],
+      "status": "hardware_blocked",
+      "passed": 0,
+      "failed": 0,
+      "unverified_reason": "External Voicebox/LLM model weights and audio fixtures are not committed (zero weights policy)."
+    }
+  }
+}

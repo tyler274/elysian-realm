@@ -1,5 +1,7 @@
 # Chapter 21. Hardened Gaming Stack (`elysian.gaming.vodka`)
 
+> **Status:** `[In Progress]` (`elysian-vodka-check` policy and launcher); physical anti-cheat/GPU runs remain `[hardware-blocked: DAB-638]`.
+
 Wave 41 Track `41G.1` (`DAB-748`, `Refs DAB-740`, `Refs DAB-741`) adds an
 opt-in, clean-room NixOS module, pure-safe readiness and integrity verifier, and
 sandboxed launcher oracle supporting user-supplied `skuza-oss/vodka` game

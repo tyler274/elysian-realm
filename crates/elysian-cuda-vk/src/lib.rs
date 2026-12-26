@@ -205,7 +205,9 @@ impl InnerRuntime {
     }
 
     pub(crate) fn set_last_error(&mut self, err: CUresult) -> CUresult {
-        self.state.last_error = err as u32;
+        // Per-thread error state matches CUDA Runtime semantics and prevents
+        // concurrent threads (including parallel tests) from clobbering each other.
+        LAST_ERROR.with(|slot| slot.set(err as u32));
         err
     }
 
@@ -1782,13 +1784,18 @@ pub unsafe extern "C" fn cudaEventElapsedTime(
     unsafe { cuEventElapsedTime(ms, start, end) }
 }
 
+thread_local! {
+    static LAST_ERROR: std::cell::Cell<u32> = const { std::cell::Cell::new(CUDA_SUCCESS as u32) };
+}
+
+pub(crate) fn peek_last_error() -> cudaError_t {
+    LAST_ERROR.with(|slot| slot.get() as cudaError_t)
+}
+
 /// 13. `cudaGetLastError`
 #[unsafe(no_mangle)]
 pub extern "C" fn cudaGetLastError() -> cudaError_t {
-    let mut rt = lock_rt();
-    let prev = rt.state.last_error as cudaError_t;
-    rt.state.last_error = CUDA_SUCCESS as u32;
-    prev
+    LAST_ERROR.with(|slot| slot.replace(CUDA_SUCCESS as u32) as cudaError_t)
 }
 
 /// 14. `cudaGetErrorString`
@@ -1973,6 +1980,13 @@ mod tests {
         assert_eq!(ver, abi_version::configured_driver_version());
 
         lock_rt().set_last_error(CUDA_ERROR_INVALID_VALUE);
+        assert_eq!(cudaGetLastError(), CUDA_ERROR_INVALID_VALUE);
+        assert_eq!(cudaGetLastError(), CUDA_SUCCESS);
+
+        // Error state is strictly isolated per host thread.
+        lock_rt().set_last_error(CUDA_ERROR_INVALID_VALUE);
+        let worker_err = std::thread::spawn(|| cudaGetLastError()).join().unwrap();
+        assert_eq!(worker_err, CUDA_SUCCESS);
         assert_eq!(cudaGetLastError(), CUDA_ERROR_INVALID_VALUE);
         assert_eq!(cudaGetLastError(), CUDA_SUCCESS);
     }

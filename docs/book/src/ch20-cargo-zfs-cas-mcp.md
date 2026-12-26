@@ -1,5 +1,7 @@
 # ZFS CoW Cargo CAS, NVMe DMA Transfer Path, LSP Bridge, and MCP Server
 
+> **Status:** `[Shipped]` (`elynix-cargo-cas` and `elynix-mcp` JSON-RPC 2.0 server).
+
 The standalone `crates/elynix-cargo-cas/` workspace provides deterministic
 content-addressed Cargo compilation, copy-on-write target directory seeding,
 and a pure-safe JSON-RPC 2.0 stdio MCP server for parallel Elysian Realm
