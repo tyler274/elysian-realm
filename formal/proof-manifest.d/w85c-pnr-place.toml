@@ -1,0 +1,21 @@
+[[entry]]
+proof = "formal/verus/w85c_pnr_place.rs"
+targets = [
+  "crates/elysian-pnr-place/src/model.rs",
+  "crates/elysian-pnr-place/src/legalizer.rs",
+  "crates/elysian-pnr-place/src/gpu_contract.rs",
+  "crates/elysian-pnr-place/src/placer.rs",
+]
+symbols = [
+  "coord_in_bounds",
+  "rects_overlap",
+  "slots_conflict",
+  "fixed_pin_preserved",
+  "region_within_capacity",
+  "site_kind_matches",
+  "decode_finite_gpu_coord_q16",
+  "verify_placement",
+  "AtomicPlacementGate",
+]
+constants = {}
+binding = "model-bound"
