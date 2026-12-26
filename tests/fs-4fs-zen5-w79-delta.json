@@ -1,0 +1,198 @@
+{
+  "schema_version": 1,
+  "baseline_host": {
+    "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "arch": "x86_64",
+    "os": "Linux-7.3.8-x86_64-with-glibc2.44"
+  },
+  "candidate_host": {
+    "cpu_model": "AMD Ryzen 9 9950X3D 16-Core Processor",
+    "arch": "x86_64",
+    "os": "Linux-7.3.8-x86_64-with-glibc2.44"
+  },
+  "max_regression_pct": null,
+  "compared_count": 14,
+  "deltas": [
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher2_native_64k",
+      "status": "compared",
+      "baseline_p50_ns": 1559.29,
+      "candidate_p50_ns": 1544.17,
+      "baseline_p50_gb_s": 42.029,
+      "candidate_p50_gb_s": 42.441,
+      "speedup_x": 1.01,
+      "delta_pct": -0.97
+    },
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher4_byteswap_64k",
+      "status": "compared",
+      "baseline_p50_ns": 4016.37,
+      "candidate_p50_ns": 3907.59,
+      "baseline_p50_gb_s": 16.317,
+      "candidate_p50_gb_s": 16.771,
+      "speedup_x": 1.028,
+      "delta_pct": -2.71
+    },
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher4_native_4k",
+      "status": "compared",
+      "baseline_p50_ns": 225.3,
+      "candidate_p50_ns": 212.31,
+      "baseline_p50_gb_s": 18.18,
+      "candidate_p50_gb_s": 19.293,
+      "speedup_x": 1.061,
+      "delta_pct": -5.77
+    },
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher4_native_512",
+      "status": "compared",
+      "baseline_p50_ns": 26.91,
+      "candidate_p50_ns": 26.14,
+      "baseline_p50_gb_s": 19.026,
+      "candidate_p50_gb_s": 19.587,
+      "speedup_x": 1.029,
+      "delta_pct": -2.86
+    },
+    {
+      "fs": "elysia-zfs",
+      "benchmark": "fletcher4_native_64k",
+      "status": "compared",
+      "baseline_p50_ns": 3524.5,
+      "candidate_p50_ns": 3297.21,
+      "baseline_p50_gb_s": 18.594,
+      "candidate_p50_gb_s": 19.876,
+      "speedup_x": 1.069,
+      "delta_pct": -6.45
+    },
+    {
+      "fs": "fs-bcachefs",
+      "benchmark": "bcachefs_checksum_and_btree_baseline",
+      "status": "pending_78a",
+      "baseline_p50_ns": null,
+      "candidate_p50_ns": null,
+      "speedup_x": null,
+      "delta_pct": null
+    },
+    {
+      "fs": "fs-bcachefs",
+      "benchmark": "linux_bcachefs_format_128m",
+      "status": "skipped_tool_missing",
+      "baseline_p50_ns": null,
+      "candidate_p50_ns": null,
+      "speedup_x": null,
+      "delta_pct": null
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "dentry_hash_64_names",
+      "status": "compared",
+      "baseline_p50_ns": 2107.42,
+      "candidate_p50_ns": 1918.94,
+      "baseline_p50_gb_s": 0.425,
+      "candidate_p50_gb_s": 0.467,
+      "speedup_x": 1.098,
+      "delta_pct": -8.94
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "f2fs_crc32_4k",
+      "status": "compared",
+      "baseline_p50_ns": 6191.22,
+      "candidate_p50_ns": 5879.07,
+      "baseline_p50_gb_s": 0.662,
+      "candidate_p50_gb_s": 0.697,
+      "speedup_x": 1.053,
+      "delta_pct": -5.04
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "f2fs_crc32_512",
+      "status": "compared",
+      "baseline_p50_ns": 756.08,
+      "candidate_p50_ns": 720.05,
+      "baseline_p50_gb_s": 0.677,
+      "candidate_p50_gb_s": 0.711,
+      "speedup_x": 1.05,
+      "delta_pct": -4.77
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "f2fs_crc32_64k",
+      "status": "compared",
+      "baseline_p50_ns": 97276.4,
+      "candidate_p50_ns": 95956.29,
+      "baseline_p50_gb_s": 0.674,
+      "candidate_p50_gb_s": 0.683,
+      "speedup_x": 1.014,
+      "delta_pct": -1.36
+    },
+    {
+      "fs": "fs-f2fs",
+      "benchmark": "linux_mkfs_f2fs_128m",
+      "status": "skipped_tool_missing",
+      "baseline_p50_ns": null,
+      "candidate_p50_ns": null,
+      "speedup_x": null,
+      "delta_pct": null
+    },
+    {
+      "fs": "fs-xfs",
+      "benchmark": "crc32c_4k",
+      "status": "compared",
+      "baseline_p50_ns": 6173.99,
+      "candidate_p50_ns": 1352.35,
+      "baseline_p50_gb_s": 0.663,
+      "candidate_p50_gb_s": 3.029,
+      "speedup_x": 4.565,
+      "delta_pct": -78.1
+    },
+    {
+      "fs": "fs-xfs",
+      "benchmark": "crc32c_512",
+      "status": "compared",
+      "baseline_p50_ns": 757.92,
+      "candidate_p50_ns": 163.93,
+      "baseline_p50_gb_s": 0.676,
+      "candidate_p50_gb_s": 3.123,
+      "speedup_x": 4.623,
+      "delta_pct": -78.37
+    },
+    {
+      "fs": "fs-xfs",
+      "benchmark": "crc32c_64k",
+      "status": "compared",
+      "baseline_p50_ns": 97827.02,
+      "candidate_p50_ns": 21541.59,
+      "baseline_p50_gb_s": 0.67,
+      "candidate_p50_gb_s": 3.042,
+      "speedup_x": 4.541,
+      "delta_pct": -77.98
+    },
+    {
+      "fs": "fs-xfs",
+      "benchmark": "linux_mkfs_xfs_crc1_320m",
+      "status": "compared",
+      "baseline_p50_ns": 5727291.0,
+      "candidate_p50_ns": 4521992.0,
+      "baseline_p50_gb_s": null,
+      "candidate_p50_gb_s": null,
+      "speedup_x": 1.267,
+      "delta_pct": -21.04
+    },
+    {
+      "fs": "linux-ext4",
+      "benchmark": "linux_mkfs_ext4_64m",
+      "status": "compared",
+      "baseline_p50_ns": 7184709.0,
+      "candidate_p50_ns": 6380571.0,
+      "baseline_p50_gb_s": null,
+      "candidate_p50_gb_s": null,
+      "speedup_x": 1.126,
+      "delta_pct": -11.19
+    }
+  ]
+}
