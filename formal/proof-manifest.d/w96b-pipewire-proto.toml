@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/w96b_pipewire_proto.rs"
+targets = [
+    "crates/elysian-pipewire-proto/src/header.rs",
+    "crates/elysian-pipewire-proto/src/pod.rs",
+    "crates/elysian-pipewire-proto/src/proxy.rs",
+]
+symbols = [
+    "encode_header",
+    "decode_header",
+    "FdSlotTable",
+    "align8",
+    "ProxyTable",
+    "AtomicProtoLatch",
+]
+constants = { PW_HEADER_BYTES = 16, MAX_MSG_BYTES = 1048576, MAX_FDS_PER_MSG = 16, MAX_POD_DEPTH = 16, MAX_POD_BYTES = 65536, POD_ALIGN = 8, MAX_PROXIES = 256, PROTO_FAULT_BIT = 1, PROTO_EPOCH_SHIFT = 1, MAX_PROTO_EPOCH = 9223372036854775807 }
+binding = "model-bound"

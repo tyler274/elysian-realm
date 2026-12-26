@@ -1140,6 +1140,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-pipewire-proto"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-pnr-dfx"
 version = "0.1.0"
 dependencies = [
