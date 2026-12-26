@@ -389,6 +389,22 @@ fn snippet_for_lines(lines: &[&str], start_line: usize, end_line: usize) -> Stri
     }
 }
 
+fn insert_code_lines(
+    lines: &[&str],
+    set: &mut BTreeSet<usize>,
+    start_line: usize,
+    end_line: usize,
+) {
+    for l in start_line..=end_line {
+        if let Some(text) = lines.get(l.saturating_sub(1)) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() && !trimmed.starts_with("//") {
+                set.insert(l);
+            }
+        }
+    }
+}
+
 /// Scans a single Rust source string and returns `(has_forbid, stats)`.
 pub fn scan_source(src: &str) -> (bool, CrateStats) {
     let lines: Vec<&str> = src.lines().collect();
@@ -422,9 +438,7 @@ pub fn scan_source(src: &str) -> (bool, CrateStats) {
             if nxt == "{" {
                 stats.unsafe_blocks += 1;
                 let (s_ln, e_ln) = find_matching_brace(&tokens, i + 1);
-                for l in s_ln..=e_ln {
-                    unsafe_line_set.insert(l);
-                }
+                insert_code_lines(&lines, &mut unsafe_line_set, s_ln, e_ln);
                 let snip = snippet_for_lines(&lines, s_ln, e_ln);
                 for c in classify_snippet(&snip) {
                     *stats.categories.entry(c.as_str().to_string()).or_insert(0) += 1;
@@ -465,12 +479,10 @@ pub fn scan_source(src: &str) -> (bool, CrateStats) {
                     }
                     let snip = if k < tokens.len() && tokens[k].text == "{" {
                         let (_, e_ln) = find_matching_brace(&tokens, k);
-                        for l in tok.line..=e_ln {
-                            unsafe_line_set.insert(l);
-                        }
+                        insert_code_lines(&lines, &mut unsafe_line_set, tok.line, e_ln);
                         snippet_for_lines(&lines, tok.line, e_ln)
                     } else {
-                        unsafe_line_set.insert(tok.line);
+                        insert_code_lines(&lines, &mut unsafe_line_set, tok.line, tok.line);
                         snippet_for_lines(&lines, tok.line, tok.line)
                     };
                     for c in classify_snippet(&snip) {
@@ -487,11 +499,9 @@ pub fn scan_source(src: &str) -> (bool, CrateStats) {
                     }
                     if k < tokens.len() && tokens[k].text == "{" {
                         let (_, e_ln) = find_matching_brace(&tokens, k);
-                        for l in tok.line..=e_ln {
-                            unsafe_line_set.insert(l);
-                        }
+                        insert_code_lines(&lines, &mut unsafe_line_set, tok.line, e_ln);
                     } else {
-                        unsafe_line_set.insert(tok.line);
+                        insert_code_lines(&lines, &mut unsafe_line_set, tok.line, tok.line);
                     }
                     *stats
                         .categories
@@ -509,12 +519,10 @@ pub fn scan_source(src: &str) -> (bool, CrateStats) {
                 }
                 let snip = if k < tokens.len() && tokens[k].text == "{" {
                     let (_, e_ln) = find_matching_brace(&tokens, k);
-                    for l in tok.line..=e_ln {
-                        unsafe_line_set.insert(l);
-                    }
+                    insert_code_lines(&lines, &mut unsafe_line_set, tok.line, e_ln);
                     snippet_for_lines(&lines, tok.line, e_ln)
                 } else {
-                    unsafe_line_set.insert(tok.line);
+                    insert_code_lines(&lines, &mut unsafe_line_set, tok.line, tok.line);
                     snippet_for_lines(&lines, tok.line, tok.line)
                 };
                 for c in classify_snippet(&snip) {
