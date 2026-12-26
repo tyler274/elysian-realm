@@ -1165,6 +1165,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-sass-lift"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-cuda-vk-core",
+ "elysian-sass-decode",
+ "elysian-sass-ir",
+ "loom",
+]
+
+[[package]]
 name = "elysian-sass-lifter"
 version = "0.1.0"
 

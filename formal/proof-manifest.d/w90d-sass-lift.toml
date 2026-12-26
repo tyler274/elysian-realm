@@ -1,0 +1,29 @@
+# Drop-in proof manifest entry for Wave 90 Track 90D (DAB-1606):
+# Clean-room no_std SASS CFG/BSSY/SSA lifter and SPIR-V 1.6 emitter.
+
+[[entry]]
+proof = "formal/verus/w90d_sass_lift.rs"
+targets = [
+    "crates/elysian-sass-lift/src/lib.rs",
+    "crates/elysian-sass-lift/src/cfg.rs",
+    "crates/elysian-sass-lift/src/ssa.rs",
+    "crates/elysian-sass-lift/src/spirv_emit.rs",
+]
+symbols = [
+    "AtomicLiftLatch",
+    "ControlFlowGraph",
+    "LiftError",
+    "LiftedModule",
+    "SsaModule",
+    "build_cfg",
+    "build_ssa",
+    "check_bda_offset",
+    "check_structured_depth_push",
+    "check_workgroup_offset",
+    "emit_spirv_1_6",
+    "encode_op",
+    "lift_instructions",
+    "lift_stream",
+]
+constants = { SPIRV_MAGIC = 0x07230203, SPIRV_VERSION_1_6 = 0x00010600, SPIRV_GENERATOR_ELYSIA = 0x454c5953, MAX_STRUCTURED_CFG_DEPTH = 64, MAX_CFG_BLOCKS = 4096, MAX_WORKGROUP_BYTES = 49152 }
+binding = "model-bound"
