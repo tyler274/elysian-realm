@@ -2,9 +2,9 @@
 //! and lock-free absorbing kill-switch fence (`DAB-1477`).
 
 use alloc::vec::Vec;
-#[cfg(not(loom))]
+#[cfg(not(all(test, loom)))]
 use core::sync::atomic::{AtomicU64, Ordering};
-#[cfg(loom)]
+#[cfg(all(test, loom))]
 use loom::sync::atomic::{AtomicU64, Ordering};
 
 use crate::protocol::BridgeError;

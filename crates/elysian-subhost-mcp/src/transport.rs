@@ -49,6 +49,9 @@ pub enum TransportKind {
 }
 
 /// Validates transport addressing and Unix socket path confinement.
+///
+/// Server binders creating a [`TransportKind::UnixSocket`] listener must enforce
+/// owner-only permissions (`0700` on `/run/elysian-subhost/`, `0600` on the socket).
 pub fn validate_transport(kind: &TransportKind, uds_path: Option<&str>) -> Result<(), BridgeError> {
     match kind {
         TransportKind::Stdio => {
@@ -76,17 +79,23 @@ pub fn validate_transport(kind: &TransportKind, uds_path: Option<&str>) -> Resul
             if path.is_empty() || path.len() > MAX_UDS_PATH_LEN {
                 return Err(BridgeError::InvalidTransport);
             }
-            if path.as_bytes().contains(&0) || path.as_bytes().contains(&b'\\') {
+            if path.bytes().any(|b| b < 0x20 || b == 0x7F || b == b'\\') {
                 return Err(BridgeError::InvalidTransport);
             }
             if !path.starts_with(ALLOWED_UDS_PREFIX) {
                 return Err(BridgeError::ForbiddenPath);
             }
-            if path == ALLOWED_UDS_PREFIX {
+            if path == ALLOWED_UDS_PREFIX || path.ends_with('/') {
                 return Err(BridgeError::InvalidTransport);
             }
-            if path.split('/').any(|seg| seg == "..") {
-                return Err(BridgeError::ForbiddenPath);
+            let suffix = &path[ALLOWED_UDS_PREFIX.len()..];
+            for seg in suffix.split('/') {
+                if seg == ".." {
+                    return Err(BridgeError::ForbiddenPath);
+                }
+                if seg.is_empty() || seg == "." {
+                    return Err(BridgeError::InvalidTransport);
+                }
             }
             Ok(())
         }
@@ -190,6 +199,34 @@ mod tests {
                 Some("/run/elysian-subhost/../mcp.sock")
             ),
             Err(BridgeError::ForbiddenPath)
+        );
+        assert_eq!(
+            validate_transport(
+                &TransportKind::UnixSocket,
+                Some("/run/elysian-subhost/./mcp.sock")
+            ),
+            Err(BridgeError::InvalidTransport)
+        );
+        assert_eq!(
+            validate_transport(
+                &TransportKind::UnixSocket,
+                Some("/run/elysian-subhost//mcp.sock")
+            ),
+            Err(BridgeError::InvalidTransport)
+        );
+        assert_eq!(
+            validate_transport(
+                &TransportKind::UnixSocket,
+                Some("/run/elysian-subhost/mcp.sock/")
+            ),
+            Err(BridgeError::InvalidTransport)
+        );
+        assert_eq!(
+            validate_transport(
+                &TransportKind::UnixSocket,
+                Some("/run/elysian-subhost/mcp\nsock")
+            ),
+            Err(BridgeError::InvalidTransport)
         );
     }
 

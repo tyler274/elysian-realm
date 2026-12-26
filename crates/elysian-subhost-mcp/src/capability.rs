@@ -106,16 +106,17 @@ pub const fn authorize_tool_call(
 
 /// Validates a path argument supplied over the MCP bridge.
 ///
-/// Rejects empty strings, oversized paths (`> MAX_PATH_LEN`), NUL bytes,
-/// backslashes, `..` traversal segments, and protected host prefixes
-/// (`/boot`, `/efi`, `/etc/nixos`, `/var/lib/sbctl`, `/dev/`, `/tmp/`).
-/// Absolute paths are permitted only under `/agents/elysian/`.
+/// Rejects empty strings, oversized paths (`> MAX_PATH_LEN`), ASCII control bytes
+/// (`< 0x20` or `0x7F`, including NUL and newlines), backslashes, `.`/`..`
+/// segments, and protected host prefixes (`/boot`, `/efi`, `/etc/nixos`,
+/// `/var/lib/sbctl`, `/dev/`, `/tmp/`).
+/// Absolute paths are permitted only under `/agents/elysian/`. Callers must
+/// never join unvalidated relative paths onto `/`.
 pub fn validate_guest_path(path: &str) -> Result<(), BridgeError> {
     if path.is_empty() || path.len() > MAX_PATH_LEN {
         return Err(BridgeError::InvalidPath);
     }
-    let bytes = path.as_bytes();
-    if bytes.contains(&0) || bytes.contains(&b'\\') {
+    if path.bytes().any(|b| b < 0x20 || b == 0x7F || b == b'\\') {
         return Err(BridgeError::InvalidPath);
     }
 
@@ -143,6 +144,9 @@ pub fn validate_guest_path(path: &str) -> Result<(), BridgeError> {
     for seg in path.split('/') {
         if seg == ".." {
             return Err(BridgeError::ForbiddenPath);
+        }
+        if seg == "." {
+            return Err(BridgeError::InvalidPath);
         }
     }
     Ok(())
@@ -258,6 +262,18 @@ mod tests {
         assert_eq!(
             validate_guest_path("/var/lib/sbctl/keys"),
             Err(BridgeError::ForbiddenPath)
+        );
+        assert_eq!(
+            validate_guest_path("foo\nbar"),
+            Err(BridgeError::InvalidPath)
+        );
+        assert_eq!(
+            validate_guest_path("foo\x7fbar"),
+            Err(BridgeError::InvalidPath)
+        );
+        assert_eq!(
+            validate_guest_path("./crates/foo"),
+            Err(BridgeError::InvalidPath)
         );
     }
 }
