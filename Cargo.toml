@@ -55,6 +55,7 @@ members = [
   "crates/elysian-subhost-audit",
   "crates/elysian-subhost-ctl",
   "crates/elysian-subhost-mcp",
+  "crates/elysian-zfs-delegate",
   "crates/elysian-zpool-compat",
 ]
 exclude = [
