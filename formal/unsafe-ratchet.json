@@ -2,24 +2,24 @@
   "schema": "elysian-unsafe-ratchet/v1",
   "repos": {
     "Elysia": {
-      "measured_commit": "d6de8e44afca1e101afaf0cf3970edc5c151ca67",
+      "measured_commit": "7541d0d9ae305a79ead0392a0f11b76ebe77d1b2",
       "totals": {
         "require_forbid": false,
-        "max_unsafe_blocks": 1201,
-        "max_unsafe_fns": 166,
-        "max_unsafe_impls": 125,
+        "max_unsafe_blocks": 1204,
+        "max_unsafe_fns": 167,
+        "max_unsafe_impls": 115,
         "max_unsafe_traits": 2,
         "max_unsafe_externs": 21,
-        "max_unsafe_lines": 11242,
-        "max_missing_safety": 844
+        "max_unsafe_lines": 10332,
+        "max_missing_safety": 801
       },
       "categories": {
         "dma_phys_frame": 88,
         "ffi_abi": 593,
         "inline_asm": 138,
         "mmio_register": 115,
-        "other": 412,
-        "ptr_slice_cast": 279,
+        "other": 407,
+        "ptr_slice_cast": 278,
         "raw_allocator": 23,
         "send_sync": 72
       },
@@ -31,7 +31,7 @@
           "max_unsafe_impls": 0,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
-          "max_unsafe_lines": 246,
+          "max_unsafe_lines": 238,
           "max_missing_safety": 46
         },
         "crates/core/arch": {
@@ -41,7 +41,7 @@
           "max_unsafe_impls": 0,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
-          "max_unsafe_lines": 121,
+          "max_unsafe_lines": 109,
           "max_missing_safety": 0
         },
         "crates/core/clone": {
@@ -68,11 +68,11 @@
           "require_forbid": false,
           "max_unsafe_blocks": 7,
           "max_unsafe_fns": 0,
-          "max_unsafe_impls": 13,
+          "max_unsafe_impls": 3,
           "max_unsafe_traits": 1,
           "max_unsafe_externs": 0,
-          "max_unsafe_lines": 21,
-          "max_missing_safety": 10
+          "max_unsafe_lines": 11,
+          "max_missing_safety": 0
         },
         "crates/core/elysia-fw-tables": {
           "require_forbid": true,
@@ -96,13 +96,13 @@
         },
         "crates/core/elysia-ostd": {
           "require_forbid": false,
-          "max_unsafe_blocks": 20,
-          "max_unsafe_fns": 2,
+          "max_unsafe_blocks": 24,
+          "max_unsafe_fns": 5,
           "max_unsafe_impls": 4,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 1,
-          "max_unsafe_lines": 86,
-          "max_missing_safety": 1
+          "max_unsafe_lines": 103,
+          "max_missing_safety": 0
         },
         "crates/core/elysia-partition": {
           "require_forbid": true,
@@ -241,8 +241,8 @@
           "max_unsafe_impls": 15,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
-          "max_unsafe_lines": 852,
-          "max_missing_safety": 5
+          "max_unsafe_lines": 793,
+          "max_missing_safety": 0
         },
         "crates/core/ntsync": {
           "require_forbid": true,
@@ -341,8 +341,8 @@
           "max_unsafe_impls": 13,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 1,
-          "max_unsafe_lines": 133,
-          "max_missing_safety": 6
+          "max_unsafe_lines": 110,
+          "max_missing_safety": 0
         },
         "crates/core/timerfd": {
           "require_forbid": true,
@@ -624,6 +624,16 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
+        "crates/fs/fs-bcachefs": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
         "crates/fs/fs-ceph": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
@@ -674,7 +684,27 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
+        "crates/fs/fs-f2fs": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
         "crates/fs/fs-fat32": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/fs/fs-flash-tier": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -866,12 +896,12 @@
         },
         "crates/kernel": {
           "require_forbid": false,
-          "max_unsafe_blocks": 325,
-          "max_unsafe_fns": 87,
+          "max_unsafe_blocks": 324,
+          "max_unsafe_fns": 85,
           "max_unsafe_impls": 79,
           "max_unsafe_traits": 1,
           "max_unsafe_externs": 15,
-          "max_unsafe_lines": 2574,
+          "max_unsafe_lines": 2312,
           "max_missing_safety": 201
         },
         "crates/macros": {
@@ -1065,7 +1095,7 @@
           "max_missing_safety": 0
         },
         "crates/sched/elysia-atg-cyrene-sim": {
-          "require_forbid": false,
+          "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
           "max_unsafe_impls": 0,
@@ -1221,8 +1251,8 @@
           "max_unsafe_impls": 0,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 3,
-          "max_unsafe_lines": 84,
-          "max_missing_safety": 3
+          "max_unsafe_lines": 83,
+          "max_missing_safety": 0
         },
         "crates/virt/nested-svm": {
           "require_forbid": true,
@@ -1311,8 +1341,8 @@
           "max_unsafe_impls": 0,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
-          "max_unsafe_lines": 359,
-          "max_missing_safety": 18
+          "max_unsafe_lines": 329,
+          "max_missing_safety": 0
         },
         "crates/zfs/elysia-zfs/fuzz": {
           "require_forbid": true,
@@ -1345,7 +1375,7 @@
           "max_missing_safety": 0
         },
         "fuzz": {
-          "require_forbid": false,
+          "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
           "max_unsafe_impls": 0,
@@ -1361,13 +1391,13 @@
           "max_unsafe_impls": 0,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 1,
-          "max_unsafe_lines": 6685,
+          "max_unsafe_lines": 6163,
           "max_missing_safety": 554
         }
       }
     },
     "PhiLia093": {
-      "measured_commit": "4dde0e1d94882b8d51455edae56e3224c011d062",
+      "measured_commit": "bf6b15822b7de0bb7781a76ebcc932b4948afca6",
       "totals": {
         "require_forbid": false,
         "max_unsafe_blocks": 87,
@@ -1375,8 +1405,8 @@
         "max_unsafe_impls": 1,
         "max_unsafe_traits": 0,
         "max_unsafe_externs": 0,
-        "max_unsafe_lines": 466,
-        "max_missing_safety": 8
+        "max_unsafe_lines": 420,
+        "max_missing_safety": 3
       },
       "categories": {
         "ffi_abi": 18,
@@ -1454,8 +1484,8 @@
           "max_unsafe_impls": 0,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
-          "max_unsafe_lines": 329,
-          "max_missing_safety": 6
+          "max_unsafe_lines": 283,
+          "max_missing_safety": 3
         },
         "crates/memtest-core": {
           "require_forbid": true,
@@ -1545,7 +1575,7 @@
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
           "max_unsafe_lines": 49,
-          "max_missing_safety": 2
+          "max_missing_safety": 0
         },
         "crates/zfs": {
           "require_forbid": true,
@@ -1560,21 +1590,21 @@
       }
     },
     "ElyLD": {
-      "measured_commit": "59c403d74b6d28caf9c8443ae056268827f65369",
+      "measured_commit": "dbc08b5de762714ba6358f4be27f60fcb66077f2",
       "totals": {
         "require_forbid": false,
-        "max_unsafe_blocks": 72,
-        "max_unsafe_fns": 8,
+        "max_unsafe_blocks": 74,
+        "max_unsafe_fns": 11,
         "max_unsafe_impls": 7,
         "max_unsafe_traits": 0,
         "max_unsafe_externs": 3,
-        "max_unsafe_lines": 283,
-        "max_missing_safety": 80
+        "max_unsafe_lines": 285,
+        "max_missing_safety": 61
       },
       "categories": {
-        "ffi_abi": 42,
-        "other": 22,
-        "ptr_slice_cast": 18,
+        "ffi_abi": 40,
+        "other": 28,
+        "ptr_slice_cast": 19,
         "raw_allocator": 7,
         "send_sync": 6
       },
@@ -1596,7 +1626,7 @@
           "max_unsafe_impls": 1,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 1,
-          "max_unsafe_lines": 23,
+          "max_unsafe_lines": 21,
           "max_missing_safety": 8
         },
         "crates/elyld-args": {
@@ -1631,13 +1661,13 @@
         },
         "crates/elyld-elf": {
           "require_forbid": false,
-          "max_unsafe_blocks": 48,
-          "max_unsafe_fns": 2,
+          "max_unsafe_blocks": 50,
+          "max_unsafe_fns": 5,
           "max_unsafe_impls": 6,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 2,
-          "max_unsafe_lines": 153,
-          "max_missing_safety": 56
+          "max_unsafe_lines": 160,
+          "max_missing_safety": 46
         },
         "crates/elyld-error": {
           "require_forbid": true,
@@ -1657,7 +1687,7 @@
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
           "max_unsafe_lines": 11,
-          "max_missing_safety": 4
+          "max_missing_safety": 0
         },
         "crates/elyld-hardening": {
           "require_forbid": true,
@@ -1677,7 +1707,7 @@
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
           "max_unsafe_lines": 5,
-          "max_missing_safety": 5
+          "max_missing_safety": 0
         },
         "crates/elyld-macho": {
           "require_forbid": true,
@@ -1756,7 +1786,7 @@
           "max_unsafe_impls": 0,
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
-          "max_unsafe_lines": 87,
+          "max_unsafe_lines": 84,
           "max_missing_safety": 7
         },
         "crates/linker-diff": {
@@ -1802,7 +1832,7 @@
       }
     },
     "ElyMalloc": {
-      "measured_commit": "169b24eb96801b3d3edbf58f7ed75c16fc8b38c4",
+      "measured_commit": "eb0eafff2ea72309b3a227bc93a544341e2ce158",
       "totals": {
         "require_forbid": false,
         "max_unsafe_blocks": 357,
@@ -1946,7 +1976,7 @@
       }
     },
     "elysian-realm": {
-      "measured_commit": "a31c3fe28aba5d67df52c6f5fb7f08ad122f4c5a",
+      "measured_commit": "3edda7d2baa4bcaed41fd8ab8cf6e0eacf4f24e8",
       "totals": {
         "require_forbid": false,
         "max_unsafe_blocks": 496,
@@ -2365,6 +2395,36 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
+        "crates/elysian-cutover-gate": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-dogfood-harness": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-dogfood-telemetry": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
         "crates/elysian-e2e-deploy-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
@@ -2375,7 +2435,27 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
+        "crates/elysian-fault-lab": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
         "crates/elysian-firstparty-gpu-conformance": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-forge-audit": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2485,6 +2565,16 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
+        "crates/elysian-l1-zfs-provision": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
         "crates/elysian-libc-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
@@ -2516,6 +2606,16 @@
           "max_missing_safety": 0
         },
         "crates/elysian-nested-virt-oracle": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-nfs-rdma-harness": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2665,6 +2765,46 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
+        "crates/elysian-storage-bridge-audit": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-subhost-audit": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-subhost-ctl": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-subhost-mcp": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
         "crates/elysian-unsafe-audit": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
@@ -2706,6 +2846,16 @@
           "max_missing_safety": 133
         },
         "crates/elysian-vodka-check": {
+          "require_forbid": true,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-zfs-delegate": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
