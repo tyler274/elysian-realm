@@ -1,0 +1,32 @@
+[[entry]]
+proof = "formal/verus/w95c_rt_audio_invariants.rs"
+targets = [
+    "crates/elysian-rt-audio/src/ring.rs",
+    "crates/elysian-rt-audio/src/scheduler.rs",
+    "crates/elysian-rt-audio/src/shims.rs",
+    "crates/elysian-rt-audio/src/latch.rs",
+]
+symbols = [
+    "ring_available_read",
+    "ring_available_write",
+    "is_supported_sample_rate",
+    "is_deadline_met",
+    "validate_spa_pod_header",
+    "validate_alsa_mmap_desc",
+    "pack_audio_latch",
+    "unpack_audio_latch",
+    "AtomicAudioLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_RING_CAPACITY = 65536
+MAX_QUANTUM_NS = 2000000
+SAMPLE_RATE_48K = 48000
+SAMPLE_RATE_96K = 96000
+SAMPLE_RATE_192K = 192000
+MAX_SPA_POD_BYTES = 1048576
+MAX_CHANNELS = 32
+MAX_MMAP_PERIODS = 16
+AUDIO_FAULT_BIT = 0x8000000000000000
+AUDIO_XRUN_MASK = 0xFFFFFFFF
