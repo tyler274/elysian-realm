@@ -104,6 +104,25 @@ fn has_control_or_backslash(s: &str) -> bool {
     s.bytes().any(|b| b < 0x20 || b == 0x7F || b == b'\\')
 }
 
+/// Pure byte predicate matching safe ZFS dataset and host delegation path
+/// characters (`[A-Za-z0-9._/-]`). Rejects whitespace, control bytes, shell
+/// and `/etc/exports` metacharacters (`(`, `)`, `,`, quotes, `#`), `%`, `@`,
+/// and backslashes.
+#[inline]
+#[must_use]
+pub const fn is_safe_path_or_dataset_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'/' | b'-')
+}
+
+/// Pure byte predicate matching safe `NFSv4.2` export option characters
+/// (`[a-z0-9_=-]`). Rejects whitespace, parens, commas, quotes, `#`, and
+/// control bytes.
+#[inline]
+#[must_use]
+pub const fn is_safe_nfs_option_byte(b: u8) -> bool {
+    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'=')
+}
+
 /// Pure scalar predicate enforcing read-only base `cache`/`src` CAS datasets.
 #[inline]
 #[must_use]
@@ -199,7 +218,7 @@ fn match_dataset_scope(ds: &str) -> Option<(DatasetScope, bool)> {
 /// Rejects `rpool`, control bytes, backslashes, `.zfs`, `..`, encryption key
 /// tokens, and direct `ReadWriteClone` access to base `cache`/`src` datasets.
 pub fn validate_dataset_name(ds: &str, mode: AccessMode) -> Result<DatasetScope, DelegateError> {
-    if ds.is_empty() || has_control_or_backslash(ds) || ds.contains('@') || ds.contains('#') {
+    if ds.is_empty() || !ds.bytes().all(is_safe_path_or_dataset_byte) || ds.ends_with('/') {
         return Err(DelegateError::DeniedDataset);
     }
     if ds == "rpool" || ds.starts_with("rpool/") {
@@ -226,7 +245,7 @@ pub fn validate_dataset_name(ds: &str, mode: AccessMode) -> Result<DatasetScope,
 /// `rpool` paths, `/boot`, `/efi`, `/etc/nixos`, `/var/lib/sbctl`, `/dev/`,
 /// `/tmp/`, `.zfs`, `..`, control bytes, backslashes, and encryption keys.
 pub fn validate_host_path(path: &str) -> Result<DatasetScope, DelegateError> {
-    if path.is_empty() || has_control_or_backslash(path) {
+    if path.is_empty() || !path.bytes().all(is_safe_path_or_dataset_byte) || path.ends_with('/') {
         return Err(DelegateError::DeniedHostPath);
     }
     let scopes = [
@@ -283,8 +302,7 @@ pub fn validate_transport(
             let mut saw_ro = false;
             let mut saw_rw = false;
             for opt in tag_or_opts.split(',') {
-                let opt = opt.trim();
-                if opt.is_empty() {
+                if opt.is_empty() || !opt.bytes().all(is_safe_nfs_option_byte) {
                     return Err(DelegateError::TransportModeMismatch);
                 }
                 match opt {
@@ -391,5 +409,51 @@ mod tests {
             ),
             Err(DelegateError::TransportModeMismatch)
         );
+        for bad_ds in [
+            "agents/elysian/ci/x 0.0.0.0/0(rw,no_root_squash) #",
+            "agents/elysian/ci/./x",
+            "agents/elysian/ci//x",
+            "agents/elysian/ci/x/",
+            "agents/elysian/ci/%2e%2e/boot",
+            "agents/elysian/ci/x(rw)",
+            "agents/elysian/ci/x#comment",
+            "agents/elysian/ci/x@snap",
+            "agents/elysian/ci/x\"quote",
+        ] {
+            assert!(
+                validate_dataset_name(bad_ds, AccessMode::ReadOnlyCas).is_err(),
+                "expected deny for dataset {bad_ds}"
+            );
+        }
+        for bad_path in [
+            "/agents/elysian/ci/x 0.0.0.0/0(rw,no_root_squash) #",
+            "/agents/elysian/ci/./x",
+            "/agents/elysian/ci//x",
+            "/agents/elysian/ci/x/",
+            "/agents/elysian/ci/%2e%2e/boot",
+            "/agents/elysian/ci/x,y",
+            "/agents/elysian/ci/x(rw)",
+            "/agents/elysian/ci/x#comment",
+            "/agents/elysian/ci/x'quote",
+        ] {
+            assert!(
+                validate_host_path(bad_path).is_err(),
+                "expected deny for host path {bad_path}"
+            );
+        }
+        for bad_opts in [
+            "ro,root_squash,x) 0.0.0.0/0(rw,no_root_squash) #",
+            "ro, root_squash",
+            "ro,root_squash ",
+            "ro,root_squash,sync\n#bad",
+            "ro,root_squash,fsid=0;bad",
+            "ro,root_squash,,sync",
+        ] {
+            assert!(
+                validate_transport(TransportKind::NfsV42, bad_opts, AccessMode::ReadOnlyCas)
+                    .is_err(),
+                "expected deny for nfs opts {bad_opts}"
+            );
+        }
     }
 }

@@ -35,6 +35,92 @@ let
     || lib.hasInfix "raw-key" s
     || lib.hasInfix "wrap-key" s
     || lib.hasSuffix ".key" s;
+  isSafeDataset =
+    ds:
+    let
+      segs = lib.splitString "/" ds;
+      isKeySeg =
+        seg:
+        seg == "keylocation"
+        || seg == "raw-key"
+        || seg == "wrap-key"
+        || seg == "master.key"
+        || seg == "zfs-keys"
+        || lib.hasSuffix ".key" seg;
+      segsClean = lib.all (
+        seg: seg != "" && seg != "." && seg != ".." && seg != ".zfs" && !(isKeySeg seg)
+      ) segs;
+    in
+    builtins.match "^agents/elysian/[A-Za-z0-9._/-]+$" ds != null
+    && !(lib.hasSuffix "/" ds)
+    && !(lib.hasInfix "//" ds)
+    && segsClean
+    && isAllowedDataset ds
+    && !(hasForbiddenToken ds);
+  isValidIpv4Octet =
+    s:
+    builtins.match "^(0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])$" s != null;
+  isValidIpv4Cidr =
+    cidr:
+    let
+      parts = lib.splitString "/" cidr;
+      addr = builtins.elemAt parts 0;
+      prefixStr = builtins.elemAt parts 1;
+      octets = lib.splitString "." addr;
+    in
+    builtins.length parts == 2
+    && builtins.length octets == 4
+    && lib.all isValidIpv4Octet octets
+    && builtins.match "^([1-9]|[12][0-9]|3[0-2])$" prefixStr != null;
+  isValidIpv6Cidr =
+    cidr:
+    let
+      parts = lib.splitString "/" cidr;
+      addr = builtins.elemAt parts 0;
+      prefixStr = builtins.elemAt parts 1;
+      halves = lib.splitString "::" addr;
+      isHexGroup = g: builtins.match "^[0-9A-Fa-f]{1,4}$" g != null;
+      splitGroups = s: if s == "" then [ ] else lib.splitString ":" s;
+      prefixOk =
+        builtins.match "^([1-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$" prefixStr != null;
+      addrOk =
+        if builtins.length halves == 1 then
+          let
+            groups = splitGroups (builtins.elemAt halves 0);
+          in
+          builtins.length groups == 8 && lib.all isHexGroup groups
+        else if builtins.length halves == 2 then
+          let
+            left = splitGroups (builtins.elemAt halves 0);
+            right = splitGroups (builtins.elemAt halves 1);
+            total = builtins.length left + builtins.length right;
+          in
+          total < 8 && lib.all isHexGroup left && lib.all isHexGroup right
+        else
+          false;
+    in
+    builtins.length parts == 2 && prefixOk && addrOk;
+  isValidClientCidr =
+    cidr:
+    builtins.match "^[0-9A-Fa-f.:/]+$" cidr != null
+    && (isValidIpv4Cidr cidr || isValidIpv6Cidr cidr);
+  isValidNfsOptions =
+    mode: opts:
+    let
+      tokens = lib.splitString "," opts;
+      tokensSafe =
+        tokens != [ ]
+        && lib.all (t: t != "" && builtins.match "^[a-z0-9_=-]+$" t != null) tokens;
+      hasRootSquash = builtins.elem "root_squash" tokens;
+      hasNoRootSquash = builtins.elem "no_root_squash" tokens;
+      hasRo = builtins.elem "ro" tokens;
+      hasRw = builtins.elem "rw" tokens;
+    in
+    tokensSafe
+    && hasRootSquash
+    && !hasNoRootSquash
+    && !(hasRo && hasRw)
+    && (mode != "ro" || (hasRo && !hasRw));
   exportType = lib.types.submodule {
     options = {
       dataset = lib.mkOption {
@@ -88,8 +174,8 @@ in
   config = lib.mkIf cfg.enable {
     assertions =
       map (e: {
-        assertion = isAllowedDataset e.dataset && !(hasForbiddenToken e.dataset);
-        message = "elysianZfsVmDelegation: forbidden dataset '${e.dataset}' (must be under agents/elysian/{cache,src,ci,forge,vms} with no rpool/.zfs/../key tokens).";
+        assertion = isSafeDataset e.dataset;
+        message = "elysianZfsVmDelegation: forbidden dataset '${e.dataset}' (must match agents/elysian/{cache,src,ci,forge,vms}[/...] with [A-Za-z0-9._/-]+ and no rpool/.zfs/./../empty/key tokens).";
       }) cfg.exports
       ++ map (e: {
         assertion = !(isBaseCas e.dataset && e.mode == "rw-clone");
@@ -106,14 +192,12 @@ in
         message = "elysianZfsVmDelegation: invalid virtiofsTag '${e.virtiofsTag}' for dataset '${e.dataset}'.";
       }) cfg.exports
       ++ map (e: {
-        assertion =
-          e.transport != "nfsv42"
-          || (
-            !(lib.hasInfix "no_root_squash" e.nfsOptions)
-            && lib.hasInfix "root_squash" e.nfsOptions
-            && (e.mode != "ro" || !(lib.hasInfix "rw" e.nfsOptions))
-          );
-        message = "elysianZfsVmDelegation: invalid NFSv4.2 options '${e.nfsOptions}' for dataset '${e.dataset}' (require root_squash, forbid no_root_squash, forbid rw on ro exports).";
+        assertion = e.transport != "nfsv42" || isValidClientCidr e.clientCidr;
+        message = "elysianZfsVmDelegation: invalid clientCidr '${e.clientCidr}' for dataset '${e.dataset}' (must be a single strict IPv4 /1../32 or IPv6 /1../128 CIDR).";
+      }) cfg.exports
+      ++ map (e: {
+        assertion = e.transport != "nfsv42" || isValidNfsOptions e.mode e.nfsOptions;
+        message = "elysianZfsVmDelegation: invalid NFSv4.2 options '${e.nfsOptions}' for dataset '${e.dataset}' (require [a-z0-9_=-]+ tokens, exact root_squash, forbid no_root_squash, forbid rw on ro exports).";
       }) cfg.exports;
 
     environment.systemPackages = lib.optionals (lib.any (e: e.transport == "virtiofs") cfg.exports) [
