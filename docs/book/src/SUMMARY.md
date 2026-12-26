@@ -59,6 +59,7 @@
 - [Chapter 42. GPU-Accelerated P&R, MCMM STA, Formal LEC, and Timing Simulation (`M25`/`M26`)](ch42-gpu-pnr-sta-and-sim.md)
 - [Chapter 43. Multi-Vendor FPGA Backends and Elysian FPGA Studio for Zed (`M27`)](ch43-multi-vendor-fpga-and-zed-studio.md)
 - [Chapter 44. Agentic FPGA MCP, Hardware Debugging, and Composed Conformance Corpus (`M27`)](ch44-fpga-mcp-hwdbg-and-corpus.md)
+- [Chapter 45. CUDA-over-Vulkan v2, Buffer Device Address, and Multi-ICD Performance (`M31`)](ch45-cuda-vulkan-v2-and-dark-api.md)
 - [Chapter 46. Live Nested-SVM Validation on Cyrene (`M32`)](ch46-live-nested-svm-validation.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
