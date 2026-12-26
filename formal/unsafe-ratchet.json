@@ -2585,6 +2585,16 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
+        "crates/elysian-libjack-abi": {
+          "require_forbid": false,
+          "max_unsafe_blocks": 0,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
         "crates/elysian-libpipewire-abi": {
           "require_forbid": false,
           "max_unsafe_blocks": 1,
