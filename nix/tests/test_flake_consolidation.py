@@ -20,6 +20,7 @@ ALLOWED_REPOS = [
     "tyler274/PhiLia093",
     "tyler274/ElyLD",
     "tyler274/ElyMalloc",
+    "tyler274/nixos",
 ]
 
 

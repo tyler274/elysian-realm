@@ -34,6 +34,7 @@ let
     "tyler274/PhiLia093"
     "tyler274/ElyLD"
     "tyler274/ElyMalloc"
+    "tyler274/nixos"
   ];
 
   # Standalone Python gate script (extracted and tested by nix/tests/test_flake_consolidation.py).
@@ -185,6 +186,7 @@ let
       wget
       gawk
       diffutils
+      findutils
       which
       util-linux
       procps
