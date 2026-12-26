@@ -1,0 +1,23 @@
+# Drop-in proof manifest entry for Wave 85 Track 85F (DAB-1444, M26.4).
+
+[[entry]]
+proof = "formal/verus/w85f_pnr_dfx.rs"
+targets = [
+  "crates/elysian-pnr-dfx/src/floorplan.rs",
+  "crates/elysian-pnr-dfx/src/pploc.rs",
+  "crates/elysian-pnr-dfx/src/state.rs",
+  "crates/elysian-pnr-dfx/src/static_lock.rs",
+]
+symbols = [
+  "is_frame_aligned",
+  "is_frame_write_permitted",
+  "is_legal_dfx_transition",
+  "is_on_rect_perimeter",
+  "matches_boundary_edge",
+  "pack_dfx_state",
+  "rects_overlap",
+  "spans_overlap",
+  "unpack_dfx_state",
+]
+constants = { MAX_GRID_DIM = 4096, DEFAULT_FRAME_ALIGN = 8, MAX_FRAME_WORDS = 65536, MAX_DFX_EPOCH = 72057594037927935 }
+binding = "model-bound"

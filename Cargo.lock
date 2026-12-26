@@ -982,6 +982,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-pnr-dfx"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-pytorch-cuda-conformance"
 version = "0.1.0-alpha.1"
 dependencies = [
