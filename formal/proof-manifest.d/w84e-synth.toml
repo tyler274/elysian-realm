@@ -1,0 +1,20 @@
+[[entry]]
+proof = "formal/verus/w84e_synth_aig_lut.rs"
+targets = [
+    "crates/elysian-synth/src/aig.rs",
+    "crates/elysian-synth/src/techmap.rs",
+]
+symbols = [
+    "AigLit",
+    "Aig",
+    "simplify_and_const",
+    "pack_stats",
+    "unpack_stats",
+    "AtomicSynthStats",
+    "is_valid_lut_k",
+    "dsp48_tile_count",
+    "classify_bram",
+    "map_aig_to_netlist",
+]
+constants = { MIN_LUT_K = 2, MAX_LUT_K = 6, DSP48_MAX_A_BITS = 27, DSP48_MAX_B_BITS = 18, DSP48_MAX_ACC_BITS = 48, LUTRAM_MAX_BITS = 2048, BRAM18K_MAX_BITS = 18432, BRAM36K_MAX_BITS = 36864, STATS_EQUIV_FAILED_BIT = 9223372036854775808 }
+binding = "model-bound"
