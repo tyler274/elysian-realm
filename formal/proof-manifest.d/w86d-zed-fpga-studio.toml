@@ -1,0 +1,28 @@
+[[entry]]
+proof = "formal/verus/w86d_zed_fpga_studio.rs"
+targets = [
+    "crates/elysian-zed-fpga/src/extension.rs",
+    "crates/elysian-zed-fpga/src/discovery.rs",
+    "crates/elysian-zed-fpga/src/latch.rs",
+    "crates/elysian-eda-lsp/src/query.rs",
+    "crates/elysian-eda-lsp/src/cdc.rs",
+    "crates/elysian-eda-lsp/src/format.rs",
+    "crates/elysian-eda-lsp/src/latch.rs",
+    "crates/elysian-eda-view/src/waveform.rs",
+    "crates/elysian-eda-view/src/floorplan.rs",
+    "crates/elysian-eda-view/src/latch.rs",
+]
+symbols = [
+    "is_capability_allowed",
+    "validate_project_rel_path",
+    "pack_ext_state",
+    "unpack_ext_state",
+    "is_cache_entry_fresh",
+    "check_cdc_crossing",
+    "format_hdl",
+    "sample_to_x_px",
+    "build_tile_batch",
+    "pack_view_state",
+]
+constants = { MAX_MANIFEST_CAPS = 8, MAX_CONFIG_BYTES = 65536, MAX_PATH_BYTES = 256, MAX_PROJECT_FILES = 4096, MAX_CACHE_ENTRIES = 1024, MIN_CDC_SYNC_STAGES = 2, MAX_FORMAT_BYTES = 65536, MAX_WAVEFORM_BYTES = 16777216, FRAME_BUDGET_120FPS_NS = 8333333, MAX_RENDER_COMMANDS = 4096, EXT_PHASE_SHIFT = 8, EXT_PHASE_UNLOADED = 0, EXT_PHASE_SANDBOXED = 1, EXT_PHASE_ACTIVE = 2, EXT_PHASE_REVOKED = 3, EXT_PHASE_FAILED = 4 }
+binding = "model-bound"

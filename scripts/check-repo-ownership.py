@@ -61,6 +61,8 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-dogfood-harness",
         "elysian-dogfood-telemetry",
         "elysian-e2e-deploy-oracle",
+        "elysian-eda-lsp",
+        "elysian-eda-view",
         "elysian-fault-lab",
         "elysian-firstparty-gpu-conformance",
         "elysian-forge-audit",
@@ -121,6 +123,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-uutils-conformance",
         "elysian-vk-hw-accel",
         "elysian-vodka-check",
+        "elysian-zed-fpga",
         "elysian-zfs-delegate",
         "elysian-zpool-compat",
     }

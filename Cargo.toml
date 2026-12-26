@@ -31,6 +31,8 @@ members = [
   "crates/elysian-dogfood-harness",
   "crates/elysian-dogfood-telemetry",
   "crates/elysian-e2e-deploy-oracle",
+  "crates/elysian-eda-lsp",
+  "crates/elysian-eda-view",
   "crates/elysian-fault-lab",
   "crates/elysian-fpga-broker",
   "crates/elysian-firstparty-gpu-conformance",
@@ -71,6 +73,7 @@ members = [
   "crates/elysian-subhost-ctl",
   "crates/elysian-subhost-mcp",
   "crates/elysian-synth",
+  "crates/elysian-zed-fpga",
   "crates/elysian-zfs-delegate",
   "crates/elysian-zpool-compat",
 ]
