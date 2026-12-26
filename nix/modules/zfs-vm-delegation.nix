@@ -113,12 +113,14 @@ let
         && lib.all (t: t != "" && builtins.match "^[a-z0-9_=-]+$" t != null) tokens;
       hasRootSquash = builtins.elem "root_squash" tokens;
       hasNoRootSquash = builtins.elem "no_root_squash" tokens;
+      hasZeroAnonId = builtins.any (t: builtins.match "^anon(uid|gid)=0+$" t != null) tokens;
       hasRo = builtins.elem "ro" tokens;
       hasRw = builtins.elem "rw" tokens;
     in
     tokensSafe
     && hasRootSquash
     && !hasNoRootSquash
+    && !hasZeroAnonId
     && !(hasRo && hasRw)
     && (mode != "ro" || (hasRo && !hasRw));
   exportType = lib.types.submodule {
@@ -197,7 +199,7 @@ in
       }) cfg.exports
       ++ map (e: {
         assertion = e.transport != "nfsv42" || isValidNfsOptions e.mode e.nfsOptions;
-        message = "elysianZfsVmDelegation: invalid NFSv4.2 options '${e.nfsOptions}' for dataset '${e.dataset}' (require [a-z0-9_=-]+ tokens, exact root_squash, forbid no_root_squash, forbid rw on ro exports).";
+        message = "elysianZfsVmDelegation: invalid NFSv4.2 options '${e.nfsOptions}' for dataset '${e.dataset}' (require [a-z0-9_=-]+ tokens, exact root_squash, forbid no_root_squash and anonuid=0/anongid=0, forbid rw on ro exports).";
       }) cfg.exports;
 
     environment.systemPackages = lib.optionals (lib.any (e: e.transport == "virtiofs") cfg.exports) [

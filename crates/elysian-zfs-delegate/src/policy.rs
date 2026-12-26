@@ -310,7 +310,16 @@ pub fn validate_transport(
                     "root_squash" => saw_root_squash = true,
                     "ro" => saw_ro = true,
                     "rw" => saw_rw = true,
-                    _ => {}
+                    _ => {
+                        if let Some(val) = opt
+                            .strip_prefix("anonuid=")
+                            .or_else(|| opt.strip_prefix("anongid="))
+                            && !val.is_empty()
+                            && val.bytes().all(|b| b == b'0')
+                        {
+                            return Err(DelegateError::NoRootSquashForbidden);
+                        }
+                    }
                 }
             }
             if !is_nfs_options_valid(saw_root_squash, false, saw_ro, saw_rw, mode) {
@@ -439,6 +448,32 @@ mod tests {
             assert!(
                 validate_host_path(bad_path).is_err(),
                 "expected deny for host path {bad_path}"
+            );
+        }
+        assert_eq!(
+            validate_transport(
+                TransportKind::NfsV42,
+                "ro,sync,root_squash,anonuid=1000,anongid=1000",
+                AccessMode::ReadOnlyCas
+            ),
+            Ok(())
+        );
+        for bad_anon in [
+            "ro,root_squash,anonuid=0",
+            "ro,root_squash,anongid=0",
+            "ro,root_squash,anonuid=00",
+            "ro,root_squash,anongid=000",
+            "rw,root_squash,anonuid=0,anongid=1000",
+        ] {
+            let mode = if bad_anon.starts_with("rw,") {
+                AccessMode::ReadWriteClone
+            } else {
+                AccessMode::ReadOnlyCas
+            };
+            assert_eq!(
+                validate_transport(TransportKind::NfsV42, bad_anon, mode),
+                Err(DelegateError::NoRootSquashForbidden),
+                "expected deny for {bad_anon}"
             );
         }
         for bad_opts in [
