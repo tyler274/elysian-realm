@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/w92d_sovereign_ssh.rs"
+targets = [
+  "crates/elysian-sovereign-ssh/src/wire.rs",
+  "crates/elysian-sovereign-ssh/src/policy.rs",
+  "crates/elysian-sovereign-ssh/src/session.rs",
+]
+symbols = [
+  "is_valid_packet_bounds",
+  "validate_ed25519_auth_method",
+  "validate_ed25519_pubkey_blob",
+  "validate_ed25519_signature_blob",
+  "ct_eq_bytes",
+  "SshSession",
+  "AtomicSshSessionLatch",
+]
+constants = { SSH_MAX_PACKET_LEN = 35000, SSH_MIN_PADDING_LEN = 4, MAX_AUTH_ATTEMPTS = 4, SSH_MAX_CHANNELS = 16 }
+binding = "model-bound"

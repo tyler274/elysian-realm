@@ -120,6 +120,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-sim",
         "elysian-skydive-a11y",
         "elysian-skydive-overlay",
+        "elysian-sovereign-ssh",
         "elysian-sta",
         "elysian-stage4-bench",
         "elysian-storage-bridge-audit",
