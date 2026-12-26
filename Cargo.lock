@@ -964,6 +964,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-hw-dbg"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-probe",
+ "loom",
+]
+
+[[package]]
 name = "elysian-install-gui"
 version = "0.1.0"
 
@@ -1033,6 +1041,13 @@ dependencies = [
 
 [[package]]
 name = "elysian-pnr-sta-bench"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
+name = "elysian-probe"
 version = "0.1.0-alpha.1"
 dependencies = [
  "loom",
