@@ -1,0 +1,18 @@
+# Drop-in proof manifest entry for Wave 81 Track 81D (DAB-1484, M29.4).
+
+[[entry]]
+proof = "formal/verus/dogfood_dual_protocol.rs"
+targets = [
+  "crates/elysian-acp-agent/src/dual_mcp.rs",
+  "crates/elysian-dogfood-telemetry/src/event.rs",
+  "crates/elysian-dogfood-telemetry/src/redact.rs",
+]
+symbols = [
+  "dual_mcp_op_permitted",
+  "outbound_write_allowed",
+  "DualMcpRouter",
+  "DogfoodTelemetryLog",
+  "strip_secrets_and_pii",
+]
+constants = { MAX_TELEMETRY_EVENTS = 256, MAX_TELEMETRY_TEXT_BYTES = 4096 }
+binding = "model-bound"

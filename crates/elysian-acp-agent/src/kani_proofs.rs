@@ -105,3 +105,24 @@ fn kani_harness_voice_action_requires_alive_and_caps() {
         assert!(!ok);
     }
 }
+
+#[kani::proof]
+fn kani_dual_mcp_shadow_blocks_all_outbound_writes() {
+    use crate::dual_mcp::dual_mcp_op_permitted;
+    let shadow_mode: bool = kani::any();
+    let transport_enabled: bool = kani::any();
+    let backend: u8 = kani::any();
+    let op_class: u8 = kani::any();
+
+    let ok = dual_mcp_op_permitted(shadow_mode, transport_enabled, backend, op_class);
+    if ok {
+        assert!(backend <= 1);
+        assert!(op_class <= 2);
+    }
+    if op_class == 2 && (shadow_mode || !transport_enabled) {
+        assert!(!ok);
+    }
+    if op_class == 1 && backend != 1 {
+        assert!(!ok);
+    }
+}

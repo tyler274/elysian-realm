@@ -1,0 +1,21 @@
+[package]
+name = "elysian-dogfood-telemetry"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe secret- and PII-redacting telemetry log and lock-free counters for Shadow Dogfood dual-protocol runs (Linear MCP + IronTomb MCP, C git + elygit-shadow)"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"

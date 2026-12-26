@@ -58,6 +58,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-cuda-vk",
         "elysian-cuda-vk-core",
         "elysian-dogfood-harness",
+        "elysian-dogfood-telemetry",
         "elysian-e2e-deploy-oracle",
         "elysian-fault-lab",
         "elysian-firstparty-gpu-conformance",
