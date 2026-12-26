@@ -1,0 +1,23 @@
+[package]
+name = "elysian-unsafe-audit"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tyler274/elysian-realm"
+description = "Pure-safe Rust unsafe-code inventory, SAFETY-comment verifier, and monotonic ratchet gate for the Elysian Realm OS Stack"
+readme = "README.md"
+
+[workspace]
+
+[lib]
+name = "elysian_unsafe_audit"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-unsafe-audit"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
