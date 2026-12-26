@@ -1,0 +1,78 @@
+{
+  "schema": "pytorch-sass-parity-baseline/v1",
+  "track": "91B",
+  "ticket": "DAB-1608",
+  "tiers": {
+    "tier1_native_lib": {
+      "tier_id": 1,
+      "crates": ["elysian-cuda-ml-libs", "elysian-cubin-elf"],
+      "passed": 4,
+      "failed": 0,
+      "pass_rate_bps": 10000,
+      "status": "pass"
+    },
+    "tier2_fatbin_ptx": {
+      "tier_id": 2,
+      "crates": ["elysian-cuda-vk-core", "elysian-cubin-elf"],
+      "passed": 2,
+      "failed": 0,
+      "pass_rate_bps": 10000,
+      "spirv_version": "1.6",
+      "status": "pass"
+    },
+    "tier3_stripped_sass": {
+      "tier_id": 3,
+      "crates": [
+        "elysian-cubin-elf",
+        "elysian-sass-ir",
+        "elysian-sass-decode",
+        "elysian-sass-opt",
+        "elysian-sass-lift"
+      ],
+      "arches": ["sm_89", "sm_90"],
+      "passed": 3,
+      "failed": 0,
+      "pass_rate_bps": 10000,
+      "spirv_version": "1.6",
+      "status": "pass"
+    }
+  },
+  "vulkan_icds": {
+    "lavapipe": {
+      "icd": "lvp_icd.x86_64.json",
+      "device_name": "llvmpipe (LLVM 21.1.8, 256 bits)",
+      "status": "pass",
+      "passed": 44,
+      "failed": 0,
+      "pipelines_created": 160,
+      "desc_pools": 1,
+      "ml_max_err": 4.77e-7,
+      "elapsed_s": 0.35
+    },
+    "radeon_610m_igpu": {
+      "icd": "radeon_icd.x86_64.json",
+      "pci_id": "1002:13c0",
+      "device_name": "AMD Ryzen 9 9950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO)",
+      "status": "pass",
+      "passed": 44,
+      "failed": 0,
+      "pipelines_created": 160,
+      "desc_pools": 2,
+      "ml_max_err": 4.77e-7,
+      "elapsed_s": 0.21
+    },
+    "nvidia_rtx_4090": {
+      "icd": "nvidia_icd.json",
+      "pci_id": "10de:2684",
+      "status": "hardware_blocked",
+      "reason": "Live host RTX 4090 was intentionally left untouched without explicit user opt-in."
+    }
+  },
+  "host_crate": {
+    "elysian-pytorch-cuda-conformance": {
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0
+    }
+  }
+}

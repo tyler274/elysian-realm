@@ -1136,9 +1136,14 @@ dependencies = [
 name = "elysian-pytorch-cuda-conformance"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "elysian-cubin-elf",
  "elysian-cuda-ecosystem",
  "elysian-cuda-ml-libs",
  "elysian-cuda-vk-core",
+ "elysian-sass-decode",
+ "elysian-sass-ir",
+ "elysian-sass-lift",
+ "elysian-sass-opt",
  "loom",
 ]
 

@@ -17,5 +17,9 @@ Triton/cuTile PTX-to-SPIR-V 1.5 lowering compatibility (`DAB-1085`, `DAB-1081`).
   checks for Triton and cuTile kernel patterns.
 - `report`: deterministic monotonic JSON conformance report emitter and
   basis-point ratchet check.
+- `sass_parity`: three-tier conformance across Tier-1 native Vulkan/coopmat
+  (`elysian-cuda-ml-libs`), Tier-2 Fatbin PTX (`elysian-cuda-vk-core`), and
+  Tier-3 stripped SASS (`elysian-cubin-elf` -> `elysian-sass-decode` ->
+  `elysian-sass-opt` -> `elysian-sass-lift` -> SPIR-V 1.6).
 
 Zero C/C++ sources and zero proprietary NVIDIA headers are included.

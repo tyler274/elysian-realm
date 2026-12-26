@@ -10,6 +10,7 @@ pub mod allocator;
 pub mod coopmat_parity;
 pub mod numerics;
 pub mod report;
+pub mod sass_parity;
 pub mod streams;
 pub mod triton_cutile;
 
@@ -19,6 +20,8 @@ mod kani_abi_compat;
 mod kani_coopmat_parity;
 #[cfg(kani)]
 mod kani_proofs;
+#[cfg(kani)]
+mod kani_sass_parity;
 #[cfg(all(test, loom))]
 mod loom_tests;
 
