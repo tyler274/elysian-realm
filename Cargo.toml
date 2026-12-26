@@ -30,6 +30,7 @@ members = [
   "crates/elysian-e2e-deploy-oracle",
   "crates/elysian-fault-lab",
   "crates/elysian-firstparty-gpu-conformance",
+  "crates/elysian-forge-audit",
   "crates/elysian-forge-ci",
   "crates/elysian-forge-git",
   "crates/elysian-forge-mirror",
