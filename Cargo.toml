@@ -29,6 +29,7 @@ members = [
   "crates/elysian-cuda-vk-core",
   "crates/elysian-e2e-deploy-oracle",
   "crates/elysian-firstparty-gpu-conformance",
+  "crates/elysian-forge-audit",
   "crates/elysian-forge-ci",
   "crates/elysian-forge-git",
   "crates/elysian-forge-mirror",

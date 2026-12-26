@@ -1,0 +1,23 @@
+[package]
+name = "elysian-forge-audit"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe no_std Purple-Team security auditor for elygit pack/delta/traversal/signing, shadow_mode outbound write-back isolation, IronTomb SQLite/FTS5/XSS/CSRF/IPC/MCP boundaries, and elyos-forge.nix mount hardening"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"
