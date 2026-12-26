@@ -54,6 +54,7 @@ members = [
   "crates/elysian-onnx-cuda-conformance",
   "crates/elysian-pnr-dfx",
   "crates/elysian-pnr-place",
+  "crates/elysian-pnr-route",
   "crates/elysian-pnr-sta-bench",
   "crates/elysian-pytorch-cuda-conformance",
   "crates/elysian-relibc",

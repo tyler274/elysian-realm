@@ -1,0 +1,37 @@
+# Drop-in proof manifest entry for Wave 85 Track 85D (DAB-1442):
+# Pure-safe RT-core BVH FPGA router, packed congestion engine, and DRC verifier.
+
+[[entry]]
+proof = "formal/verus/w85d_pnr_route.rs"
+targets = [
+    "crates/elysian-pnr-route/src/graph.rs",
+    "crates/elysian-pnr-route/src/bvh.rs",
+    "crates/elysian-pnr-route/src/congestion.rs",
+    "crates/elysian-pnr-route/src/drc.rs",
+    "crates/elysian-pnr-route/src/router.rs",
+]
+symbols = [
+    "RoutingGraph",
+    "RoutingBvh",
+    "Aabb3D",
+    "GridCoord",
+    "NodeKind",
+    "AtomicCongestionCell",
+    "AtomicRouterLatch",
+    "pack_congestion_word",
+    "unpack_congestion_word",
+    "pack_router_latch",
+    "unpack_router_latch",
+    "verify_routing_legality",
+    "NegotiatedRouter",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_GRID_DIM = 1024
+MAX_NODES = 65536
+MAX_PIPS = 262144
+MAX_FANOUT = 4096
+POISON_ID_U32 = 4294967295
+MAX_BVH_STACK_DEPTH = 64
+MAX_BVH_QUERY_HITS = 4096

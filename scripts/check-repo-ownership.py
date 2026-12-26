@@ -90,6 +90,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-onnx-cuda-conformance",
         "elysian-pnr-dfx",
         "elysian-pnr-place",
+        "elysian-pnr-route",
         "elysian-pnr-sta-audit",
         "elysian-pnr-sta-bench",
         "elysian-proof-referee",
