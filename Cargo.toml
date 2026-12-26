@@ -39,6 +39,7 @@ members = [
   "crates/elysian-forge-mirror",
   "crates/elysian-forge-schema",
   "crates/elysian-gds-llm-oracle",
+  "crates/elysian-hotswap-audit",
   "crates/elysian-hsrforge-oracle",
   "crates/elysian-install-gui",
   "crates/elysian-l1-zfs-provision",

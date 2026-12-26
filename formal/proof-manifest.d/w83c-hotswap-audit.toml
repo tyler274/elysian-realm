@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/w83c_hotswap_chaos_audit.rs"
+targets = [
+    "crates/elysian-hotswap-audit/src/policy.rs",
+    "crates/elysian-hotswap-audit/src/latch.rs",
+    "crates/elysian-nested-virt-oracle/src/hw_isolation.rs",
+]
+symbols = [
+    "audit_dma_reuse_gate",
+    "audit_mmio_poison_u32",
+    "audit_mmio_poison_u64",
+    "audit_irq_storm",
+    "audit_cpu_offline_gate",
+    "audit_uutils_fallback_path",
+    "state_allows_dma_reuse",
+]
+constants = { MAX_HOTPLUG_IRQ_STORM_RATE = 10000, MIN_ONLINE_CPUS = 1, LATCH_DMA_ACTIVE = 1, LATCH_QUIESCING = 2, LATCH_IOMMU_REVOKED = 4, LATCH_POISONED = 128, MMIO_POISON_32 = 4294967295, MMIO_POISON_64 = 18446744073709551615 }
+binding = "model-bound"
