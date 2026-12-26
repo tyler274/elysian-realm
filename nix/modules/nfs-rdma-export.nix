@@ -13,21 +13,52 @@ let
     "/dev"
     "/tmp"
   ];
+  ipv4Octet = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])";
+  ipv4CidrRegex = "^${ipv4Octet}\\.${ipv4Octet}\\.${ipv4Octet}\\.${ipv4Octet}/([1-9]|[12][0-9]|3[0-2])$";
+  isValidIpv6Side =
+    side:
+    if side == "" then
+      true
+    else
+      lib.all (g: builtins.match "^[0-9A-Fa-f]{1,4}$" g != null) (lib.splitString ":" side);
+  countIpv6Groups = side: if side == "" then 0 else builtins.length (lib.splitString ":" side);
+  isValidIpv6Addr =
+    addr:
+    if !(lib.hasInfix ":" addr) || builtins.match "^[0-9A-Fa-f:]+$" addr == null then
+      false
+    else
+      let
+        halves = lib.splitString "::" addr;
+        halfCount = builtins.length halves;
+      in
+      if halfCount == 1 then
+        isValidIpv6Side addr && countIpv6Groups addr == 8
+      else if halfCount == 2 then
+        let
+          left = builtins.elemAt halves 0;
+          right = builtins.elemAt halves 1;
+        in
+        isValidIpv6Side left && isValidIpv6Side right && (countIpv6Groups left + countIpv6Groups right < 8)
+      else
+        false;
   isAllowedPath =
     path:
-    lib.hasPrefix "/agents/elysian/" path
-    && path != "/agents/elysian/"
+    builtins.match "^/agents/elysian/[A-Za-z0-9._/-]+$" path != null
     && !(lib.hasSuffix "/" path)
-    && !(lib.hasInfix ".." path)
     && !(lib.hasInfix "//" path)
-    && lib.all (p: !(lib.hasPrefix p path)) forbiddenPrefixes;
+    && lib.all (p: !(lib.hasPrefix p path)) forbiddenPrefixes
+    && lib.all (seg: seg != "" && seg != "." && seg != "..") (
+      lib.splitString "/" (lib.removePrefix "/agents/elysian/" path)
+    );
   isAllowedCidr =
     cidr:
-    cidr != ""
-    && cidr != "0.0.0.0/0"
-    && cidr != "::/0"
-    && !(lib.hasSuffix "/0" cidr)
-    && lib.hasInfix "/" cidr;
+    if builtins.match ipv4CidrRegex cidr != null then
+      true
+    else
+      let
+        m = builtins.match "^([0-9A-Fa-f:]+)/([1-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$" cidr;
+      in
+      m != null && isValidIpv6Addr (builtins.elemAt m 0);
 in
 {
   options.elysian.nfsRdmaExport = {
