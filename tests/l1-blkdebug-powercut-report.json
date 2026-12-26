@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "ticket": "DAB-1576",
+  "milestone": "M32",
+  "environment": {
+    "guest_l1_kernel": "Linux 6.18.67 x86_64",
+    "guest_l1_user": "elysian (unprivileged, wheel/kvm)",
+    "sudo_nopasswd": false,
+    "qemu_version": "11.1.2",
+    "zfs_version": "zfs-2.4.5-1",
+    "kvm_nested_available": true,
+    "scratch_mount": "/dev/shm/w89b",
+    "cleanup_verified": true
+  },
+  "probes": [
+    {
+      "id": "qmp_blkdebug_nvme_pcie_root_port",
+      "status": "passed",
+      "accel": "kvm",
+      "elapsed_ms": 173.01,
+      "initial_state": "prelaunch",
+      "blkdebug_node_drv": "blkdebug",
+      "backing_node_drv": "file",
+      "backing_virtual_size_bytes": 67108864,
+      "synthetic_device_serial": "ELYS89B001",
+      "rules_configured": [
+        "write_aio_eio_sector_128_once",
+        "flush_to_disk_eio_immediate"
+      ],
+      "device_del_ok": true,
+      "system_reset_ok": true,
+      "exit_code": 0,
+      "notes": "Confirmed live inside L1 nested KVM with pcie-root-port hotplug slot. Initial direct root-bus nvme device_del failed as expected because pcie.0 is non-hotplug; re-run with pcie-root-port succeeded cleanly."
+    },
+    {
+      "id": "elysian_fault_lab_suite",
+      "status": "passed",
+      "unit_tests_passed": 3,
+      "loom_dpor_passed": 2,
+      "notes": "blkdebug rule/path validation, power-cut/MMIO poison fail-closed planning, campaign budget and absorbing abort verified on host."
+    },
+    {
+      "id": "elysian_l1_zfs_provision_suite",
+      "status": "passed",
+      "unit_tests_passed": 4,
+      "loom_dpor_passed": 2,
+      "notes": "M28.6 denylist composition, virtual NVMe image confinement/alignment, layout specs, and monotonic provision latch verified on host."
+    },
+    {
+      "id": "l1_virtual_nvme_zpool_create_ashift12",
+      "status": "env_blocked",
+      "zfs_cli_present": true,
+      "zfs_module_loaded": true,
+      "notes": "Unprivileged L1 user lacks passwordless sudo (sudo -n denied) to invoke zpool create / zfs mount; no loopback or virtual pool mutated on L1."
+    },
+    {
+      "id": "l1_ext4_sparse_mkfs_fsck",
+      "status": "passed",
+      "mkfs_rc": 0,
+      "e2fsck_available": true,
+      "e2fsck_rc": 0,
+      "notes": "64 MiB sparse raw image formatted with mkfs.ext4 -F -q and checked cleanly with e2fsck -fn inside unprivileged L1 /dev/shm scratch."
+    }
+  ]
+}

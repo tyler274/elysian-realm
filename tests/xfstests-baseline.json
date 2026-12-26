@@ -16,6 +16,20 @@
     "bcachefs_tools_version": "1.39.7",
     "notes": "Measured on host with sparse 320 MiB XFS v5 (crc=1), 64 MiB ext4, 64 MiB F2FS (mkfs.f2fs -f -q + fsck.f2fs --dry-run rc=0, f2fs-tools 1.16.0), and 256 MiB bcachefs (bcachefs format --force --quiet + bcachefs fsck -n rc=0, bcachefs-tools 1.39.7) images plus Elysia host unit tests (fs-xfs 8/8, fs-ext4 6/6 with 1 ignored; fs-f2fs pending Track 77A, fs-bcachefs pending Track 78A)."
   },
+  "l1_storage_probe": {
+    "ticket": "DAB-1576",
+    "guest_l1_kernel": "Linux 6.18.67 x86_64",
+    "sudo_nopasswd": false,
+    "zfs_version": "zfs-2.4.5-1",
+    "kernel_fs_support": ["ext4", "zfs", "virtiofs"],
+    "ext4_mkfs_rc": 0,
+    "ext4_e2fsck_rc": 0,
+    "has_mkfs_xfs": false,
+    "has_mkfs_f2fs": false,
+    "has_bcachefs": false,
+    "status": "env_blocked_unprivileged_l1_missing_fs_tools",
+    "notes": "Live L1 sparse ext4 format/e2fsck passed (rc=0) and zfs-2.4.5-1 module is loaded, but mkfs.xfs, mkfs.f2fs, bcachefs, and passwordless sudo for loop-mount/zpool create are absent in the current L1 sub-host image."
+  },
   "filesystems": {
     "xfs": {
       "groups": {
