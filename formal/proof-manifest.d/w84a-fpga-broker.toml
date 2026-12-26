@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/w84a_fpga_broker.rs"
+targets = [
+    "crates/elysian-fpga-broker/src/iommu.rs",
+    "crates/elysian-fpga-broker/src/capability.rs",
+    "crates/elysian-fpga-broker/src/latch.rs",
+    "crates/elysian-fpga-broker/src/broker.rs",
+]
+symbols = [
+    "validate_iova_range",
+    "ranges_overlap",
+    "FabricBudget",
+    "IommuBinding",
+    "AtomicBrokerSlotLatch",
+    "FpgaBroker",
+]
+constants = { PR_REGION_PAGE_SIZE = 4096, BROKER_POISON_ADDR_32 = 4294967295, BROKER_POISON_ADDR_64 = 18446744073709551615, MAX_BROKER_SLOTS = 8, MAX_ACTIVE_LEASES = 16, MAX_LEASE_TICKS = 60000, BROKER_STATE_MASK = 7, BROKER_EPOCH_SHIFT = 3, MAX_BROKER_EPOCH = 2305843009213693951 }
+binding = "model-bound"
