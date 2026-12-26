@@ -51,6 +51,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-bt-macho",
         "elysian-companion-oracle",
         "elysian-cri-runtime",
+        "elysian-cubin-elf",
         "elysian-cuda-ecosystem",
         "elysian-cuda-ml-abi",
         "elysian-cuda-ml-libs",

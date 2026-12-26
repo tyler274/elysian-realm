@@ -21,6 +21,7 @@ members = [
   "crates/elysian-bpf-oracle",
   "crates/elysian-companion-oracle",
   "crates/elysian-cri-runtime",
+  "crates/elysian-cubin-elf",
   "crates/elysian-cuda-ecosystem",
   "crates/elysian-cuda-ml-abi",
   "crates/elysian-cuda-ml-libs",
