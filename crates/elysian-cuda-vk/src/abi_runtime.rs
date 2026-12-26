@@ -271,7 +271,7 @@ pub extern "C" fn cudaEventQuery(event: CUevent) -> cudaError_t {
 /// `cudaPeekAtLastError`
 #[unsafe(no_mangle)]
 pub extern "C" fn cudaPeekAtLastError() -> cudaError_t {
-    lock_rt().state.last_error as cudaError_t
+    crate::peek_last_error()
 }
 
 /// `cudaGetErrorName`
