@@ -1,0 +1,21 @@
+[package]
+name = "elysian-multihop-vfio"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe no_std 2-hop L0->L1->L2 VFIO/USB/PCIe passthrough policy, nested AMD-Vi vIOMMU revocation model, M28.6 denylist, and safe host-restore trap"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"

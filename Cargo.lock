@@ -1060,6 +1060,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-multihop-vfio"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-nested-overhead-bench"
 version = "0.1.0-alpha.1"
 dependencies = [
