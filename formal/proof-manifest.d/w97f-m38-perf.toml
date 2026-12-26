@@ -1,0 +1,46 @@
+# Drop-in proof manifest entry for Wave 97 Track 97F (DAB-1699):
+# M38 drop-in libpipewire/libjack/Pulse/ALSA ABI constants and latch invariants.
+
+[[entry]]
+proof = "formal/verus/w97f_m38_perf.rs"
+targets = [
+    "crates/elysian-libpipewire-abi/src/core.rs",
+    "crates/elysian-libjack-abi/src/core.rs",
+    "crates/elysian-pw-pulse/src/latch.rs",
+    "crates/elysian-pw-pulse/src/protocol.rs",
+    "crates/elysian-pw-alsa/src/ctl.rs",
+]
+symbols = [
+    "alloc",
+    "destroy",
+    "pack_jack_word",
+    "unpack_jack_word",
+    "pack_pulse_latch",
+    "unpack_pulse_latch",
+]
+binding = "model-bound"
+
+[entry.constants]
+LIBSPA_ABI_VERSION = 2
+MAX_ABI_HANDLES = 1024
+ABI_PROP_MAX_ENTRIES = 128
+ABI_PROP_MAX_BYTES = 4096
+ABI_INIT_BIT = 1
+ABI_FAULT_BIT = 2
+ABI_EPOCH_STEP = 4
+JACK_PORT_IS_INPUT = 1
+JACK_PORT_IS_OUTPUT = 2
+JACK_PORT_IS_PHYSICAL = 4
+JACK_PORT_TYPE_MIDI = 16
+JACK_ABI_FAULT_BIT = 1
+JACK_ABI_EPOCH_SHIFT = 1
+MAX_JACK_ABI_CLIENTS = 64
+PULSE_FAULT_BIT = 1
+PULSE_EPOCH_SHIFT = 1
+PA_MAX_STREAMS = 128
+PA_MAX_SINKS = 32
+PA_MAX_SOURCES = 32
+PA_MAX_VOLUME = 65536
+ALSA_MAX_CTL_ELEMS = 64
+ALSA_CTL_MIN_VOLUME = 0
+ALSA_CTL_MAX_VOLUME = 65536
