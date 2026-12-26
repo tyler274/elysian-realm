@@ -1979,7 +1979,7 @@
       "measured_commit": "3edda7d2baa4bcaed41fd8ab8cf6e0eacf4f24e8",
       "totals": {
         "require_forbid": false,
-        "max_unsafe_blocks": 496,
+        "max_unsafe_blocks": 497,
         "max_unsafe_fns": 155,
         "max_unsafe_impls": 4,
         "max_unsafe_traits": 0,
@@ -2583,6 +2583,16 @@
           "max_unsafe_traits": 0,
           "max_unsafe_externs": 0,
           "max_unsafe_lines": 0,
+          "max_missing_safety": 0
+        },
+        "crates/elysian-libpipewire-abi": {
+          "require_forbid": false,
+          "max_unsafe_blocks": 1,
+          "max_unsafe_fns": 0,
+          "max_unsafe_impls": 0,
+          "max_unsafe_traits": 0,
+          "max_unsafe_externs": 0,
+          "max_unsafe_lines": 1,
           "max_missing_safety": 0
         },
         "crates/elysian-llm-router": {

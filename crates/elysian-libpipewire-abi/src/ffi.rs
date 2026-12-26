@@ -60,8 +60,9 @@ fn read_cstr_checked(ptr: *const c_char) -> Option<String> {
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: `ptr` is non-null; `CStr::from_ptr` requires a NUL-terminated C
-    // string supplied by the caller. Output length is bounded before copying.
+    // SAFETY: `ptr` is non-null; caller must supply valid NUL-terminated memory
+    // because `CStr::from_ptr` scans until NUL before the `ABI_PROP_MAX_BYTES`
+    // length check executes.
     let bytes = unsafe { CStr::from_ptr(ptr).to_bytes() };
     if bytes.len() > ABI_PROP_MAX_BYTES {
         return None;
@@ -326,6 +327,9 @@ pub extern "C" fn pw_properties_set(
 }
 
 /// Looks up a property value pointer by key on `pw_properties`.
+///
+/// The returned pointer is invalidated by `pw_properties_set` on the same key
+/// or `pw_properties_free`; concurrent readers/writers require external sync.
 #[unsafe(no_mangle)]
 pub extern "C" fn pw_properties_get(
     props: *mut PwPropertiesHandle,
