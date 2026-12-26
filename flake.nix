@@ -407,7 +407,10 @@
       };
     in
     {
-      overlays.elyosToolchain = elyosToolchainOverlay;
+      overlays = {
+        elyosToolchain = elyosToolchainOverlay;
+        rustc-elymalloc = import ./nix/overlays/rustc-elymalloc.nix;
+      };
 
       # Opt-in ElyLD-stdenv world (`config.replaceStdenv`); never used by
       # default configurations.
@@ -419,6 +422,13 @@
 
       nixosModules = {
         live-usb = ./nix/modules/live-usb.nix;
+        cyrene-live-iso-ai = ./nix/modules/cyrene-live-iso-ai.nix;
+        elysian-agent-sandbox = ./nix/modules/elysian-agent-sandbox.nix;
+        elyos-github-runners = ./nix/modules/elyos-github-runners.nix;
+        elysian-scheduler = ./nix/modules/elysian-scheduler.nix;
+        rustc-elymalloc = ./nix/modules/rustc-elymalloc.nix;
+        agents-pool = ./nix/modules/agents-pool.nix;
+        world-rebuild = ./nix/modules/world-rebuild.nix;
         polkit = ./nix/modules/polkit.nix;
         philia093 = ./nix/modules/philia093.nix;
         # Compatibility alias for pre-PhiLia093 consumers.
@@ -639,6 +649,14 @@
           vk-hw-accel-oracle
           cuda-vk-compat-e2e
           ;
+        flake-consolidation = pkgs.writeText "flake-consolidation-eval.json" (
+          builtins.toJSON (
+            import ./nix/tests/flake_consolidation_eval.nix {
+              inherit nixpkgs;
+            }
+          )
+          + "\n"
+        );
       };
 
       lib = {
