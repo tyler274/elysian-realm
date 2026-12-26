@@ -94,6 +94,44 @@ class RunXfStestsKvmTests(unittest.TestCase):
         del no_ev["filesystems"]["xfs"]["groups"]["quick"]["evidence"]
         self.assertNotEqual(mod.validate_baseline_doc(no_ev), [])
 
+    def test_f2fs_tools_and_smoke_schema(self) -> None:
+        self.assertIn("f2fs", mod.ALLOWED_FILESYSTEMS)
+        self.assertIn("mkfs.f2fs", mod.REQUIRED_KVM_TOOLS)
+        self.assertIn("fsck.f2fs", mod.REQUIRED_KVM_TOOLS)
+        self.assertEqual(
+            mod.build_fs_tool_argv("f2fs", "mkfs", "/tmp/a.img"),
+            ["mkfs.f2fs", "-f", "-q", "/tmp/a.img"],
+        )
+        self.assertEqual(
+            mod.build_fs_tool_argv("f2fs", "fsck", "/tmp/a.img"),
+            ["fsck.f2fs", "--dry-run", "/tmp/a.img"],
+        )
+        self.assertEqual(
+            mod.build_fs_tool_argv("xfs", "fsck", "/tmp/a.img"),
+            ["xfs_repair", "-n", "/tmp/a.img"],
+        )
+        self.assertEqual(
+            mod.build_fs_tool_argv("ext4", "fsck", "/tmp/a.img"),
+            ["e2fsck", "-fn", "/tmp/a.img"],
+        )
+        with self.assertRaises(ValueError):
+            mod.build_fs_tool_argv("elysia-zfs", "mkfs", "/tmp/a.img")
+        with self.assertRaises(ValueError):
+            mod.build_fs_tool_argv("f2fs", "format", "/tmp/a.img")
+
+        argv = mod.build_qemu_argv("/k", "/r", "/t", "/s", 2048, 2, "f2fs", "f2fs")
+        self.assertTrue(
+            any("elysia.xfstests_fs=f2fs elysia.xfstests_group=f2fs" in a for a in argv)
+        )
+
+        base = json.loads(BASELINE.read_text(encoding="utf-8"))
+        bad_bool = copy.deepcopy(base)
+        del bad_bool["host_smoke"]["mkfs_f2fs_fsck_clean"]
+        self.assertNotEqual(mod.validate_baseline_doc(bad_bool), [])
+        bad_cnt = copy.deepcopy(base)
+        bad_cnt["host_smoke"]["fs_f2fs_host_passed"] = -1
+        self.assertNotEqual(mod.validate_baseline_doc(bad_cnt), [])
+
 
 if __name__ == "__main__":
     unittest.main()
