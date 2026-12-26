@@ -63,6 +63,7 @@
 - [Chapter 46. Live Nested-SVM Validation on Cyrene (`M32`)](ch46-live-nested-svm-validation.md)
 - [Chapter 47. SASS Binary Translation and CUDA Parity (`M33`)](ch47-sass-binary-translation-and-cuda-parity.md)
 - [Chapter 48. Dual-Elysia Bare-Metal Lab and `DAB-638` Reconciliation (`M34`)](ch48-dual-elysia-bare-metal-lab.md)
+- [Chapter 49. Self-Hosted L1 CI, Degraded Soak, and Cutover Readiness (`M35`)](ch49-selfhosted-l1-ci-and-cutover-readiness.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
