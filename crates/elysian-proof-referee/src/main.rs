@@ -1,5 +1,7 @@
 //! CLI entry point for `elysian-proof-referee`.
 
+#![forbid(unsafe_code)]
+
 use std::env;
 use std::fs;
 use std::process::ExitCode;

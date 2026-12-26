@@ -182,10 +182,12 @@ pub unsafe extern "C" fn elysian_cublas_sgemm(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `b` points to `b_len = k * n` readable `f32` elements (checked non-null/aligned).
         let b_sl = match unsafe { slice_from_raw_checked(b, b_len) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `c` points to `c_len = m * n` uniquely writable `f32` elements.
         let c_sl = match unsafe { slice_from_raw_mut_checked(c, c_len) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -236,10 +238,12 @@ pub unsafe extern "C" fn elysian_cublas_hgemm(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `b` points to `b_len = k * n` readable `u16` (`f16`) elements.
         let b_sl = match unsafe { slice_from_raw_checked(b, b_len) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `c` points to `c_len = m * n` uniquely writable `f32` accumulator elements.
         let c_sl = match unsafe { slice_from_raw_mut_checked(c, c_len) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -288,10 +292,12 @@ pub unsafe extern "C" fn elysian_cublas_i8_gemm(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `b` points to `b_len = k * n` readable `i8` elements.
         let b_sl = match unsafe { slice_from_raw_checked(b, b_len) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `c` points to `c_len = m * n` uniquely writable `i32` elements.
         let c_sl = match unsafe { slice_from_raw_mut_checked(c, c_len) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -393,6 +399,7 @@ pub unsafe extern "C" fn elysian_cudnn_softmax_f32(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `output` points to `len` uniquely writable `f32` elements for softmax results.
         let out = match unsafe { slice_from_raw_mut_checked(output, len) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -432,6 +439,7 @@ pub unsafe extern "C" fn elysian_cudnn_activation_f32(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `output` points to `len` uniquely writable `f32` elements for activation results.
         let out = match unsafe { slice_from_raw_mut_checked(output, len) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -460,10 +468,12 @@ pub unsafe extern "C" fn elysian_cudnn_rmsnorm_f32(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `weight` points to `len` readable `f32` scale weights.
         let w = match unsafe { slice_from_raw_checked(weight, len) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `output` points to `len` uniquely writable `f32` elements for RMSNorm results.
         let out = match unsafe { slice_from_raw_mut_checked(output, len) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -508,6 +518,7 @@ pub unsafe extern "C" fn elysian_cufft_exec_c2c_1d(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `output` points to `f64_len = 2 * n` uniquely writable interleaved `f64` slots.
         let out = match unsafe { slice_from_raw_mut_checked(output, f64_len) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -557,6 +568,7 @@ pub unsafe extern "C" fn elysian_curand_generate_philox(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `out_words` points to 4 uniquely writable `u32` words for Philox output.
         let out = match unsafe { slice_from_raw_mut_checked(out_words, 4) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -604,18 +616,22 @@ pub unsafe extern "C" fn elysian_cusparse_csr_spmv(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `col_idx` points to `nnz` readable column indices.
         let ci = match unsafe { slice_from_raw_checked(col_idx, nnz) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `values` points to `nnz` readable nonzero `f64` entries.
         let vals = match unsafe { slice_from_raw_checked(values, nnz) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `x` points to `cols` readable `f64` vector entries.
         let x_sl = match unsafe { slice_from_raw_checked(x, cols) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `y` points to `rows` uniquely writable `f64` output entries.
         let y_sl = match unsafe { slice_from_raw_mut_checked(y, rows) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -664,10 +680,12 @@ pub unsafe extern "C" fn elysian_cusolver_lu_solve(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `b` points to `n` readable RHS `f64` entries for LU solve.
         let b_sl = match unsafe { slice_from_raw_checked(b, n) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `x_out` points to `n` uniquely writable `f64` solution entries for LU solve.
         let x_sl = match unsafe { slice_from_raw_mut_checked(x_out, n) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -702,10 +720,12 @@ pub unsafe extern "C" fn elysian_cusolver_cholesky_solve(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `b` points to `n` readable RHS `f64` entries for Cholesky solve.
         let b_sl = match unsafe { slice_from_raw_checked(b, n) } {
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `x_out` points to `n` uniquely writable `f64` solution entries for Cholesky solve.
         let x_sl = match unsafe { slice_from_raw_mut_checked(x_out, n) } {
             Ok(s) => s,
             Err(e) => return e,
@@ -746,6 +766,7 @@ pub unsafe extern "C" fn elysian_nvrtc_validate_ptx(
             Ok(s) => s,
             Err(e) => return e,
         };
+        // SAFETY: `out_entry_count` points to one uniquely writable `u32` slot.
         let Ok(out) = (unsafe { slice_from_raw_mut_checked(out_entry_count, 1) }) else {
             return ElysianAbiStatus::NullPointer;
         };

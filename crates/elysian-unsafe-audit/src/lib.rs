@@ -273,6 +273,16 @@ unsafe impl Sync for Protocol {}
     }
 
     #[test]
+    fn safety_comments_do_not_inflate_unsafe_lines() {
+        let base = "pub unsafe fn f() {\n    unsafe { }\n}\n";
+        let doc = "// SAFETY: caller guarantees invariants.\npub unsafe fn f() {\n    // SAFETY: inner block invariant.\n    unsafe { }\n}\n";
+        let (_, st_base) = scan_source(base);
+        let (_, st_doc) = scan_source(doc);
+        assert_eq!(st_base.unsafe_lines, st_doc.unsafe_lines);
+        assert_eq!(st_doc.missing_safety, 0);
+    }
+
+    #[test]
     fn json_parser_rejects_bad_schema_and_trailing_garbage() {
         let bad_schema = r#"{"schema":"wrong/v0","repos":{}}"#;
         assert!(parse_ratchet_json(bad_schema).is_err());

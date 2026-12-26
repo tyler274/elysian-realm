@@ -1,5 +1,7 @@
 //! CLI front-end for `elysian-recovery-ctl` (zero external dependencies).
 
+#![forbid(unsafe_code)]
+
 use elysian_recovery_ctl::{
     DisasterScenario, OperationMode, RepairAction, authorize_action, build_recovery_plan,
 };

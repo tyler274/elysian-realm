@@ -10,6 +10,8 @@
 //! seq A,B,C A,B,C ... -> v|FS v|FS ... mode   exact::vote on one QuorumState (STRICT)
 //! ```
 
+#![forbid(unsafe_code)]
+
 use std::io::{self, BufRead, Write};
 
 use libkernel_ftmr::channel::ChannelSet;
