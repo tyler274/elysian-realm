@@ -1,0 +1,17 @@
+# Drop-in proof manifest entry for Wave 80 Track 80D (DAB-1478, M28.4).
+[[entry]]
+proof = "formal/verus/dogfood_env_isolation.rs"
+targets = [
+    "crates/elysian-dogfood-harness/src/policy.rs",
+    "crates/elysian-dogfood-harness/src/components.rs",
+    "crates/elysian-dogfood-harness/src/session.rs",
+]
+symbols = [
+    "has_path_prefix_boundary",
+    "validate_storage_path",
+    "summarize_report",
+    "can_transition_phase",
+    "AtomicDogfoodSession",
+]
+constants = { MAX_PATH_LEN = 256, PHASE_SHIFT = 61, MAX_SESSION_EPOCH = 0x1fffffffffffffff }
+binding = "model-bound"
