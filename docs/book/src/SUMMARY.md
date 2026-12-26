@@ -51,6 +51,7 @@
 - [Chapter 32. Zero-Touch Multi-Host Redeploy and Desktop Showcase](ch32-zero-touch-redeploy-and-desktop-showcase.md)
 - [Chapter 33. RW XFS v5, `xfstests`, `bcachefs-tools`, and Filesystem Profiling](ch33-rw-xfs-xfstests-and-bcachefs-tools.md)
 - [Chapter 34. Clean-Room RW F2FS, `xfstests` Burn-Down, and XLOG Performance](ch34-f2fs-and-xfstests-burndown.md)
+- [Chapter 35. Unified Four-Filesystem Zen 5 Comparative Benchmarks](ch35-four-fs-unified-zen5-bench.md)
 - [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](benchmarks-w68-73.md)
 
 ---
