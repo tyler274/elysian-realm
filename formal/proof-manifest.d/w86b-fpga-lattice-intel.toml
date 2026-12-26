@@ -1,0 +1,24 @@
+[[entry]]
+proof = "formal/verus/w86b_fpga_lattice_intel.rs"
+targets = [
+    "crates/elysian-fpga-lattice-intel/src/bitstream.rs",
+    "crates/elysian-fpga-lattice-intel/src/devices.rs",
+    "crates/elysian-fpga-lattice-intel/src/frame_addr.rs",
+    "crates/elysian-fpga-lattice-intel/src/latch.rs",
+]
+symbols = [
+    "check_packet_transition_raw",
+    "encode_pkt_hdr",
+    "decode_pkt_hdr",
+    "encode_lattice_far",
+    "decode_lattice_far",
+    "encode_intel_far",
+    "decode_intel_far",
+    "pack_verify_latch",
+    "unpack_verify_latch",
+    "AtomicBackendVerifyLatch",
+    "LatticeFpgaBackend",
+    "IntelFpgaBackend",
+]
+constants = { MAX_BLOCK_TYPE = 2, LATTICE_FAR_RESERVED_MASK = 4278190080, INTEL_FAR_RESERVED_MASK = 4227858432, LATTICE_SYNC_WORD = 3182690048, INTEL_SYNC_WORD = 1785358954, PKT_HDR_RESERVED_MASK = 16711680, PKT_NOP = 0, PKT_RESET_CRC = 1, PKT_IDCODE = 2, PKT_FRAME_ADDR = 3, PKT_FRAME_DATA = 4, PKT_FRAME_ECC = 5, PKT_CRC = 6, PKT_END = 7, PKT_DECISION_OK = 0, PKT_DECISION_ERR_TRUNCATED = 1, PKT_DECISION_ERR_CRC = 2, PKT_DECISION_ERR_FRAME = 3, BACKEND_FAULT_BIT = 9223372036854775808, BACKEND_COUNT_MASK = 4294967295, IDCODE_MASK_STEPPING = 268435455, CONFIG_BASE_FRAME_ADDR = 4194304 }
+binding = "model-bound"

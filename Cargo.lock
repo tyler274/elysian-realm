@@ -935,6 +935,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-fpga-lattice-intel"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-fpga-db",
+ "loom",
+]
+
+[[package]]
 name = "elysian-gds-llm-oracle"
 version = "0.1.0"
 dependencies = [

@@ -43,6 +43,7 @@ members = [
   "crates/elysian-fpga-db",
   "crates/elysian-fpga-eda-audit",
   "crates/elysian-fpga-eda-bench",
+  "crates/elysian-fpga-lattice-intel",
   "crates/elysian-gds-llm-oracle",
   "crates/elysian-hotswap-audit",
   "crates/elysian-hotswap-bench",
