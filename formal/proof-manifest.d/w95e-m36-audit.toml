@@ -1,0 +1,21 @@
+[[entry]]
+proof = "formal/verus/w95e_m36_audit_invariants.rs"
+targets = [
+  "crates/elysian-m36-audit/src/drm_audit.rs",
+  "crates/elysian-m36-audit/src/gaming_kvm_audit.rs",
+  "crates/elysian-m36-audit/src/rt_audio_audit.rs",
+  "crates/elysian-m36-audit/src/hardening_closure.rs",
+  "crates/elysian-m36-audit/src/latch.rs",
+]
+symbols = [
+  "is_atomic_commit_safe",
+  "is_syncobj_timeline_monotonic",
+  "is_futex_waitv_safe",
+  "is_ntsync_batch_safe",
+  "is_mmio_ioeventfd_safe",
+  "is_audio_quantum_sub2ms",
+  "is_zfs_gens_bounded",
+  "AtomicM36AuditLatch",
+]
+constants = { MAX_ATOMIC_PLANES = 32, MAX_SYNCOBJ_POINT = 18446744073709551614, FUTEX_WAITV_MAX = 128, NTSYNC_MAX_BATCH = 64, MAX_QUANTUM_MICROS = 2000, MAX_ZFS_GEN = 1000000 }
+binding = "model-bound"
