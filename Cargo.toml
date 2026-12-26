@@ -39,6 +39,8 @@ members = [
   "crates/elysian-forge-git",
   "crates/elysian-forge-mirror",
   "crates/elysian-forge-schema",
+  "crates/elysian-fpga-amd",
+  "crates/elysian-fpga-db",
   "crates/elysian-fpga-eda-audit",
   "crates/elysian-fpga-eda-bench",
   "crates/elysian-gds-llm-oracle",

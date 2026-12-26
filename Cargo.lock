@@ -899,7 +899,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-fpga-amd"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-fpga-db",
+ "loom",
+]
+
+[[package]]
 name = "elysian-fpga-broker"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
+name = "elysian-fpga-db"
 version = "0.1.0-alpha.1"
 dependencies = [
  "loom",
