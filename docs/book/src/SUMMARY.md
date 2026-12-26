@@ -25,6 +25,7 @@
 - [Chapter 33. RW XFS v5, `xfstests`, `bcachefs-tools`, and Filesystem Profiling](ch33-rw-xfs-xfstests-and-bcachefs-tools.md)
 - [Chapter 34. Clean-Room RW F2FS, `xfstests` Burn-Down, and XLOG Performance](ch34-f2fs-and-xfstests-burndown.md)
 - [Chapter 35. Unified Four-Filesystem Zen 5 Comparative Benchmarks](ch35-four-fs-unified-zen5-bench.md)
+- [Chapter 36. Post-Cross-Pollination Zen 5 Comparative Report](ch36-post-cross-pollination-zen5-report.md)
 
 # Part IV - Networking, Security & Virtualization
 
@@ -32,6 +33,7 @@
 - [Chapter 13. Capabilities, Landlock & Exploit Mitigations](ch13-security-architecture.md)
 - [Chapter 14. Virtualization, Nested VMM & Confidential Computing](ch14-virtualization.md)
 - [Chapter 14b. Workstation Hardware Matrix](ch14-hardware-matrix.md)
+- [Chapter 37. Nested Sub-Host Validation and Pre-Cutover Lab (`M28`)](ch37-nested-subhost-and-cutover-lab.md)
 
 # Part V - Graphics, Gaming & AI Runtime
 
@@ -63,7 +65,7 @@
 
 # Part VIII - Future Horizons
 
-- [Future Horizons (`M23`-`M27`)](future-horizons.md)
+- [Future Horizons (`M23`-`M28`)](future-horizons.md)
 
 ---
 
