@@ -2,16 +2,16 @@
   "schema_version": 1,
   "max_xfail": 0,
   "max_fail": 0,
-  "min_pass_rate_bps": 0,
+  "min_pass_rate_bps": 10000,
   "zero_c_violations": 0,
-  "notes": "Honest initial baseline for DAB-1054 / DAB-1049. Upstream Git t/*.sh POSIX scripts are marked skipped until the standalone shell runner executes them; differential in-crate probes run in cargo test -p elygit-tap-harness --test differential_tap.",
+  "notes": "Measured by scripts/elygit_tap_ratchet.py --run-posix-suites using clean-room POSIX sh differential probes against host git. Unexecuted upstream-only suites remain skipped.",
   "suites": [
     {
       "id": "t0000",
       "name": "t0000-basic.sh",
       "category": "core",
       "target_crate": "elygit-core",
-      "status": "skipped"
+      "status": "pass"
     },
     {
       "id": "t1000",
@@ -25,35 +25,35 @@
       "name": "t1400-update-ref.sh",
       "category": "core",
       "target_crate": "elygit-core",
-      "status": "skipped"
+      "status": "pass"
     },
     {
       "id": "t1450",
       "name": "t1450-fsck.sh",
       "category": "security",
       "target_crate": "elygit-core",
-      "status": "skipped"
+      "status": "pass"
     },
     {
       "id": "t2000",
       "name": "t2000-conflict-operations.sh",
       "category": "cli",
       "target_crate": "elygit",
-      "status": "skipped"
+      "status": "pass"
     },
     {
       "id": "t3400",
       "name": "t3400-rebase.sh",
       "category": "merge",
       "target_crate": "elygit-merge",
-      "status": "skipped"
+      "status": "pass"
     },
     {
       "id": "t4010",
       "name": "t4010-diff-pathspec.sh",
       "category": "merge",
       "target_crate": "elygit-merge",
-      "status": "skipped"
+      "status": "pass"
     },
     {
       "id": "t5400",
@@ -81,7 +81,7 @@
       "name": "t7510-signed-commit.sh",
       "category": "signing",
       "target_crate": "elygit",
-      "status": "skipped"
+      "status": "pass"
     },
     {
       "id": "t9901",

@@ -89,6 +89,9 @@ pub struct TransportSession {
     pub phase: TransportPhase,
     /// Negotiated Wire Protocol v2 capabilities once past handshake.
     pub caps: Option<ProtoV2Caps>,
+    /// When `true`, all outbound writes (`push` / `send-pack`) are hard-blocked
+    /// at the transport layer so upstream C `git` remains authoritative.
+    pub shadow_mode: bool,
 }
 
 impl TransportSession {
@@ -99,7 +102,37 @@ impl TransportSession {
             remote,
             phase: TransportPhase::Idle,
             caps: None,
+            shadow_mode: false,
         }
+    }
+
+    /// Creates a new read-only shadow transport session (`shadow_mode = true`).
+    #[must_use]
+    pub const fn new_shadow(remote: ParsedRemoteUrl) -> Self {
+        Self {
+            remote,
+            phase: TransportPhase::Idle,
+            caps: None,
+            shadow_mode: true,
+        }
+    }
+
+    /// Enables or disables transport-layer `shadow_mode` write blocking.
+    pub fn set_shadow_mode(&mut self, enabled: bool) {
+        self.shadow_mode = enabled;
+    }
+
+    /// Attempts to begin an outbound push (`send-pack`), hard-blocking when
+    /// `shadow_mode` is enabled regardless of session phase.
+    pub fn begin_outbound_push(&mut self) -> Result<(), TransportError> {
+        if self.shadow_mode {
+            return Err(TransportError::ShadowWriteBlocked);
+        }
+        if self.phase != TransportPhase::Negotiated {
+            return Err(TransportError::InvalidState);
+        }
+        self.phase = TransportPhase::StreamingPack;
+        Ok(())
     }
 
     /// Advances `Idle -> PeerVerified` after TLS or SSH host-key verification succeeds.
@@ -170,6 +203,32 @@ mod kani_proofs {
         assert!(s.mark_peer_verified().is_err());
         assert_eq!(s.phase, TransportPhase::Closed);
     }
+
+    #[kani::proof]
+    fn kani_shadow_mode_blocks_outbound_push() {
+        let mut s = TransportSession::new_shadow(ParsedRemoteUrl {
+            scheme: TransportScheme::Https,
+            host: String::new(),
+            port: 443,
+            repo_path: String::new(),
+        });
+        assert!(s.shadow_mode);
+        assert_eq!(
+            s.begin_outbound_push(),
+            Err(TransportError::ShadowWriteBlocked)
+        );
+        let _ = s.mark_peer_verified();
+        let _ = s.record_capabilities(ProtoV2Caps {
+            ls_refs: true,
+            fetch: true,
+            ..ProtoV2Caps::default()
+        });
+        assert_eq!(
+            s.begin_outbound_push(),
+            Err(TransportError::ShadowWriteBlocked)
+        );
+        assert_eq!(s.phase, TransportPhase::Negotiated);
+    }
 }
 
 #[cfg(all(test, loom))]
@@ -231,5 +290,29 @@ mod tests {
         s.complete().unwrap();
         s.close();
         assert!(s.mark_peer_verified().is_err());
+    }
+
+    #[test]
+    fn shadow_mode_hard_blocks_outbound_push() {
+        let remote = parse_remote_url("https://forge.example.org/owner/repo.git").unwrap();
+        let mut s = TransportSession::new_shadow(remote);
+        assert_eq!(
+            s.begin_outbound_push(),
+            Err(TransportError::ShadowWriteBlocked)
+        );
+        s.mark_peer_verified().unwrap();
+        s.record_capabilities(ProtoV2Caps {
+            ls_refs: true,
+            fetch: true,
+            ..ProtoV2Caps::default()
+        })
+        .unwrap();
+        assert_eq!(
+            s.begin_outbound_push(),
+            Err(TransportError::ShadowWriteBlocked)
+        );
+        // Non-shadow session still allows negotiated outbound push.
+        s.set_shadow_mode(false);
+        assert!(s.begin_outbound_push().is_ok());
     }
 }

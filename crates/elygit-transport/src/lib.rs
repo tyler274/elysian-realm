@@ -41,6 +41,8 @@ pub enum TransportError {
     InvalidState,
     /// Concurrent transport mutation blocked by [`session::TransportFence`].
     Busy,
+    /// Outbound write rejected because `shadow_mode` is enabled.
+    ShadowWriteBlocked,
 }
 
 impl From<GitError> for TransportError {
