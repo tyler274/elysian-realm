@@ -488,6 +488,77 @@ mod tests {
     }
 }
 
+/// Matrix memory layout order for `OpCooperativeMatrixLoadKHR` / `StoreKHR`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CoopMatLayoutKind {
+    /// Row-major layout (`0`).
+    RowMajor = 0,
+    /// Column-major layout (`1`).
+    ColMajor = 1,
+}
+
+/// Validates a cooperative-matrix memory stride against tile dimensions and layout.
+pub const fn validate_coop_mat_stride(
+    rows: u32,
+    cols: u32,
+    stride: u32,
+    layout: CoopMatLayoutKind,
+) -> Result<(), CoopMatError> {
+    if rows == 0 || cols == 0 || rows > MAX_COOP_TILE_DIM || cols > MAX_COOP_TILE_DIM {
+        return Err(CoopMatError::InvalidTileDimension);
+    }
+    let min_stride = match layout {
+        CoopMatLayoutKind::RowMajor => cols,
+        CoopMatLayoutKind::ColMajor => rows,
+    };
+    if stride < min_stride {
+        return Err(CoopMatError::InvalidTileDimension);
+    }
+    Ok(())
+}
+
+/// Resolved lowering plan for PTX `mma.sync` / `wmma` operations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CoopMatMmaLoweringPlan {
+    /// True when emitting native `SPV_KHR_cooperative_matrix` instructions.
+    pub use_hardware_khr: bool,
+    /// Validated tile shape metadata.
+    pub shape: CoopMatShape,
+}
+
+/// Plans `mma.sync` / `wmma` lowering, selecting native `VK_KHR_cooperative_matrix`
+/// only when negotiated **and** the tile shape passes validation.
+#[must_use]
+pub const fn plan_mma_sync_lowering(
+    shape: CoopMatShape,
+    khr_negotiated: bool,
+) -> CoopMatMmaLoweringPlan {
+    let use_hardware_khr = khr_negotiated && validate_coop_mat_shape(&shape).is_ok();
+    CoopMatMmaLoweringPlan {
+        use_hardware_khr,
+        shape,
+    }
+}
+
+/// Emits `OpCapability CooperativeMatrixKHR` and
+/// `OpExtension "SPV_KHR_cooperative_matrix"` into `out`.
+pub fn emit_coop_mat_capability_and_ext(out: &mut Vec<u32>) {
+    out.push(spv_header_word(2, SPV_OP_CAPABILITY));
+    out.push(SPV_CAP_COOPERATIVE_MATRIX_KHR);
+    // "SPV_KHR_cooperative_matrix\0" = 27 bytes -> 7 u32 words.
+    let mut bytes = [0u8; 28];
+    let src = SPV_EXT_COOPERATIVE_MATRIX_KHR.as_bytes();
+    let mut i = 0usize;
+    while i < src.len() {
+        bytes[i] = src[i];
+        i += 1;
+    }
+    out.push(spv_header_word(8, SPV_OP_EXTENSION));
+    for chunk in bytes.as_chunks::<4>().0 {
+        out.push(u32::from_le_bytes(*chunk));
+    }
+}
+
 #[cfg(kani)]
 mod coopmat_kani_proofs {
     use super::*;
@@ -522,6 +593,27 @@ mod coopmat_kani_proofs {
             assert!(n > 0 && n <= MAX_COOP_TILE_DIM);
             assert!(k > 0 && k <= MAX_COOP_TILE_DIM);
             assert!(scope == COOP_SCOPE_SUBGROUP || scope == COOP_SCOPE_WORKGROUP);
+        }
+    }
+
+    #[kani::proof]
+    fn kani_coop_mat_stride_bounds() {
+        let rows: u32 = kani::any();
+        let cols: u32 = kani::any();
+        let stride: u32 = kani::any();
+        let is_col: bool = kani::any();
+        let layout = if is_col {
+            CoopMatLayoutKind::ColMajor
+        } else {
+            CoopMatLayoutKind::RowMajor
+        };
+        if validate_coop_mat_stride(rows, cols, stride, layout).is_ok() {
+            assert!(rows > 0 && rows <= MAX_COOP_TILE_DIM);
+            assert!(cols > 0 && cols <= MAX_COOP_TILE_DIM);
+            match layout {
+                CoopMatLayoutKind::RowMajor => assert!(stride >= cols),
+                CoopMatLayoutKind::ColMajor => assert!(stride >= rows),
+            }
         }
     }
 }

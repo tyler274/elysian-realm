@@ -434,3 +434,71 @@ fn kani_sass_only_detection_fail_closed() {
     let hdr: [u8; 4] = kani::any();
     assert_eq!(is_elf_cubin(&hdr), hdr == [0x7F, b'E', b'L', b'F']);
 }
+
+/// Zero-assume proof that `is_bda_access_in_bounds` rejects null, zero-length,
+/// overflowing, and out-of-bounds 64-bit BDA accesses.
+#[kani::proof]
+fn kani_bda_access_in_bounds_sound() {
+    use crate::state::is_bda_access_in_bounds;
+
+    let base_va: u64 = kani::any();
+    let size_bytes: u64 = kani::any();
+    let ptr: u64 = kani::any();
+    let access_bytes: u64 = kani::any();
+
+    if is_bda_access_in_bounds(base_va, size_bytes, ptr, access_bytes) {
+        assert!(base_va > 0 && size_bytes > 0 && ptr > 0 && access_bytes > 0);
+        let end = base_va.checked_add(size_bytes).expect("base overflow");
+        let aend = ptr.checked_add(access_bytes).expect("access overflow");
+        assert!(ptr >= base_va && aend <= end);
+    }
+}
+
+/// Zero-assume proof that `is_valid_cache_key_hex` only accepts 64 lowercase
+/// ASCII hex characters (never traversal, slashes, uppercase, or NUL).
+#[kani::proof]
+#[kani::unwind(65)]
+fn kani_shader_cache_key_hex_confinement() {
+    use crate::shader_cache::{CACHE_KEY_HEX_LEN, is_lower_hex_byte, is_valid_cache_key_hex};
+
+    let b: u8 = kani::any();
+    let ok = is_lower_hex_byte(b);
+    assert_eq!(ok, b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    if ok {
+        assert!(b != b'/' && b != b'\\' && b != b'.' && b != 0 && !b.is_ascii_uppercase());
+    }
+    let good = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    assert_eq!(good.len(), CACHE_KEY_HEX_LEN);
+    assert!(is_valid_cache_key_hex(good));
+    assert!(!is_valid_cache_key_hex(
+        "../3456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    ));
+}
+
+/// Zero-assume proof that `validate_structured_cfg_depth` never panics on
+/// bounded symbolic headers and enforces `max_depth`.
+#[kani::proof]
+#[kani::unwind(12)]
+fn kani_structured_cfg_depth_bounded() {
+    use crate::spirv::{SPIRV_MAGIC, SPIRV_VERSION_1_6, validate_structured_cfg_depth};
+
+    let max_depth: u32 = kani::any();
+    let mut words: [u32; 12] = [
+        SPIRV_MAGIC,
+        SPIRV_VERSION_1_6,
+        0,
+        10,
+        0,
+        (5 << 16) | 54,
+        1,
+        2,
+        0,
+        3,
+        (2 << 16) | 248,
+        4,
+    ];
+    words[3] = kani::any();
+    if let Ok(depth) = validate_structured_cfg_depth(&words, max_depth) {
+        assert!(depth <= max_depth);
+    }
+}

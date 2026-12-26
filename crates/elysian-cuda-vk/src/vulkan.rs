@@ -637,6 +637,23 @@ pub struct VulkanDeviceInfo {
     pub transfer_queue_family: u32,
 }
 
+impl VulkanDeviceInfo {
+    /// Derives fail-closed [`elysian_cuda_vk_core::spirv::CompileCapabilities`]
+    /// from the physical device's reported Vulkan API version and extensions.
+    #[must_use]
+    pub fn recommended_compile_caps(&self) -> elysian_cuda_vk_core::spirv::CompileCapabilities {
+        let vulkan_1_3 = self.api_version >= ((1u32 << 22) | (3u32 << 12));
+        crate::coopmat_negot::negotiate_compile_caps(crate::coopmat_negot::Vulkan13FeatureSet {
+            vulkan_1_3,
+            buffer_device_address: false,
+            subgroup_shuffle: self.subgroup_size > 1,
+            subgroup_ballot: self.subgroup_size > 1,
+            subgroup_arithmetic: self.subgroup_size > 1,
+            cooperative_matrix_khr: self.has_cooperative_matrix,
+        })
+    }
+}
+
 /// Allocated Vulkan buffer backing a CUDA `CUdeviceptr`.
 ///
 /// Uses direct mapped ReBAR (`DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT`) when
