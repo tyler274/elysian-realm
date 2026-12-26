@@ -1,0 +1,21 @@
+# Drop-in proof manifest entry for Wave 90 Track 90B (DAB-1604):
+# Clean-room SM75/SM80/SM89/SM90 SASS IR and 128-bit container decoder.
+
+[[entry]]
+proof = "formal/verus/w90b_sass_decode.rs"
+targets = [
+    "crates/elysian-sass-ir/src/lib.rs",
+    "crates/elysian-sass-decode/src/lib.rs",
+]
+symbols = [
+    "ControlWord",
+    "SassArch",
+    "SassInstruction",
+    "SassOperand",
+    "decode_inst_128",
+    "decode_opcode_tag",
+    "decode_stream",
+    "AtomicDecodeLatch",
+]
+constants = { SASS_INST_BYTES = 16, MAX_DECODE_INSTS = 65536, MAX_GPR_INDEX = 255, MAX_UGPR_INDEX = 63, MAX_PRED_INDEX = 7, MAX_STALL_CYCLES = 15, NO_BARRIER = 7, MAX_WAIT_MASK = 0x3f, MAX_REUSE_MASK = 0x0f }
+binding = "model-bound"
