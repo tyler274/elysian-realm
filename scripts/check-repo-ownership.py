@@ -96,6 +96,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-libc-oracle",
         "elysian-llm-router",
         "elysian-m32-escape-audit",
+        "elysian-m34-audit",
         "elysian-media-verify",
         "elysian-multihop-vfio",
         "elysian-nested-overhead-bench",
