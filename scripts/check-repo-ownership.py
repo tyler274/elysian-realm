@@ -89,6 +89,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-onnx-cuda-conformance",
         "elysian-pnr-dfx",
         "elysian-pnr-sta-audit",
+        "elysian-pnr-sta-bench",
         "elysian-proof-referee",
         "elysian-pytorch-cuda-conformance",
         "elysian-recovery-ctl",

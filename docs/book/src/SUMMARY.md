@@ -56,6 +56,7 @@
 - [Chapter 39. Flake Consolidation and NFSv4.2-over-RDMA](ch39-flake-consolidation-and-nfs-rdma.md)
 - [Chapter 40. Dynamic Hot-Swap, FPGA Reconfiguration, and Rust `uutils` Coreutils (`M23`/`M24`)](ch40-hotswap-fpga-and-uutils.md)
 - [Chapter 41. FPGA Fabric Transport, Accelerator Offload, and Pure-Rust EDA (`M24`/`M25`)](ch41-fpga-fabric-and-rust-eda.md)
+- [Chapter 42. GPU-Accelerated P&R, MCMM STA, Formal LEC, and Timing Simulation (`M25`/`M26`)](ch42-gpu-pnr-sta-and-sim.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
