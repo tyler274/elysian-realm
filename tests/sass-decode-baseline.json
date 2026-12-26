@@ -1,0 +1,80 @@
+{
+  "schema": "elysian-sass-decode-baseline/v1",
+  "ticket": "DAB-1605",
+  "milestone": "M33",
+  "external_oracles": {
+    "cuobjdump": {
+      "tool": "cuobjdump",
+      "status": "env-blocked",
+      "present": false,
+      "reason": "[env-blocked] user-installed cuobjdump not found on PATH"
+    },
+    "nvdisasm": {
+      "tool": "nvdisasm",
+      "status": "env-blocked",
+      "present": false,
+      "reason": "[env-blocked] user-installed nvdisasm not found on PATH"
+    }
+  },
+  "synthetic_suite": {
+    "fixture": "tests/fixtures/sass_diff_synthetic.json",
+    "case_count": 5,
+    "cases_passed": 5,
+    "cases_failed": 0,
+    "total_reference_instructions": 19,
+    "cases": {
+      "sm75_vec_add_match": {
+        "arch": "sm_75",
+        "expected_status": "pass",
+        "observed_status": "pass",
+        "assertion_ok": true,
+        "reference_count": 5,
+        "exact_matches": 5,
+        "mismatch_count": 0,
+        "match_rate": 1.0
+      },
+      "sm80_warp_reduce_match": {
+        "arch": "sm_80",
+        "expected_status": "pass",
+        "observed_status": "pass",
+        "assertion_ok": true,
+        "reference_count": 4,
+        "exact_matches": 4,
+        "mismatch_count": 0,
+        "match_rate": 1.0
+      },
+      "sm89_wmma_stub_match": {
+        "arch": "sm_89",
+        "expected_status": "pass",
+        "observed_status": "pass",
+        "assertion_ok": true,
+        "reference_count": 4,
+        "exact_matches": 4,
+        "mismatch_count": 0,
+        "match_rate": 1.0
+      },
+      "sm90_opcode_mismatch_detected": {
+        "arch": "sm_90",
+        "expected_status": "mismatch",
+        "observed_status": "mismatch",
+        "assertion_ok": true,
+        "reference_count": 4,
+        "exact_matches": 3,
+        "mismatch_count": 1,
+        "match_rate": 0.75
+      },
+      "sm80_missing_tail_detected": {
+        "arch": "sm_80",
+        "expected_status": "mismatch",
+        "observed_status": "mismatch",
+        "assertion_ok": true,
+        "reference_count": 2,
+        "exact_matches": 1,
+        "mismatch_count": 0,
+        "match_rate": 0.5
+      }
+    }
+  },
+  "proprietary_vendor_tables_included": false,
+  "nvidia_binaries_committed": false
+}

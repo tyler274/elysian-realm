@@ -1,0 +1,88 @@
+{
+  "schema": "elysian-sass-diff-synthetic/v1",
+  "description": "Clean-room synthetic micro-kernel instruction fixtures for differential oracle testing (zero NVIDIA dumps or proprietary opcode encodings).",
+  "cases": [
+    {
+      "name": "sm75_vec_add_match",
+      "arch": "sm_75",
+      "expected_status": "pass",
+      "reference_lines": [
+        "/*0000*/ IADD3 R2, R4, R6, RZ ;",
+        "/*0010*/ @P0 LDG.E R3, [R2] ;",
+        "/*0020*/ FFMA R5, R3, R3, R1 ;",
+        "/*0030*/ STG.E [R2], R5 ;",
+        "/*0040*/ EXIT ;"
+      ],
+      "candidate_lines": [
+        "/*0x0000*/ IADD3 R2, R4, R6, RZ; // synthetic add",
+        "/*0x0010*/ @P0 LDG.E R3, [R2];",
+        "/*0x0020*/ FFMA R5, R3, R3, R1;",
+        "/*0x0030*/ STG.E [R2], R5;",
+        "/*0x0040*/ EXIT;"
+      ]
+    },
+    {
+      "name": "sm80_warp_reduce_match",
+      "arch": "sm_80",
+      "expected_status": "pass",
+      "reference_lines": [
+        "/*0000*/ SHFL.BFLY P0, R4, R4, 0x1, 0x1f ;",
+        "/*0010*/ VOTE.ANY P1, PT, P0 ;",
+        "/*0020*/ BAR.SYNC 0x0 ;",
+        "/*0030*/ EXIT ;"
+      ],
+      "candidate_lines": [
+        "SHFL.BFLY P0, R4, R4, 0x1, 0x1f",
+        "VOTE.ANY P1, PT, P0",
+        "BAR.SYNC 0x0",
+        "EXIT"
+      ]
+    },
+    {
+      "name": "sm89_wmma_stub_match",
+      "arch": "sm_89",
+      "expected_status": "pass",
+      "reference_lines": [
+        "/*0000*/ LDS R8, [R0] ;",
+        "/*0010*/ HMMA R12, R8, R8, R12 ;",
+        "/*0020*/ STS [R0], R12 ;",
+        "/*0030*/ EXIT ;"
+      ],
+      "candidate_lines": [
+        "LDS R8, [R0];",
+        "HMMA R12, R8, R8, R12;",
+        "STS [R0], R12;",
+        "EXIT;"
+      ]
+    },
+    {
+      "name": "sm90_opcode_mismatch_detected",
+      "arch": "sm_90",
+      "expected_status": "mismatch",
+      "reference_lines": [
+        "/*0000*/ @P0 BSSY B0, 0x20 ;",
+        "/*0010*/ FFMA R4, R2, R3, R4 ;",
+        "/*0020*/ BSYNC B0 ;",
+        "/*0030*/ EXIT ;"
+      ],
+      "candidate_lines": [
+        "/*0000*/ @P0 BSSY B0, 0x20 ;",
+        "/*0010*/ FMUL R4, R2, R3 ;",
+        "/*0020*/ BSYNC B0 ;",
+        "/*0030*/ EXIT ;"
+      ]
+    },
+    {
+      "name": "sm80_missing_tail_detected",
+      "arch": "sm_80",
+      "expected_status": "mismatch",
+      "reference_lines": [
+        "/*0000*/ IADD3 R1, R1, 0x4, RZ ;",
+        "/*0010*/ EXIT ;"
+      ],
+      "candidate_lines": [
+        "/*0000*/ IADD3 R1, R1, 0x4, RZ ;"
+      ]
+    }
+  ]
+}
