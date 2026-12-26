@@ -124,8 +124,10 @@ def ensure_confined(sandbox: Path, candidate: Path) -> bool:
 
 
 def read_confined_bytes(sandbox: Path, rel_path: Path) -> bytes:
-    """Read a regular file inside sandbox without following a final symlink."""
+    """Read a regular file inside sandbox without following symlinks."""
     full = sandbox / rel_path
+    if not ensure_confined(sandbox, full.parent):
+        raise ValueError(f"parent directory escapes sandbox: {full.parent}")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(os.fsencode(full), flags)
     try:

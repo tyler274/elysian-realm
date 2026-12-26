@@ -1,5 +1,8 @@
 //! CLI entry point for `elysian-uutils-conformance`.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use elysian_uutils_conformance::{
     AtomicFallbackLatch, FULL_PARITY_BPS, PolicyConfig, RolloutMode, check_baseline_non_regression,
     compute_parity_bps, is_nix_store_binary_path, validate_fallback_list, validate_policy_config,
