@@ -64,6 +64,7 @@
 - [Chapter 47. SASS Binary Translation and CUDA Parity (`M33`)](ch47-sass-binary-translation-and-cuda-parity.md)
 - [Chapter 48. Dual-Elysia Bare-Metal Lab and `DAB-638` Reconciliation (`M34`)](ch48-dual-elysia-bare-metal-lab.md)
 - [Chapter 49. Self-Hosted L1 CI, Degraded Soak, and Cutover Readiness (`M35`)](ch49-selfhosted-l1-ci-and-cutover-readiness.md)
+- [Chapter 50. Workstation Gaming, Real-Time Audio, and Cross-Milestone Hardening (`M36`)](ch50-workstation-gaming-audio-and-hardening.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
