@@ -1,0 +1,40 @@
+# Drop-in proof manifest entry for Wave 85 Track 85B (DAB-1440, M25.4):
+# elysian-hw-formal CDCL/SAT BMC, PDR/IC3, LEC miter, exporter, and outcome latch.
+
+[[entry]]
+proof = "formal/verus/w85b_hw_formal.rs"
+targets = [
+    "crates/elysian-hw-formal/src/sat.rs",
+    "crates/elysian-hw-formal/src/ts.rs",
+    "crates/elysian-hw-formal/src/bmc.rs",
+    "crates/elysian-hw-formal/src/pdr.rs",
+    "crates/elysian-hw-formal/src/lec.rs",
+    "crates/elysian-hw-formal/src/export.rs",
+    "crates/elysian-hw-formal/src/latch.rs",
+]
+symbols = [
+    "CdclSolver",
+    "verify_model",
+    "Circuit",
+    "TransitionSystem",
+    "run_bmc",
+    "verify_counterexample",
+    "run_pdr",
+    "verify_inductive_invariant",
+    "check_combinational_lec",
+    "check_sequential_lec_kind",
+    "sanitize_identifier",
+    "AtomicVerificationLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_VARS = 256
+MAX_CLAUSES = 2048
+MAX_LEARNED_CLAUSES = 512
+MAX_CONFLICTS = 4096
+MAX_EXPR_NODES = 1024
+MAX_BMC_DEPTH = 64
+MAX_PDR_FRAMES = 32
+MAX_OBLIGATIONS = 256
+MAX_EXPORT_IDENT_BYTES = 64
