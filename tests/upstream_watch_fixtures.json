@@ -1,0 +1,78 @@
+{
+  "schema": "elysian.upstream-watch-fixtures.v1",
+  "description": "Clean-room synthetic metadata-only fixtures covering all 6 upstream families and 4 classification buckets (zero GPL/CDDL source code).",
+  "advisories": [
+    {
+      "family": "linux",
+      "advisory_id": "CVE-2026-89775",
+      "subsystem": "mm",
+      "severity": "HIGH",
+      "kind": "memory_safety",
+      "summary": "Synthetic metadata record referencing an out-of-bounds table index prevented by safe Rust bounds checks.",
+      "copied_source_lines": 0,
+      "subsystem_present": true,
+      "rust_forbid_unsafe": true,
+      "triage_ref": "nx_and_guard_page_fault_isolation"
+    },
+    {
+      "family": "bcachefs",
+      "advisory_id": "BCACHEFS-2026-0001",
+      "subsystem": "btree",
+      "severity": "MEDIUM",
+      "kind": "concurrency_race",
+      "summary": "Synthetic metadata record for concurrent btree node split ordering review.",
+      "copied_source_lines": 0,
+      "subsystem_present": true,
+      "rust_forbid_unsafe": true,
+      "triage_ref": "concurrent_double_fetch_toctou_stress"
+    },
+    {
+      "family": "openzfs",
+      "advisory_id": "ZFS-2026-0001",
+      "subsystem": "dmu",
+      "severity": "LOW",
+      "kind": "perf_improvement",
+      "summary": "Synthetic metadata record tracking batched metadata prefetch throughput candidate.",
+      "copied_source_lines": 0,
+      "subsystem_present": true,
+      "rust_forbid_unsafe": true,
+      "triage_ref": ""
+    },
+    {
+      "family": "freebsd",
+      "advisory_id": "FreeBSD-SA-26:01",
+      "subsystem": "capsicum",
+      "severity": "HIGH",
+      "kind": "logic_defect",
+      "summary": "Synthetic metadata record verifying capability-rights attenuation across exec.",
+      "copied_source_lines": 0,
+      "subsystem_present": true,
+      "rust_forbid_unsafe": true,
+      "triage_ref": "unprivileged_setuid_cap_seccomp_containment"
+    },
+    {
+      "family": "openbsd",
+      "advisory_id": "OpenBSD-2026-0001",
+      "subsystem": "pinsyscalls",
+      "severity": "MEDIUM",
+      "kind": "out_of_scope",
+      "summary": "Synthetic metadata record for OpenBSD-specific syscall table layout outside scope.",
+      "copied_source_lines": 0,
+      "subsystem_present": false,
+      "rust_forbid_unsafe": true,
+      "triage_ref": ""
+    },
+    {
+      "family": "ecosystem",
+      "advisory_id": "RUSTSEC-2026-0001",
+      "subsystem": "linker",
+      "severity": "CRITICAL",
+      "kind": "memory_safety",
+      "summary": "Synthetic metadata record verifying ELF relocation bounds checks in safe Rust.",
+      "copied_source_lines": 0,
+      "subsystem_present": true,
+      "rust_forbid_unsafe": true,
+      "triage_ref": "uaccess_noncanonical_and_kernel_ptr_efault"
+    }
+  ]
+}
