@@ -1,0 +1,20 @@
+[[entry]]
+proof = "formal/verus/w93c_multihop_vfio.rs"
+targets = [
+  "crates/elysian-multihop-vfio/src/denylist.rs",
+  "crates/elysian-multihop-vfio/src/viommu.rs",
+  "crates/elysian-multihop-vfio/src/restore.rs",
+  "crates/elysian-multihop-vfio/src/latch.rs",
+]
+symbols = [
+  "is_denied_host_storage_pci",
+  "is_opt_in_pci_allowlisted",
+  "validate_device_for_hop",
+  "validate_multihop_device",
+  "is_valid_iova_range",
+  "NestedViommu",
+  "HostRestoreTrap",
+  "AtomicMultihopLatch",
+]
+constants = { SAMSUNG_VENDOR_ID = 5197, SAMSUNG_980_PRO_DEVICE_ID = 43018, SAMSUNG_990_PRO_DEVICE_ID = 43020, RTX_4090_VENDOR_ID = 4318, RTX_4090_DEVICE_ID = 9860, RTX_4090_AUDIO_DEVICE_ID = 8890, AMD_RAPHAEL_IGPU_VENDOR_ID = 4098, AMD_RAPHAEL_IGPU_DEVICE_ID = 5056, RTL9210_VENDOR_ID = 3034, RTL9210_DEVICE_ID = 37392, IOVA_PAGE_SIZE = 4096, IOVA_MAX_ADDR = 4503599627370495, MMIO_POISON_32 = 4294967295, MMIO_POISON_64 = 18446744073709551615, VIOMMU_MAX_MAPPINGS = 64, LATCH_L0_L1_BOUND = 1, LATCH_L1_L2_BOUND = 2, LATCH_L2_QUIESCED = 4, LATCH_L2_IOTLB_INV = 8, LATCH_L1_QUIESCED = 16, LATCH_L1_IOTLB_INV = 32, LATCH_RESTORED = 64, LATCH_FAULTED = 9223372036854775808, LATCH_REVOKE_ALL_MASK = 60 }
+binding = "model-bound"

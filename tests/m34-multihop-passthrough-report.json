@@ -1,0 +1,107 @@
+{
+  "schema": "m34-multihop-passthrough-report/v1",
+  "ticket": "DAB-1633",
+  "crate": "elysian-multihop-vfio",
+  "license": "MIT OR Apache-2.0",
+  "dual_hop_denylist": {
+    "blocked_pci_ids": [
+      "144d:a80a",
+      "144d:a80c"
+    ],
+    "blocked_pools": [
+      "rpool"
+    ],
+    "blocked_mounts": [
+      "/boot"
+    ],
+    "hops_enforced": [
+      "L0ToL1",
+      "L1ToL2"
+    ],
+    "denied_even_with_opt_in": true,
+    "opt_in_allowlist_pci_ids": [
+      "10de:2684",
+      "10de:22ba",
+      "1002:13c0",
+      "0bda:9210"
+    ],
+    "usb_requires_explicit_opt_in": true
+  },
+  "nested_viommu_model": {
+    "iova_page_size": 4096,
+    "iova_max_addr": "0x000FFFFFFFFFFFFF",
+    "mmio_poison_32": "0xFFFFFFFF",
+    "mmio_poison_64": "0xFFFFFFFFFFFFFFFF",
+    "max_mappings": 64,
+    "revocation_order": [
+      "quiesce_l2_dma",
+      "invalidate_l2_iotlb",
+      "quiesce_l1_dma",
+      "invalidate_l1_iotlb",
+      "reclaim_mapping"
+    ],
+    "host_restore_requires_flr": true,
+    "fault_state_absorbing": true
+  },
+  "physical_multihop_passthrough": {
+    "rtx_4090_10de_2684_l0_l1_l2": {
+      "status": "hardware_blocked",
+      "note": "Live physical 2-hop RTX 4090 (10de:2684) + HDMI audio (10de:22ba) passthrough through nested AMD-Vi vIOMMU requires dedicated physical passthrough test window."
+    },
+    "amd_raphael_1002_13c0_l0_l1_l2": {
+      "status": "hardware_blocked",
+      "note": "Live physical 2-hop AMD Raphael iGPU (1002:13c0) passthrough requires dedicated physical passthrough test window."
+    },
+    "rtl9210_0bda_9210_l0_l1_l2": {
+      "status": "hardware_blocked",
+      "note": "Live physical 2-hop RTL9210 USB3-to-NVMe bridge (0bda:9210) passthrough requires explicit opt-in and non-protected backing validation."
+    },
+    "usb_controller_l0_l1_l2": {
+      "status": "hardware_blocked",
+      "note": "Live physical 2-hop USB controller passthrough through nested AMD-Vi vIOMMU requires dedicated physical passthrough test window."
+    }
+  },
+  "verification": {
+    "host_unit_tests": {
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "ignored": 0
+    },
+    "dual_arch_no_std": {
+      "status": "passed",
+      "targets": [
+        "x86_64-unknown-none",
+        "aarch64-unknown-none-softfloat"
+      ]
+    },
+    "verus": {
+      "status": "passed",
+      "toolchain": "0.2026.12.13.c2ee748",
+      "verified": 36,
+      "errors": 0,
+      "standalone_main": true,
+      "escapes": 0
+    },
+    "kani": {
+      "status": "passed",
+      "version": "0.68.0",
+      "cbmc": "6.11.0",
+      "harnesses": 5,
+      "failures": 0,
+      "assumes": 0
+    },
+    "loom": {
+      "status": "passed",
+      "dpor_passed": 12,
+      "loom_models": 2,
+      "non_test_cfg_loom_check": "passed"
+    },
+    "miri": {
+      "status": "passed",
+      "flags": "-Zmiri-tree-borrows -Zmiri-strict-provenance",
+      "passed": 11,
+      "leaks": 0
+    }
+  }
+}
