@@ -1,0 +1,23 @@
+# Drop-in proof manifest entry for Wave 87 Track 87A (DAB-1557, [M31.1]):
+# Pure-Rust ZLUDA-class PTX 7-9 frontend, normalization passes, CUDA 11-13
+# descriptors, and fail-closed cuGetExportTable registry invariants.
+
+[[entry]]
+proof = "formal/verus/w87a_zluda_frontend.rs"
+targets = [
+    "crates/elysian-cuda-vk-core/src/ptx.rs",
+    "crates/elysian-cuda-vk-core/src/ptx_norm.rs",
+    "crates/elysian-cuda-vk-core/src/cuda_types.rs",
+    "crates/elysian-cuda-vk/src/abi_export_table.rs",
+]
+symbols = [
+    "is_valid_ptr_align",
+    "extract_kernel_metadata",
+    "can_drop_sink_inst",
+    "lower_red_inst_to_atom",
+    "is_valid_launch_config",
+    "ExportTableLookupStatus",
+    "parse_uuid_hex",
+]
+constants = { MAX_PTR_ALIGN = 4096, MIN_SM_ARCH = 50, MAX_SM_ARCH = 120, MAX_SHARED_BYTES = 65536, CUDA_MAX_THREADS_PER_BLOCK = 1024, CUDA_MAX_CLUSTER_SIZE = 16, MAX_NORM_PASSES = 8 }
+binding = "model-bound"

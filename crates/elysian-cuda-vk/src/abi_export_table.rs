@@ -182,7 +182,7 @@ static CUDART_INTERFACE_TABLE: CudartInterfaceTable = CudartInterfaceTable {
 };
 
 /// Metadata descriptor for one registered export table entry.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ExportTableEntry {
     /// 16-byte GUID identifying the requested internal table.
     pub uuid: [u8; 16],
@@ -190,6 +190,25 @@ pub struct ExportTableEntry {
     pub name: &'static str,
     /// Table byte length header value.
     pub size_bytes: usize,
+}
+
+/// Result classification for a clean-room `cuGetExportTable` lookup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportTableLookupStatus {
+    /// Entry matched, unique, and has a non-zero header size.
+    Found,
+    /// UUID is not registered (fails closed with `CUDA_ERROR_NOT_SUPPORTED`).
+    NotFound,
+    /// Registry failed validation (duplicate UUID or zero-sized table).
+    InvalidRegistry,
+}
+
+impl ExportTableEntry {
+    /// Returns `true` iff this entry has a non-empty name and non-zero size.
+    #[must_use]
+    pub const fn is_valid(&self) -> bool {
+        !self.name.is_empty() && self.size_bytes >= core::mem::size_of::<usize>()
+    }
 }
 
 /// Pure-safe lookup registry over known clean-room export table UUIDs.
@@ -216,6 +235,34 @@ impl<'a> ExportTableRegistry<'a> {
     /// Looks up `uuid` and returns its matching entry, or `None` if unknown.
     pub fn lookup(&self, uuid: &[u8; 16]) -> Option<&'a ExportTableEntry> {
         self.entries.iter().find(|e| &e.uuid == uuid)
+    }
+
+    /// Returns `true` iff every entry is valid and all UUIDs are pairwise distinct.
+    #[must_use]
+    pub const fn validate_all(&self) -> bool {
+        let mut i = 0usize;
+        while i < self.entries.len() {
+            if !self.entries[i].is_valid() {
+                return false;
+            }
+            i += 1;
+        }
+        self.has_unique_uuids()
+    }
+
+    /// Fail-closed lookup returning `(status, Option<entry>)`.
+    #[must_use]
+    pub fn lookup_checked(
+        &self,
+        uuid: &[u8; 16],
+    ) -> (ExportTableLookupStatus, Option<&'a ExportTableEntry>) {
+        if !self.validate_all() {
+            return (ExportTableLookupStatus::InvalidRegistry, None);
+        }
+        match self.lookup(uuid) {
+            Some(entry) => (ExportTableLookupStatus::Found, Some(entry)),
+            None => (ExportTableLookupStatus::NotFound, None),
+        }
     }
 
     /// Returns `true` iff all registered UUIDs are pairwise distinct.
@@ -261,6 +308,47 @@ pub fn format_uuid_hex(bytes: &[u8; 16]) -> String {
     out
 }
 
+/// Parses a 32-character hexadecimal UUID string into raw 16-byte form.
+/// Rejects wrong lengths and any non-hex ASCII character fail-closed.
+#[must_use]
+pub const fn parse_uuid_hex(hex: &str) -> Option<[u8; 16]> {
+    let bytes = hex.as_bytes();
+    if bytes.len() != 32 {
+        return None;
+    }
+    let mut out = [0u8; 16];
+    let mut i = 0usize;
+    while i < 16 {
+        let Some(hi) = hex_nibble(bytes[i * 2]) else {
+            return None;
+        };
+        let Some(lo) = hex_nibble(bytes[i * 2 + 1]) else {
+            return None;
+        };
+        out[i] = (hi << 4) | lo;
+        i += 1;
+    }
+    Some(out)
+}
+
+#[inline]
+const fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn is_supported_export_table(uuid: &[u8; 16]) -> bool {
+    let registry = ExportTableRegistry::new(KNOWN_EXPORT_TABLES);
+    matches!(
+        registry.lookup_checked(uuid),
+        (ExportTableLookupStatus::Found, Some(_))
+    ) && *uuid == UUID_CUDART_INTERFACE
+}
+
 /// Queries an internal CUDA Driver export table by 128-bit UUID.
 ///
 /// Unknown UUIDs fail closed with `CUDA_ERROR_NOT_SUPPORTED` and emit a
@@ -278,8 +366,7 @@ pub unsafe extern "C" fn cuGetExportTable(
     }
     // SAFETY: Non-null caller-supplied `CUuuid` pointer.
     let uuid = unsafe { (*p_export_table_id).bytes };
-    let registry = ExportTableRegistry::new(KNOWN_EXPORT_TABLES);
-    if registry.lookup(&uuid).is_some() && uuid == UUID_CUDART_INTERFACE {
+    if is_supported_export_table(&uuid) {
         let table_ptr: *const c_void =
             (&CUDART_INTERFACE_TABLE as *const CudartInterfaceTable).cast();
         // SAFETY: Non-null caller-supplied output pointer.
@@ -856,6 +943,37 @@ mod tests {
         assert_ne!(p1, 0);
         assert_ne!(p2, 0);
         assert_ne!(p1, 0x100);
+    }
+
+    #[test]
+    fn export_table_validation_and_uuid_hex_roundtrip() {
+        let hex = format_uuid_hex(&UUID_CUDART_INTERFACE);
+        assert_eq!(parse_uuid_hex(&hex), Some(UUID_CUDART_INTERFACE));
+        assert!(parse_uuid_hex("too-short").is_none());
+        assert!(parse_uuid_hex("zz000000000000000000000000000000").is_none());
+
+        let reg = ExportTableRegistry::new(KNOWN_EXPORT_TABLES);
+        assert!(reg.validate_all());
+        assert_eq!(
+            reg.lookup_checked(&UUID_CUDART_INTERFACE).0,
+            ExportTableLookupStatus::Found
+        );
+        assert_eq!(
+            reg.lookup_checked(&[0u8; 16]),
+            (ExportTableLookupStatus::NotFound, None)
+        );
+
+        let invalid = [ExportTableEntry {
+            uuid: UUID_CUDART_INTERFACE,
+            name: "bad",
+            size_bytes: 0,
+        }];
+        let bad_reg = ExportTableRegistry::new(&invalid);
+        assert!(!bad_reg.validate_all());
+        assert_eq!(
+            bad_reg.lookup_checked(&UUID_CUDART_INTERFACE),
+            (ExportTableLookupStatus::InvalidRegistry, None)
+        );
     }
 }
 

@@ -1,5 +1,278 @@
 //! Bounded pure-safe PTX parser, IR, and NVIDIA `.nv_fatbin` PTX extractor.
 
+/// Maximum accepted explicit `.ptr .align N` parameter alignment (4096).
+pub const MAX_PTR_ALIGN: u32 = 4096;
+
+/// Kernel ISA feature bitmask flags extracted by [`extract_kernel_metadata`].
+pub const FEAT_RED: u32 = 1 << 0;
+/// Kernel uses atomic memory instructions (`atom`).
+pub const FEAT_ATOM: u32 = 1 << 1;
+/// Kernel uses `.f16` / `.f16x2` types or instructions.
+pub const FEAT_FP16: u32 = 1 << 2;
+/// Kernel uses `.bf16` / `.bf16x2` types or instructions.
+pub const FEAT_BF16: u32 = 1 << 3;
+/// Kernel uses FP8 (`e4m3` / `e5m2`) modifiers.
+pub const FEAT_FP8: u32 = 1 << 4;
+/// Kernel uses matrix multiply-accumulate (`mma` / `wmma` / `wgmma`).
+pub const FEAT_MMA: u32 = 1 << 5;
+/// Kernel uses warp shuffle (`shfl.sync`).
+pub const FEAT_SHFL_SYNC: u32 = 1 << 6;
+/// Kernel uses warp vote (`vote.sync`).
+pub const FEAT_VOTE_SYNC: u32 = 1 << 7;
+/// Kernel uses surface instructions (`suld` / `sust` / `sured` / `suq`).
+pub const FEAT_SURFACE: u32 = 1 << 8;
+/// Kernel uses discard sink operands (`_`).
+pub const FEAT_SINK: u32 = 1 << 9;
+/// Kernel uses predicated instructions (`@%p` / `@!%p`).
+pub const FEAT_PREDICATED: u32 = 1 << 10;
+/// Kernel uses barrier instructions (`bar` / `barrier`).
+pub const FEAT_BARRIER: u32 = 1 << 11;
+
+/// Returns `true` iff `align` is a valid PTX `.align` power-of-two in `1..=MAX_PTR_ALIGN`.
+#[must_use]
+pub const fn is_valid_ptr_align(align: u32) -> bool {
+    align >= 1 && align <= MAX_PTR_ALIGN && align.is_power_of_two()
+}
+
+/// Returns `true` iff `tok` is an FP8 type modifier (`e4m3`, `e5m2`, or packed variants).
+#[must_use]
+pub fn is_fp8_modifier(tok: &str) -> bool {
+    let t = tok.strip_prefix('.').unwrap_or(tok);
+    matches!(
+        t,
+        "e4m3" | "e5m2" | "e4m3x2" | "e5m2x2" | "e4m3x4" | "e5m2x4" | "fp8"
+    )
+}
+
+/// High-level PTX 7-9 instruction classification used by normalization and metadata.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PtxIsaClass {
+    /// Atomic reduction without destination (`red`).
+    Red,
+    /// Atomic memory op with return value (`atom`).
+    Atomic,
+    /// Conversion (`cvt`).
+    Cvt,
+    /// Tensor-core / matrix multiply-accumulate (`mma`, `wmma`, `wgmma`).
+    Mma,
+    /// Warp shuffle (`shfl.sync`).
+    ShflSync,
+    /// Warp vote (`vote.sync`).
+    VoteSync,
+    /// Surface load/store/reduce/query (`suld`, `sust`, `sured`, `suq`).
+    Surface,
+    /// Predicate computation/select (`setp`, `selp`, `slct`).
+    PredOp,
+    /// Control flow (`bra`, `call`, `ret`, `exit`).
+    Branch,
+    /// Memory ops (`ld`, `st`, `cp`, `prefetch`).
+    Mem,
+    /// Synchronization barrier (`bar`, `barrier`, `membar`, `fence`).
+    Barrier,
+    /// General arithmetic / bitwise / move / other.
+    Other,
+}
+
+/// Classifies a parsed PTX instruction opcode and its dot-modifiers.
+#[must_use]
+pub fn classify_ptx_inst(opcode: &str, modifiers: &[String]) -> PtxIsaClass {
+    match opcode {
+        "red" => PtxIsaClass::Red,
+        "atom" => PtxIsaClass::Atomic,
+        "cvt" => PtxIsaClass::Cvt,
+        "mma" | "wmma" | "wgmma" => PtxIsaClass::Mma,
+        "shfl" if modifiers.iter().any(|m| m == "sync") => PtxIsaClass::ShflSync,
+        "vote" if modifiers.iter().any(|m| m == "sync") => PtxIsaClass::VoteSync,
+        "suld" | "sust" | "sured" | "suq" => PtxIsaClass::Surface,
+        "setp" | "selp" | "slct" => PtxIsaClass::PredOp,
+        "bra" | "call" | "ret" | "exit" => PtxIsaClass::Branch,
+        "ld" | "st" | "cp" | "prefetch" => PtxIsaClass::Mem,
+        "bar" | "barrier" | "membar" | "fence" => PtxIsaClass::Barrier,
+        _ => PtxIsaClass::Other,
+    }
+}
+
+/// Extracted metadata summary for a single `.entry` kernel (pure-safe).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KernelMetadata {
+    /// Entry symbol name.
+    pub name: String,
+    /// Number of declared kernel parameters.
+    pub param_count: usize,
+    /// Total packed parameter bytes.
+    pub param_bytes: u32,
+    /// Count of parameters explicitly marked `.ptr`.
+    pub explicit_ptr_count: usize,
+    /// Total static shared memory bytes.
+    pub static_shared_bytes: u32,
+    /// Whether any `extern .shared` declaration is present.
+    pub has_extern_shared: bool,
+    /// Optional `.reqntid` launch hint.
+    pub reqntid: Option<[u32; 3]>,
+    /// Total declared virtual register count.
+    pub reg_count: usize,
+    /// Total instruction count (excluding labels).
+    pub inst_count: usize,
+    /// Bitmask of `FEAT_*` flags observed in declarations and body.
+    pub features: u32,
+}
+
+/// Extracts [`KernelMetadata`] from a parsed [`PtxEntry`].
+#[must_use]
+pub fn extract_kernel_metadata(entry: &PtxEntry) -> KernelMetadata {
+    let mut param_bytes = 0u32;
+    let mut explicit_ptr_count = 0usize;
+    for p in &entry.params {
+        let end = p.byte_offset.saturating_add(p.byte_size);
+        if end > param_bytes {
+            param_bytes = end;
+        }
+        if p.is_explicit_ptr {
+            explicit_ptr_count += 1;
+        }
+    }
+    let has_extern_shared = entry.shared.iter().any(|s| s.is_extern);
+    let mut features = 0u32;
+    for reg in &entry.regs {
+        if reg.ty == PtxType::F16 {
+            features |= FEAT_FP16;
+        } else if reg.ty == PtxType::BF16 {
+            features |= FEAT_BF16;
+        }
+    }
+    let mut inst_count = 0usize;
+    for item in &entry.body {
+        if let PtxItem::Inst {
+            pred,
+            opcode,
+            modifiers,
+            operands,
+        } = item
+        {
+            inst_count += 1;
+            if pred.is_some() {
+                features |= FEAT_PREDICATED;
+            }
+            if operands.iter().any(|o| matches!(o, Operand::Sink)) {
+                features |= FEAT_SINK;
+            }
+            for m in modifiers {
+                if matches!(m.as_str(), "f16" | "f16x2") {
+                    features |= FEAT_FP16;
+                } else if matches!(m.as_str(), "bf16" | "bf16x2") {
+                    features |= FEAT_BF16;
+                } else if is_fp8_modifier(m) {
+                    features |= FEAT_FP8;
+                }
+            }
+            features |= match classify_ptx_inst(opcode, modifiers) {
+                PtxIsaClass::Red => FEAT_RED,
+                PtxIsaClass::Atomic => FEAT_ATOM,
+                PtxIsaClass::Mma => FEAT_MMA,
+                PtxIsaClass::ShflSync => FEAT_SHFL_SYNC,
+                PtxIsaClass::VoteSync => FEAT_VOTE_SYNC,
+                PtxIsaClass::Surface => FEAT_SURFACE,
+                PtxIsaClass::Barrier => FEAT_BARRIER,
+                PtxIsaClass::Cvt
+                | PtxIsaClass::PredOp
+                | PtxIsaClass::Branch
+                | PtxIsaClass::Mem
+                | PtxIsaClass::Other => 0,
+            };
+        }
+    }
+    KernelMetadata {
+        name: entry.name.clone(),
+        param_count: entry.params.len(),
+        param_bytes,
+        explicit_ptr_count,
+        static_shared_bytes: entry.static_shared_bytes,
+        has_extern_shared,
+        reqntid: entry.reqntid,
+        reg_count: entry.regs.len(),
+        inst_count,
+        features,
+    }
+}
+
+/// Exact OCP FP8 E4M3FN (`0x7F`/`0xFF` = NaN, bias `7`, no infinity) to IEEE-754
+/// `f32` raw bits widening.
+#[must_use]
+pub const fn fp8_e4m3_to_f32_bits(bits: u8) -> u32 {
+    let sign = ((bits & 0x80) as u32) << 24;
+    let exp = (bits >> 3) & 0x0F;
+    let frac = bits & 0x07;
+    if exp == 0x0F && frac == 0x07 {
+        return sign | 0x7FC0_0000;
+    }
+    if exp == 0 {
+        if frac == 0 {
+            return sign;
+        }
+        // Normalize subnormal value with bias 7.
+        let mut f = frac as u32;
+        let mut e = 121u32; // 127 - 6
+        while (f & 0x08) == 0 {
+            f <<= 1;
+            e -= 1;
+        }
+        return sign | (e << 23) | ((f & 0x07) << 20);
+    }
+    let f32_exp = (exp as u32) + (127 - 7);
+    sign | (f32_exp << 23) | ((frac as u32) << 20)
+}
+
+/// Exact OCP FP8 E5M2 (bias `15`, IEEE-style Inf/NaN) to IEEE-754 `f32` raw bits widening.
+#[must_use]
+pub const fn fp8_e5m2_to_f32_bits(bits: u8) -> u32 {
+    let sign = ((bits & 0x80) as u32) << 24;
+    let exp = (bits >> 2) & 0x1F;
+    let frac = bits & 0x03;
+    if exp == 0x1F {
+        return if frac == 0 {
+            sign | 0x7F80_0000
+        } else {
+            sign | 0x7FC0_0000
+        };
+    }
+    if exp == 0 {
+        if frac == 0 {
+            return sign;
+        }
+        let mut f = frac as u32;
+        let mut e = 113u32; // 127 - 14
+        while (f & 0x04) == 0 {
+            f <<= 1;
+            e -= 1;
+        }
+        return sign | (e << 23) | ((f & 0x03) << 21);
+    }
+    let f32_exp = (exp as u32) + (127 - 15);
+    sign | (f32_exp << 23) | ((frac as u32) << 21)
+}
+
+/// Recognizes extended PTX 7-9 special registers (for normalization & metadata
+/// without altering the core [`SpecialReg`] enum).
+#[must_use]
+pub fn is_extended_special_reg(tok: &str) -> bool {
+    matches!(
+        tok,
+        "%laneid"
+            | "%lanemask_eq"
+            | "%lanemask_lt"
+            | "%lanemask_le"
+            | "%lanemask_gt"
+            | "%lanemask_ge"
+            | "%warpid"
+            | "%nwarpid"
+            | "%smid"
+            | "%nsmid"
+            | "%clock"
+            | "%clock64"
+            | "%globaltimer"
+    ) || tok.starts_with("%envreg")
+}
+
 /// Maximum accepted PTX source size (16 MiB).
 pub const MAX_PTX_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum kernel entries parsed from one PTX module.
@@ -182,7 +455,7 @@ pub fn is_supported_sm_target(target: &str) -> bool {
 }
 
 /// Validates that a parsed [`PtxModule`] declares a supported PTX ISA version
-/// (`6.x`–`9.x`) and target architecture (`sm_50`–`sm_120` / `compute_50`–`compute_120`,
+/// (`6.x`-`9.x`) and target architecture (`sm_50`-`sm_120` / `compute_50`-`compute_120`,
 /// with optional `a` or `f` suffix).
 pub fn validate_ptx_compatibility(module: &PtxModule) -> Result<(), PtxError> {
     if !is_supported_ptx_version(module.version.0, module.version.1) {
@@ -1026,12 +1299,26 @@ fn parse_params(raw: &str) -> Result<Vec<PtxParam>, PtxError> {
         while i < tokens.len() {
             let t = tokens[i];
             if t == ".align" {
-                if i + 1 < tokens.len() {
-                    explicit_align = tokens[i + 1].parse::<u32>().ok();
-                    i += 2;
-                    continue;
+                if i + 1 >= tokens.len() {
+                    return Err(PtxError::SyntaxError(format!(
+                        "missing value after .align: {trimmed}"
+                    )));
                 }
+                let parsed_align = tokens[i + 1]
+                    .parse::<u32>()
+                    .map_err(|_| PtxError::SyntaxError(format!("bad .align value: {trimmed}")))?;
+                if !is_valid_ptr_align(parsed_align) {
+                    return Err(PtxError::SyntaxError(format!(
+                        "invalid .align {parsed_align} (must be power of two in 1..={MAX_PTR_ALIGN})"
+                    )));
+                }
+                explicit_align = Some(parsed_align);
+                i += 2;
+                continue;
             } else if t == ".ptr" {
+                is_explicit_ptr = true;
+            } else if matches!(t, ".global" | ".shared" | ".local" | ".const" | ".generic") {
+                // PTX 7-9 explicit state-space qualifier on `.param .ptr`.
                 is_explicit_ptr = true;
             } else if t.starts_with('.') {
                 if let Some(parsed) = PtxType::parse(t) {
@@ -1576,6 +1863,36 @@ mod tests {
         assert_eq!(e.params[2].byte_offset, 16);
         assert_eq!(e.params[3].byte_offset, 24);
         assert_eq!(e.params[3].byte_size, 4);
+    }
+
+    #[test]
+    fn fp8_widening_and_ptr_align_validation() {
+        assert_eq!(fp8_e4m3_to_f32_bits(0x00), 0x0000_0000);
+        assert_eq!(fp8_e4m3_to_f32_bits(0x80), 0x8000_0000);
+        // 1.0 in E4M3FN: exp = 7 (0b0111), frac = 0 -> 0x38
+        assert_eq!(f32::from_bits(fp8_e4m3_to_f32_bits(0x38)), 1.0);
+        // NaN in E4M3FN: 0x7F
+        assert!(f32::from_bits(fp8_e4m3_to_f32_bits(0x7F)).is_nan());
+
+        assert_eq!(fp8_e5m2_to_f32_bits(0x00), 0x0000_0000);
+        // 1.0 in E5M2: exp = 15 (0b01111), frac = 0 -> 0x3C
+        assert_eq!(f32::from_bits(fp8_e5m2_to_f32_bits(0x3C)), 1.0);
+        // +Inf in E5M2: 0x7C
+        assert!(f32::from_bits(fp8_e5m2_to_f32_bits(0x7C)).is_infinite());
+        // NaN in E5M2: 0x7D
+        assert!(f32::from_bits(fp8_e5m2_to_f32_bits(0x7D)).is_nan());
+
+        assert!(is_valid_ptr_align(16));
+        assert!(!is_valid_ptr_align(0));
+        assert!(!is_valid_ptr_align(12));
+        assert!(!is_valid_ptr_align(8192));
+        assert!(is_extended_special_reg("%laneid"));
+        assert!(is_extended_special_reg("%globaltimer"));
+        assert!(!is_extended_special_reg("%not_a_special"));
+
+        let bad_align_ptx =
+            ".version 8.0\n.target sm_89\n.entry k(.param .u64 .ptr .align 12 p) { ret; }";
+        assert!(parse_ptx(bad_align_ptx).is_err());
     }
 
     #[test]

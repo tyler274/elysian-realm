@@ -605,6 +605,26 @@ pub fn ctx_ptr_to_id(ctx: CUcontext) -> u64 {
     ctx as usize as u64
 }
 
+pub use elysian_cuda_vk_core::cuda_types::{
+    CudaLaunchConfig, CudaMajorVersion, CudaVersionInfo, is_valid_launch_config,
+};
+
+// Compile-time offset guard verifying CudaDeviceProp matches pinned CUDA 11-13 prefix.
+const _: () = assert!(core::mem::offset_of!(CudaDeviceProp, uuid) == CUDA_DEVICE_PROP_OFF_UUID);
+const _: () = assert!(
+    core::mem::offset_of!(CudaDeviceProp, total_global_mem)
+        == CUDA_DEVICE_PROP_OFF_TOTAL_GLOBAL_MEM
+);
+const _: () =
+    assert!(core::mem::offset_of!(CudaDeviceProp, warp_size) == CUDA_DEVICE_PROP_OFF_WARP_SIZE);
+const _: () = assert!(
+    core::mem::offset_of!(CudaDeviceProp, max_threads_per_block)
+        == CUDA_DEVICE_PROP_OFF_MAX_THREADS_PER_BLOCK
+);
+const _: () = assert!(
+    core::mem::offset_of!(CudaDeviceProp, max_grid_size) == CUDA_DEVICE_PROP_OFF_MAX_GRID_SIZE
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

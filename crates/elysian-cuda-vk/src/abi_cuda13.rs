@@ -32,6 +32,15 @@ macro_rules! unsupported_cuda {
     };
 }
 
+/// Number of fail-closed CUDA 13.5 Driver/Runtime stubs exported by this module.
+pub const CUDA13_STUB_COUNT: usize = 24;
+
+/// Returns `true` iff `(major, minor)` belongs to the supported CUDA 13.x ABI series.
+#[must_use]
+pub const fn is_cuda13_supported_version(major: u32, minor: u32) -> bool {
+    major == 13 && minor <= 5
+}
+
 // New CUDA 13.5 Driver API entry points.
 unsupported_cu!(cuCheckpointOperationComplete(pid: c_int));
 unsupported_cu!(cuDeviceGetCliqueCount(count: *mut c_int, dev: c_int));
