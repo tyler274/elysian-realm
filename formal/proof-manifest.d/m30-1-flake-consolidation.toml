@@ -1,0 +1,25 @@
+# Drop-in proof manifest entry for Wave 82 Track 82A (DAB-1487):
+# Consolidated NixOS module export completeness, zero-leak closure policy,
+# opt-in defaults, and drop-only spool mode alignment with elysian-agent-sandbox.
+
+[[entry]]
+proof = "formal/verus/flake_module_exports.rs"
+targets = [
+    "crates/elysian-agent-sandbox/src/config.rs",
+    "nix/modules/elysian-agent-sandbox.nix",
+    "nix/modules/elyos-github-runners.nix",
+    "nix/modules/elysian-scheduler.nix",
+    "nix/modules/rustc-elymalloc.nix",
+    "nix/modules/agents-pool.nix",
+    "nix/modules/world-rebuild.nix",
+    "nix/modules/cyrene-live-iso-ai.nix",
+    "nix/modules/live-usb.nix",
+    "nix/overlays/rustc-elymalloc.nix",
+    "flake.nix",
+]
+symbols = [
+    "ContainmentTier",
+    "is_valid_drop_only_spool_mode",
+]
+constants = { DROP_ONLY_SPOOL_MODE = 987 }
+binding = "model-bound"
