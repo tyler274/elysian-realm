@@ -53,6 +53,7 @@ members = [
   "crates/elysian-nfs-rdma-harness",
   "crates/elysian-onnx-cuda-conformance",
   "crates/elysian-pnr-dfx",
+  "crates/elysian-pnr-sta-bench",
   "crates/elysian-pytorch-cuda-conformance",
   "crates/elysian-relibc",
   "crates/elysian-sass-lifter",
