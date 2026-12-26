@@ -1,0 +1,23 @@
+[[entry]]
+proof = "formal/verus/w91a_sass_opt_ml.rs"
+targets = [
+    "crates/elysian-sass-opt/src/lib.rs",
+    "crates/elysian-sass-opt/src/dead_scoreboard.rs",
+    "crates/elysian-sass-opt/src/imad_fold.rs",
+    "crates/elysian-sass-opt/src/pred_select.rs",
+    "crates/elysian-sass-opt/src/warp_reduce.rs",
+    "crates/elysian-sass-opt/src/latch.rs",
+    "crates/elysian-cuda-ml-libs/src/nccl.rs",
+]
+symbols = [
+    "strip_dead_barriers_mask",
+    "fold_imad_const",
+    "eval_pred_pair",
+    "pack_opt_latch",
+    "unpack_opt_latch",
+    "AtomicSassOptLatch",
+    "validate_nccl_bounds",
+    "optimize_program",
+]
+constants = { MAX_OPT_INSTRS = 16384, WARP_REDUCE_WIDTH = 32, WARP_REDUCE_STEP_COUNT = 5, OPT_FAULT_BIT = 9223372036854775808, OPT_COUNT_MASK = 4294967295, NCCL_MAX_RANKS = 64, NCCL_MAX_ELEMENTS = 1048576 }
+binding = "model-bound"

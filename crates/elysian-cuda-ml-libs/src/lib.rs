@@ -8,6 +8,7 @@ pub mod abi;
 pub mod blas;
 pub mod dnn;
 pub mod fft;
+pub mod nccl;
 pub mod nvrtc;
 pub mod rng;
 pub mod sparse_solver;
