@@ -61,7 +61,12 @@ fn kani_secure_boot_and_zfs_fail_closed() {
     };
     if check_zfs_rollback(zfs).is_ok() {
         assert!(zfs.ashift_12 && zfs.rollback_snapshot_present);
-        assert!(zfs.active_gen > 0 && zfs.target_gen > 0 && zfs.target_gen <= MAX_ZFS_GEN);
+        assert!(
+            zfs.active_gen > 0
+                && zfs.active_gen <= MAX_ZFS_GEN
+                && zfs.target_gen > 0
+                && zfs.target_gen <= MAX_ZFS_GEN
+        );
         assert_ne!(zfs.active_gen, zfs.target_gen);
     }
 }

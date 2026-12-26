@@ -91,7 +91,17 @@ fn denylist_secure_boot_bootnext_and_zfs_fail_closed() {
         Err(PreflightError::UnsafeBootNext)
     );
 
-    for bad_pool in ["rpool", "rpool_copy", "x/boot", "x/dev", "../bad", ""] {
+    for bad_pool in [
+        "rpool",
+        "RPOOL",
+        "RPool_copy",
+        "rpool_copy",
+        "x/boot",
+        "x/BOOT",
+        "x/dev",
+        "../bad",
+        "",
+    ] {
         assert!(!is_pool_allowed(bad_pool));
         assert_eq!(
             evaluate_preflight(
@@ -160,6 +170,20 @@ fn denylist_secure_boot_bootnext_and_zfs_fail_closed() {
             &latch
         ),
         Err(PreflightError::InvalidAshift)
+    );
+
+    let mut huge_active = good_zfs();
+    huge_active.active_gen = elysian_cutover_preflight::policy::MAX_ZFS_GEN + 1;
+    assert_eq!(
+        evaluate_preflight(
+            DeviceProfile::CyreneDesktop,
+            "elysia_l1_root",
+            good_sb(),
+            good_bootnext(),
+            huge_active,
+            &latch
+        ),
+        Err(PreflightError::UnsafeZfsRollback)
     );
 }
 
