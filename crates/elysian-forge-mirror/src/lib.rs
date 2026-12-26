@@ -12,6 +12,7 @@
 pub mod adapter;
 pub mod engine;
 pub mod redact;
+pub mod shadow;
 pub mod transport;
 
 #[cfg(kani)]

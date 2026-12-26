@@ -1,0 +1,16 @@
+# Drop-in proof manifest entry for DAB-1483 (Wave 81 Track 81C, [M29.3]).
+
+[[entry]]
+proof = "formal/verus/shadow_write_isolation.rs"
+targets = [
+    "crates/elysian-forge-mirror/src/shadow.rs",
+    "crates/elysian-forge-mirror/src/transport.rs",
+]
+symbols = [
+    "evaluate_shadow_write_gate",
+    "shadow_parity_bps",
+    "AtomicShadowGate",
+    "ShadowOnlyTransport",
+]
+constants = { SHADOW_ALLOW_READ = 0, SHADOW_DENY_OUTBOUND_WRITE = 1, SHADOW_DENY_UNKNOWN_SCOPE = 2, SHADOW_DENY_NON_HTTPS = 3, SHADOW_DENY_MUTATING_GRAPHQL = 4, SHADOW_DENY_AUTHORITATIVE_REF_WRITE = 5, METHOD_CODE_GET = 0, METHOD_CODE_POST = 1, METHOD_CODE_PUT = 2, METHOD_CODE_PATCH = 3, SHADOW_MODE_BIT = 1, SHADOW_KILL_SWITCH_BIT = 2, SHADOW_SCOPE_COUNT = 9 }
+binding = "model-bound"

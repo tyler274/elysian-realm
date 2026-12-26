@@ -152,3 +152,49 @@ fn kani_mirror_hop_overflow_flagged_noop() {
         assert_eq!(effect, EFFECT_NONE);
     }
 }
+
+#[kani::proof]
+fn kani_shadow_mode_never_allows_outbound_write() {
+    let scope_registered: bool = kani::any();
+    let is_https: bool = kani::any();
+    let method_code: u8 = kani::any();
+    let is_readonly_graphql: bool = kani::any();
+    let writes_authoritative_ref: bool = kani::any();
+
+    let code = crate::shadow::evaluate_shadow_write_gate(
+        true,
+        scope_registered,
+        is_https,
+        method_code,
+        is_readonly_graphql,
+        writes_authoritative_ref,
+    );
+
+    if code == crate::shadow::SHADOW_ALLOW_READ {
+        assert!(scope_registered);
+        assert!(is_https);
+        assert!(!writes_authoritative_ref);
+        assert!(
+            method_code == crate::shadow::METHOD_CODE_GET
+                || (method_code == crate::shadow::METHOD_CODE_POST && is_readonly_graphql)
+        );
+    }
+    if method_code == crate::shadow::METHOD_CODE_PUT
+        || method_code == crate::shadow::METHOD_CODE_PATCH
+        || (method_code == crate::shadow::METHOD_CODE_POST && !is_readonly_graphql)
+        || writes_authoritative_ref
+    {
+        assert_ne!(code, crate::shadow::SHADOW_ALLOW_READ);
+    }
+}
+
+#[kani::proof]
+fn kani_shadow_parity_bps_bounded() {
+    let matched: u64 = kani::any();
+    let total: u64 = kani::any();
+    let bps = crate::shadow::shadow_parity_bps(matched, total);
+    assert!(bps <= 10_000);
+    if total == 0 {
+        assert_eq!(bps, 0);
+    }
+}
