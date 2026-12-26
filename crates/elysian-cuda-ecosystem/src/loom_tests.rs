@@ -117,3 +117,25 @@ fn loom_fixpoint_latch_strictly_monotonic() {
         );
     });
 }
+
+#[test]
+fn loom_gpu_health_gate_fault_absorbing() {
+    use crate::abi_dispatch::{AtomicGpuHealthGate, GPU_HEALTH_FAULT_BIT, GpuFaultKind};
+
+    loom::model(|| {
+        let gate = Arc::new(AtomicGpuHealthGate::new_ready());
+
+        let g1 = Arc::clone(&gate);
+        let faulter = thread::spawn(move || {
+            g1.latch_fault();
+        });
+
+        let g2 = Arc::clone(&gate);
+        let launcher = thread::spawn(move || g2.try_admit_launch());
+
+        faulter.join().unwrap();
+        let _ = launcher.join().unwrap();
+        assert_ne!(gate.raw_state() & GPU_HEALTH_FAULT_BIT, 0);
+        assert_eq!(gate.try_admit_launch(), Err(GpuFaultKind::DeviceLost));
+    });
+}
