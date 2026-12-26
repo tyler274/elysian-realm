@@ -47,7 +47,10 @@ members = [
     "crates/elysian-stage4-bench",
     "crates/elysian-zpool-compat",
 ]
-exclude = ["crates/elysian-release-guard"]
+exclude = [
+    "crates/elysian-release-guard",
+    "crates/elysian-upstream-watch",
+]
 
 [package]
 name = "elysian-realm"

@@ -1,0 +1,46 @@
+# Declarative clean-room public advisory sources (metadata only; zero GPL/CDDL source).
+schema = "elysian.upstream-sources.v1"
+license_policy = "metadata-only"
+max_copied_source_lines = 0
+
+[[source]]
+family = "linux"
+upstream_license = "GPL-2.0-only"
+feed_kind = "cve_json_metadata"
+url = "https://git.kernel.org/pub/scm/linux/security/vulns.git"
+ingestion = "metadata-only"
+
+[[source]]
+family = "bcachefs"
+upstream_license = "GPL-2.0-only"
+feed_kind = "release_notes_and_issue_metadata"
+url = "https://github.com/koverstreet/bcachefs-tools/releases"
+ingestion = "metadata-only"
+
+[[source]]
+family = "openzfs"
+upstream_license = "CDDL-1.0"
+feed_kind = "advisory_and_issue_metadata"
+url = "https://github.com/openzfs/zfs/security/advisories"
+ingestion = "metadata-only"
+
+[[source]]
+family = "freebsd"
+upstream_license = "BSD-2-Clause"
+feed_kind = "security_advisory_index"
+url = "https://www.freebsd.org/security/advisories/"
+ingestion = "metadata-only"
+
+[[source]]
+family = "openbsd"
+upstream_license = "ISC"
+feed_kind = "errata_index"
+url = "https://www.openbsd.org/errata.html"
+ingestion = "metadata-only"
+
+[[source]]
+family = "ecosystem"
+upstream_license = "MIT OR Apache-2.0"
+feed_kind = "rustsec_and_ghsa_metadata"
+url = "https://rustsec.org/advisories/"
+ingestion = "metadata-only"
