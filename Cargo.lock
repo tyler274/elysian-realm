@@ -1081,6 +1081,16 @@ name = "elysian-libc-oracle"
 version = "0.1.0"
 
 [[package]]
+name = "elysian-libpipewire-abi"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-pipewire-graph",
+ "elysian-pipewire-proto",
+ "elysian-rt-audio",
+ "loom",
+]
+
+[[package]]
 name = "elysian-llm-router"
 version = "0.1.0"
 dependencies = [
