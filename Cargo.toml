@@ -38,6 +38,7 @@ members = [
   "crates/elysian-forge-git",
   "crates/elysian-forge-mirror",
   "crates/elysian-forge-schema",
+  "crates/elysian-fpga-eda-audit",
   "crates/elysian-gds-llm-oracle",
   "crates/elysian-hotswap-audit",
   "crates/elysian-hotswap-bench",
