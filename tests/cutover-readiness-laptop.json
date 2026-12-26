@@ -1,0 +1,34 @@
+{
+  "schema": "elysian-cutover-readiness/v1",
+  "device_id": "laptop-x86_64",
+  "arch": "x86_64",
+  "firmware": "uefi_acpi",
+  "hypervisor_backend": "intel_vmx",
+  "summary": {
+    "passed_real_hw_passthrough_count": 0,
+    "passed_emulated_stub_count": 8,
+    "remaining_bare_metal_only_count": 4
+  },
+  "denylisted_host_storage_ids": [
+    "144d:a80a",
+    "144d:a80c"
+  ],
+  "opt_in_passthrough_ids": [],
+  "passed_real_hw_passthrough": [],
+  "passed_emulated_stub": [
+    "host_storage_denylist",
+    "opt_in_allowlist",
+    "iommu_group_isolation",
+    "gpu_vfio_restore_trap_na_stub",
+    "nested_virt_caps_intel_vmx",
+    "nested_mmio_poison_guard",
+    "nested_dma_isolation",
+    "platform_dma_bounds_46b"
+  ],
+  "remaining_bare_metal_only": [
+    "laptop_tb4_usb4_hotplug_real_hw",
+    "laptop_internal_nvme_host_isolation_audit",
+    "laptop_s0ix_suspend_resume_real_hw",
+    "laptop_secureboot_tpm2_cutover_boot"
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "schema": "elysian-cutover-readiness/v1",
+  "device_id": "cyrene-x86_64",
+  "arch": "x86_64",
+  "firmware": "uefi_acpi",
+  "hypervisor_backend": "amd_svm",
+  "summary": {
+    "passed_real_hw_passthrough_count": 0,
+    "passed_emulated_stub_count": 8,
+    "remaining_bare_metal_only_count": 6
+  },
+  "denylisted_host_storage_ids": [
+    "144d:a80a",
+    "144d:a80c"
+  ],
+  "opt_in_passthrough_ids": [
+    "0bda:9210",
+    "1235:821a",
+    "2972:0047",
+    "328f:00e2",
+    "0764:0601",
+    "0e8d:0717",
+    "093a:2533",
+    "3434:0b60",
+    "10de:2684",
+    "10de:22ba"
+  ],
+  "passed_real_hw_passthrough": [],
+  "passed_emulated_stub": [
+    "host_storage_denylist",
+    "opt_in_allowlist",
+    "iommu_group_isolation",
+    "gpu_vfio_restore_trap",
+    "nested_virt_caps_amd_svm",
+    "nested_mmio_poison_guard",
+    "nested_dma_isolation",
+    "platform_dma_bounds_48b"
+  ],
+  "remaining_bare_metal_only": [
+    "cyrene_usb_rtl9210_real_hw_passthrough",
+    "cyrene_usb_audio_scarlett_4i4_and_dac_real_hw_passthrough",
+    "cyrene_webcam_c960_and_ups_hid_real_hw_passthrough",
+    "cyrene_wifi_bt_0e8d_0717_real_hw_passthrough",
+    "cyrene_rtx4090_vfio_bind_and_host_restore_trap",
+    "cyrene_philia093_secureboot_tpm2_cutover_boot"
+  ]
+}

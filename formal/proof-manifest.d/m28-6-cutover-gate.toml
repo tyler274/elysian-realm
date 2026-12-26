@@ -1,0 +1,46 @@
+[[entry]]
+proof = "formal/verus/cutover_denylist_and_gate.rs"
+targets = [
+  "crates/elysian-cutover-gate/src/policy.rs",
+  "crates/elysian-cutover-gate/src/baseline.rs",
+  "crates/elysian-cutover-gate/src/latch.rs",
+]
+symbols = [
+  "evaluate_host_storage_denylist",
+  "evaluate_passthrough_candidate",
+  "is_allowlisted_optin_id",
+  "is_denied_host_storage_id",
+  "check_baseline_non_regression",
+  "AtomicCutoverLatch",
+  "pack_restore_word",
+]
+binding = "model-bound"
+
+[entry.constants]
+DENY_SAMSUNG_980_PRO_VENDOR = 0x144d
+DENY_SAMSUNG_980_PRO_DEVICE = 0xa80a
+DENY_SAMSUNG_990_PRO_VENDOR = 0x144d
+DENY_SAMSUNG_990_PRO_DEVICE = 0xa80c
+OPTIN_RTL9210_VENDOR = 0x0bda
+OPTIN_RTL9210_DEVICE = 0x9210
+OPTIN_SCARLETT_VENDOR = 0x1235
+OPTIN_SCARLETT_DEVICE = 0x821a
+OPTIN_USB_AUDIO_ALT_VENDOR = 0x2972
+OPTIN_USB_AUDIO_ALT_DEVICE = 0x0047
+OPTIN_WEBCAM_VENDOR = 0x328f
+OPTIN_WEBCAM_DEVICE = 0x00e2
+OPTIN_UPS_VENDOR = 0x0764
+OPTIN_UPS_DEVICE = 0x0601
+OPTIN_WIFI_BT_VENDOR = 0x0e8d
+OPTIN_WIFI_BT_DEVICE = 0x0717
+OPTIN_HID_MOUSE_VENDOR = 0x093a
+OPTIN_HID_MOUSE_DEVICE = 0x2533
+OPTIN_HID_KBD_VENDOR = 0x3434
+OPTIN_HID_KBD_DEVICE = 0x0b60
+OPTIN_RTX4090_VENDOR = 0x10de
+OPTIN_RTX4090_DEVICE = 0x2684
+OPTIN_RTX4090_AUDIO_VENDOR = 0x10de
+OPTIN_RTX4090_AUDIO_DEVICE = 0x22ba
+STATE_MASK = 0x7
+EPOCH_SHIFT = 3
+MAX_EPOCH = 0x1FFF_FFFF_FFFF_FFFF

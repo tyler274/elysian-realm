@@ -27,6 +27,7 @@ members = [
   "crates/elysian-cuda-p2p-oracle",
   "crates/elysian-cuda-vk",
   "crates/elysian-cuda-vk-core",
+  "crates/elysian-cutover-gate",
   "crates/elysian-dogfood-harness",
   "crates/elysian-e2e-deploy-oracle",
   "crates/elysian-fault-lab",
