@@ -18,6 +18,11 @@ use crate::ptx::{Operand, PtxEntry, PtxItem, PtxModule, PtxType, SpecialReg};
 pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 /// SPIR-V 1.5 version word (`0x00010500`).
 pub const SPIRV_VERSION_1_5: u32 = 0x0001_0500;
+/// SPIR-V 1.6 version word (`0x00010600`, Vulkan 1.3 default).
+pub const SPIRV_VERSION_1_6: u32 = 0x0001_0600;
+/// Maximum permitted nested structured control-flow depth (`OpSelectionMerge` /
+/// `OpLoopMerge`).
+pub const MAX_STRUCTURED_CFG_DEPTH: u32 = 64;
 /// Generator magic (`"ELYS"`).
 pub const SPIRV_GENERATOR_ELYSIA: u32 = 0x454C_5953;
 /// Default workgroup size when caller passes zero dimensions.
@@ -59,6 +64,8 @@ const OP_CONVERT_F_TO_U: u16 = 109;
 const OP_CONVERT_F_TO_S: u16 = 110;
 const OP_CONVERT_S_TO_F: u16 = 111;
 const OP_CONVERT_U_TO_F: u16 = 112;
+const OP_U_CONVERT: u16 = 113;
+const OP_CONVERT_U_TO_PTR: u16 = 120;
 const OP_BITCAST: u16 = 124;
 const OP_S_NEGATE: u16 = 126;
 const OP_F_NEGATE: u16 = 127;
@@ -124,18 +131,42 @@ const OP_KILL: u16 = 252;
 const OP_RETURN: u16 = 253;
 const OP_RETURN_VALUE: u16 = 254;
 const OP_UNREACHABLE: u16 = 255;
+const OP_GROUP_NON_UNIFORM_ALL: u16 = 334;
+const OP_GROUP_NON_UNIFORM_ANY: u16 = 335;
+const OP_GROUP_NON_UNIFORM_ALL_EQUAL: u16 = 336;
+const OP_GROUP_NON_UNIFORM_BALLOT: u16 = 339;
 const OP_GROUP_NON_UNIFORM_SHUFFLE: u16 = 345;
 const OP_GROUP_NON_UNIFORM_SHUFFLE_XOR: u16 = 346;
 const OP_GROUP_NON_UNIFORM_SHUFFLE_UP: u16 = 347;
 const OP_GROUP_NON_UNIFORM_SHUFFLE_DOWN: u16 = 348;
+const OP_GROUP_NON_UNIFORM_I_ADD: u16 = 349;
+const OP_GROUP_NON_UNIFORM_F_ADD: u16 = 350;
+const OP_GROUP_NON_UNIFORM_S_MIN: u16 = 353;
+const OP_GROUP_NON_UNIFORM_U_MIN: u16 = 354;
+const OP_GROUP_NON_UNIFORM_F_MIN: u16 = 355;
+const OP_GROUP_NON_UNIFORM_S_MAX: u16 = 356;
+const OP_GROUP_NON_UNIFORM_U_MAX: u16 = 357;
+const OP_GROUP_NON_UNIFORM_F_MAX: u16 = 358;
+const OP_GROUP_NON_UNIFORM_BITWISE_AND: u16 = 359;
+const OP_GROUP_NON_UNIFORM_BITWISE_OR: u16 = 360;
+const OP_GROUP_NON_UNIFORM_BITWISE_XOR: u16 = 361;
 const OP_TERMINATE_INVOCATION: u16 = 4416;
 
 // SPIR-V enums.
 const CAP_SHADER: u32 = 1;
+const CAP_INT64: u32 = 11;
+const CAP_GROUP_NON_UNIFORM_VOTE: u32 = 62;
+const CAP_GROUP_NON_UNIFORM_ARITHMETIC: u32 = 63;
+const CAP_GROUP_NON_UNIFORM_BALLOT: u32 = 64;
 const CAP_GROUP_NON_UNIFORM_SHUFFLE: u32 = 65;
 const CAP_GROUP_NON_UNIFORM_SHUFFLE_RELATIVE: u32 = 66;
+const CAP_PHYSICAL_STORAGE_BUFFER_ADDRESSES: u32 = 5347;
 const CAP_COOPERATIVE_MATRIX_KHR: u32 = 6022;
 const ADDR_MODEL_LOGICAL: u32 = 0;
+const ADDR_MODEL_PHYSICAL_STORAGE_BUFFER_64: u32 = 5348;
+const SC_PHYSICAL_STORAGE_BUFFER: u32 = 5349;
+const GROUP_OP_REDUCE: u32 = 0;
+const MEM_ACCESS_ALIGNED: u32 = 0x02;
 const MEM_MODEL_GLSL450: u32 = 1;
 const EXEC_MODEL_GL_COMPUTE: u32 = 5;
 const EXEC_MODE_LOCAL_SIZE: u32 = 17;
@@ -208,8 +239,47 @@ pub struct CompileCapabilities {
     /// lowering for `shfl.sync.{idx,bfly,down,up}`.
     pub subgroup_shuffle: bool,
     /// Negotiates `VK_KHR_cooperative_matrix` (`SPV_KHR_cooperative_matrix`)
-    /// for `mma.sync` / `cuTile` lowering hooks instead of scalar fallback.
+    /// for `mma.sync` / `wmma` / `cuTile` lowering hooks instead of scalar fallback.
     pub cooperative_matrix_khr: bool,
+    /// Emits SPIR-V 1.6 (`0x00010600`) targeting Vulkan 1.3 when `true`,
+    /// otherwise preserves SPIR-V 1.5 (`0x00010500`).
+    pub emit_spirv_1_6: bool,
+    /// Enables `VK_KHR_buffer_device_address` (`PhysicalStorageBuffer64`)
+    /// 64-bit pointer lowering metadata.
+    pub buffer_device_address: bool,
+    /// Enables `GroupNonUniformVote` / `GroupNonUniformBallot` lowering for
+    /// `vote.sync.{all,any,uni,ballot}`.
+    pub subgroup_ballot: bool,
+    /// Enables `GroupNonUniformArithmetic` lowering for
+    /// `redux.sync.{add,min,max,and,or,xor}`.
+    pub subgroup_arithmetic: bool,
+}
+
+impl CompileCapabilities {
+    /// Default Vulkan 1.3 / SPIR-V 1.6 capability profile with subgroup
+    /// shuffle, ballot, and arithmetic enabled.
+    #[must_use]
+    pub const fn vulkan_1_3_default() -> Self {
+        Self {
+            subgroup_shuffle: true,
+            cooperative_matrix_khr: false,
+            emit_spirv_1_6: true,
+            buffer_device_address: false,
+            subgroup_ballot: true,
+            subgroup_arithmetic: true,
+        }
+    }
+
+    /// Packs enabled capabilities into a stable bitmask for shader-cache keys.
+    #[must_use]
+    pub const fn capability_bits(&self) -> u32 {
+        (self.subgroup_shuffle as u32)
+            | ((self.cooperative_matrix_khr as u32) << 1)
+            | ((self.emit_spirv_1_6 as u32) << 2)
+            | ((self.buffer_device_address as u32) << 3)
+            | ((self.subgroup_ballot as u32) << 4)
+            | ((self.subgroup_arithmetic as u32) << 5)
+    }
 }
 
 /// Tile shape and element type for `mma.sync` / `cuTile` lowering selection.
@@ -281,6 +351,16 @@ pub struct CompiledKernelDetails {
     pub coop_matrix_lowering: Option<CoOpMatrixLowering>,
     /// True if all emitted barriers occurred in uniform (unpredicated) control flow.
     pub uniform_barriers: bool,
+    /// Emitted SPIR-V header version word (`SPIRV_VERSION_1_5` or `SPIRV_VERSION_1_6`).
+    pub spirv_version: u32,
+    /// True if `VK_KHR_buffer_device_address` mode was active during compilation.
+    pub uses_bda: bool,
+    /// True if `OpGroupNonUniform{All,Any,AllEqual,Ballot}` was emitted.
+    pub uses_subgroup_ballot: bool,
+    /// True if `OpGroupNonUniform{IAdd,FAdd,SMin,UMin,FMin,SMax,UMax,FMax,Bitwise*}` was emitted.
+    pub uses_subgroup_arithmetic: bool,
+    /// Maximum nested structured CFG depth observed in the compiled binary.
+    pub max_cfg_depth: u32,
 }
 
 /// ABI binding metadata for one CUDA kernel parameter.
@@ -569,15 +649,429 @@ pub fn is_valid_structured_merges(words: &[u32]) -> bool {
     pending_merge.is_none() && !in_func
 }
 
-/// Validates structured SPIR-V 1.5 CFG block termination and merge instructions.
+/// Validates structured SPIR-V 1.5/1.6 CFG block termination, merge instructions,
+/// and bounded nesting depth ([`MAX_STRUCTURED_CFG_DEPTH`]).
 pub fn validate_structured_cfg(words: &[u32]) -> Result<(), SpirvError> {
-    if is_valid_structured_merges(words) {
-        Ok(())
-    } else {
-        Err(SpirvError::InvalidSpirv(
+    if !is_valid_structured_merges(words) {
+        return Err(SpirvError::InvalidSpirv(
             "SPIR-V structured CFG violation: invalid OpSelectionMerge/OpLoopMerge".to_owned(),
-        ))
+        ));
     }
+    let _ = validate_structured_cfg_depth(words, MAX_STRUCTURED_CFG_DEPTH)?;
+    Ok(())
+}
+
+/// Validates that nested `OpSelectionMerge`/`OpLoopMerge` depth never exceeds
+/// `max_depth` and returns the observed peak depth.
+pub fn validate_structured_cfg_depth(words: &[u32], max_depth: u32) -> Result<u32, SpirvError> {
+    if !is_valid_spirv_framing(words) {
+        return Err(SpirvError::InvalidSpirv("invalid framing".to_owned()));
+    }
+    let mut active_merges: Vec<u32> = Vec::new();
+    let mut max_seen = 0u32;
+    let mut pos = 5usize;
+    while pos < words.len() {
+        let head = words[pos];
+        let wc = (head >> 16) as usize;
+        let opcode = (head & 0xFFFF) as u16;
+        match opcode {
+            OP_LABEL if wc >= 2 => {
+                let lbl = words[pos + 1];
+                active_merges.retain(|&m| m != lbl);
+            }
+            OP_SELECTION_MERGE | OP_LOOP_MERGE if wc >= 3 => {
+                let merge_lbl = words[pos + 1];
+                active_merges.push(merge_lbl);
+                let depth = active_merges.len() as u32;
+                if depth > max_depth {
+                    return Err(SpirvError::InvalidSpirv(format!(
+                        "structured CFG depth {depth} exceeds limit {max_depth}"
+                    )));
+                }
+                if depth > max_seen {
+                    max_seen = depth;
+                }
+            }
+            OP_FUNCTION_END => {
+                active_merges.clear();
+            }
+            _ => {}
+        }
+        pos += wc;
+    }
+    Ok(max_seen)
+}
+
+/// Specification for emitting a standalone checked `VK_KHR_buffer_device_address`
+/// (`PhysicalStorageBuffer64`) SPIR-V 1.6 vector-add compute shader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BdaVectorAddSpec {
+    /// Compute workgroup X dimension (`>= 1`).
+    pub local_size_x: u32,
+    /// When `true`, emits explicit 64-bit byte-range bounds checks against
+    /// per-pointer allocation sizes before dereferencing `PhysicalStorageBuffer`.
+    pub require_bounds_check: bool,
+}
+
+impl Default for BdaVectorAddSpec {
+    fn default() -> Self {
+        Self {
+            local_size_x: 64,
+            require_bounds_check: true,
+        }
+    }
+}
+
+/// Emits a standalone Vulkan 1.3 / SPIR-V 1.6 compute module performing
+/// `out[i] = a[i] + b[i]` over true 64-bit `VK_KHR_buffer_device_address`
+/// (`PhysicalStorageBuffer64`) pointers with optional checked 64-bit byte-range
+/// bounds guards before `OpConvertUToPtr` + `OpLoad`/`OpStore [Aligned 4]`.
+///
+/// Push constant block layout (52 bytes, aligned to 8 bytes):
+/// `ptr_a: u64 (0), size_a: u64 (8), ptr_b: u64 (16), size_b: u64 (24),`
+/// `ptr_out: u64 (32), size_out: u64 (40), n: u32 (48)`.
+pub fn emit_bda_vector_add_spirv16(spec: BdaVectorAddSpec) -> Result<Vec<u32>, SpirvError> {
+    let lx = spec.local_size_x.max(1);
+    let mut next_id = 1u32;
+    let mut id = || {
+        let cur = next_id;
+        next_id += 1;
+        cur
+    };
+
+    let main_id = id();
+    let t_void = id();
+    let t_bool = id();
+    let t_u32 = id();
+    let t_u64 = id();
+    let t_f32 = id();
+    let t_v3u32 = id();
+    let t_fn_void = id();
+    let t_ptr_in_v3u32 = id();
+    let t_ptr_in_u32 = id();
+    let t_ptr_push_u64 = id();
+    let t_ptr_push_u32 = id();
+    let t_push_struct = id();
+    let t_ptr_push_struct = id();
+    let t_ptr_psb_f32 = id();
+
+    let c_u32_0 = id();
+    let c_u32_1 = id();
+    let c_u32_2 = id();
+    let c_u32_3 = id();
+    let c_u32_4 = id();
+    let c_u32_5 = id();
+    let c_u32_6 = id();
+    let c_u64_4 = id();
+
+    let v_gid = id();
+    let v_push = id();
+
+    let lbl_entry = id();
+    let lbl_then = id();
+    let lbl_merge = id();
+
+    let mut words = Vec::with_capacity(256);
+    words.extend_from_slice(&[
+        SPIRV_MAGIC,
+        SPIRV_VERSION_1_6,
+        SPIRV_GENERATOR_ELYSIA,
+        0, // bound patched below
+        0,
+    ]);
+
+    // 1. Capabilities
+    emit_inst(&mut words, OP_CAPABILITY, &[CAP_SHADER]);
+    emit_inst(&mut words, OP_CAPABILITY, &[CAP_INT64]);
+    emit_inst(
+        &mut words,
+        OP_CAPABILITY,
+        &[CAP_PHYSICAL_STORAGE_BUFFER_ADDRESSES],
+    );
+
+    // 2. MemoryModel (PhysicalStorageBuffer64)
+    emit_inst(
+        &mut words,
+        OP_MEMORY_MODEL,
+        &[ADDR_MODEL_PHYSICAL_STORAGE_BUFFER_64, MEM_MODEL_GLSL450],
+    );
+
+    // 3. EntryPoint
+    let mut ep = vec![EXEC_MODEL_GL_COMPUTE, main_id];
+    push_spv_string(&mut ep, "main");
+    ep.push(v_gid);
+    ep.push(v_push);
+    emit_inst(&mut words, OP_ENTRY_POINT, &ep);
+
+    // 4. ExecutionMode
+    emit_inst(
+        &mut words,
+        OP_EXECUTION_MODE,
+        &[main_id, EXEC_MODE_LOCAL_SIZE, lx, 1, 1],
+    );
+
+    // 5. Decorations
+    emit_inst(&mut words, OP_DECORATE, &[t_push_struct, DEC_BLOCK]);
+    for (member, off) in [
+        (0u32, 0u32),
+        (1, 8),
+        (2, 16),
+        (3, 24),
+        (4, 32),
+        (5, 40),
+        (6, 48),
+    ] {
+        emit_inst(
+            &mut words,
+            OP_MEMBER_DECORATE,
+            &[t_push_struct, member, DEC_OFFSET, off],
+        );
+    }
+    emit_inst(
+        &mut words,
+        OP_DECORATE,
+        &[v_gid, DEC_BUILT_IN, BUILTIN_GLOBAL_INVOCATION_ID],
+    );
+
+    // 6. Types
+    emit_inst(&mut words, OP_TYPE_VOID, &[t_void]);
+    emit_inst(&mut words, OP_TYPE_BOOL, &[t_bool]);
+    emit_inst(&mut words, OP_TYPE_INT, &[t_u32, 32, 0]);
+    emit_inst(&mut words, OP_TYPE_INT, &[t_u64, 64, 0]);
+    emit_inst(&mut words, OP_TYPE_FLOAT, &[t_f32, 32]);
+    emit_inst(&mut words, OP_TYPE_VECTOR, &[t_v3u32, t_u32, 3]);
+    emit_inst(&mut words, OP_TYPE_FUNCTION, &[t_fn_void, t_void]);
+    emit_inst(
+        &mut words,
+        OP_TYPE_POINTER,
+        &[t_ptr_in_v3u32, SC_INPUT, t_v3u32],
+    );
+    emit_inst(
+        &mut words,
+        OP_TYPE_POINTER,
+        &[t_ptr_in_u32, SC_INPUT, t_u32],
+    );
+    emit_inst(
+        &mut words,
+        OP_TYPE_POINTER,
+        &[t_ptr_push_u64, SC_PUSH_CONSTANT, t_u64],
+    );
+    emit_inst(
+        &mut words,
+        OP_TYPE_POINTER,
+        &[t_ptr_push_u32, SC_PUSH_CONSTANT, t_u32],
+    );
+    emit_inst(
+        &mut words,
+        OP_TYPE_STRUCT,
+        &[
+            t_push_struct,
+            t_u64,
+            t_u64,
+            t_u64,
+            t_u64,
+            t_u64,
+            t_u64,
+            t_u32,
+        ],
+    );
+    emit_inst(
+        &mut words,
+        OP_TYPE_POINTER,
+        &[t_ptr_push_struct, SC_PUSH_CONSTANT, t_push_struct],
+    );
+    emit_inst(
+        &mut words,
+        OP_TYPE_POINTER,
+        &[t_ptr_psb_f32, SC_PHYSICAL_STORAGE_BUFFER, t_f32],
+    );
+
+    // 7. Constants
+    emit_inst(&mut words, OP_CONSTANT, &[t_u32, c_u32_0, 0]);
+    emit_inst(&mut words, OP_CONSTANT, &[t_u32, c_u32_1, 1]);
+    emit_inst(&mut words, OP_CONSTANT, &[t_u32, c_u32_2, 2]);
+    emit_inst(&mut words, OP_CONSTANT, &[t_u32, c_u32_3, 3]);
+    emit_inst(&mut words, OP_CONSTANT, &[t_u32, c_u32_4, 4]);
+    emit_inst(&mut words, OP_CONSTANT, &[t_u32, c_u32_5, 5]);
+    emit_inst(&mut words, OP_CONSTANT, &[t_u32, c_u32_6, 6]);
+    emit_inst(&mut words, OP_CONSTANT, &[t_u64, c_u64_4, 4, 0]);
+
+    // 8. Global interface variables
+    emit_inst(&mut words, OP_VARIABLE, &[t_ptr_in_v3u32, v_gid, SC_INPUT]);
+    emit_inst(
+        &mut words,
+        OP_VARIABLE,
+        &[t_ptr_push_struct, v_push, SC_PUSH_CONSTANT],
+    );
+
+    // 9. Function body
+    emit_inst(&mut words, OP_FUNCTION, &[t_void, main_id, 0, t_fn_void]);
+    emit_inst(&mut words, OP_LABEL, &[lbl_entry]);
+
+    let p_tid = id();
+    let tid = id();
+    emit_inst(
+        &mut words,
+        OP_ACCESS_CHAIN,
+        &[t_ptr_in_u32, p_tid, v_gid, c_u32_0],
+    );
+    emit_inst(&mut words, OP_LOAD, &[t_u32, tid, p_tid]);
+
+    let p_n = id();
+    let n = id();
+    emit_inst(
+        &mut words,
+        OP_ACCESS_CHAIN,
+        &[t_ptr_push_u32, p_n, v_push, c_u32_6],
+    );
+    emit_inst(&mut words, OP_LOAD, &[t_u32, n, p_n]);
+
+    let tid_u64 = id();
+    let byte_off = id();
+    let end_off = id();
+    emit_inst(&mut words, OP_U_CONVERT, &[t_u64, tid_u64, tid]);
+    emit_inst(&mut words, OP_I_MUL, &[t_u64, byte_off, tid_u64, c_u64_4]);
+    emit_inst(&mut words, OP_I_ADD, &[t_u64, end_off, byte_off, c_u64_4]);
+
+    let mut cond = id();
+    emit_inst(&mut words, OP_U_LESS_THAN, &[t_bool, cond, tid, n]);
+    if spec.require_bounds_check {
+        let p_size_a = id();
+        let size_a = id();
+        let p_size_b = id();
+        let size_b = id();
+        let p_size_o = id();
+        let size_o = id();
+        emit_inst(
+            &mut words,
+            OP_ACCESS_CHAIN,
+            &[t_ptr_push_u64, p_size_a, v_push, c_u32_1],
+        );
+        emit_inst(&mut words, OP_LOAD, &[t_u64, size_a, p_size_a]);
+        emit_inst(
+            &mut words,
+            OP_ACCESS_CHAIN,
+            &[t_ptr_push_u64, p_size_b, v_push, c_u32_3],
+        );
+        emit_inst(&mut words, OP_LOAD, &[t_u64, size_b, p_size_b]);
+        emit_inst(
+            &mut words,
+            OP_ACCESS_CHAIN,
+            &[t_ptr_push_u64, p_size_o, v_push, c_u32_5],
+        );
+        emit_inst(&mut words, OP_LOAD, &[t_u64, size_o, p_size_o]);
+
+        let ok_a = id();
+        let ok_b = id();
+        let ok_o = id();
+        let c1 = id();
+        let c2 = id();
+        let c3 = id();
+        emit_inst(
+            &mut words,
+            OP_U_LESS_THAN_EQUAL,
+            &[t_bool, ok_a, end_off, size_a],
+        );
+        emit_inst(
+            &mut words,
+            OP_U_LESS_THAN_EQUAL,
+            &[t_bool, ok_b, end_off, size_b],
+        );
+        emit_inst(
+            &mut words,
+            OP_U_LESS_THAN_EQUAL,
+            &[t_bool, ok_o, end_off, size_o],
+        );
+        emit_inst(&mut words, OP_LOGICAL_AND, &[t_bool, c1, cond, ok_a]);
+        emit_inst(&mut words, OP_LOGICAL_AND, &[t_bool, c2, c1, ok_b]);
+        emit_inst(&mut words, OP_LOGICAL_AND, &[t_bool, c3, c2, ok_o]);
+        cond = c3;
+    }
+
+    emit_inst(&mut words, OP_SELECTION_MERGE, &[lbl_merge, 0]);
+    emit_inst(
+        &mut words,
+        OP_BRANCH_CONDITIONAL,
+        &[cond, lbl_then, lbl_merge],
+    );
+
+    emit_inst(&mut words, OP_LABEL, &[lbl_then]);
+    let p_base_a = id();
+    let base_a = id();
+    let p_base_b = id();
+    let base_b = id();
+    let p_base_o = id();
+    let base_o = id();
+    emit_inst(
+        &mut words,
+        OP_ACCESS_CHAIN,
+        &[t_ptr_push_u64, p_base_a, v_push, c_u32_0],
+    );
+    emit_inst(&mut words, OP_LOAD, &[t_u64, base_a, p_base_a]);
+    emit_inst(
+        &mut words,
+        OP_ACCESS_CHAIN,
+        &[t_ptr_push_u64, p_base_b, v_push, c_u32_2],
+    );
+    emit_inst(&mut words, OP_LOAD, &[t_u64, base_b, p_base_b]);
+    emit_inst(
+        &mut words,
+        OP_ACCESS_CHAIN,
+        &[t_ptr_push_u64, p_base_o, v_push, c_u32_4],
+    );
+    emit_inst(&mut words, OP_LOAD, &[t_u64, base_o, p_base_o]);
+
+    let addr_a = id();
+    let addr_b = id();
+    let addr_o = id();
+    emit_inst(&mut words, OP_I_ADD, &[t_u64, addr_a, base_a, byte_off]);
+    emit_inst(&mut words, OP_I_ADD, &[t_u64, addr_b, base_b, byte_off]);
+    emit_inst(&mut words, OP_I_ADD, &[t_u64, addr_o, base_o, byte_off]);
+
+    let ptr_a = id();
+    let ptr_b = id();
+    let ptr_o = id();
+    emit_inst(
+        &mut words,
+        OP_CONVERT_U_TO_PTR,
+        &[t_ptr_psb_f32, ptr_a, addr_a],
+    );
+    emit_inst(
+        &mut words,
+        OP_CONVERT_U_TO_PTR,
+        &[t_ptr_psb_f32, ptr_b, addr_b],
+    );
+    emit_inst(
+        &mut words,
+        OP_CONVERT_U_TO_PTR,
+        &[t_ptr_psb_f32, ptr_o, addr_o],
+    );
+
+    let val_a = id();
+    let val_b = id();
+    let sum = id();
+    emit_inst(
+        &mut words,
+        OP_LOAD,
+        &[t_f32, val_a, ptr_a, MEM_ACCESS_ALIGNED, 4],
+    );
+    emit_inst(
+        &mut words,
+        OP_LOAD,
+        &[t_f32, val_b, ptr_b, MEM_ACCESS_ALIGNED, 4],
+    );
+    emit_inst(&mut words, OP_F_ADD, &[t_f32, sum, val_a, val_b]);
+    emit_inst(&mut words, OP_STORE, &[ptr_o, sum, MEM_ACCESS_ALIGNED, 4]);
+    emit_inst(&mut words, OP_BRANCH, &[lbl_merge]);
+
+    emit_inst(&mut words, OP_LABEL, &[lbl_merge]);
+    emit_inst(&mut words, OP_RETURN, &[]);
+    emit_inst(&mut words, OP_FUNCTION_END, &[]);
+
+    words[3] = next_id;
+    validate_spirv_words(&words)?;
+    validate_structured_cfg(&words)?;
+    Ok(words)
 }
 
 /// Pure-safe structural validator for a SPIR-V binary word stream.
@@ -691,6 +1185,13 @@ pub fn compile_entry_detailed(
     let kernel = builder.compile()?;
     validate_spirv_words(&kernel.spirv_words)?;
     validate_structured_cfg(&kernel.spirv_words)?;
+    let max_cfg_depth =
+        validate_structured_cfg_depth(&kernel.spirv_words, MAX_STRUCTURED_CFG_DEPTH)?;
+    let spirv_version = kernel
+        .spirv_words
+        .get(1)
+        .copied()
+        .unwrap_or(SPIRV_VERSION_1_5);
     Ok(CompiledKernelDetails {
         kernel,
         uses_subgroup_shuffle: builder.uses_subgroup_shuffle,
@@ -698,6 +1199,11 @@ pub fn compile_entry_detailed(
         uses_atomics: builder.uses_atomics,
         coop_matrix_lowering: builder.coop_matrix_lowering,
         uniform_barriers: builder.uniform_barriers,
+        spirv_version,
+        uses_bda: caps.buffer_device_address,
+        uses_subgroup_ballot: builder.uses_subgroup_ballot,
+        uses_subgroup_arithmetic: builder.uses_subgroup_arithmetic,
+        max_cfg_depth,
     })
 }
 
@@ -881,6 +1387,9 @@ struct SpirvBuilder<'a> {
     uses_atomics: bool,
     uses_subgroup_shuffle: bool,
     uses_subgroup_shuffle_relative: bool,
+    uses_subgroup_vote: bool,
+    uses_subgroup_ballot: bool,
+    uses_subgroup_arithmetic: bool,
     coop_matrix_lowering: Option<CoOpMatrixLowering>,
 
     // Pre-allocated type IDs.
@@ -891,6 +1400,7 @@ struct SpirvBuilder<'a> {
     t_f32: u32,
     t_v2f32: u32,
     t_v3u32: u32,
+    t_v4u32: u32,
     t_fn_void: u32,
     t_ptr_in_v3u32: u32,
     t_ptr_in_u32: u32,
@@ -958,6 +1468,9 @@ impl<'a> SpirvBuilder<'a> {
             uses_atomics: false,
             uses_subgroup_shuffle: false,
             uses_subgroup_shuffle_relative: false,
+            uses_subgroup_vote: false,
+            uses_subgroup_ballot: false,
+            uses_subgroup_arithmetic: false,
             coop_matrix_lowering: None,
             t_void: 0,
             t_bool: 0,
@@ -966,6 +1479,7 @@ impl<'a> SpirvBuilder<'a> {
             t_f32: 0,
             t_v2f32: 0,
             t_v3u32: 0,
+            t_v4u32: 0,
             t_fn_void: 0,
             t_ptr_in_v3u32: 0,
             t_ptr_in_u32: 0,
@@ -1014,6 +1528,7 @@ impl<'a> SpirvBuilder<'a> {
         s.t_f32 = s.fresh_id();
         s.t_v2f32 = s.fresh_id();
         s.t_v3u32 = s.fresh_id();
+        s.t_v4u32 = s.fresh_id();
         s.t_fn_void = s.fresh_id();
         s.t_ptr_in_v3u32 = s.fresh_id();
         s.t_ptr_in_u32 = s.fresh_id();
@@ -1171,11 +1686,16 @@ impl<'a> SpirvBuilder<'a> {
             );
         }
 
-        // Assemble full SPIR-V 1.5 module in Section 2.4 Logical Layout order.
+        // Assemble full SPIR-V 1.5/1.6 module in Section 2.4 Logical Layout order.
         let mut words = Vec::with_capacity(256 + self.fn_body.len());
+        let spv_version = if self.caps.emit_spirv_1_6 {
+            SPIRV_VERSION_1_6
+        } else {
+            SPIRV_VERSION_1_5
+        };
         words.extend_from_slice(&[
             SPIRV_MAGIC,
-            SPIRV_VERSION_1_5,
+            spv_version,
             SPIRV_GENERATOR_ELYSIA,
             0, // bound patched at end
             0,
@@ -1183,6 +1703,19 @@ impl<'a> SpirvBuilder<'a> {
 
         // 1. Capabilities
         emit_inst(&mut words, OP_CAPABILITY, &[CAP_SHADER]);
+        if self.uses_subgroup_vote {
+            emit_inst(&mut words, OP_CAPABILITY, &[CAP_GROUP_NON_UNIFORM_VOTE]);
+        }
+        if self.uses_subgroup_ballot {
+            emit_inst(&mut words, OP_CAPABILITY, &[CAP_GROUP_NON_UNIFORM_BALLOT]);
+        }
+        if self.uses_subgroup_arithmetic {
+            emit_inst(
+                &mut words,
+                OP_CAPABILITY,
+                &[CAP_GROUP_NON_UNIFORM_ARITHMETIC],
+            );
+        }
         if self.uses_subgroup_shuffle {
             emit_inst(&mut words, OP_CAPABILITY, &[CAP_GROUP_NON_UNIFORM_SHUFFLE]);
         }
@@ -1321,6 +1854,9 @@ impl<'a> SpirvBuilder<'a> {
             emit_inst(&mut words, OP_TYPE_VECTOR, &[self.t_v2f32, self.t_f32, 2]);
         }
         emit_inst(&mut words, OP_TYPE_VECTOR, &[self.t_v3u32, self.t_u32, 3]);
+        if self.uses_subgroup_ballot {
+            emit_inst(&mut words, OP_TYPE_VECTOR, &[self.t_v4u32, self.t_u32, 4]);
+        }
         emit_inst(&mut words, OP_TYPE_FUNCTION, &[self.t_fn_void, self.t_void]);
         emit_inst(
             &mut words,
@@ -2204,7 +2740,10 @@ impl<'a> SpirvBuilder<'a> {
                         "{opcode} missing operands"
                     )));
                 }
-                if is_float {
+                if ty == PtxType::Pred {
+                    let v = self.load_operand_bool(&ops[1])?;
+                    self.store_reg_bool(&ops[0], v)?;
+                } else if is_float {
                     let v = self.load_operand_f32(&ops[1])?;
                     self.store_reg_f32(&ops[0], v)?;
                 } else {
@@ -2810,7 +3349,122 @@ impl<'a> SpirvBuilder<'a> {
                 );
                 self.store_reg_u32(&ops[0], res)?;
             }
-            "mma" | "cutile" => {
+            "vote" => {
+                // vote.sync.{all,any,uni,ballot}.{pred,b32} %dst, %pred, %membermask
+                if !self.caps.subgroup_ballot {
+                    return Err(SpirvError::Unsupported(
+                        "vote.sync requires CompileCapabilities::subgroup_ballot".to_owned(),
+                    ));
+                }
+                if ops.len() < 2 {
+                    return Err(SpirvError::Unsupported(
+                        "vote needs at least 2 operands".to_owned(),
+                    ));
+                }
+                let mode = mods
+                    .iter()
+                    .find(|m| matches!(m.as_str(), "all" | "any" | "uni" | "ballot"))
+                    .map(String::as_str)
+                    .ok_or_else(|| {
+                        SpirvError::Unsupported("vote missing mode (all/any/uni/ballot)".to_owned())
+                    })?;
+                let pred_id = self.load_operand_bool(&ops[1])?;
+                let scope = self.const_u32(SCOPE_SUBGROUP);
+                if mode == "ballot" {
+                    self.uses_subgroup_ballot = true;
+                    let vec_res = self.fresh_id();
+                    emit_inst(
+                        &mut self.fn_body,
+                        OP_GROUP_NON_UNIFORM_BALLOT,
+                        &[self.t_v4u32, vec_res, scope, pred_id],
+                    );
+                    let word0 = self.fresh_id();
+                    emit_inst(
+                        &mut self.fn_body,
+                        OP_COMPOSITE_EXTRACT,
+                        &[self.t_u32, word0, vec_res, 0],
+                    );
+                    self.store_reg_u32(&ops[0], word0)?;
+                } else {
+                    self.uses_subgroup_vote = true;
+                    let spv_op = match mode {
+                        "all" => OP_GROUP_NON_UNIFORM_ALL,
+                        "any" => OP_GROUP_NON_UNIFORM_ANY,
+                        "uni" => OP_GROUP_NON_UNIFORM_ALL_EQUAL,
+                        _ => unreachable!(),
+                    };
+                    let res = self.fresh_id();
+                    emit_inst(
+                        &mut self.fn_body,
+                        spv_op,
+                        &[self.t_bool, res, scope, pred_id],
+                    );
+                    self.store_reg_bool(&ops[0], res)?;
+                }
+            }
+            "redux" => {
+                // redux.sync.{add,min,max,and,or,xor}.{s32,u32,b32,f32} %dst, %src, %membermask
+                if !self.caps.subgroup_arithmetic {
+                    return Err(SpirvError::Unsupported(
+                        "redux.sync requires CompileCapabilities::subgroup_arithmetic".to_owned(),
+                    ));
+                }
+                if ops.len() < 2 {
+                    return Err(SpirvError::Unsupported(
+                        "redux needs at least 2 operands".to_owned(),
+                    ));
+                }
+                let red_op = mods
+                    .iter()
+                    .find(|m| matches!(m.as_str(), "add" | "min" | "max" | "and" | "or" | "xor"))
+                    .map(String::as_str)
+                    .ok_or_else(|| {
+                        SpirvError::Unsupported(
+                            "redux missing op (add/min/max/and/or/xor)".to_owned(),
+                        )
+                    })?;
+                let is_signed = mods.iter().any(|m| m == "s32");
+                let is_f32 = mods.iter().any(|m| m == "f32");
+                self.uses_subgroup_arithmetic = true;
+                let scope = self.const_u32(SCOPE_SUBGROUP);
+                if is_f32 {
+                    let spv_op = match red_op {
+                        "add" => OP_GROUP_NON_UNIFORM_F_ADD,
+                        "min" => OP_GROUP_NON_UNIFORM_F_MIN,
+                        "max" => OP_GROUP_NON_UNIFORM_F_MAX,
+                        _ => return Err(SpirvError::Unsupported(format!("redux.{red_op}.f32"))),
+                    };
+                    let src = self.load_operand_f32(&ops[1])?;
+                    let res = self.fresh_id();
+                    emit_inst(
+                        &mut self.fn_body,
+                        spv_op,
+                        &[self.t_f32, res, scope, GROUP_OP_REDUCE, src],
+                    );
+                    self.store_reg_f32(&ops[0], res)?;
+                } else {
+                    let spv_op = match (red_op, is_signed) {
+                        ("add", _) => OP_GROUP_NON_UNIFORM_I_ADD,
+                        ("min", true) => OP_GROUP_NON_UNIFORM_S_MIN,
+                        ("min", false) => OP_GROUP_NON_UNIFORM_U_MIN,
+                        ("max", true) => OP_GROUP_NON_UNIFORM_S_MAX,
+                        ("max", false) => OP_GROUP_NON_UNIFORM_U_MAX,
+                        ("and", _) => OP_GROUP_NON_UNIFORM_BITWISE_AND,
+                        ("or", _) => OP_GROUP_NON_UNIFORM_BITWISE_OR,
+                        ("xor", _) => OP_GROUP_NON_UNIFORM_BITWISE_XOR,
+                        _ => return Err(SpirvError::Unsupported(format!("redux.{red_op}"))),
+                    };
+                    let src = self.load_operand_u32(&ops[1])?;
+                    let res = self.fresh_id();
+                    emit_inst(
+                        &mut self.fn_body,
+                        spv_op,
+                        &[self.t_u32, res, scope, GROUP_OP_REDUCE, src],
+                    );
+                    self.store_reg_u32(&ops[0], res)?;
+                }
+            }
+            "mma" | "wmma" | "cutile" => {
                 // Cooperative-matrix lowering hook:
                 // selects VK_KHR_cooperative_matrix capability when negotiated
                 // and tile shape is valid, otherwise uses portable scalar/shared
@@ -3371,6 +4025,7 @@ mod tests {
         let caps = CompileCapabilities {
             subgroup_shuffle: true,
             cooperative_matrix_khr: false,
+            ..CompileCapabilities::default()
         };
         let det = compile_entry_detailed(&shfl_mod, "shfl_kernel", CompileOptions::default(), caps)
             .expect("compile shfl_kernel with caps");
@@ -3419,6 +4074,7 @@ mod tests {
             CompileCapabilities {
                 subgroup_shuffle: false,
                 cooperative_matrix_khr: true,
+                ..CompileCapabilities::default()
             },
         )
         .expect("compile mma khr hook");
@@ -3498,5 +4154,190 @@ mod tests {
         emit_inst(&mut undef_lbl, OP_RETURN, &[]);
         emit_inst(&mut undef_lbl, OP_FUNCTION_END, &[]);
         assert!(validate_structured_cfg(&undef_lbl).is_err());
+    }
+
+    #[test]
+    fn spirv16_bda_subgroup_vote_redux_and_cfg_depth() {
+        let bda_words =
+            emit_bda_vector_add_spirv16(BdaVectorAddSpec::default()).expect("emit BDA SPIR-V 1.6");
+        assert_eq!(bda_words[0], SPIRV_MAGIC);
+        assert_eq!(bda_words[1], SPIRV_VERSION_1_6);
+        assert!(validate_structured_cfg(&bda_words).is_ok());
+        assert_eq!(
+            validate_structured_cfg_depth(&bda_words, MAX_STRUCTURED_CFG_DEPTH).expect("depth"),
+            1
+        );
+        // Must reject artificially tiny depth cap.
+        assert!(validate_structured_cfg_depth(&bda_words, 0).is_err());
+
+        // Compile PTX using vote.sync + redux.sync + shfl.sync + wmma -> SPIR-V 1.6.
+        let ptx = r#"
+.version 8.0
+.target sm_90
+.visible .entry vk13_ops(.param .u64 out_ptr) {
+    .reg .pred %p<3>;
+    .reg .u32 %r<6>;
+    .reg .u64 %rd<2>;
+    .reg .f32 %f<4>;
+    ld.param.u64 %rd0, [out_ptr];
+    mov.pred %p0, 1;
+    vote.sync.all.pred %p1, %p0, 0xffffffff;
+    vote.sync.ballot.b32 %r0, %p1, 0xffffffff;
+    mov.u32 %r1, 7;
+    redux.sync.add.u32 %r2, %r1, 0xffffffff;
+    redux.sync.max.s32 %r3, %r2, 0xffffffff;
+    shfl.sync.bfly.b32 %r4, %r3, 1, 31, 0xffffffff;
+    mov.f32 %f0, 1.0;
+    mov.f32 %f1, 2.0;
+    mov.f32 %f2, 3.0;
+    wmma.mma.sync.aligned.m16n16k16.f32 %f3, %f0, %f1, %f2;
+    st.global.u32 [%rd0], %r4;
+    ret;
+}
+"#;
+        let module = crate::ptx::parse_ptx(ptx).expect("parse vk13 ptx");
+        let caps = CompileCapabilities {
+            cooperative_matrix_khr: true,
+            ..CompileCapabilities::vulkan_1_3_default()
+        };
+        let details = compile_entry_detailed(&module, "vk13_ops", CompileOptions::default(), caps)
+            .expect("compile vk13_ops");
+        assert_eq!(details.spirv_version, SPIRV_VERSION_1_6);
+        assert!(details.uses_subgroup_ballot);
+        assert!(details.uses_subgroup_arithmetic);
+        assert!(details.uses_subgroup_shuffle);
+        assert_eq!(
+            details.coop_matrix_lowering,
+            Some(CoOpMatrixLowering::CooperativeMatrixKhr)
+        );
+        // Fail closed when ballot/arithmetic caps are absent.
+        assert!(
+            compile_entry_detailed(
+                &module,
+                "vk13_ops",
+                CompileOptions::default(),
+                CompileCapabilities::default()
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn spirv_val_vulkan_1_3_validates_spirv16_outputs() {
+        let Some(spirv_val) = std::env::var_os("PATH").and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|d| d.join("spirv-val"))
+                .find(|p| p.is_file())
+        }) else {
+            eprintln!("spirv-val not on PATH; skipping external Vulkan 1.3 check");
+            return;
+        };
+
+        let tmp_base = std::env::var_os("TMPDIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+
+        let validate = |name: &str, words: &[u32]| {
+            let spv_path = tmp_base.join(format!("elysian_87b_{}_{name}.spv", std::process::id()));
+            let mut bytes = Vec::with_capacity(words.len() * 4);
+            for &w in words {
+                bytes.extend_from_slice(&w.to_le_bytes());
+            }
+            std::fs::write(&spv_path, &bytes).expect("write spv");
+            let out = std::process::Command::new(&spirv_val)
+                .args(["--target-env", "vulkan1.3"])
+                .arg(&spv_path)
+                .output()
+                .expect("run spirv-val");
+            let _ = std::fs::remove_file(&spv_path);
+            assert!(
+                out.status.success(),
+                "spirv-val --target-env vulkan1.3 failed for {name}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+
+        // 1. Standalone PhysicalStorageBuffer64 BDA vector add (checked & unchecked).
+        let bda_checked =
+            emit_bda_vector_add_spirv16(BdaVectorAddSpec::default()).expect("bda checked");
+        validate("bda_checked", &bda_checked);
+
+        let bda_unchecked = emit_bda_vector_add_spirv16(BdaVectorAddSpec {
+            local_size_x: 32,
+            require_bounds_check: false,
+        })
+        .expect("bda unchecked");
+        validate("bda_unchecked", &bda_unchecked);
+
+        // 2. Compiled vector_add PTX -> SPIR-V 1.6.
+        let ptx_vec = r#"
+.version 8.0
+.target sm_89
+.visible .entry vec_add(.param .u64 a, .param .u64 b, .param .u64 c, .param .u32 n) {
+    .reg .pred %p<2>;
+    .reg .u32 %r<6>;
+    .reg .u64 %rd<8>;
+    .reg .f32 %f<4>;
+    mov.u32 %r0, %ctaid.x;
+    mov.u32 %r1, %ntid.x;
+    mov.u32 %r2, %tid.x;
+    mad.lo.u32 %r3, %r0, %r1, %r2;
+    ld.param.u32 %r4, [n];
+    setp.ge.u32 %p1, %r3, %r4;
+    @%p1 bra DONE;
+    mul.wide.u32 %rd0, %r3, 4;
+    ld.param.u64 %rd1, [a];
+    add.u64 %rd2, %rd1, %rd0;
+    ld.global.f32 %f1, [%rd2];
+    ld.param.u64 %rd3, [b];
+    add.u64 %rd4, %rd3, %rd0;
+    ld.global.f32 %f2, [%rd4];
+    add.f32 %f3, %f1, %f2;
+    ld.param.u64 %rd5, [c];
+    add.u64 %rd6, %rd5, %rd0;
+    st.global.f32 [%rd6], %f3;
+DONE:
+    ret;
+}
+"#;
+        let m_vec = crate::ptx::parse_ptx(ptx_vec).expect("parse vec_add");
+        let k_vec = compile_entry_with_caps(
+            &m_vec,
+            "vec_add",
+            CompileOptions::default(),
+            CompileCapabilities::vulkan_1_3_default(),
+        )
+        .expect("compile vec_add");
+        validate("vec_add_spv16", &k_vec.spirv_words);
+
+        // 3. Subgroup shuffle + vote + ballot + arithmetic redux -> SPIR-V 1.6.
+        let ptx_sg = r#"
+.version 8.0
+.target sm_90
+.visible .entry sg_ops(.param .u64 out_ptr) {
+    .reg .pred %p<3>;
+    .reg .u32 %r<6>;
+    .reg .u64 %rd<2>;
+    ld.param.u64 %rd0, [out_ptr];
+    mov.pred %p0, 1;
+    vote.sync.all.pred %p1, %p0, 0xffffffff;
+    vote.sync.ballot.b32 %r0, %p1, 0xffffffff;
+    mov.u32 %r1, 7;
+    redux.sync.add.u32 %r2, %r1, 0xffffffff;
+    redux.sync.max.s32 %r3, %r2, 0xffffffff;
+    shfl.sync.bfly.b32 %r4, %r3, 1, 31, 0xffffffff;
+    st.global.u32 [%rd0], %r4;
+    ret;
+}
+"#;
+        let m_sg = crate::ptx::parse_ptx(ptx_sg).expect("parse sg_ops");
+        let k_sg = compile_entry_with_caps(
+            &m_sg,
+            "sg_ops",
+            CompileOptions::default(),
+            CompileCapabilities::vulkan_1_3_default(),
+        )
+        .expect("compile sg_ops");
+        validate("sg_ops_spv16", &k_sg.spirv_words);
     }
 }

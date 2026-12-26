@@ -260,6 +260,74 @@ impl AddressTable {
         }
         true
     }
+
+    /// Validates a `VK_KHR_buffer_device_address` access `[ptr, ptr + access_bytes)`
+    /// against live non-overlapping allocations using overflow-safe bounds checks.
+    pub fn validate_bda_access(
+        &self,
+        ptr: u64,
+        access_bytes: u64,
+    ) -> Result<BdaPointerRange, StateError> {
+        if ptr == 0 || access_bytes == 0 {
+            return Err(StateError::InvalidHandle);
+        }
+        let res = self.resolve_range(ptr, access_bytes)?;
+        let alloc = self.get(res.base_ptr).ok_or(StateError::InvalidHandle)?;
+        if !is_bda_access_in_bounds(alloc.base_ptr, alloc.size, ptr, access_bytes) {
+            return Err(StateError::OutOfBounds);
+        }
+        Ok(BdaPointerRange {
+            alloc_id: alloc.id,
+            base_va: alloc.base_ptr,
+            size_bytes: alloc.size,
+        })
+    }
+
+    /// Returns a sorted snapshot of all live `VK_KHR_buffer_device_address`
+    /// allocation ranges for shader or host bounds-check binding tables.
+    #[must_use]
+    pub fn bda_table_snapshot(&self) -> Vec<BdaPointerRange> {
+        self.allocs
+            .values()
+            .map(|a| BdaPointerRange {
+                alloc_id: a.id,
+                base_va: a.base_ptr,
+                size_bytes: a.size,
+            })
+            .collect()
+    }
+}
+
+/// Live `VK_KHR_buffer_device_address` allocation range descriptor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BdaPointerRange {
+    /// Backing allocation ID matching [`BufferAlloc::id`].
+    pub alloc_id: u64,
+    /// Non-zero 64-bit device virtual base address.
+    pub base_va: u64,
+    /// Allocation length in bytes (always `> 0`).
+    pub size_bytes: u64,
+}
+
+/// Overflow-safe bounds check verifying `[ptr, ptr + access_bytes)` lies
+/// completely inside `[base_va, base_va + size_bytes)`.
+#[must_use]
+pub const fn is_bda_access_in_bounds(
+    base_va: u64,
+    size_bytes: u64,
+    ptr: u64,
+    access_bytes: u64,
+) -> bool {
+    if base_va == 0 || size_bytes == 0 || ptr == 0 || access_bytes == 0 {
+        return false;
+    }
+    let Some(end) = base_va.checked_add(size_bytes) else {
+        return false;
+    };
+    let Some(access_end) = ptr.checked_add(access_bytes) else {
+        return false;
+    };
+    ptr >= base_va && access_end <= end
 }
 
 /// Handle state for a CUDA context (`CUcontext`).

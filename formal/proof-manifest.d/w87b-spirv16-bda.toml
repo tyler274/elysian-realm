@@ -1,0 +1,26 @@
+# Drop-in proof manifest entry for Wave 87 Track 87B (DAB-1558, [M31.2]):
+# Vulkan 1.3 / SPIR-V 1.6 lowering, VK_KHR_buffer_device_address checked
+# 64-bit bounds, subgroup vote/ballot/arithmetic, bounded structured CFG depth,
+# cooperative-matrix stride validation, and persistent disk shader cache.
+
+[[entry]]
+proof = "formal/verus/w87b_spirv16_bda.rs"
+targets = [
+    "crates/elysian-cuda-vk-core/src/spirv.rs",
+    "crates/elysian-cuda-vk-core/src/state.rs",
+    "crates/elysian-cuda-vk-core/src/coopmat.rs",
+    "crates/elysian-cuda-vk-core/src/shader_cache.rs",
+    "crates/elysian-cuda-vk/src/coopmat_negot.rs",
+]
+symbols = [
+    "emit_bda_vector_add_spirv16",
+    "validate_structured_cfg_depth",
+    "is_bda_access_in_bounds",
+    "validate_coop_mat_stride",
+    "plan_mma_sync_lowering",
+    "is_valid_cache_key_hex",
+    "DiskShaderCache",
+    "negotiate_compile_caps",
+]
+constants = { SPIRV_VERSION_1_5 = 0x00010500, SPIRV_VERSION_1_6 = 0x00010600, MAX_STRUCTURED_CFG_DEPTH = 64, MAX_COOP_TILE_DIM = 256, CACHE_KEY_HEX_LEN = 64, MAX_CACHE_ENTRY_BYTES = 16777216, SHADER_CACHE_HEADER_BYTES = 48 }
+binding = "model-bound"

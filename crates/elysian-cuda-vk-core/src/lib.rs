@@ -8,9 +8,11 @@
 //!   for compressed NVIDIA `.nv_fatbin` payloads.
 //! - [`ptx`]: bounded PTX parser, IR, and NVIDIA `.nv_fatbin` PTX extractor.
 //! - [`ptx_norm`]: clean-room pre-LLVM PTX-to-PTX normalization passes.
-//! - [`spirv`]: pure-Rust PTX -> SPIR-V 1.5 `GLCompute` compiler using
-//!   `StorageBuffer` descriptors + push constants (zero BDA/fp64/int64-atomic
-//!   requirement, compatible with Lavapipe, RADV, ANV, Turnip, and NVIDIA).
+//! - [`shader_cache`]: persistent content-addressed disk cache for SPIR-V 1.6
+//!   modules with SHA-256 integrity verification and atomic writes.
+//! - [`spirv`]: pure-Rust PTX -> SPIR-V 1.5/1.6 `GLCompute` compiler supporting
+//!   `StorageBuffer` descriptors, optional `PhysicalStorageBuffer64` (BDA),
+//!   subgroup shuffle/ballot/arithmetic, structured CFG, and cooperative matrix.
 //! - [`state`]: non-overlapping `CUdeviceptr` range allocator supporting
 //!   pointer arithmetic (`base + offset`), `dma-buf` external memory metadata,
 //!   and CUDA Driver/Runtime handle tracking.
@@ -23,6 +25,7 @@ pub mod cuda_types;
 pub mod decompress;
 pub mod ptx;
 pub mod ptx_norm;
+pub mod shader_cache;
 pub mod spirv;
 pub mod state;
 
