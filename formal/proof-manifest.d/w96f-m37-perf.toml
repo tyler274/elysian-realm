@@ -1,0 +1,52 @@
+# Drop-in proof manifest entry for Wave 96 Track 96F (DAB-1689):
+# M37 RT-audio latches/quanta, PipeWire SPA-Pod/header limits, graph/DLL/DSP bounds.
+
+[[entry]]
+proof = "formal/verus/w96f_m37_perf.rs"
+targets = [
+    "crates/elysian-rt-audio/src/latch.rs",
+    "crates/elysian-rt-audio/src/ring.rs",
+    "crates/elysian-rt-audio/src/scheduler.rs",
+    "crates/elysian-pipewire-proto/src/pod.rs",
+    "crates/elysian-pipewire-proto/src/header.rs",
+    "crates/elysian-pipewire-graph/src/graph.rs",
+    "crates/elysian-pipewire-graph/src/dll.rs",
+    "crates/elysian-pipewire-graph/src/dsp.rs",
+]
+symbols = [
+    "pack_audio_latch",
+    "unpack_audio_latch",
+    "ring_available_read",
+    "ring_available_write",
+    "quantum_duration_ns",
+    "align8",
+    "pack_node_activation",
+    "clamp_ratio_q16",
+]
+binding = "model-bound"
+
+[entry.constants]
+AUDIO_FAULT_BIT = 0x8000000000000000
+AUDIO_XRUN_MASK = 0xFFFFFFFF
+MAX_RING_CAPACITY = 65536
+MAX_QUANTUM_NS = 2000000
+SAMPLE_RATE_48K = 48000
+SAMPLE_RATE_96K = 96000
+SAMPLE_RATE_192K = 192000
+MAX_POD_DEPTH = 16
+MAX_POD_BYTES = 65536
+POD_ALIGN = 8
+PW_HEADER_BYTES = 16
+MAX_MSG_BYTES = 1048576
+MAX_FDS_PER_MSG = 16
+MAX_GRAPH_NODES = 128
+MAX_GRAPH_EDGES = 512
+NODE_FAULT_BIT = 0x8000000000000000
+NODE_ACTIVE_BIT = 0x4000000000000000
+NODE_GEN_MASK = 0xFFFFFFFF
+RATIO_ONE_Q16 = 65536
+RATIO_MIN_Q16 = 62260
+RATIO_MAX_Q16 = 68812
+SAMPLE_RATE_44K1 = 44100
+MIN_RESAMPLER_TAPS = 4
+MAX_RESAMPLER_TAPS = 64
