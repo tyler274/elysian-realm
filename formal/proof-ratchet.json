@@ -1,9 +1,9 @@
 {
   "schema": "elysian-realm-proof-ratchet/v1",
-  "verus_proof_fns": 444,
-  "kani_harnesses": 487,
+  "verus_proof_fns": 456,
+  "kani_harnesses": 490,
   "loom_tests": 106,
-  "proof_manifest_d_entries": 58,
+  "proof_manifest_d_entries": 59,
   "max_verus_escapes": 0,
   "max_kani_assumes": 0
 }

@@ -1,55 +1,56 @@
 [workspace]
 resolver = "3"
 members = [
-    ".",
-    "crates/elygit",
-    "crates/elygit-core",
-    "crates/elygit-merge",
-    "crates/elygit-tap-harness",
-    "crates/elygit-transport",
-    "crates/elysian-acp-agent",
-    "crates/elysian-agent-guardrails",
-    "crates/elysian-agent-sandbox",
-    "crates/elysian-ai-copilot",
-    "crates/elysian-assurance-gate",
-    "crates/elysian-bench-suite",
-    "crates/elysian-book-audiobook",
-    "crates/elysian-book-citations",
-    "crates/elysian-book-director",
-    "crates/elysian-book-render",
-    "crates/elysian-book-web-reader",
-    "crates/elysian-bpf-oracle",
-    "crates/elysian-companion-oracle",
-    "crates/elysian-cri-runtime",
-    "crates/elysian-cuda-ecosystem",
-    "crates/elysian-cuda-ml-abi",
-    "crates/elysian-cuda-ml-libs",
-    "crates/elysian-cuda-p2p-oracle",
-    "crates/elysian-cuda-vk",
-    "crates/elysian-cuda-vk-core",
-    "crates/elysian-e2e-deploy-oracle",
-    "crates/elysian-firstparty-gpu-conformance",
-    "crates/elysian-forge-ci",
-    "crates/elysian-forge-git",
-    "crates/elysian-forge-mirror",
-    "crates/elysian-forge-schema",
-    "crates/elysian-gds-llm-oracle",
-    "crates/elysian-hsrforge-oracle",
-    "crates/elysian-install-gui",
-    "crates/elysian-libc-oracle",
-    "crates/elysian-llm-router",
-    "crates/elysian-nested-virt-oracle",
-    "crates/elysian-onnx-cuda-conformance",
-    "crates/elysian-pytorch-cuda-conformance",
-    "crates/elysian-relibc",
-    "crates/elysian-sass-lifter",
-    "crates/elysian-skydive-overlay",
-    "crates/elysian-stage4-bench",
-    "crates/elysian-zpool-compat",
+  ".",
+  "crates/elygit",
+  "crates/elygit-core",
+  "crates/elygit-merge",
+  "crates/elygit-tap-harness",
+  "crates/elygit-transport",
+  "crates/elysian-acp-agent",
+  "crates/elysian-agent-guardrails",
+  "crates/elysian-agent-sandbox",
+  "crates/elysian-ai-copilot",
+  "crates/elysian-assurance-gate",
+  "crates/elysian-bench-suite",
+  "crates/elysian-book-audiobook",
+  "crates/elysian-book-citations",
+  "crates/elysian-book-director",
+  "crates/elysian-book-render",
+  "crates/elysian-book-web-reader",
+  "crates/elysian-bpf-oracle",
+  "crates/elysian-companion-oracle",
+  "crates/elysian-cri-runtime",
+  "crates/elysian-cuda-ecosystem",
+  "crates/elysian-cuda-ml-abi",
+  "crates/elysian-cuda-ml-libs",
+  "crates/elysian-cuda-p2p-oracle",
+  "crates/elysian-cuda-vk",
+  "crates/elysian-cuda-vk-core",
+  "crates/elysian-e2e-deploy-oracle",
+  "crates/elysian-firstparty-gpu-conformance",
+  "crates/elysian-forge-ci",
+  "crates/elysian-forge-git",
+  "crates/elysian-forge-mirror",
+  "crates/elysian-forge-schema",
+  "crates/elysian-gds-llm-oracle",
+  "crates/elysian-hsrforge-oracle",
+  "crates/elysian-install-gui",
+  "crates/elysian-libc-oracle",
+  "crates/elysian-llm-router",
+  "crates/elysian-nested-virt-oracle",
+  "crates/elysian-onnx-cuda-conformance",
+  "crates/elysian-pytorch-cuda-conformance",
+  "crates/elysian-relibc",
+  "crates/elysian-sass-lifter",
+  "crates/elysian-skydive-overlay",
+  "crates/elysian-stage4-bench",
+  "crates/elysian-zpool-compat",
 ]
 exclude = [
-    "crates/elysian-release-guard",
-    "crates/elysian-upstream-watch",
+  "crates/elysian-release-guard",
+  "crates/elysian-unsafe-audit",
+  "crates/elysian-upstream-watch",
 ]
 
 [package]
@@ -64,17 +65,52 @@ documentation = "https://docs.rs/elysian-realm"
 readme = "README.md"
 keywords = ["nixos", "zfs", "live-usb", "installer", "elysian-realm"]
 categories = ["command-line-utilities", "os"]
-exclude = ["crates/**", "nix/**", "tests/**", ".github/**", ".githooks/**", ".agents/**", "scripts/**", "flake.nix", "flake.lock"]
+exclude = [
+  "crates/**",
+  "nix/**",
+  "tests/**",
+  ".github/**",
+  ".githooks/**",
+  ".agents/**",
+  "scripts/**",
+  "flake.nix",
+  "flake.lock",
+]
 
 [dependencies]
-clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
-crossterm = { version = "0.28.1", default-features = false, features = ["events"] }
+clap = { version = "4", default-features = false, features = [
+  "derive",
+  "std",
+  "help",
+  "usage",
+  "error-context",
+] }
+crossterm = { version = "0.28.1", default-features = false, features = [
+  "events",
+] }
 ed25519-dalek = { version = "3.0.0", default-features = false }
-ratatui = { version = "0.29.0", default-features = false, features = ["crossterm"] }
-russh = { version = "0.66.2", default-features = false, features = ["ring", "kex-mlkem", "cipher-aes-gcm"] }
+ratatui = { version = "0.29.0", default-features = false, features = [
+  "crossterm",
+] }
+russh = { version = "0.66.2", default-features = false, features = [
+  "ring",
+  "kex-mlkem",
+  "cipher-aes-gcm",
+] }
 russh-sftp = "4.0.0"
-ssh-key = { version = "0.7.1", default-features = false, features = ["std", "ed25519"] }
-tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "macros", "sync", "time", "signal", "io-util"] }
+ssh-key = { version = "0.7.1", default-features = false, features = [
+  "std",
+  "ed25519",
+] }
+tokio = { version = "1", default-features = false, features = [
+  "rt-multi-thread",
+  "net",
+  "macros",
+  "sync",
+  "time",
+  "signal",
+  "io-util",
+] }
 
 [lints.rust]
 unsafe_code = "forbid"

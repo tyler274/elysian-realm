@@ -1,0 +1,18 @@
+# Drop-in proof manifest entry for Wave 78 Track W78G (DAB-1452):
+# elysian-unsafe-audit monotonic ratchet and pure-safe enforcement invariants.
+
+[[entry]]
+proof = "formal/verus/w78g_unsafe_ratchet_invariants.rs"
+targets = [
+  "crates/elysian-unsafe-audit/src/lexer.rs",
+  "crates/elysian-unsafe-audit/src/scanner.rs",
+  "crates/elysian-unsafe-audit/src/ratchet.rs",
+]
+symbols = [
+  "evaluate_ratchet",
+  "CrateBaseline",
+  "CrateStats",
+  "has_forbid_unsafe_code",
+  "has_safety_comment",
+]
+binding = "model-bound"
