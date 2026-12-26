@@ -64,6 +64,7 @@ exclude = [
   "crates/elysian-storage-bridge-audit",
   "crates/elysian-unsafe-audit",
   "crates/elysian-upstream-watch",
+  "crates/elysian-uutils-conformance",
 ]
 
 [package]

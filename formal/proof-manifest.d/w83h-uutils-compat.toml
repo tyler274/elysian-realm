@@ -1,0 +1,29 @@
+# Drop-in proof manifest entry for Wave 83 Track 83H (DAB-1502):
+# Tiered Rust uutils coreutils policy, parity ratchet, and absorbing fallback latch.
+
+[[entry]]
+proof = "formal/verus/uutils_compat_policy.rs"
+targets = [
+    "crates/elysian-uutils-conformance/src/policy.rs",
+    "crates/elysian-uutils-conformance/src/manifest.rs",
+    "crates/elysian-uutils-conformance/src/latch.rs",
+]
+symbols = [
+    "RolloutMode",
+    "PolicyConfig",
+    "validate_policy_config",
+    "is_nix_store_binary_path",
+    "compute_parity_bps",
+    "check_baseline_non_regression",
+    "classify_syscall_surface_safe",
+    "AtomicFallbackLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_FALLBACK_ENTRIES = 64
+MAX_PATH_BYTES = 256
+MAX_UTILITY_NAME_BYTES = 64
+MAX_COMPAT_CASES = 256
+MIN_PARITY_BPS = 9500
+FULL_PARITY_BPS = 10000
