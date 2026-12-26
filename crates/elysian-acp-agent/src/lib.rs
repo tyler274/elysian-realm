@@ -6,6 +6,7 @@
 #![warn(missing_docs)]
 
 pub mod approval;
+pub mod dual_mcp;
 pub mod mcp;
 pub mod protocol;
 pub mod runtime;

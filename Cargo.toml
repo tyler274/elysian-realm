@@ -29,6 +29,7 @@ members = [
   "crates/elysian-cuda-vk-core",
   "crates/elysian-cutover-gate",
   "crates/elysian-dogfood-harness",
+  "crates/elysian-dogfood-telemetry",
   "crates/elysian-e2e-deploy-oracle",
   "crates/elysian-fault-lab",
   "crates/elysian-firstparty-gpu-conformance",

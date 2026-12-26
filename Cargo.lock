@@ -822,6 +822,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-dogfood-telemetry"
+version = "0.1.0"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-e2e-deploy-oracle"
 version = "0.1.0"
 dependencies = [
