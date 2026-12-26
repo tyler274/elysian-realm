@@ -57,6 +57,7 @@ members = [
 ]
 exclude = [
   "crates/elysian-release-guard",
+  "crates/elysian-storage-bridge-audit",
   "crates/elysian-unsafe-audit",
   "crates/elysian-upstream-watch",
 ]

@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "elysian-storage-bridge-audit"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Independent Purple-Team security auditor for M30 flake consolidation, ZFS delegation, L1 NVMe provisioning, NFSv4.2, and RDMA MR/rkey safety"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[[bin]]
+name = "elysian-storage-bridge-audit"
+path = "src/main.rs"
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"

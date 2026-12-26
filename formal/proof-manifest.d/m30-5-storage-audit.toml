@@ -1,0 +1,19 @@
+# Drop-in proof manifest entry for Wave 82 Track 82E (DAB-1491, DAB-1213).
+
+[[entry]]
+proof = "formal/verus/m30_nfs_rdma_delegation_security.rs"
+targets = [
+  "crates/elysian-storage-bridge-audit/src/zfs_audit.rs",
+  "crates/elysian-storage-bridge-audit/src/l1_provision_audit.rs",
+  "crates/elysian-storage-bridge-audit/src/nfs_audit.rs",
+  "crates/elysian-storage-bridge-audit/src/rdma_audit.rs",
+]
+symbols = [
+  "is_zfs_access_allowed",
+  "is_l1_format_permitted",
+  "effective_uid",
+  "is_stateid_valid",
+  "is_rdma_access_valid",
+]
+constants = { HOST_DENY_VID = 5197, HOST_DENY_PID_A = 43018, HOST_DENY_PID_B = 43020, L1_TARGET_VID = 3034, L1_TARGET_PID = 37392, MIN_NVME_ASHIFT = 12, NFS_NOBODY_UID = 65534 }
+binding = "model-bound"
