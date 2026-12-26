@@ -1,0 +1,35 @@
+# Drop-in proof manifest entry for Wave 95 Track 95F (DAB-1679):
+# M36 workstation audio rate bounds, multi-ICD speedup parity, and M32/M35 hardening constants.
+
+[[entry]]
+proof = "formal/verus/w95f_m36_perf_invariants.rs"
+targets = [
+    "crates/elysian-media-verify/src/ring.rs",
+    "crates/elysian-m35-audit/src/checks.rs",
+    "crates/elysian-m32-escape-audit/src/auth_isolation.rs",
+]
+symbols = [
+    "invariants_hold",
+    "check_link_flap_fenced",
+    "check_burst_and_retry_safe",
+    "check_soak_non_regressing",
+    "is_rdma_rkey_access_isolated",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_SAMPLE_RATE_HZ = 384000
+MAX_CONCURRENT_JOBS = 8
+MAX_JOB_TIMEOUT_SECS = 7200
+MAX_LINK_FLAPS = 8
+FULL_PASS_BPS = 10000
+MAX_BURST_SIZE = 5
+MAX_RETRY_AFTER_SECS = 3600
+MIN_TOKEN_LEN = 8
+MAX_TOKEN_LEN = 256
+MAX_BOOT_SLOT = 255
+MAX_ZFS_GEN = 1000000
+MCP_HOST_ONLY_CAPS = 7
+NOBODY_UID = 65534
+RDMA_PERM_READ = 1
+RDMA_PERM_WRITE = 2

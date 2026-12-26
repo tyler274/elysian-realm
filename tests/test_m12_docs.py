@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 50 numbered chapters are indexed in SUMMARY.md (ch01..ch49 plus
+        # 51 numbered chapters are indexed in SUMMARY.md (ch01..ch50 plus
         # ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 50)
+        self.assertEqual(len(indexed_chapters), 51)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
@@ -53,6 +53,7 @@ class M12DocsTests(unittest.TestCase):
         self.assertIn("ch47-sass-binary-translation-and-cuda-parity.md", indexed_chapters)
         self.assertIn("ch48-dual-elysia-bare-metal-lab.md", indexed_chapters)
         self.assertIn("ch49-selfhosted-l1-ci-and-cutover-readiness.md", indexed_chapters)
+        self.assertIn("ch50-workstation-gaming-audio-and-hardening.md", indexed_chapters)
         self.assertLess(
             indexed_chapters.index("ch39-flake-consolidation-and-nfs-rdma.md"),
             indexed_chapters.index("ch40-hotswap-fpga-and-uutils.md"),
@@ -93,6 +94,11 @@ class M12DocsTests(unittest.TestCase):
             indexed_chapters.index("ch48-dual-elysia-bare-metal-lab.md"),
             indexed_chapters.index("ch49-selfhosted-l1-ci-and-cutover-readiness.md"),
         )
+        self.assertLess(
+            indexed_chapters.index("ch49-selfhosted-l1-ci-and-cutover-readiness.md"),
+            indexed_chapters.index("ch50-workstation-gaming-audio-and-hardening.md"),
+        )
+        self.assertTrue((ROOT / "docs" / "benchmarks" / "m36-workstation-latency-report.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m35-l1-ci-and-soak-report.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m34-l0-l1-l2-readiness-scorecard.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m28-nested-zen5-profile.md").is_file())
