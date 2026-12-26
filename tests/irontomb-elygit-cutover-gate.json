@@ -1,0 +1,86 @@
+{
+  "schema": "irontomb-elygit-cutover-gate/v1",
+  "milestone": "M29",
+  "ticket": "DAB-1486",
+  "track": "81F",
+  "authoritative_sources": {
+    "issues_and_planning": "Linear",
+    "code_hosting_and_ci": "GitHub",
+    "git_cli": "upstream_c_git"
+  },
+  "shadow_mode_policy": {
+    "outbound_writes_hard_blocked": true,
+    "enforced_layers": ["policy", "transport"],
+    "elygit_shadow_mutates_authoritative_refs": false
+  },
+  "baseline_ref": {
+    "elysian_realm_main": "43ae4604872388529b113a21c29ca28eae62372f",
+    "elygit_version": "0.1.0",
+    "c_git_version": "2.56.1",
+    "zero_c_deps_ok": true,
+    "benchmark_report": "docs/benchmarks/m29-irontomb-elygit-zen5.md"
+  },
+  "hard_exit_gates": [
+    {
+      "id": "elygit_porcelain_parity",
+      "description": "100% principal-dev porcelain command parity verified via elygit-shadow differential wrapper",
+      "owner_track": "81A",
+      "ticket": "DAB-1481",
+      "required_threshold": "100% parity (17/17 principal-dev porcelain commands)",
+      "status": "pending",
+      "passed": false,
+      "evidence": null
+    },
+    {
+      "id": "elygit_tap_ratchet",
+      "description": "Upstream Git t/*.sh POSIX TAP suite ratchet strictly > 0 bps in formal/elygit-tap-ratchet.json",
+      "owner_track": "81A",
+      "ticket": "DAB-1481",
+      "required_threshold": "> 0 bps",
+      "status": "pending",
+      "passed": false,
+      "evidence": null
+    },
+    {
+      "id": "shadow_sync_7day_zero_drift",
+      "description": "7-day continuous inbound-only shadow sync with zero unexplainable drift across all mirrored repos",
+      "owner_track": "81C",
+      "ticket": "DAB-1483",
+      "required_threshold": "7 consecutive days, 0 drift events",
+      "status": "pending",
+      "passed": false,
+      "evidence": null
+    },
+    {
+      "id": "purple_team_zero_open_p0_p1",
+      "description": "Zero open P0/P1 findings from independent 81E Purple-Team audit of elygit, shadow_mode, IronTomb, and elyos-forge.nix",
+      "owner_track": "81E",
+      "ticket": "DAB-1485",
+      "required_threshold": "0 open P0, 0 open P1",
+      "status": "pending",
+      "passed": false,
+      "evidence": null
+    },
+    {
+      "id": "automated_rollback_drill",
+      "description": "Executed and verified rollback drill reverting shadow forge state without touching authoritative Linear/GitHub refs",
+      "owner_track": "81C",
+      "ticket": "DAB-1483",
+      "required_threshold": "drill_exit_code == 0 and authoritative_refs_unchanged == true",
+      "status": "pending",
+      "passed": false,
+      "evidence": null
+    },
+    {
+      "id": "human_ux_devex_signoff",
+      "description": "Explicit human operator UX/DevEx sign-off confirming IronTomb and elygit parity for daily principal-dev workflows",
+      "owner_track": "operator",
+      "ticket": "DAB-1486",
+      "required_threshold": "explicit human approval recorded",
+      "status": "pending",
+      "passed": false,
+      "evidence": null
+    }
+  ],
+  "ready_for_cutover": false
+}
