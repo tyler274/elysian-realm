@@ -102,6 +102,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-upstream-watch",
         "elysian-vk-hw-accel",
         "elysian-vodka-check",
+        "elysian-zfs-delegate",
         "elysian-zpool-compat",
     }
 )

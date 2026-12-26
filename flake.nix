@@ -435,6 +435,7 @@
         sprout = ./nix/modules/philia093.nix;
         elysia-dualboot = ./nix/modules/elysia-dualboot.nix;
         zfsRebuildSnapshots = ./nix/modules/zfs-rebuild-snapshots.nix;
+        zfsVmDelegation = ./nix/modules/zfs-vm-delegation.nix;
         sshd = ./nix/modules/sshd.nix;
         workstation-cyrene = ./nix/profiles/workstations/cyrene/default.nix;
         workstation-thinkpad-p16-gen2 = ./nix/profiles/workstations/thinkpad-p16-gen2/default.nix;
