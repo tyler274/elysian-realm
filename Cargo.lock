@@ -705,6 +705,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-audio-session"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-bench-suite"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1039,6 +1046,13 @@ dependencies = [
 [[package]]
 name = "elysian-install-gui"
 version = "0.1.0"
+
+[[package]]
+name = "elysian-jack-shim"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
 
 [[package]]
 name = "elysian-l1-ci-runner"

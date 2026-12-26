@@ -1,0 +1,25 @@
+[[entry]]
+proof = "formal/verus/w96d_jack_session.rs"
+targets = [
+    "crates/elysian-jack-shim/src/lib.rs",
+    "crates/elysian-audio-session/src/lib.rs",
+]
+symbols = [
+    "JACK_MAX_CLIENTS",
+    "JACK_MAX_PORTS",
+    "JACK_MAX_CONNECTIONS",
+    "JACK_MAX_NAME_LEN",
+    "JACK_MAX_MIDI_EVENTS",
+    "JACK_MAX_MIDI_BYTES",
+    "MAX_AUDIO_ENDPOINTS",
+    "MAX_AUDIO_STREAMS",
+    "MAX_GAIN_BPS",
+    "MIN_PINNED_QUANTUM",
+    "MAX_PINNED_QUANTUM",
+    "validate_jack_name_len",
+    "is_valid_gain_bps",
+    "AtomicTransport",
+    "AtomicSessionLatch",
+]
+constants = { JACK_MAX_CLIENTS = 64, JACK_MAX_PORTS = 256, JACK_MAX_CONNECTIONS = 512, JACK_MAX_NAME_LEN = 64, JACK_MAX_MIDI_EVENTS = 256, JACK_MAX_MIDI_BYTES = 16, MAX_AUDIO_ENDPOINTS = 32, MAX_AUDIO_STREAMS = 64, MAX_GAIN_BPS = 10000, MIN_PINNED_QUANTUM = 32, MAX_PINNED_QUANTUM = 2048 }
+binding = "model-bound"
