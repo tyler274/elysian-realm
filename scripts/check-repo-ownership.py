@@ -68,6 +68,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-forge-git",
         "elysian-forge-mirror",
         "elysian-forge-schema",
+        "elysian-fpga-broker",
         "elysian-fpga-eda-audit",
         "elysian-hotswap-audit",
         "elysian-hsrforge-oracle",
