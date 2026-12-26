@@ -839,6 +839,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-eda-ir"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-eda-lsp"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1170,10 +1177,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-sv"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-eda-ir",
+]
+
+[[package]]
 name = "elysian-synth"
 version = "0.1.0-alpha.1"
 dependencies = [
  "loom",
+]
+
+[[package]]
+name = "elysian-vhdl"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-eda-ir",
 ]
 
 [[package]]
