@@ -65,6 +65,7 @@ members = [
   "crates/elysian-llm-router",
   "crates/elysian-m32-escape-audit",
   "crates/elysian-m34-audit",
+  "crates/elysian-m35-audit",
   "crates/elysian-multihop-vfio",
   "crates/elysian-nested-overhead-bench",
   "crates/elysian-nested-virt-oracle",
