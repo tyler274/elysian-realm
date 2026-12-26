@@ -61,6 +61,34 @@ class SubhostL1Philia093Tests(unittest.TestCase):
         self.assertIn('device = "elysian-cache";', text)
         self.assertNotIn('pkiBundle = "/var/lib/sbctl"', text)
 
+    def test_subhost_nix_wave89_hardening_and_tools(self) -> None:
+        text = SUBHOST_NIX.read_text(encoding="utf-8")
+        # L1-1: 0660 root:kvm device node rules.
+        self.assertIn('KERNEL=="kvm", OWNER="root", GROUP="kvm", MODE="0660"', text)
+        self.assertIn('KERNEL=="vhost-vsock", OWNER="root", GROUP="kvm", MODE="0660"', text)
+        self.assertIn('KERNEL=="vsock", OWNER="root", GROUP="kvm", MODE="0660"', text)
+        # L1-3: noexec on read-only cache-ro and virtiofs seed mount.
+        self.assertIn('"noexec"', text)
+        self.assertIn("ro,nodev,nosuid,noexec elysian-seed", text)
+        # Atomic ESP file writes.
+        self.assertIn("def atomic_copy(", text)
+        self.assertIn("os.replace(tmp, dst)", text)
+        # Wave 89 guest validation tools and Lavapipe ICD.
+        for pkg in (
+            "tpm2-tools",
+            "xfsprogs",
+            "f2fs-tools",
+            "bcachefs-tools",
+            "nfs-utils",
+            "rdma-core",
+            "mesa",
+            "vulkan-loader",
+            "vulkan-tools",
+        ):
+            self.assertIn(pkg, text)
+        self.assertIn("lvp_icd.x86_64.json", text)
+        self.assertIn("hardware.graphics.enable = true;", text)
+
     def test_generated_philia_toml_contract(self) -> None:
         sample = "\n".join(
             [
