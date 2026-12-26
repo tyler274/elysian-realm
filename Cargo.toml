@@ -62,6 +62,7 @@ members = [
   "crates/elysian-zpool-compat",
 ]
 exclude = [
+  "crates/elysian-pnr-sta-audit",
   "crates/elysian-release-guard",
   "crates/elysian-storage-bridge-audit",
   "crates/elysian-unsafe-audit",
