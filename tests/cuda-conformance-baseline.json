@@ -38,9 +38,48 @@
       "passed": 3,
       "failed": 0,
       "ignored": 0
+    },
+    "elysian-cuda-vk-core": {
+      "passed": 35,
+      "failed": 0,
+      "ignored": 0
+    },
+    "elysian-cuda-vk-lavapipe": {
+      "passed": 44,
+      "failed": 0,
+      "ignored": 0,
+      "icd": "lvp_icd.x86_64.json",
+      "device_name": "llvmpipe (LLVM 21.1.8, 256 bits)",
+      "pipelines_created": 160,
+      "desc_pools": 1,
+      "ml_max_err": 4.77e-7
+    },
+    "elysian-cuda-vk-radeon-igpu": {
+      "passed": 44,
+      "failed": 0,
+      "ignored": 0,
+      "icd": "radeon_icd.x86_64.json",
+      "device_name": "AMD Ryzen 9 9950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO)",
+      "pipelines_created": 160,
+      "desc_pools": 2,
+      "ml_max_err": 4.77e-7
     }
   },
+  "pnr_sta_verifiers": {
+    "elysian-pnr-place": { "passed": 6, "failed": 0, "ignored": 0 },
+    "elysian-pnr-route": { "passed": 9, "failed": 0, "ignored": 0 },
+    "elysian-sta": { "passed": 8, "failed": 0, "ignored": 0 },
+    "elysian-pnr-sta-bench": { "passed": 4, "failed": 0, "ignored": 0 }
+  },
   "external_suites": {
+    "rtx4090_live_passthru_89d": {
+      "abi_modes": ["cu130", "legacy_11_12"],
+      "icds": ["nvidia_icd.json"],
+      "status": "hardware_blocked",
+      "passed": 0,
+      "failed": 0,
+      "unverified_reason": "Live host NVIDIA GeForce RTX 4090 (10de:2684) was intentionally left untouched per Wave 89 isolation policy (no explicit user opt-in)."
+    },
     "cuda_samples": {
       "abi_modes": ["cu130", "legacy_11_12"],
       "status": "hardware_blocked",
