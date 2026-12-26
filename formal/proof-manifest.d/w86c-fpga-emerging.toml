@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/w86c_fpga_emerging.rs"
+targets = [
+    "crates/elysian-fpga-emerging/src/far.rs",
+    "crates/elysian-fpga-emerging/src/bitstream.rs",
+]
+symbols = [
+    "FAR_RESERVED_BIT",
+    "FAR_MAX_BLOCK_TYPE",
+    "FAR_MAX_ROW",
+    "FAR_MAX_COL",
+    "encode_emerging_far",
+    "decode_emerging_far",
+    "verify_emerging_bitstream",
+]
+constants = { FAR_RESERVED_BIT = 2147483648, FAR_MAX_BLOCK_TYPE = 7, FAR_MAX_ROW = 63, FAR_MAX_COL = 2047 }
+binding = "model-bound"
