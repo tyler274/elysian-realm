@@ -1,0 +1,22 @@
+[[entry]]
+proof = "formal/verus/nested_escape_invariants.rs"
+targets = [
+    "crates/elysian-subhost-audit/src/path_policy.rs",
+    "crates/elysian-subhost-audit/src/escape_surface.rs",
+    "crates/elysian-subhost-audit/src/audit_latch.rs",
+    "crates/elysian-subhost-audit/src/burndown.rs",
+    "crates/elysian-nested-virt-oracle/src/hw_isolation.rs",
+]
+symbols = [
+    "validate_vm_disk_path",
+    "validate_qmp_socket_path",
+    "check_vfio_device_policy",
+    "check_vsock_policy",
+    "check_msr_passthrough",
+    "check_mcp_capability_scope",
+    "check_tpm2_isolation",
+    "audit_nested_oracle_boundary",
+    "classify_dab638_blocker",
+]
+constants = { MAX_PATH_BYTES = 256, VSOCK_CID_HOST = 2, MMIO_POISON_32 = 4294967295, MMIO_POISON_64 = 18446744073709551615, BIT_TRIPPED = 1, BIT_SEALED_CLEAN = 2 }
+binding = "model-bound"

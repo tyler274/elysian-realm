@@ -954,6 +954,14 @@ name = "elysian-stage4-bench"
 version = "0.1.0"
 
 [[package]]
+name = "elysian-subhost-audit"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-nested-virt-oracle",
+ "loom",
+]
+
+[[package]]
 name = "elysian-zpool-compat"
 version = "0.1.0"
 
