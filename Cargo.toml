@@ -53,6 +53,7 @@ members = [
   "crates/elysian-pytorch-cuda-conformance",
   "crates/elysian-relibc",
   "crates/elysian-sass-lifter",
+  "crates/elysian-sim",
   "crates/elysian-skydive-overlay",
   "crates/elysian-stage4-bench",
   "crates/elysian-subhost-audit",
