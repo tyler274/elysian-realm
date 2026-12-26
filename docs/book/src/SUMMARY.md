@@ -62,6 +62,7 @@
 - [Chapter 45. CUDA-over-Vulkan v2, Buffer Device Address, and Multi-ICD Performance (`M31`)](ch45-cuda-vulkan-v2-and-dark-api.md)
 - [Chapter 46. Live Nested-SVM Validation on Cyrene (`M32`)](ch46-live-nested-svm-validation.md)
 - [Chapter 47. SASS Binary Translation and CUDA Parity (`M33`)](ch47-sass-binary-translation-and-cuda-parity.md)
+- [Chapter 48. Dual-Elysia Bare-Metal Lab and `DAB-638` Reconciliation (`M34`)](ch48-dual-elysia-bare-metal-lab.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
