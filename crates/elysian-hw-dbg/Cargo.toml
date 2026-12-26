@@ -1,0 +1,24 @@
+[package]
+name = "elysian-hw-dbg"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room pure-safe no_std multi-TAP discovery, BSDL boundary-scan, non-destructive frame readback, AXI/Wishbone/Avalon ILA/VIO & clock-step IP, CoreSight cross-trigger, and native Zed DAP adapter"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-probe = { path = "../elysian-probe" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

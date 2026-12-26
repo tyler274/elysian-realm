@@ -1,0 +1,23 @@
+[[entry]]
+proof = "formal/verus/w86f_hw_dbg.rs"
+targets = [
+    "crates/elysian-probe/src/drivers.rs",
+    "crates/elysian-probe/src/latch.rs",
+    "crates/elysian-hw-dbg/src/discovery.rs",
+    "crates/elysian-hw-dbg/src/ila_vio.rs",
+    "crates/elysian-hw-dbg/src/cross_trigger.rs",
+    "crates/elysian-hw-dbg/src/dap.rs",
+    "crates/elysian-hw-dbg/src/latch.rs",
+]
+symbols = [
+    "decode_xvc_shift_header",
+    "AtomicProbeSessionLatch",
+    "pack_probe_word",
+    "validate_frame_readback",
+    "validate_ila_config",
+    "CrossTriggerMatrix",
+    "AtomicDebugRunLatch",
+    "pack_debug_word",
+]
+constants = { MAX_SHIFT_BITS = 65536, PROBE_STATE_MASK = 7, PROBE_OWNER_SHIFT = 3, PROBE_OWNER_MASK = 31, MAX_PROBE_OWNER = 31, PROBE_EPOCH_SHIFT = 8, MAX_PROBE_EPOCH = 72057594037927935, MAX_TAP_COUNT = 16, MAX_BSDL_CELLS = 512, MAX_FRAME_READBACK_BYTES = 16777216, MIN_ILA_DEPTH = 16, MAX_ILA_DEPTH = 65536, MAX_ILA_WIDTH = 1024, MAX_CTI_CHANNELS = 4, MAX_DAP_FRAME_BYTES = 16384, DBG_STATE_MASK = 7, DBG_EPOCH_SHIFT = 3, MAX_DBG_EPOCH = 2305843009213693951 }
+binding = "model-bound"
