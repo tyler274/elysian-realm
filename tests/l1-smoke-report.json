@@ -1,0 +1,119 @@
+{
+  "schema": "elysian-l1-smoke-report/v1",
+  "ticket": "DAB-1575",
+  "milestone": "M32",
+  "track": "89A",
+  "captured_at": "2026-12-26T09:19:00Z",
+  "l1_guest": {
+    "hostname": "elysian-subhost-l1",
+    "kernel_release": "6.18.67",
+    "arch": "x86_64",
+    "vcpus": 8,
+    "memory_gib": 31,
+    "qemu_version": "11.1.2",
+    "swtpm_version": "0.11.0",
+    "cpu_security_flags": [
+      "npt",
+      "nrip_save",
+      "smap",
+      "smep",
+      "svm",
+      "umip",
+      "vnmi"
+    ]
+  },
+  "checks": {
+    "kvm_nested": {
+      "status": "pass",
+      "dev_kvm_present": true,
+      "dev_kvm_mode": "0666",
+      "kvm_amd_nested_param": 1
+    },
+    "cache_ro_enforcement": {
+      "status": "pass",
+      "mount_path": "/agents/elysian/cache-ro",
+      "fstype": "virtiofs",
+      "mount_options": [
+        "ro",
+        "nosuid",
+        "nodev",
+        "relatime"
+      ],
+      "write_probe_errno": 30,
+      "write_probe_code": "EROFS",
+      "write_probe_message": "Read-only file system"
+    },
+    "tpm2_device_and_quote": {
+      "status": "env-blocked",
+      "dev_tpm0_present": true,
+      "dev_tpmrm0_present": true,
+      "tpm_device_mode": "0600",
+      "tpm_version_major": 2,
+      "sysfs_pcr_banks": {
+        "pcr-sha1": {
+          "total": 24,
+          "nonzero_count": 7,
+          "nonzero_indices": [10, 17, 18, 19, 20, 21, 22]
+        },
+        "pcr-sha256": {
+          "total": 24,
+          "nonzero_count": 7,
+          "nonzero_indices": [10, 17, 18, 19, 20, 21, 22]
+        },
+        "pcr-sha384": {
+          "total": 24,
+          "nonzero_count": 7,
+          "nonzero_indices": [10, 17, 18, 19, 20, 21, 22]
+        },
+        "pcr-sha512": {
+          "total": 24,
+          "nonzero_count": 7,
+          "nonzero_indices": [10, 17, 18, 19, 20, 21, 22]
+        }
+      },
+      "tpm2_tools_present": false,
+      "sudo_nopass": false,
+      "quote_verified": false,
+      "reason": "[env-blocked] L1 TPM 2.0 (/dev/tpm0 and /dev/tpmrm0, version 2) is present with all 4 sysfs PCR banks readable (24 PCRs each, 7 non-zero), but tpm2_quote could not execute as unprivileged guest user because device nodes are 0600 root:root, sudo requires a password, and tpm2-tools is not installed in L1."
+    },
+    "nested_l2_elysia_boot": {
+      "status": "pass",
+      "accel": "kvm",
+      "machine": "q35",
+      "vcpus": 2,
+      "memory_mib": 1024,
+      "firmware": "OVMF-202611-fd",
+      "tpm_emulator": "swtpm-0.11.0-tpm2",
+      "efi_sha256": "2b829e26ff38edc46662f38e995e9267e6156746b582d0cbbb76509c63f61001",
+      "exit_code": 0,
+      "exit_marker": "ELYSIA_EXIT=0",
+      "uptime_seconds_to_exit": 0.297157,
+      "serial_bytes": 7033,
+      "serial_lines": 64,
+      "verified_banners": [
+        "ExitBootServices OK (24 E820 regions); jumping to _start64 @ 0xffffffff80108700",
+        "x86_64 CPU features: SMEP=on SMAP=on UMIP=on FSGSBASE=on PCIDE=off INVPCID=ok CLZERO=ok RDSEED=ok MOVDIRI=ok MOVDIR64B=ok",
+        "kvm: Zen5/AMD SVM online on /dev/kvm (rev=1, nasid=16, np=true, nrips=true)",
+        "x86_64 __elysia_ex_table self-test PASSED: 3 entry(ies)",
+        "x86_64 SMP + APIC verification PASSED: 2/2 CPUs online",
+        "ElyMalloc SMP stress PASSED: 2 CPU(s), allocs=112, cross_cpu_remote_frees=56",
+        "Ring-3 x86_64 ELF64 init online (SYSCALL/SYSRET active)",
+        "ALL TESTS PASSED: write, getpid, arch_prctl(FSBASE), mmap+CoW fork+wait4, EFAULT, SIGUSR1+rt_sigreturn",
+        "Init process (PID 1) exited cleanly with status 0",
+        "ELYSIA_EXIT=0"
+      ],
+      "l2_hvci_features": {
+        "smep": true,
+        "smap": true,
+        "umip": true,
+        "fsgsbase": true,
+        "invpcid": true,
+        "amd_svm_np": true,
+        "amd_svm_nrips": true,
+        "ex_table_selftest": true,
+        "acpi_tpm2_table_present": false
+      },
+      "tmpfs_cleaned": true
+    }
+  }
+}
