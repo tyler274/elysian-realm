@@ -1,0 +1,100 @@
+{
+  "schema": "l1-gpu-eda-report/v1",
+  "track": "89D",
+  "ticket": "DAB-1578",
+  "l1_vm_probe": {
+    "kernel": "Linux 6.18.67 x86_64",
+    "dri_devices_present": false,
+    "vulkan_loader_present": true,
+    "vulkan_icds_present": [],
+    "status": "env_blocked",
+    "reason": "L1 VM (elysian-subhost-l1) has vulkan-loader-1.4.363.0 and mesa-libgbm-26.1.3 but exposes no /dev/dri GPU device and no Vulkan ICD manifests (lvp_icd.x86_64.json absent)."
+  },
+  "host_icd_matrix": {
+    "lavapipe": {
+      "icd": "lvp_icd.x86_64.json",
+      "device_name": "llvmpipe (LLVM 21.1.8, 256 bits)",
+      "status": "pass",
+      "cuda_vk_core_passed": 35,
+      "cuda_vk_core_failed": 0,
+      "spirv_val_vulkan_1_3": "pass",
+      "cuda_vk_passed": 44,
+      "cuda_vk_failed": 0,
+      "elapsed_s": 1.36,
+      "pipelines_created": 160,
+      "desc_pools": 1,
+      "ml_shims": {
+        "cublasSgemm_v2": { "len": 256, "max_err": 4.77e-7 },
+        "cublasSgemmStridedBatched": { "len": 128, "max_err": 1.19e-7 },
+        "cublasLtMatmul": { "len": 128, "max_err": 1.19e-7 },
+        "cudnnConvolutionForwardF32": { "len": 144, "max_err": 1.19e-7 },
+        "cudnnLayerNormForwardF32": { "len": 32, "max_err": 2.38e-7 },
+        "cudnnRmsNormForwardF32": { "len": 32, "max_err": 1.19e-7 },
+        "cudnnSoftmaxForwardF32": { "len": 32, "max_err": 8.94e-8 },
+        "sdpa_attention_full": { "len": 256, "max_err": 2.98e-8 },
+        "sdpa_attention_causal": { "len": 256, "max_err": 5.96e-8 },
+        "cuda_oxide_saxpy": { "len": 128, "max_err": 0.0 },
+        "cutile_gemm_f32": { "len": 64, "max_err": 1.19e-7 },
+        "cutile_flash_attn_f32": { "len": 256, "max_err": 2.98e-8 }
+      }
+    },
+    "radeon_610m_igpu": {
+      "icd": "radeon_icd.x86_64.json",
+      "pci_id": "1002:13c0",
+      "device_name": "AMD Ryzen 9 9950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO)",
+      "status": "pass",
+      "cuda_vk_passed": 44,
+      "cuda_vk_failed": 0,
+      "elapsed_s": 0.18,
+      "pipelines_created": 160,
+      "desc_pools": 2,
+      "ml_shims": {
+        "cublasSgemm_v2": { "len": 256, "max_err": 4.77e-7 },
+        "cublasSgemmStridedBatched": { "len": 128, "max_err": 1.19e-7 },
+        "cublasLtMatmul": { "len": 128, "max_err": 1.19e-7 },
+        "cudnnConvolutionForwardF32": { "len": 144, "max_err": 1.19e-7 },
+        "cudnnLayerNormForwardF32": { "len": 32, "max_err": 2.38e-7 },
+        "cudnnRmsNormForwardF32": { "len": 32, "max_err": 1.19e-7 },
+        "cudnnSoftmaxForwardF32": { "len": 32, "max_err": 7.45e-8 },
+        "sdpa_attention_full": { "len": 256, "max_err": 4.47e-8 },
+        "sdpa_attention_causal": { "len": 256, "max_err": 5.96e-8 },
+        "cuda_oxide_saxpy": { "len": 128, "max_err": 0.0 },
+        "cutile_gemm_f32": { "len": 64, "max_err": 1.19e-7 },
+        "cutile_flash_attn_f32": { "len": 256, "max_err": 4.47e-8 }
+      }
+    },
+    "nvidia_rtx_4090": {
+      "icd": "nvidia_icd.json",
+      "pci_id": "10de:2684",
+      "status": "hardware_blocked",
+      "reason": "Live host RTX 4090 was intentionally not claimed or passed through without explicit user opt-in."
+    }
+  },
+  "conformance_crates": {
+    "elysian-cuda-ecosystem": { "passed": 19, "failed": 0 },
+    "elysian-firstparty-gpu-conformance": { "passed": 5, "failed": 0 },
+    "elysian-onnx-cuda-conformance": { "passed": 6, "failed": 0 },
+    "elysian-pytorch-cuda-conformance": { "passed": 8, "failed": 0 },
+    "elysian-zluda-oracle": { "passed": 3, "failed": 0 }
+  },
+  "pnr_sta_cpu_verifiers_and_bench": {
+    "unit_tests": {
+      "elysian-pnr-place": { "passed": 6, "failed": 0 },
+      "elysian-pnr-route": { "passed": 9, "failed": 0 },
+      "elysian-sta": { "passed": 8, "failed": 0 },
+      "elysian-pnr-sta-bench": { "passed": 4, "failed": 0 }
+    },
+    "bench_metrics": {
+      "sim_4state_64x16_5k": { "p50_ns": 6810, "p95_ns": 8090, "p99_ns": 9700, "max_ns": 712523, "within_budget_p99": true },
+      "lec_miter_6in_5k": { "p50_ns": 640, "p95_ns": 650, "p99_ns": 650, "max_ns": 4399, "within_budget_p99": true },
+      "place_legality_64c_5k": { "p50_ns": 20650, "p95_ns": 43629, "p99_ns": 44660, "max_ns": 65279, "within_budget_p99": true },
+      "route_drc_192p_5k": { "p50_ns": 37999, "p95_ns": 57079, "p99_ns": 76389, "max_ns": 84999, "within_budget_p99": true },
+      "sta_mcmm_2x64_5k": { "p50_ns": 650, "p95_ns": 660, "p99_ns": 970, "max_ns": 10780, "within_budget_p99": true },
+      "dfx_isolation_64w_5k": { "p50_ns": 500, "p95_ns": 840, "p99_ns": 960, "max_ns": 6960, "within_budget_p99": true }
+    },
+    "gpu_accelerated_status": {
+      "gpu_vulkan_coop_matrix": "env_blocked",
+      "gpu_vulkan_ray_query": "env_blocked"
+    }
+  }
+}

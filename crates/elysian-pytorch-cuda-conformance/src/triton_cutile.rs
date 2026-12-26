@@ -172,6 +172,7 @@ fn run_positive_lowering(
     let caps = CompileCapabilities {
         subgroup_shuffle: true,
         cooperative_matrix_khr: true,
+        ..CompileCapabilities::default()
     };
     let compiled = compile_entry_detailed(&module, entry_name, CompileOptions::default(), caps)
         .map_err(|e| ConformanceError::LoweringFailure {
