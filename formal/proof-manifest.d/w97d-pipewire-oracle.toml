@@ -1,0 +1,44 @@
+[[entry]]
+proof = "formal/verus/w97d_pipewire_oracle.rs"
+targets = [
+    "crates/elysian-libpipewire-abi/src/core.rs",
+    "crates/elysian-libjack-abi/src/core.rs",
+    "crates/elysian-pw-pulse/src/protocol.rs",
+    "crates/elysian-pw-pulse/src/framing.rs",
+    "crates/elysian-pw-pulse/src/tagstruct.rs",
+    "crates/elysian-pw-alsa/src/pcm.rs",
+    "crates/elysian-pw-alsa/src/ctl.rs",
+    "crates/elysian-pw-cli/src/lib.rs",
+]
+symbols = [
+    "SpaInterface",
+    "SpaPodHeader",
+    "SpaHook",
+    "pack_jack_word",
+    "unpack_jack_word",
+]
+binding = "model-bound"
+
+[entry.constants]
+LIBSPA_ABI_VERSION = 2
+MAX_ABI_HANDLES = 1024
+ABI_PROP_MAX_ENTRIES = 128
+ABI_PROP_MAX_BYTES = 4096
+MAX_JACK_ABI_CLIENTS = 64
+JACK_PORT_IS_INPUT = 1
+JACK_PORT_IS_OUTPUT = 2
+JACK_PORT_IS_PHYSICAL = 4
+JACK_PORT_TYPE_MIDI = 16
+PA_MAX_STREAMS = 128
+PA_MAX_SINKS = 32
+PA_MAX_SOURCES = 32
+PA_MAX_VOLUME = 65536
+PA_NATIVE_DESCRIPTOR_BYTES = 20
+PA_MAX_FRAME_BYTES = 16777216
+PA_MAX_TAGSTRUCT_BYTES = 4096
+ALSA_MAX_FRAMES_PER_CALL = 48000
+ALSA_MAX_CTL_ELEMS = 64
+ALSA_CTL_MIN_VOLUME = 0
+ALSA_CTL_MAX_VOLUME = 65536
+MAX_CLI_ARG_LEN = 128
+MAX_CLI_ARGS = 16

@@ -1,0 +1,121 @@
+{
+  "schema": "elysian-pipewire-abi-oracle/v1",
+  "ticket": "DAB-1697",
+  "milestone": "M38.4",
+  "pipewire_exports": {
+    "soname": "libpipewire-0.3.so.0",
+    "count": 28,
+    "symbols": [
+      "pw_context_connect",
+      "pw_context_destroy",
+      "pw_context_new",
+      "pw_core_disconnect",
+      "pw_deinit",
+      "pw_filter_connect",
+      "pw_filter_destroy",
+      "pw_filter_disconnect",
+      "pw_filter_new",
+      "pw_init",
+      "pw_main_loop_destroy",
+      "pw_main_loop_new",
+      "pw_main_loop_quit",
+      "pw_main_loop_run",
+      "pw_properties_free",
+      "pw_properties_get",
+      "pw_properties_new",
+      "pw_properties_set",
+      "pw_registry_bind",
+      "pw_registry_destroy",
+      "pw_stream_connect",
+      "pw_stream_destroy",
+      "pw_stream_disconnect",
+      "pw_stream_new",
+      "pw_thread_loop_destroy",
+      "pw_thread_loop_new",
+      "pw_thread_loop_start",
+      "pw_thread_loop_stop"
+    ]
+  },
+  "jack_exports": {
+    "soname": "libjack.so.0",
+    "count": 15,
+    "symbols": [
+      "jack_activate",
+      "jack_client_close",
+      "jack_client_open",
+      "jack_connect",
+      "jack_deactivate",
+      "jack_disconnect",
+      "jack_midi_clear_buffer",
+      "jack_midi_get_event_count",
+      "jack_port_flags",
+      "jack_port_name",
+      "jack_port_register",
+      "jack_set_process_callback",
+      "jack_transport_query",
+      "jack_transport_start",
+      "jack_transport_stop"
+    ]
+  },
+  "spa_struct_layouts_lp64": {
+    "SpaPodHeader": {
+      "expected_bytes": 8,
+      "asserted_bytes": 8,
+      "match": true
+    },
+    "SpaInterface": {
+      "expected_bytes": 32,
+      "asserted_bytes": 32,
+      "match": true
+    },
+    "SpaHook": {
+      "expected_bytes": 48,
+      "asserted_bytes": 48,
+      "match": true
+    }
+  },
+  "crate_parity_contracts": {
+    "elysian-pipewire-proto": {
+      "status": "pass",
+      "missing_tokens": []
+    },
+    "elysian-pw-pulse": {
+      "status": "pass",
+      "missing_tokens": []
+    },
+    "elysian-pw-alsa": {
+      "status": "pass",
+      "missing_tokens": []
+    },
+    "elysian-pw-cli": {
+      "status": "pass",
+      "missing_tokens": []
+    }
+  },
+  "upstream_system_probes": {
+    "pipewire": {
+      "soname": "libpipewire-0.3.so.0",
+      "status": "env-blocked",
+      "reason": "[env-blocked] upstream libpipewire-0.3.so.0 not installed on host",
+      "exports_sampled": 0
+    },
+    "jack": {
+      "soname": "libjack.so.0",
+      "status": "env-blocked",
+      "reason": "[env-blocked] upstream libjack.so.0 not installed on host",
+      "exports_sampled": 0
+    },
+    "pulse": {
+      "soname": "libpulse.so.0",
+      "status": "env-blocked",
+      "reason": "[env-blocked] upstream libpulse.so.0 not installed on host",
+      "exports_sampled": 0
+    },
+    "alsa": {
+      "soname": "libasound.so.2",
+      "status": "env-blocked",
+      "reason": "[env-blocked] upstream libasound.so.2 not installed on host",
+      "exports_sampled": 0
+    }
+  }
+}
