@@ -2,7 +2,7 @@
 """Parallel KVM runner and fail-closed baseline ratchet for xfstests (DAB-1385).
 
 Supports groups: quick, generic, xfs, f2fs, bcachefs, log.
-Supports filesystems: xfs, elysia-zfs, ext4, f2fs.
+Supports filesystems: xfs, elysia-zfs, ext4, f2fs, bcachefs.
 
 All subprocess invocations use argv lists with shell=False. Never fabricates
 pass counts when KVM, guest kernel, or rootfs artifacts are unavailable.
@@ -22,7 +22,7 @@ from typing import Any
 
 SCHEMA_VERSION = "xfstests-baseline/v1"
 ALLOWED_GROUPS = ("quick", "generic", "xfs", "f2fs", "bcachefs", "log")
-ALLOWED_FILESYSTEMS = ("xfs", "elysia-zfs", "ext4", "f2fs")
+ALLOWED_FILESYSTEMS = ("xfs", "elysia-zfs", "ext4", "f2fs", "bcachefs")
 ALLOWED_STATUSES = ("executed", "pending_kvm_rootfs", "hardware_blocked")
 MAX_SLOTS = 16
 REQUIRED_KVM_TOOLS = (
@@ -30,6 +30,7 @@ REQUIRED_KVM_TOOLS = (
     "mkfs.xfs",
     "mkfs.ext4",
     "mkfs.f2fs",
+    "bcachefs",
     "xfs_repair",
     "fsck.f2fs",
 )
@@ -53,9 +54,48 @@ def build_fs_tool_argv(filesystem: str, action: str, image_path: str) -> list[st
             return ["mkfs.f2fs", "-f", "-q", image_path]
         if action == "fsck":
             return ["fsck.f2fs", "--dry-run", image_path]
+    elif filesystem == "bcachefs":
+        if action == "mkfs":
+            return ["bcachefs", "format", "--force", "--quiet", image_path]
+        if action == "fsck":
+            return ["bcachefs", "fsck", "-n", image_path]
     else:
         raise ValueError(f"unsupported direct mkfs/fsck filesystem: {filesystem!r}")
     raise ValueError(f"unsupported action {action!r} (expected 'mkfs' or 'fsck')")
+
+
+def run_bcachefs_host_smoke(size_mib: int = 256) -> tuple[bool, dict[str, Any]]:
+    if not isinstance(size_mib, int) or isinstance(size_mib, bool) or size_mib < 256 or size_mib > 8192:
+        raise ValueError("size_mib must be an integer in 256..=8192")
+    if shutil.which("bcachefs") is None:
+        return False, {"status": "HARDWARE_BLOCKED", "missing": ["tool:bcachefs"]}
+    with tempfile.TemporaryDirectory(prefix="xfstests-bcachefs-smoke-") as td:
+        img = Path(td) / "bcachefs-smoke.img"
+        with img.open("wb") as fh:
+            fh.truncate(size_mib * 1024 * 1024)
+        mkfs_argv = build_fs_tool_argv("bcachefs", "mkfs", str(img))
+        fsck_argv = build_fs_tool_argv("bcachefs", "fsck", str(img))
+        mkfs = subprocess.run(mkfs_argv, capture_output=True, text=True, check=False, shell=False)
+        if mkfs.returncode != 0:
+            return False, {
+                "status": "FAIL",
+                "step": "bcachefs format",
+                "returncode": mkfs.returncode,
+                "stderr": mkfs.stderr[-500:],
+            }
+        fsck = subprocess.run(fsck_argv, capture_output=True, text=True, check=False, shell=False)
+        if fsck.returncode != 0:
+            return False, {
+                "status": "FAIL",
+                "step": "bcachefs fsck",
+                "returncode": fsck.returncode,
+                "stderr": fsck.stderr[-500:],
+            }
+        return True, {
+            "status": "PASS",
+            "bcachefs_format_fsck_clean": True,
+            "size_mib": size_mib,
+        }
 
 
 def run_f2fs_host_smoke(size_mib: int = 64) -> tuple[bool, dict[str, Any]]:
@@ -210,10 +250,20 @@ def validate_baseline_doc(doc: Any) -> list[str]:
     if not isinstance(host_smoke, dict):
         errors.append("missing host_smoke object")
     else:
-        for key in ("mkfs_xfs_repair_clean", "mkfs_ext4_e2fsck_clean", "mkfs_f2fs_fsck_clean"):
+        for key in (
+            "mkfs_xfs_repair_clean",
+            "mkfs_ext4_e2fsck_clean",
+            "mkfs_f2fs_fsck_clean",
+            "bcachefs_format_fsck_clean",
+        ):
             if not isinstance(host_smoke.get(key), bool):
                 errors.append(f"host_smoke.{key} must be a boolean")
-        for key in ("fs_xfs_host_passed", "fs_ext4_host_passed", "fs_f2fs_host_passed"):
+        for key in (
+            "fs_xfs_host_passed",
+            "fs_ext4_host_passed",
+            "fs_f2fs_host_passed",
+            "fs_bcachefs_host_passed",
+        ):
             if not _is_nonneg_int(host_smoke.get(key)):
                 errors.append(f"host_smoke.{key} must be a non-negative integer")
 
@@ -322,7 +372,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--filesystems",
         default=",".join(ALLOWED_FILESYSTEMS),
-        help="Comma-separated filesystems (xfs,elysia-zfs,ext4,f2fs)",
+        help="Comma-separated filesystems (xfs,elysia-zfs,ext4,f2fs,bcachefs)",
     )
     parser.add_argument("--slots", type=int, default=3, help="Number of parallel cyrene-kvm slots")
     parser.add_argument("--baseline", default="tests/xfstests-baseline.json")
@@ -334,6 +384,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--mode", choices=("plan", "execute"), default="plan")
     parser.add_argument("--check-baseline", action="store_true")
     parser.add_argument("--f2fs-smoke", action="store_true", help="Run non-destructive sparse mkfs.f2fs + fsck.f2fs --dry-run smoke check")
+    parser.add_argument("--bcachefs-smoke", action="store_true", help="Run non-destructive sparse bcachefs format + bcachefs fsck -n smoke check")
     parser.add_argument("--output", default=None)
     return parser.parse_args(argv)
 
@@ -341,6 +392,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     baseline_path = Path(args.baseline)
+
+    if args.bcachefs_smoke:
+        ok, report = run_bcachefs_host_smoke()
+        text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+        if args.output:
+            Path(args.output).write_text(text, encoding="utf-8")
+        print(text, end="")
+        if ok:
+            return 0
+        return 2 if report.get("status") == "HARDWARE_BLOCKED" else 1
 
     if args.f2fs_smoke:
         ok, report = run_f2fs_host_smoke()
