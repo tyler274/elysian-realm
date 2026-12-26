@@ -1,0 +1,17 @@
+# Drop-in proof manifest entry for Wave 76 Track 76G (DAB-1402).
+
+[[entry]]
+proof = "formal/verus/w76g_upstream_watch_invariants.rs"
+targets = [
+  "crates/elysian-upstream-watch/src/model.rs",
+  "crates/elysian-upstream-watch/src/classify.rs",
+  "crates/elysian-upstream-watch/src/ratchet.rs",
+]
+symbols = [
+  "UpstreamFamily",
+  "AdvisoryKind",
+  "classify_code",
+  "is_ratchet_step_valid",
+]
+constants = { MAX_COPIED_SOURCE_LINES = 0, CLASS_MEMORY_SAFETY_PREVENTED = 0, CLASS_LOGIC_OR_CONCURRENCY = 1, CLASS_PERF_CANDIDATE = 2, CLASS_NOT_APPLICABLE = 3 }
+binding = "model-bound"

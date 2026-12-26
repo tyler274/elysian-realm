@@ -1,0 +1,68 @@
+# Declarative upstream-subsystem to Elysian Realm owner mapping.
+schema = "elysian.upstream-subsystem-map.v1"
+
+[[mapping]]
+family = "linux"
+subsystem = "mm"
+owner_repo = "tyler274/Elysia"
+owner_crate = "crates/core/memory"
+
+[[mapping]]
+family = "linux"
+subsystem = "xfs"
+owner_repo = "tyler274/Elysia"
+owner_crate = "crates/fs/fs-xfs"
+
+[[mapping]]
+family = "linux"
+subsystem = "io_uring"
+owner_repo = "tyler274/Elysia"
+owner_crate = "crates/security/security"
+
+[[mapping]]
+family = "linux"
+subsystem = "net"
+owner_repo = "tyler274/Elysia"
+owner_crate = "crates/net/net-fw"
+
+[[mapping]]
+family = "bcachefs"
+subsystem = "btree"
+owner_repo = "tyler274/Elysia"
+owner_crate = "crates/zfs/elysia-zfs"
+
+[[mapping]]
+family = "openzfs"
+subsystem = "dmu"
+owner_repo = "tyler274/Elysia"
+owner_crate = "crates/zfs/elysia-zfs"
+
+[[mapping]]
+family = "freebsd"
+subsystem = "capsicum"
+owner_repo = "tyler274/Elysia"
+owner_crate = "crates/security/caps"
+
+[[mapping]]
+family = "openbsd"
+subsystem = "pinsyscalls"
+owner_repo = "tyler274/Elysia"
+owner_crate = "crates/security/security"
+
+[[mapping]]
+family = "ecosystem"
+subsystem = "linker"
+owner_repo = "tyler274/ElyLD"
+owner_crate = "crates/elyld-elf"
+
+[[mapping]]
+family = "ecosystem"
+subsystem = "allocator"
+owner_repo = "tyler274/ElyMalloc"
+owner_crate = "rust/crates/elymalloc-core"
+
+[[mapping]]
+family = "ecosystem"
+subsystem = "bootloader"
+owner_repo = "tyler274/PhiLia093"
+owner_crate = "crates/bls"
