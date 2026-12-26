@@ -1,0 +1,20 @@
+[[entry]]
+proof = "formal/verus/m34_multihop_escape_audit.rs"
+targets = [
+  "crates/elysian-m34-audit/src/denylist_bypass.rs",
+  "crates/elysian-m34-audit/src/viommu_escape.rs",
+  "crates/elysian-m34-audit/src/control_plane.rs",
+  "crates/elysian-m34-audit/src/latch.rs",
+]
+symbols = [
+  "is_dual_hop_device_allowed",
+  "is_boot_mount_bypass_free",
+  "is_rpool_reference",
+  "is_iova_escape_free",
+  "is_revocation_order_valid",
+  "is_restore_gate_complete",
+  "is_l1_control_plane_safe",
+  "AtomicM34AuditLatch",
+]
+constants = { SAMSUNG_VENDOR_ID = 5197, DENIED_PCI_980_PRO = 43018, DENIED_PCI_990_PRO = 43020, IOVA_PAGE_SIZE = 4096, IOVA_MAX_ADDR = 4503599627370495, MMIO_POISON_32 = 4294967295, MMIO_POISON_64 = 18446744073709551615, VIOMMU_MAX_SLOTS = 64, REQUIRED_ASHIFT = 12, MIN_SSH_PORT = 1024 }
+binding = "model-bound"
