@@ -53,6 +53,7 @@ members = [
   "crates/elysian-relibc",
   "crates/elysian-sass-lifter",
   "crates/elysian-skydive-overlay",
+  "crates/elysian-sta",
   "crates/elysian-stage4-bench",
   "crates/elysian-subhost-audit",
   "crates/elysian-subhost-ctl",

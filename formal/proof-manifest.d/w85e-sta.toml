@@ -1,0 +1,21 @@
+[[entry]]
+proof = "formal/verus/w85e_sta_mcmm.rs"
+targets = [
+    "crates/elysian-sta/src/sdc.rs",
+    "crates/elysian-sta/src/graph.rs",
+    "crates/elysian-sta/src/power.rs",
+    "crates/elysian-sta/src/status.rs",
+]
+symbols = [
+    "validate_sdc_bounds",
+    "compute_setup_slack_ps",
+    "compute_hold_slack_ps",
+    "update_wns",
+    "update_tns",
+    "verify_gpu_sta_result",
+    "sum_power_nw",
+    "pack_sta_state",
+    "unpack_sta_state",
+]
+constants = { MAX_SDC_INPUT_BYTES = 65536, MAX_SDC_LINES = 2048, MAX_SDC_TOTAL_TOKENS = 8192, MAX_SDC_NESTING_DEPTH = 8, MAX_DERATE_PERMILLE = 4000, STA_PHASE_SHIFT = 8, STA_PHASE_IDLE = 0, STA_PHASE_PARSING = 1, STA_PHASE_ANALYZING = 2, STA_PHASE_VERIFYING = 3, STA_PHASE_VERIFIED = 4, STA_PHASE_REJECTED = 5, STA_PHASE_FAILED = 6 }
+binding = "model-bound"
