@@ -1,0 +1,24 @@
+[package]
+name = "elysian-subhost-ctl"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe no_std L1 Elysian sub-host VM controller composing elysian-nested-virt-oracle with ZFS CoW clone planning, QMP control framing, and an epoch-tagged lifecycle state latch"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-nested-virt-oracle = { path = "../elysian-nested-virt-oracle" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

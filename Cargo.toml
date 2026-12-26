@@ -47,6 +47,7 @@ members = [
   "crates/elysian-skydive-overlay",
   "crates/elysian-stage4-bench",
   "crates/elysian-subhost-audit",
+  "crates/elysian-subhost-ctl",
   "crates/elysian-zpool-compat",
 ]
 exclude = [
