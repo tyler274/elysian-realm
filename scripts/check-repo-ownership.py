@@ -78,6 +78,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-fpga-eda-bench",
         "elysian-fpga-emerging",
         "elysian-fpga-lattice-intel",
+        "elysian-fpga-mcp",
         "elysian-hotswap-audit",
         "elysian-hsrforge-oracle",
         "elysian-gds-llm-oracle",

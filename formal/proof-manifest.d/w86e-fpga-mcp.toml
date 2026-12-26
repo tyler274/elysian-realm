@@ -1,0 +1,16 @@
+[[entry]]
+proof = "formal/verus/w86e_fpga_mcp.rs"
+targets = [
+    "crates/elysian-fpga-mcp/src/policy.rs",
+    "crates/elysian-fpga-mcp/src/closure.rs",
+]
+symbols = [
+    "AtomicRevocationLatch",
+    "pack_revocation_word",
+    "unpack_revocation_word",
+    "check_consent",
+    "clamp_budgets",
+    "ClosureSession",
+]
+constants = { CONSENT_READ_ONLY = 1, CONSENT_COMPUTE = 2, CONSENT_HW_MUTATE = 4, CONSENT_SILICON_FLASH = 8, REVOKED_BIT = 1, EPOCH_SHIFT = 1, MAX_POLICY_EPOCH = 9223372036854775807, MAX_CLOSURE_ITERS = 32, MAX_RUNTIME_MS = 300000, MAX_CELL_BUDGET = 1000000 }
+binding = "model-bound"

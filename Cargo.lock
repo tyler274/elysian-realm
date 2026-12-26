@@ -972,6 +972,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-fpga-mcp"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-gds-llm-oracle"
 version = "0.1.0"
 dependencies = [
