@@ -1,0 +1,15 @@
+[[entry]]
+proof = "formal/verus/cutover_preflight_policy.rs"
+targets = [
+    "crates/elysian-cutover-preflight/src/policy.rs",
+]
+symbols = [
+    "AtomicCutoverLatch",
+    "pack_cutover_word",
+    "unpack_cutover_word",
+    "check_bootnext",
+    "check_secure_boot",
+    "check_zfs_rollback",
+]
+constants = { CUTOVER_FAULT_BIT = 1, CUTOVER_EPOCH_SHIFT = 1, MAX_CUTOVER_EPOCH = 9223372036854775807, MAX_ZFS_GEN = 1000000, MAX_BOOT_SLOT = 255 }
+binding = "model-bound"
