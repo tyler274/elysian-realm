@@ -66,6 +66,7 @@
 - [Chapter 49. Self-Hosted L1 CI, Degraded Soak, and Cutover Readiness (`M35`)](ch49-selfhosted-l1-ci-and-cutover-readiness.md)
 - [Chapter 50. Workstation Gaming, Real-Time Audio, and Cross-Milestone Hardening (`M36`)](ch50-workstation-gaming-audio-and-hardening.md)
 - [Chapter 51. Pure-Rust PipeWire, ALSA mmap, and JACK Audio (`M37`)](ch51-pure-rust-pipewire-and-jack-audio.md)
+- [Chapter 52. Drop-In PipeWire & JACK ABI Shims and Differential Oracle (`M38`)](ch52-dropin-pipewire-abi-and-oracle.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
