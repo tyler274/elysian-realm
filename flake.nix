@@ -120,6 +120,23 @@
         pname = "elysian-relibc";
         description = "Pure-Rust no_std elysian-relibc ABI v1 bridge and conformance harness";
       };
+      elygit = mkWorkspaceCrate {
+        pname = "elygit";
+        description = "Pure-Rust zero-C drop-in Git CLI with DCO 1.1 and OpenSSH ED25519 signing";
+        mainProgram = "elygit";
+      };
+      elysian-forge-git = mkWorkspaceCrate {
+        pname = "elysian-forge-git";
+        description = "Pure-Rust Git server contracts and Smart HTTP/SSH transport with ED25519/DCO pre-receive verification and ZFS snapshot-on-push";
+      };
+      elysian-forge-mirror = mkWorkspaceCrate {
+        pname = "elysian-forge-mirror";
+        description = "Clean-room pure-safe multi-forge mirroring adapters with fail-closed redaction and anti-loop reconciliation";
+      };
+      elysian-forge-ci = mkWorkspaceCrate {
+        pname = "elysian-forge-ci";
+        description = "Pure-safe self-hosted forge CI engine with workflow DAG parser, owner-only auth gate, and ephemeral KVM runner FSM";
+      };
 
       elysian-cuda-vk = pkgs.rustPlatform.buildRustPackage {
         pname = "elysian-cuda-vk";
@@ -477,6 +494,10 @@
           elysian-book-citations
           elysian-relibc
           elysian-cuda-vk
+          elygit
+          elysian-forge-git
+          elysian-forge-mirror
+          elysian-forge-ci
           ;
         # Additional Nix oracle, VM soak, and hardware torture packages (32C-flake-wire, DAB-655).
         inherit
@@ -549,6 +570,7 @@
         elysian-assurance-gate = mkApp assurance-gate.elysian-assurance-gate;
         # Binary workspace crates & additional Nix harnesses (32C-flake-wire, DAB-655).
         elysian-install-gui = mkApp elysian-install-gui;
+        elygit = mkApp elygit;
         elysian-stage4-bench-rs = mkApp elysian-stage4-bench-rs;
         elysian-cyrene-vm-e2e-soak = mkApp elysian-cyrene-vm-e2e-soak;
         elysia-installer-ux-vm = mkApp elysia-installer-ux-vm;

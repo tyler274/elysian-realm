@@ -1,0 +1,11 @@
+# Drop-in proof manifest entry for Wave 81 Track 81B (DAB-1482, M29.2):
+# Forge storage mount guard, ZFS dataset containment, and shadow_mode invariants.
+
+[[entry]]
+proof = "formal/verus/forge_storage_mount_guard.rs"
+targets = [
+    "nix/subhost-forge-profile.nix",
+    "flake.nix",
+]
+symbols = []
+binding = "model-bound"
