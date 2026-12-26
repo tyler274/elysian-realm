@@ -1,0 +1,64 @@
+{
+  "schema": "elysian-l1-dogfood/v1",
+  "ticket": "DAB-1478",
+  "milestone": "M28.4",
+  "recorded_on": "host-preflight-pre-l1-boot",
+  "environment": {
+    "work_dir": "/agents/elysian/host/work/w80d",
+    "tmp_dir": "/agents/elysian/host/tmp",
+    "cargo_target_dir": "/agents/elysian/host/cache/target",
+    "vm_disk_dir": "/agents/elysian/vms/l1-dogfood",
+    "host_secrets_mounted": false
+  },
+  "components": {
+    "antigravity_cli": {
+      "status": "env-blocked",
+      "requires_l1_user_session": true,
+      "l1_session_verified": false,
+      "host_binary_present": true,
+      "reason": "[env-blocked] Binary present on host (/etc/profiles/per-user/luluco/bin/agy), awaiting 80A L1 sub-host VM boot and authenticated user session."
+    },
+    "antigravity_ide": {
+      "status": "env-blocked",
+      "requires_l1_user_session": true,
+      "l1_session_verified": false,
+      "host_binary_present": true,
+      "reason": "[env-blocked] Binary present on host (/etc/profiles/per-user/luluco/bin/antigravity), requires Wayland/display session and user sign-in inside L1 VM."
+    },
+    "zed_acp": {
+      "status": "env-blocked",
+      "requires_l1_user_session": true,
+      "l1_session_verified": false,
+      "host_binary_present": true,
+      "reason": "[env-blocked] Zed binary present on host (/etc/profiles/per-user/luluco/bin/zeditor), awaiting 80A L1 VM boot and 80C MCP/ACP bridge."
+    },
+    "local_swarm": {
+      "status": "env-blocked",
+      "requires_l1_user_session": true,
+      "l1_session_verified": false,
+      "host_binary_present": false,
+      "reason": "[env-blocked] Native L1 coordinator/worker swarm execution awaits 80A L1 sub-host VM provisioning."
+    },
+    "cargo_toolchain": {
+      "status": "pass",
+      "requires_l1_user_session": false,
+      "l1_session_verified": false,
+      "host_binary_present": true,
+      "reason": "Verified native cargo + rustc toolchain with CARGO_TARGET_DIR=/agents/elysian/host/cache/target and TMPDIR=/agents/elysian/host/tmp."
+    },
+    "verus_prover": {
+      "status": "pass",
+      "requires_l1_user_session": false,
+      "l1_session_verified": false,
+      "host_binary_present": true,
+      "reason": "Verified standalone Verus 0.2026.12.13.c2ee748 (without --crate-type=lib) against formal/verus/dogfood_env_isolation.rs."
+    },
+    "kani_verifier": {
+      "status": "pass",
+      "requires_l1_user_session": false,
+      "l1_session_verified": false,
+      "host_binary_present": true,
+      "reason": "Verified Kani 0.68.0 / CBMC 6.11.0 (--solver cadical, zero kani::assume) against elysian-dogfood-harness."
+    }
+  }
+}
