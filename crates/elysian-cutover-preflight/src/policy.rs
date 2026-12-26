@@ -240,11 +240,14 @@ pub fn is_pool_allowed(pool: &str) -> bool {
     if pool.is_empty() || pool.len() > 64 || pool.contains("..") {
         return false;
     }
-    if pool.contains("rpool") || pool.contains("/boot") || pool.contains("/dev") {
+    if !pool
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
         return false;
     }
-    pool.bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    let lowered = pool.to_ascii_lowercase();
+    !(lowered.contains("rpool") || lowered.contains("/boot") || lowered.contains("/dev"))
 }
 
 /// Checks single-shot `BootNext` safety invariants (pure zero-mutation check).
@@ -282,7 +285,11 @@ pub const fn check_zfs_rollback(zfs: ZfsRollbackState) -> Result<(), PreflightEr
     if !zfs.ashift_12 {
         return Err(PreflightError::InvalidAshift);
     }
-    if zfs.active_gen == 0 || zfs.target_gen == 0 || zfs.target_gen > MAX_ZFS_GEN {
+    if zfs.active_gen == 0
+        || zfs.active_gen > MAX_ZFS_GEN
+        || zfs.target_gen == 0
+        || zfs.target_gen > MAX_ZFS_GEN
+    {
         return Err(PreflightError::UnsafeZfsRollback);
     }
     if !zfs.rollback_snapshot_present {

@@ -92,12 +92,16 @@ pub enum CiPolicyError {
     JobRevoked,
 }
 
-/// Validates a job identifier or snapshot tag (`[A-Za-z0-9_-]{1,64}`).
+/// Validates a job identifier or snapshot tag (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`).
 pub fn validate_job_id(id: &str) -> Result<(), CiPolicyError> {
-    if id.is_empty() || id.len() > MAX_JOB_ID_LEN {
+    let bytes = id.as_bytes();
+    if bytes.is_empty() || bytes.len() > MAX_JOB_ID_LEN {
         return Err(CiPolicyError::InvalidJobId);
     }
-    for b in id.bytes() {
+    if bytes[0] == b'-' {
+        return Err(CiPolicyError::InvalidJobId);
+    }
+    for &b in bytes {
         if !(b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
             return Err(CiPolicyError::InvalidJobId);
         }
@@ -320,6 +324,18 @@ impl AtomicJobLatch {
     /// Returns `true` if permanently revoked.
     pub fn is_revoked(&self) -> bool {
         (self.word.load(Ordering::Acquire) & JOB_REVOKED_BIT) != 0
+    }
+}
+
+#[cfg(all(test, not(loom)))]
+mod w95d_tests {
+    use super::*;
+
+    #[test]
+    fn validate_job_id_rejects_leading_hyphen() {
+        assert_eq!(validate_job_id("job-ok_1"), Ok(()));
+        assert_eq!(validate_job_id("-rf"), Err(CiPolicyError::InvalidJobId));
+        assert_eq!(validate_job_id("--help"), Err(CiPolicyError::InvalidJobId));
     }
 }
 

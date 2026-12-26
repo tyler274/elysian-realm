@@ -1,0 +1,15 @@
+[[entry]]
+proof = "formal/verus/w95d_audit_hardening.rs"
+targets = [
+  "crates/elysian-cutover-preflight/src/policy.rs",
+  "crates/elysian-l1-ci-runner/src/lib.rs",
+  "crates/elysian-multihop-vfio/src/denylist.rs",
+]
+symbols = [
+  "is_pool_allowed",
+  "check_zfs_rollback",
+  "validate_job_id",
+  "is_protected_boot_mount",
+]
+constants = { MAX_ZFS_GEN = 1000000, MAX_JOB_ID_LEN = 64 }
+binding = "model-bound"

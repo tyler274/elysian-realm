@@ -127,25 +127,39 @@ pub fn is_protected_pool(name: &str) -> bool {
     matches!(bytes[5], b'/' | b'@' | b':' | b' ')
 }
 
-/// Returns `true` if a mount path equals or resides beneath `/boot`.
+/// Returns `true` if a mount path equals or resides beneath `/boot` after
+/// canonicalizing redundant `/`, `.`, and `..` POSIX path segments.
+///
+/// Fails closed (`true`) if the path exceeds the fixed segment stack bound.
 #[must_use]
 pub fn is_protected_boot_mount(path: &str) -> bool {
+    const MAX_SEGMENTS: usize = 64;
     let trimmed = path.trim();
     let bytes = trimmed.as_bytes();
-    // Require leading slash and ASCII case-insensitive "/boot" boundary.
-    if bytes.len() < 5 || bytes[0] != b'/' {
+    if bytes.is_empty() || bytes[0] != b'/' {
         return false;
     }
-    let mut lower = [0u8; 4];
-    let mut i = 0;
-    while i < 4 {
-        lower[i] = bytes[i + 1].to_ascii_lowercase();
-        i += 1;
+    let mut segs: [&[u8]; MAX_SEGMENTS] = [&[]; MAX_SEGMENTS];
+    let mut depth = 0usize;
+    for part in bytes.split(|&b| b == b'/') {
+        if part.is_empty() || part == b"." {
+            continue;
+        }
+        if part == b".." {
+            depth = depth.saturating_sub(1);
+            continue;
+        }
+        if depth >= MAX_SEGMENTS {
+            return true;
+        }
+        segs[depth] = part;
+        depth += 1;
     }
-    if &lower != b"boot" {
+    if depth == 0 {
         return false;
     }
-    bytes.len() == 5 || bytes[5] == b'/'
+    let first = segs[0];
+    first.len() == 4 && first.eq_ignore_ascii_case(b"boot")
 }
 
 /// Returns `true` if paired GPU and HDMI/DP audio IDs match the RTX 4090 pair.
@@ -288,7 +302,15 @@ mod tests {
         assert!(!is_protected_pool("rpool2"));
         assert!(!is_protected_pool("elysia-zfs"));
 
-        for mount in ["/boot", "/BOOT", "/boot/efi", " /boot/kernels "] {
+        for mount in [
+            "/boot",
+            "/BOOT",
+            "//boot",
+            "/./boot",
+            "/tmp/../boot/efi",
+            "/boot/efi",
+            " /boot/kernels ",
+        ] {
             let mut cand = PassthroughCandidate {
                 device: DeviceId::Usb {
                     vendor: RTL9210_VENDOR_ID,

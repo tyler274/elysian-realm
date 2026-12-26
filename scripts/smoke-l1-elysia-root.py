@@ -179,7 +179,11 @@ def run_smoke(
             "elysia_banner_seen": elysia_seen,
             "svm_banner_seen": svm_seen,
             "elysia_exit_zero": exit_seen,
-            "status": "pass" if (philia_seen and elysia_seen and exit_seen) else "partial",
+            "status": (
+                "pass"
+                if (philia_seen and elysia_seen and exit_seen and svm_seen and not timed_out and qemu_rc == 0)
+                else "partial"
+            ),
             "sample_banners": [
                 ln[:160]
                 for ln in lines

@@ -28,6 +28,25 @@ MAX_BURST_SIZE = 5
 DEFAULT_RETRY_AFTER_SECS = 60
 MAX_RETRY_AFTER_SECS = 3600
 MAX_STDERR_SCAN_BYTES = 1_048_576
+_CRATE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_SEMVER_RE = re.compile(
+    r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+    r"(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$"
+)
+_HTTP_429_RE = re.compile(
+    r"(?:\b(?:http(?:/\d(?:\.\d)?)?|status|code|retry-after[^\n]{0,32})\D{0,16}429\b"
+    r"|\b429\b[^\n]{0,24}(?:too many requests|rate[\s_-]*limit)"
+    r"|\btoo many requests\b"
+    r"|\brate[\s_-]*limit\b)"
+)
+
+
+def validate_package_name(name: str) -> bool:
+    return bool(_CRATE_NAME_RE.match(name)) and ".." not in name
+
+
+def validate_version(version: str) -> bool:
+    return len(version) <= 64 and bool(_SEMVER_RE.match(version)) and ".." not in version
 
 
 def clamp_retry_after(raw: int) -> int:
@@ -39,7 +58,7 @@ def clamp_retry_after(raw: int) -> int:
 def parse_http_429_retry_after(full_stderr: str) -> int | None:
     scan = full_stderr[:MAX_STDERR_SCAN_BYTES]
     low = scan.lower()
-    if not ("429" in low or "too many requests" in low or "rate limit" in low):
+    if not _HTTP_429_RE.search(low):
         return None
     for pat in (r"retry-after[:=\s]+(\d+)", r"retry in\s+(\d+)"):
         m = re.search(pat, low)
@@ -74,6 +93,10 @@ def build_oidc_checklist(items: list[dict]) -> list[dict]:
 
 
 def is_already_published(name: str, version: str, timeout_secs: float = 10.0) -> bool:
+    if not validate_package_name(name):
+        raise ValueError(f"invalid crate name: {name!r}")
+    if not validate_version(version):
+        raise ValueError(f"invalid crate version: {version!r}")
     url = f"https://crates.io/api/v1/crates/{name}/{version}"
     req = urllib.request.Request(url, headers={"User-Agent": "elysian-burst-publish/1.0"})
     try:
@@ -92,6 +115,10 @@ def publish_with_retry(
     token: str,
     max_retries: int = 3,
 ) -> str:
+    if not validate_package_name(package_name):
+        raise ValueError(f"invalid crate name: {package_name!r}")
+    if not validate_version(version):
+        raise ValueError(f"invalid crate version: {version!r}")
     if not validate_token_in_memory(token):
         raise RuntimeError("CARGO_REGISTRY_TOKEN missing or invalid (value not logged)")
     if is_already_published(package_name, version):
@@ -125,6 +152,22 @@ def self_test() -> int:
     assert parse_http_429_retry_after("429 rate limit") == DEFAULT_RETRY_AFTER_SECS
     assert parse_http_429_retry_after("retry-after: 999999 429") == MAX_RETRY_AFTER_SECS
     assert parse_http_429_retry_after("Finished release") is None
+    assert parse_http_429_retry_after("error[E0429]: spurious diagnostic") is None
+    assert parse_http_429_retry_after("src/lib.rs:429:12 warning: unused") is None
+    assert parse_http_429_retry_after("wrote 4290 bytes to archive") is None
+    assert parse_http_429_retry_after("HTTP/2 429") == DEFAULT_RETRY_AFTER_SECS
+
+    # Package name and version identifier allowlists reject traversal/flag injection.
+    assert validate_package_name("elysian-cutover-preflight")
+    assert not validate_package_name("-flag")
+    assert not validate_package_name("../escape")
+    assert not validate_package_name("a/b")
+    assert not validate_package_name("")
+    assert validate_version("0.1.0-alpha.1")
+    assert not validate_version("../1.0.0")
+    assert not validate_version("-1.0.0")
+    assert not validate_version("1.0/2")
+    assert not validate_version("1.0.0+bad..meta")
 
     # Token validation rejects bad chars/lengths without leaking values.
     assert validate_token_in_memory("synthetic-ok-token")
