@@ -1,0 +1,195 @@
+{
+  "schema": "elysian-arxiv-preprints-manifest/v1",
+  "paper_count": 8,
+  "packager": "docs/papers/arxiv-package.sh",
+  "shared_style": {
+    "path": "docs/papers/elysia-paper.sty",
+    "bytes": 581,
+    "sha256": "f22de75a7b089ba92538b421eea5da3fb296c363f667d4d8cfbe7b1849d5fed5"
+  },
+  "bibliography": {
+    "path": "docs/references/references.bib",
+    "bytes": 11224,
+    "sha256": "8a71e1be45d0f5881198b9038130343a73a6c4eb863cfe0ca8d1095571a9be7f",
+    "entry_count": 27
+  },
+  "reproducibility": {
+    "double_pack_verified": true,
+    "tar_flags": "--sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner",
+    "shell_escape_free": true
+  },
+  "papers": [
+    {
+      "id": "P1",
+      "dir": "docs/papers/p1-tcb-minimization",
+      "main_tex": "docs/papers/p1-tcb-minimization/main.tex",
+      "main_tex_bytes": 19050,
+      "main_tex_sha256": "98418cd09ad0a1e0bef732354fc38989c225a48318e5a88cfb10443a1b4e1d6f",
+      "title": "P1: Minimizing the Unsafe Trusted Computing Base and Enforcing Monotonic Formal Verification in a Multi-Architecture Rust Kernel",
+      "citation_count": 11,
+      "citation_keys": [
+        "chen2025asterinas",
+        "hawblitzel2015ironfleet",
+        "jung2020stackedborrows",
+        "klein2009sel4",
+        "klein2014sel4tocs",
+        "kroening2014cbmc",
+        "lattuada2023verus",
+        "levy2017tock",
+        "levy2025tock",
+        "necula1997pcc",
+        "villani2025treeborrows"
+      ],
+      "tarball_deterministic": true,
+      "tarball_bytes": 11699,
+      "tarball_sha256": "b82ed93530a4f1c7e73c82d893b3be0f9067b0891fce7d297cd44eccc1ed5abc",
+      "shell_escape_free": true,
+      "pdf_build_status": "env_blocked:no-tex-engine"
+    },
+    {
+      "id": "P2",
+      "dir": "docs/papers/p2-formal-ratchets",
+      "main_tex": "docs/papers/p2-formal-ratchets/main.tex",
+      "main_tex_bytes": 16556,
+      "main_tex_sha256": "4f3ac9dfe755841cddef57847e39fc2e989c11a1ad7df8a0ec077f3eed32ac44",
+      "title": "P2: Monotonic Proof-Hygiene Ratchets Across Verus, Kani, Loom, and Strict-Provenance Miri",
+      "citation_count": 8,
+      "citation_keys": [
+        "hawblitzel2015ironfleet",
+        "jung2020stackedborrows",
+        "klein2009sel4",
+        "klein2014sel4tocs",
+        "kroening2014cbmc",
+        "lattuada2023verus",
+        "necula1997pcc",
+        "villani2025treeborrows"
+      ],
+      "tarball_deterministic": true,
+      "tarball_bytes": 10620,
+      "tarball_sha256": "15a8ffe40aab59d70c6c8e78be2089a0296bbd4b2282856cf279f7a6e9d71bf6",
+      "shell_escape_free": true,
+      "pdf_build_status": "env_blocked:no-tex-engine"
+    },
+    {
+      "id": "P3",
+      "dir": "docs/papers/p3-elysia-zfs",
+      "main_tex": "docs/papers/p3-elysia-zfs/main.tex",
+      "main_tex_bytes": 8091,
+      "main_tex_sha256": "0d06c36bdb640d35121e1b3866d791906a5f7b8d89dfb31e41ad90f964fd21b6",
+      "title": "P3: Pure-Safe Copy-on-Write Storage with Differential OpenZFS Verification",
+      "citation_count": 4,
+      "citation_keys": [
+        "bonwick2003zfs",
+        "kroening2014cbmc",
+        "villani2025treeborrows",
+        "zhang2010zfs"
+      ],
+      "tarball_deterministic": true,
+      "tarball_bytes": 7559,
+      "tarball_sha256": "11aa1d8145ccb739747b85f869a37543f370983f2ae23d71d2e16313e8d92cce",
+      "shell_escape_free": true,
+      "pdf_build_status": "env_blocked:no-tex-engine"
+    },
+    {
+      "id": "P4",
+      "dir": "docs/papers/p4-asym-sched-rt",
+      "main_tex": "docs/papers/p4-asym-sched-rt/main.tex",
+      "main_tex_bytes": 6513,
+      "main_tex_sha256": "3166e7418ed0076333f2a00697c9b4934e638a5304afbd7e64f037dc7acbfc60",
+      "title": "P4: Firmware-Assisted Asymmetric Scheduling Under Hard Real-Time Determinism Locks",
+      "citation_count": 5,
+      "citation_keys": [
+        "abeni1998cbs",
+        "kroening2014cbmc",
+        "lattuada2023verus",
+        "linux2024sched_ext",
+        "villani2025treeborrows"
+      ],
+      "tarball_deterministic": true,
+      "tarball_bytes": 7076,
+      "tarball_sha256": "7091755e826eb8b2a344f55e9d7b1b3c5e56153ffb0cf59fe75e5d82cff8b300",
+      "shell_escape_free": true,
+      "pdf_build_status": "env_blocked:no-tex-engine"
+    },
+    {
+      "id": "P5",
+      "dir": "docs/papers/p5-atg-pricing",
+      "main_tex": "docs/papers/p5-atg-pricing/main.tex",
+      "main_tex_bytes": 4253,
+      "main_tex_sha256": "b8b456959f63ba8d2bee5a583a2c20aee107e823a45ab87cf4be37de0f43fe69",
+      "title": "P5: Finite-Dimensional Convex-Hull and Cut-Rank Pricing for Heterogeneous Kernel Placement",
+      "citation_count": 4,
+      "citation_keys": [
+        "kroening2014cbmc",
+        "lattuada2023verus",
+        "necula1997pcc",
+        "villani2025treeborrows"
+      ],
+      "tarball_deterministic": true,
+      "tarball_bytes": 6080,
+      "tarball_sha256": "7ff5bac6ae9b6ccb4399a620b321624ead7d0f5b91192649ff77b2e904b593d0",
+      "shell_escape_free": true,
+      "pdf_build_status": "env_blocked:no-tex-engine"
+    },
+    {
+      "id": "P6",
+      "dir": "docs/papers/p6-sovereign-net",
+      "main_tex": "docs/papers/p6-sovereign-net/main.tex",
+      "main_tex_bytes": 5222,
+      "main_tex_sha256": "bd2e25e78cb15c611de0b2617397fbc900a3471dd2556099237c6bb7464ab449",
+      "title": "P6: Composable Sovereign Networking: Atomic Netfilter, Noise\\_IKpsk2, and Post-Quantum SSH",
+      "citation_count": 4,
+      "citation_keys": [
+        "donenfeld2017wireguard",
+        "kroening2014cbmc",
+        "nist2024fips203",
+        "villani2025treeborrows"
+      ],
+      "tarball_deterministic": true,
+      "tarball_bytes": 6454,
+      "tarball_sha256": "d5461a21a8862da222fb9aa858316414a2eeb939429b81ad77a830e9ee51a92b",
+      "shell_escape_free": true,
+      "pdf_build_status": "env_blocked:no-tex-engine"
+    },
+    {
+      "id": "P7",
+      "dir": "docs/papers/p7-dmabuf-p2p",
+      "main_tex": "docs/papers/p7-dmabuf-p2p/main.tex",
+      "main_tex_bytes": 6687,
+      "main_tex_sha256": "ddb861a4ee471327bc78f38bd982d6403b8fe33a5642db54217bb92f75acfbb8",
+      "title": "P7: Memory-Safe DMA-BUF Peer-to-Peer Pipelines with IOMMU Quarantine",
+      "citation_count": 4,
+      "citation_keys": [
+        "khronos2022vulkan13",
+        "khronos2024spirv15",
+        "kroening2014cbmc",
+        "villani2025treeborrows"
+      ],
+      "tarball_deterministic": true,
+      "tarball_bytes": 7184,
+      "tarball_sha256": "fa77bcecab6a02b207abe3b0c83e928e144f1a953c906806ab29ed3bd801500f",
+      "shell_escape_free": true,
+      "pdf_build_status": "env_blocked:no-tex-engine"
+    },
+    {
+      "id": "P8",
+      "dir": "docs/papers/p8-rootless-oci-zfs",
+      "main_tex": "docs/papers/p8-rootless-oci-zfs/main.tex",
+      "main_tex_bytes": 5798,
+      "main_tex_sha256": "df6ad6d959f5b94898de63b79c573cc30e2df5d16b27dece57a924c5c13ea2fc",
+      "title": "P8: Zero-SUID Container Sandboxes with Crash-Safe Delegated ZFS Leases",
+      "citation_count": 4,
+      "citation_keys": [
+        "bonwick2003zfs",
+        "kroening2014cbmc",
+        "villani2025treeborrows",
+        "watson2010capsicum"
+      ],
+      "tarball_deterministic": true,
+      "tarball_bytes": 6582,
+      "tarball_sha256": "2ad83c9c57f36c9be3a352e877075f1bdc0cb7ad33c4864cf8c09d3e025b4bb1",
+      "shell_escape_free": true,
+      "pdf_build_status": "env_blocked:no-tex-engine"
+    }
+  ]
+}
