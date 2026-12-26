@@ -1,0 +1,20 @@
+[[entry]]
+proof = "formal/verus/w92b1_cuda_v2_audit.rs"
+targets = [
+  "crates/elysian-cuda-v2-audit/src/bda_audit.rs",
+  "crates/elysian-cuda-v2-audit/src/dark_api_audit.rs",
+  "crates/elysian-cuda-v2-audit/src/shader_cache_audit.rs",
+  "crates/elysian-cuda-v2-audit/src/zluda_isolation.rs",
+  "crates/elysian-cuda-v2-audit/src/latch.rs",
+]
+symbols = [
+  "is_bda_range_safe",
+  "is_compile_caps_safe",
+  "is_coop_mat_stride_safe",
+  "is_export_lookup_fail_closed",
+  "is_cache_entry_acceptable",
+  "is_core_isolation_preserved",
+  "AtomicM31AuditLatch",
+]
+constants = { MAX_CACHE_ENTRY_BYTES = 16777216, MAX_STRUCTURED_CFG_DEPTH = 64, MIN_EXPORT_TABLE_BYTES = 8, UNSAFE_LINES_BASELINE_MAX = 4176 }
+binding = "model-bound"
