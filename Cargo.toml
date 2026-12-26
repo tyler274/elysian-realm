@@ -41,6 +41,7 @@ members = [
   "crates/elysian-gds-llm-oracle",
   "crates/elysian-hsrforge-oracle",
   "crates/elysian-install-gui",
+  "crates/elysian-l1-zfs-provision",
   "crates/elysian-libc-oracle",
   "crates/elysian-llm-router",
   "crates/elysian-nested-virt-oracle",

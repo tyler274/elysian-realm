@@ -917,6 +917,14 @@ name = "elysian-install-gui"
 version = "0.1.0"
 
 [[package]]
+name = "elysian-l1-zfs-provision"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-cutover-gate",
+ "loom",
+]
+
+[[package]]
 name = "elysian-libc-oracle"
 version = "0.1.0"
 

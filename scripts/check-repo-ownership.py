@@ -74,6 +74,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-gpu-conformance",
         "elysian-hw-profiles",
         "elysian-install-gui",
+        "elysian-l1-zfs-provision",
         "elysian-libc-oracle",
         "elysian-llm-router",
         "elysian-media-verify",

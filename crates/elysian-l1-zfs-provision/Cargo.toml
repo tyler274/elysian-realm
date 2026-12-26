@@ -1,0 +1,24 @@
+[package]
+name = "elysian-l1-zfs-provision"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe no_std autonomous L1 encrypted ZFS provisioner (l1agents/elysian) gated by elysian-cutover-gate M28.6 denylist for virtual NVMe images and sentinel-guarded 0bda:9210"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-cutover-gate = { path = "../elysian-cutover-gate" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

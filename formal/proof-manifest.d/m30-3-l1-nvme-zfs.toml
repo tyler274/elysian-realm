@@ -1,0 +1,34 @@
+[[entry]]
+proof = "formal/verus/l1_nvme_zfs_provision.rs"
+targets = [
+  "crates/elysian-l1-zfs-provision/src/layout.rs",
+  "crates/elysian-l1-zfs-provision/src/guard.rs",
+  "crates/elysian-l1-zfs-provision/src/state.rs",
+  "crates/elysian-cutover-gate/src/policy.rs",
+]
+symbols = [
+  "validate_pool_config",
+  "validate_virtual_nvme_image",
+  "validate_real_0bda_9210_target",
+  "build_provision_plan",
+  "AtomicProvisionLatch",
+  "pack_phase_word",
+]
+binding = "model-bound"
+
+[entry.constants]
+L1_ASHIFT = 12
+MAX_ASHIFT = 16
+MIN_VIRTUAL_IMAGE_BYTES = 67108864
+MAX_VIRTUAL_IMAGE_BYTES = 4398046511104
+SECTOR_4K_MASK = 4095
+REQUIRED_CHILD_COUNT = 7
+DENY_SAMSUNG_980_PRO_VENDOR = 0x144d
+DENY_SAMSUNG_980_PRO_DEVICE = 0xa80a
+DENY_SAMSUNG_990_PRO_VENDOR = 0x144d
+DENY_SAMSUNG_990_PRO_DEVICE = 0xa80c
+OPTIN_RTL9210_VENDOR = 0x0bda
+OPTIN_RTL9210_DEVICE = 0x9210
+STATE_MASK = 0x7
+EPOCH_SHIFT = 3
+MAX_EPOCH = 0x1FFF_FFFF_FFFF_FFFF
