@@ -1,0 +1,23 @@
+[[entry]]
+proof = "formal/verus/w86a_fpga_amd.rs"
+targets = [
+    "crates/elysian-fpga-db/src/backend.rs",
+    "crates/elysian-fpga-db/src/schema.rs",
+    "crates/elysian-fpga-amd/src/devices.rs",
+    "crates/elysian-fpga-amd/src/far.rs",
+]
+symbols = [
+    "AtomicDbCommitLatch",
+    "pack_db_latch",
+    "unpack_db_latch",
+    "is_frame_addr_allowed",
+    "validate_device_spec",
+    "encode_7series_far",
+    "decode_7series_far",
+    "encode_usplus_far",
+    "decode_usplus_far",
+    "encode_versal_far",
+    "decode_versal_far",
+]
+constants = { DB_FAULT_BIT = 9223372036854775808, MAX_WORDS_PER_FRAME = 256, MAX_DEVICE_TILES = 4096, AMD_IDCODE_MASK = 268435455, WORDS_PER_FRAME_7SERIES = 101, WORDS_PER_FRAME_USPLUS = 93, WORDS_PER_FRAME_VERSAL = 101 }
+binding = "model-bound"
