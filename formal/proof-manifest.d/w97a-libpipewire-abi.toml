@@ -1,0 +1,15 @@
+[[entry]]
+proof = "formal/verus/w97a_libpipewire_abi.rs"
+targets = [
+    "crates/elysian-libpipewire-abi/src/core.rs",
+]
+symbols = [
+    "LIBSPA_ABI_VERSION",
+    "MAX_ABI_HANDLES",
+    "ABI_PROP_MAX_ENTRIES",
+    "ABI_PROP_MAX_BYTES",
+    "ABI_INIT_BIT",
+    "ABI_FAULT_BIT",
+]
+constants = { LIBSPA_ABI_VERSION = 2, MAX_ABI_HANDLES = 1024, ABI_PROP_MAX_ENTRIES = 128, ABI_PROP_MAX_BYTES = 4096, ABI_INIT_BIT = 1, ABI_FAULT_BIT = 2 }
+binding = "model-bound"

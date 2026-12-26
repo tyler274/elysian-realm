@@ -64,6 +64,7 @@ members = [
   "crates/elysian-l1-selfhost",
   "crates/elysian-l1-zfs-provision",
   "crates/elysian-libc-oracle",
+  "crates/elysian-libpipewire-abi",
   "crates/elysian-llm-router",
   "crates/elysian-m32-escape-audit",
   "crates/elysian-m34-audit",
