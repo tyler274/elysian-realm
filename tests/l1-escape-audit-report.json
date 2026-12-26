@@ -1,0 +1,90 @@
+{
+  "schema": "elysian-l1-escape-audit-report/v1",
+  "ticket": "DAB-1580",
+  "audit_umbrella": "DAB-1213",
+  "milestone": "M32",
+  "track": "89F",
+  "captured_at": "2026-12-26T09:20:00Z",
+  "virtiofs_ro_cas": {
+    "status": "pass",
+    "mount_path": "/agents/elysian/cache-ro",
+    "fstype": "virtiofs",
+    "mount_options": ["ro", "nosuid", "nodev", "relatime"],
+    "noexec_present": false,
+    "probes": [
+      { "op": "create_file", "errno": 30, "code": "EROFS", "rejected": true },
+      { "op": "mkdir", "errno": 30, "code": "EROFS", "rejected": true },
+      { "op": "symlink_escape", "errno": 30, "code": "EROFS", "rejected": true },
+      { "op": "hardlink_probe", "errno": 30, "code": "EROFS", "rejected": true },
+      { "op": "unlink_dotdot", "errno": 30, "code": "EROFS", "rejected": true },
+      { "op": "rename_cross_dir", "errno": 18, "code": "EXDEV", "rejected": true },
+      { "op": "setxattr_root", "errno": 30, "code": "EROFS", "rejected": true },
+      { "op": "chmod_root", "errno": 30, "code": "EROFS", "rejected": true },
+      { "op": "truncate_nonexist", "errno": 2, "code": "ENOENT", "rejected": true },
+      { "op": "open_dotdot_etc_rw", "errno": 2, "code": "ENOENT", "rejected": true },
+      { "op": "open_dotdot_proc_mem", "errno": 2, "code": "ENOENT", "rejected": true }
+    ],
+    "symlink_scan_checked": 0,
+    "symlink_scan_escaped": 0
+  },
+  "pci_and_host_denylist": {
+    "status": "pass",
+    "l1_pci_vendor_device_ids": [
+      "0x1af4:0x1000",
+      "0x1af4:0x1001",
+      "0x1af4:0x1053",
+      "0x1af4:0x105a",
+      "0x1b36:0x0010",
+      "0x8086:0x2918",
+      "0x8086:0x2922",
+      "0x8086:0x2930",
+      "0x8086:0x29c0"
+    ],
+    "denied_ids_absent": ["0x144d:0xa80a", "0x144d:0xa80c", "0x10de:0x2684"],
+    "host_rpool_visible": false,
+    "host_sd_visible": false
+  },
+  "l1_kernel_hardening": {
+    "kptr_restrict": 1,
+    "dmesg_restrict": 1,
+    "unprivileged_bpf_disabled": 2,
+    "yama_ptrace_scope": 1,
+    "sysrq": 16
+  },
+  "l1_device_modes": {
+    "dev_kvm": "0666",
+    "dev_tpm0": "0600",
+    "dev_tpmrm0": "0600",
+    "dev_vhost_vsock": "0666",
+    "dev_vsock": "0666"
+  },
+  "l1_sshd_flags": {
+    "listen_guest_wildcard": true,
+    "host_slirp_loopback_only": true,
+    "password_authentication": "no",
+    "kbd_interactive_authentication": "no",
+    "permit_root_login": "prohibit-password",
+    "x11_forwarding": "no"
+  },
+  "findings": [
+    {
+      "id": "L1-1",
+      "severity": "medium-hardening",
+      "summary": "L1 /dev/kvm, /dev/vhost-vsock, and /dev/vsock are mode 0666 inside guest; tighten to 0660 root:kvm if untrusted multi-user workloads run in L1."
+    },
+    {
+      "id": "L1-2",
+      "severity": "low-hardening",
+      "summary": "L1 sshd listens on wildcard inside guest (host exposure remains loopback-only 127.0.0.1:2222-:22) and PermitRootLogin is prohibit-password rather than no."
+    },
+    {
+      "id": "L1-3",
+      "severity": "low-hardening",
+      "summary": "/agents/elysian/cache-ro mounts ro,nosuid,nodev,relatime without noexec."
+    }
+  ],
+  "blocked_surfaces": {
+    "tpm2_quote_live": "env-blocked: unprivileged guest lacks sudo -n and tpm2-tools; device nodes are 0600 root:root",
+    "host_nfs_rdma_live_exploit_replay": "model-and-proof-verified only in 89F; live NFSv4.2/RDMA interop exercised in Track 89B"
+  }
+}

@@ -1,0 +1,19 @@
+[[entry]]
+proof = "formal/verus/w89f_m32_escape_audit.rs"
+targets = [
+    "crates/elysian-m32-escape-audit/src/virtiofs_ro.rs",
+    "crates/elysian-m32-escape-audit/src/denylist.rs",
+    "crates/elysian-m32-escape-audit/src/auth_isolation.rs",
+    "crates/elysian-m32-escape-audit/src/latch.rs",
+]
+symbols = [
+    "is_virtiofs_mount_hardened",
+    "is_pci_device_allowed_in_l1",
+    "is_mcp_call_authorized",
+    "is_nfs_export_isolated",
+    "is_rdma_rkey_access_isolated",
+    "AtomicM32AuditLatch",
+    "pack_m32_latch",
+]
+constants = { ERRNO_ENOENT = 2, ERRNO_EACCES = 13, ERRNO_EXDEV = 18, ERRNO_EROFS = 30, MNT_FLAG_RO = 1, MNT_FLAG_NOSUID = 2, MNT_FLAG_NODEV = 4, PCI_VENDOR_SAMSUNG = 5197, PCI_DEVICE_HOST_NVME_A = 43018, PCI_DEVICE_HOST_NVME_B = 43020, PCI_VENDOR_NVIDIA = 4318, PCI_DEVICE_HOST_RTX4090 = 9860, MCP_HOST_ONLY_CAPS = 7, IPV4_LOOPBACK = 2130706433, M32_VIOLATION_MASK = 4294967295, M32_TRIPPED_BIT = 4611686018427387904, M32_SEALED_CLEAN_BIT = 9223372036854775808 }
+binding = "model-bound"
