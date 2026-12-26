@@ -142,6 +142,10 @@ let
     "ro, root_squash"
     "ro,root_squash "
     "ro,root_squash,,sync"
+    "ro,root_squash,anonuid=0"
+    "ro,root_squash,anongid=0"
+    "ro,root_squash,anonuid=00"
+    "ro,root_squash,anongid=000"
   ];
 in {{
   inherit defaultEnabled;
@@ -160,7 +164,7 @@ in {{
     dataset = "agents/elysian/cache";
     mode = "ro";
     clientCidr = "10.28.0.0/24";
-    nfsOptions = "ro,sync,root_squash,no_subtree_check";
+    nfsOptions = "ro,sync,root_squash,anonuid=1000,anongid=1000,no_subtree_check";
   }});
   validNfsIpv6Failed = evalCfg (mkNfs {{
     dataset = "agents/elysian/ci/runner-1";
