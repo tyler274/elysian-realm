@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "ticket": "DAB-1490",
+  "wave89_ticket": "DAB-1576",
   "milestone": "M30.4",
   "reference_server": "Linux knfsd + rpcrdma (RFC 7862 NFSv4.2 / RFC 8166 RPC-over-RDMA)",
   "elysia_companions": [
@@ -8,6 +9,21 @@
     "crates/net/rdma",
     "crates/kernel/src/drivers/chrdev/uverbs.rs"
   ],
+  "l1_environment_probe": {
+    "guest_l1_kernel": "Linux 6.18.67 x86_64",
+    "sudo_nopasswd": false,
+    "rdma_cli_present": true,
+    "rdma_link_empty": true,
+    "rdma_dev_empty": true,
+    "ibv_devinfo_present": false,
+    "exportfs_present": false,
+    "showmount_present": false,
+    "rpcinfo_present": false,
+    "siw_module_loaded": false,
+    "rdma_rxe_module_loaded": false,
+    "nfs_in_proc_filesystems": false,
+    "cache_ro_mount_options": "ro,nosuid,nodev,relatime"
+  },
   "scenarios": [
     {
       "id": "nfs42_export_confinement",
@@ -31,11 +47,11 @@
       "notes": "RFC 8166 version 1, credits 1..=64, chunks <= 16, msg <= 1 MiB, MR <= 256 MiB, blocks revoked UAF, cross-PD, forged/poison rkey, and IOVA overflow."
     },
     {
-      "id": "revoke_before_free_fence",
+      "id": "revoke_before_reclaim_fence",
       "backend": "virtual_rdma_bridge",
       "layer": "GuestL1 <-> NestedL2",
       "status": "passed_loom_dpor",
-      "notes": "AtomicTransportFence verified via Loom DPOR (LOOM_MAX_PREEMPTIONS=2) ensuring reclaim only after revoke AND active_rpcs == 0."
+      "notes": "AtomicTransportFence verified via Loom DPOR (LOOM_MAX_PREEMPTIONS=2, 2/2 passed) ensuring reclaim only after revoke AND active_rpcs == 0."
     },
     {
       "id": "mmio_all_ones_poison_reject",
@@ -48,15 +64,15 @@
       "id": "softroce_rxe_live_knfsd_mount",
       "backend": "rdma_rxe",
       "layer": "HostL0 <-> GuestL1",
-      "status": "env_blocked_pending_l1_vm",
-      "notes": "Requires running L1 sub-host VM with rdma_rxe module and knfsd peer."
+      "status": "env_blocked_unprivileged_l1_missing_knfsd_rxe",
+      "notes": "Probed live L1 (Linux 6.18.67): rdma link/dev empty, rdma_rxe not loaded, exportfs/showmount/rpcinfo/ibv_devinfo absent, and sudo -n denied."
     },
     {
       "id": "softiwarp_siw_live_knfsd_mount",
       "backend": "siw",
       "layer": "HostL0 <-> GuestL1",
-      "status": "env_blocked_pending_l1_vm",
-      "notes": "Requires running L1 sub-host VM with siw module and knfsd peer."
+      "status": "env_blocked_unprivileged_l1_missing_knfsd_siw",
+      "notes": "Probed live L1 (Linux 6.18.67): rdma link/dev empty, siw not loaded, exportfs/showmount/rpcinfo/ibv_devinfo absent, and sudo -n denied."
     },
     {
       "id": "hardware_rnic_rocev2_nfsordma",
