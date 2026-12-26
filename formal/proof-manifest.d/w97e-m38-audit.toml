@@ -1,0 +1,49 @@
+[[entry]]
+proof = "formal/verus/w97e_m38_audit.rs"
+targets = [
+    "crates/elysian-m38-audit/src/abi_audit.rs",
+    "crates/elysian-m38-audit/src/pulse_alsa_audit.rs",
+    "crates/elysian-m38-audit/src/latch.rs",
+]
+symbols = [
+    "check_cstr_bounded_scan",
+    "check_pw_prop_ptr_generation",
+    "check_pw_registry_bind_kind",
+    "check_abi_fault_gate",
+    "check_jack_handle_encoding",
+    "check_unsafe_ratchet_containment",
+    "check_pulse_frame_and_name",
+    "check_scm_rights_fd_balance",
+    "check_id_alloc_no_collision",
+    "check_alsa_ptr_advance_widened",
+    "check_cli_arg_envelope",
+    "AtomicM38AuditLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+M38_ABI_FAULT_BIT = 2
+M38_ABI_MAX_HANDLES = 1024
+M38_ABI_PROP_MAX_ENTRIES = 128
+M38_ABI_PROP_MAX_BYTES = 4096
+M38_JACK_MAX_CLIENTS = 64
+M38_UNSAFE_M38_BLOCKS_MAX = 1
+M38_UNSAFE_M38_LINES_MAX = 1
+M38_UNSAFE_BLOCKS_BASELINE = 497
+M38_UNSAFE_LINES_BASELINE = 4176
+M38_PA_MAX_FRAME_BYTES = 16777216
+M38_PA_MAX_TAGSTRUCT_BYTES = 4096
+M38_PA_MAX_NAME_BYTES = 4096
+M38_PA_MAX_STREAMS = 128
+M38_PA_MAX_SINKS = 32
+M38_PA_MAX_SOURCES = 32
+M38_PA_MAX_VOLUME = 65536
+M38_ALSA_MAX_FRAMES_PER_CALL = 48000
+M38_ALSA_MAX_CTL_ELEMS = 64
+M38_CLI_MAX_ARG_LEN = 128
+M38_CLI_MAX_ARGS = 16
+M38_CLI_MAX_SNAPSHOT_NODES = 64
+M38_SCM_RIGHTS_MAX_FDS = 16
+M38_FAULT_BIT = 1
+M38_EPOCH_SHIFT = 1
+M38_MAX_EPOCH = 9223372036854775807
