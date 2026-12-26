@@ -1,0 +1,16 @@
+# Drop-in proof manifest entry for Wave 83 Track 83D (DAB-1431, M23.4).
+
+[[entry]]
+proof = "formal/verus/w83d_hotswap_bench_invariants.rs"
+targets = [
+  "crates/elysian-hotswap-bench/src/quiesce.rs",
+  "crates/elysian-hotswap-bench/src/uutils_diff.rs",
+]
+symbols = [
+  "is_within_sub_ms_budget_ns",
+  "is_within_sub_ms_budget_us",
+  "parity_bps",
+  "summarize_samples_ns",
+]
+constants = { SUB_MS_BUDGET_US = 1000, SUB_MS_BUDGET_NS = 1000000, MAX_PARITY_BPS = 10000 }
+binding = "model-bound"
