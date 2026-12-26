@@ -1,0 +1,30 @@
+[package]
+name = "elysian-degraded-soak"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tyler274/elysian-realm"
+description = "Pure-safe degraded-mode soak harness composing elysian-fault-lab, elysian-multihop-vfio, 4-FS crash replay, surprise hot-unplug, OOM pressure, and NFSv4.2/RDMA link-flap scenarios"
+readme = "README.md"
+
+[workspace]
+
+[lib]
+name = "elysian_degraded_soak"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-degraded-soak"
+path = "src/main.rs"
+
+[dependencies]
+elysian-fault-lab = { path = "../elysian-fault-lab" }
+elysian-multihop-vfio = { path = "../elysian-multihop-vfio" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }

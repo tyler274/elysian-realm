@@ -1,0 +1,51 @@
+{
+  "schema": "elysian-degraded-soak-baseline/v1",
+  "filesystems": [
+    "elysia-zfs",
+    "fs-xfs",
+    "fs-f2fs",
+    "fs-bcachefs"
+  ],
+  "live_vm_injection": "vm_or_hardware_gated",
+  "total": 6,
+  "passed": 6,
+  "pass_bps": 10000,
+  "scenarios": [
+    {
+      "id": "fs4_crash_replay",
+      "passed": true,
+      "checks": 24,
+      "health": "Degraded"
+    },
+    {
+      "id": "surprise_hot_unplug",
+      "passed": true,
+      "checks": 13,
+      "health": "Degraded"
+    },
+    {
+      "id": "multihop_vfio_revoke",
+      "passed": true,
+      "checks": 14,
+      "health": "Healthy"
+    },
+    {
+      "id": "oom_pressure",
+      "passed": true,
+      "checks": 6,
+      "health": "Degraded"
+    },
+    {
+      "id": "nfs_rdma_link_flap",
+      "passed": true,
+      "checks": 12,
+      "health": "Faulted"
+    },
+    {
+      "id": "fault_lab_campaign",
+      "passed": true,
+      "checks": 6,
+      "health": "Degraded"
+    }
+  ]
+}
