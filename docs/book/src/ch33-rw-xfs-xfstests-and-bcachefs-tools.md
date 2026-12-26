@@ -1,5 +1,7 @@
 # Chapter 33. RW XFS v5, `xfstests`, `bcachefs-tools`, and Filesystem Profiling
 
+> **Status:** `[In Progress]` (RW XFS v5, `xfstests`, and license-isolated `bcachefs-tools`); bare-metal NVMe runs remain `[hardware-blocked: DAB-638]`.
+
 This chapter documents Wave 76's multi-filesystem hardening, differential
 compatibility harnesses, strict license firewall, and independent Zen 5
 baseline profiling across `fs-xfs`, `elysia-zfs`, and `fs-ext4`

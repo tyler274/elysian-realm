@@ -1,5 +1,7 @@
 # Chapter 9. Virtual File System, Naming & Access Control
 
+> **Status:** `[Shipped]` (VFS, ACL, and network filesystem validators).
+
 The Virtual File System (VFS) gives applications a uniform POSIX namespace over
 wildly different backing stores: copy-on-write pooled storage (`Elysia-ZFS`),
 classic block filesystems (`ext4`, `FAT32`), immutable compressed images
@@ -89,7 +91,7 @@ wire-format-verified codecs (`elysia-zfs::acl_xattr`):
 
 Because both codecs are `#![no_std]` and `#![forbid(unsafe_code)]`, they are
 model-checked directly with Kani on short, malformed, and boundary-length byte
-buffers—ensuring truncated or corrupt on-disk ACL headers always fail closed
+buffers, ensuring truncated or corrupt on-disk ACL headers always fail closed
 without panicking.
 
 ## 9.5. Looking Ahead to Persistent Integrity

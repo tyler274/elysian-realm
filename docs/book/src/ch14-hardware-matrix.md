@@ -1,5 +1,7 @@
 # Chapter 14: Workstation Hardware Matrix
 
+> **Status:** `[In Progress]` (reference profiles committed); physical ThinkPad P16 Gen 2 and Surface Pro 11 checks remain `[hardware-blocked: DAB-638]`.
+
 This chapter documents the declarative, opt-in NixOS hardware profiles shipped
 under `nix/hardware/` alongside their matching workstation base profiles under
 `nix/profiles/workstations/`. Every profile defaults to `enable = false` so

@@ -1,5 +1,7 @@
 # Chapter 34. Clean-Room RW F2FS, `xfstests` Burn-Down, and XLOG Performance
 
+> **Status:** `[In Progress]` (clean-room RW F2FS and Zen 5 XLOG optimizations); bare-metal NVMe runs remain `[hardware-blocked: DAB-638]`.
+
 This chapter documents Wave 77's clean-room RW F2FS filesystem (`77A`),
 `xfstests` burn-down and Wave 76 `fs-xfs` follow-ups (`77B`), independent
 purple-team corrupt-F2FS and `MemfdSecret` hardening (`77C`), CI skip/cache

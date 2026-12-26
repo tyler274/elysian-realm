@@ -1,5 +1,7 @@
 # Chapter 12. Networking, Netfilter, WireGuard & PQ SSH
 
+> **Status:** `[Shipped]` (netfilter, WireGuard, PQ SSH, and NIC models); physical `rtl8126`/Wi-Fi hardware checks remain `[hardware-blocked: DAB-638]`.
+
 Elysia treats encrypted, authenticated transport and stateful packet filtering
 as core `#![forbid(unsafe_code)]` subsystems rather than brittle post-hoc
 wrappers. Packet parsers, connection trackers, firewall evaluators, tunnel
@@ -51,8 +53,8 @@ Remote administration inside `elysian-realm` pairs classical elliptic-curve
 ephemerals (`X25519`) with standardized lattice-based **ML-KEM-768**
 {{cite:nist2024fips203}} (or `sntrup761x25519-sha512@openssh.com` fallback),
 protecting recorded sessions against harvest-now/decrypt-later adversaries.
-End-to-end interoperation with unmodified OpenSSH clients—covering hybrid
-key exchange, key-only authentication, and sandboxed SFTP—is exercised on
+End-to-end interoperation with unmodified OpenSSH clients (covering hybrid
+key exchange, key-only authentication, and sandboxed SFTP) is exercised on
 every push by `tests/openssh_interop.rs`.
 
 ## 12.4. Differential Network Assurance

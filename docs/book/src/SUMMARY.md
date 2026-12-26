@@ -1,58 +1,69 @@
 # Summary
 
 [Foreword: Amphoreus, Epoch Cycles, and the Names We Carry](foreword.md)
-[Preface — The Design and Implementation of the Elysian Realm Operating System - As I've Written](preface.md)
+[Preface - The Design and Implementation of the Elysian Realm Operating System - As I've Written](preface.md)
 
-# Part I — Foundations & Architecture
+# Part I - Foundations & Architecture
 
 - [Chapter 1. Introduction & Architecture Overview](ch01-introduction.md)
 - [Chapter 2. Kernel Organization & TCB Minimization](ch02-kernel-organization.md)
 - [Chapter 3. Boot Chain, PhiLia093 UEFI & Measured Handoff](ch03-boot-and-handoff.md)
 
-# Part II — Memory, Processes & Scheduling
+# Part II - Memory, Processes & Scheduling
 
 - [Chapter 4. Memory Management & ElyMalloc](ch04-memory-management.md)
 - [Chapter 5. Processes, Threads & Structured Concurrency](ch05-processes-and-threads.md)
 - [Chapter 6. Asymmetric Scheduling & sched_ext](ch06-asymmetric-scheduling.md)
 - [Chapter 7. Hard Real-Time Partitions & Determinism Locks](ch07-realtime-determinism.md)
 
-# Part III — IPC, Storage & Devices
+# Part III - IPC, Storage & Filesystems
 
 - [Chapter 8. IPC, Signals & io_uring](ch08-ipc-and-io-uring.md)
 - [Chapter 9. Virtual File System, Naming & Access Control](ch09-vfs-and-acls.md)
 - [Chapter 10. Elysia-ZFS: CoW Storage & Integrity](ch10-elysia-zfs.md)
 - [Chapter 11. Device Architecture, NVMe & DMA-BUF P2P](ch11-devices-and-p2p.md)
+- [Chapter 33. RW XFS v5, `xfstests`, `bcachefs-tools`, and Filesystem Profiling](ch33-rw-xfs-xfstests-and-bcachefs-tools.md)
+- [Chapter 34. Clean-Room RW F2FS, `xfstests` Burn-Down, and XLOG Performance](ch34-f2fs-and-xfstests-burndown.md)
+- [Chapter 35. Unified Four-Filesystem Zen 5 Comparative Benchmarks](ch35-four-fs-unified-zen5-bench.md)
 
-# Part IV — Networking, Security & Virtualization
+# Part IV - Networking, Security & Virtualization
 
 - [Chapter 12. Networking, Netfilter, WireGuard & PQ SSH](ch12-networking-and-pq-ssh.md)
 - [Chapter 13. Capabilities, Landlock & Exploit Mitigations](ch13-security-architecture.md)
 - [Chapter 14. Virtualization, Nested VMM & Confidential Computing](ch14-virtualization.md)
 - [Chapter 14b. Workstation Hardware Matrix](ch14-hardware-matrix.md)
 
-# Part V — Graphics, Containers & Assurance
+# Part V - Graphics, Gaming & AI Runtime
 
 - [Chapter 15. Graphics, Wayland Display & Open GPU Stack](ch15-graphics-and-gpu.md)
+- [Chapter 21. Hardened Gaming Stack (`elysian.gaming.vodka`)](ch21-vodka-gaming-stack.md)
+- [Chapter 22. Vulkan Tensor Cores, XMX, WMMA, and Ray Tracing Cores](ch22-vulkan-rt-tensor-cores.md)
+- [Chapter 24. Swap-on-ZFS, NVMe-GPU P2P DMA, and Protected Media Playback](ch24-swap-p2p-media-hdcp.md)
+- [Chapter 27. CUDA-over-Vulkan and the Cross-Vendor AI Runtime](ch27-cuda-over-vulkan-and-ai-runtime.md)
+
+# Part VI - Containers, Toolchain & Self-Hosted Ecosystem
+
 - [Chapter 16. Rootless Containers, Delegation & elysian-realm](ch16-containers-and-tooling.md)
-- [Chapter 17. Formal Verification, Oracles & Metrics](ch17-verification-and-epilogue.md)
 - [Chapter 18. Pure-Rust Offline AI LiveUSB Co-Pilot](ch18-ai-copilot.md)
 - [Chapter 19. ElyNix Clean-Room Architecture](ch19-elynix-architecture.md)
 - [Chapter 20. ZFS CoW Cargo CAS, NVMe DMA Transfer Path, LSP Bridge, and MCP Server](ch20-cargo-zfs-cas-mcp.md)
-- [Chapter 21. Hardened Gaming Stack (`elysian.gaming.vodka`)](ch21-vodka-gaming-stack.md)
-- [Chapter 22. Vulkan Tensor Cores, XMX, WMMA, and Ray Tracing Cores](ch22-vulkan-rt-tensor-cores.md)
-- [Chapter 23. Independent Multi-Kernel Proof Refereeing](ch23-proof-refereeing.md)
-- [Chapter 24. Swap-on-ZFS, NVMe-GPU P2P DMA, and Protected Media Playback](ch24-swap-p2p-media-hdcp.md)
 - [Chapter 25. ElyOS Toolchain and Self-Hosting Architecture](ch25-elyos-toolchain-and-selfhosting.md)
 - [Chapter 26. Self-Hosted Rust Forge Schema and Anti-Loop Mirroring](ch26-selfhosted-rust-forge.md)
-- [Chapter 27. CUDA-over-Vulkan and the Cross-Vendor AI Runtime](ch27-cuda-over-vulkan-and-ai-runtime.md)
+- [Chapter 32. Zero-Touch Multi-Host Redeploy and Desktop Showcase](ch32-zero-touch-redeploy-and-desktop-showcase.md)
+
+# Part VII - Formal Verification, Assurance & Purple Team
+
+- [Chapter 17. Formal Verification, Oracles & Metrics](ch17-verification-and-epilogue.md)
+- [Chapter 23. Independent Multi-Kernel Proof Refereeing](ch23-proof-refereeing.md)
 - [Chapter 28. ZFS Agent Sandboxes, Purple-Team Assurance, and Hardware Threat Modeling](ch28-zfs-agent-sandboxes-and-purple-team.md)
+- [Chapter 29. Hardware Safeguards and Desktop Showcase](ch29-hardware-safeguards-and-desktop-showcase.md)
 - [Chapter 30. Proof Narration, Citation Tooltips, and the Ecosystem Matrix](ch30-proof-narration-and-ecosystem-matrix.md)
 - [Chapter 31. Formal Telemetry, Hardening, and Proof-Citation Standards (Waves 68-73)](ch31-formal-telemetry-and-hardening-w68-73.md)
-- [Chapter 32. Zero-Touch Multi-Host Redeploy and Desktop Showcase](ch32-zero-touch-redeploy-and-desktop-showcase.md)
-- [Chapter 33. RW XFS v5, `xfstests`, `bcachefs-tools`, and Filesystem Profiling](ch33-rw-xfs-xfstests-and-bcachefs-tools.md)
-- [Chapter 34. Clean-Room RW F2FS, `xfstests` Burn-Down, and XLOG Performance](ch34-f2fs-and-xfstests-burndown.md)
-- [Chapter 35. Unified Four-Filesystem Zen 5 Comparative Benchmarks](ch35-four-fs-unified-zen5-bench.md)
 - [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](benchmarks-w68-73.md)
+
+# Part VIII - Future Horizons
+
+- [Future Horizons (`M23`-`M27`)](future-horizons.md)
 
 ---
 

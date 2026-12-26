@@ -1,5 +1,7 @@
 # Chapter 3. Boot Chain, PhiLia093 UEFI & Measured Handoff
 
+> **Status:** `[Shipped]` (OVMF/`swtpm` PCR-measured handoff); bare-metal host rollout remains `[hardware-blocked: DAB-638]`.
+
 A trustworthy operating system begins at power-on. Any invariant proved inside
 the kernel collapses if an untrusted binary can run before kernel main or alter
 the command line, initrd, or early key material unobserved. Elysia establishes
@@ -59,7 +61,7 @@ menu logic (`menu.rs`).
 
 ## 3.3. The Kernel Boot Contract (`crates/elysia`)
 
-On the kernel side, the minimal handoff contract lives in `crates/elysia`—a
+On the kernel side, the minimal handoff contract lives in `crates/elysia`, a
 zero-dependency, `#![no_std]`, `#![forbid(unsafe_code)]` crate shared across
 the kernel, bootloaders, and host tooling. It defines:
 
@@ -73,7 +75,7 @@ the kernel, bootloaders, and host tooling. It defines:
 
 Because `crates/elysia` forbids `unsafe` and carries zero dependencies, any
 bootloader or verification harness can parse and check boot descriptors without
-pulling in architectural code—mirroring proof-carrying contract verification
+pulling in architectural code, mirroring proof-carrying contract verification
 {{cite:necula1997pcc}} at the firmware-to-kernel boundary.
 
 ## 3.4. Stages of Ignition

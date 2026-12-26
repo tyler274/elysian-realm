@@ -1,8 +1,10 @@
 # Chapter 17. Formal Verification, Oracles & Metrics
 
+> **Status:** `[Shipped]` (four-tool verification pipeline and monotonic ratchets).
+
 Elysia treats verification as a continuously enforced engineering contract
 rather than a one-time audit {{cite:hawblitzel2015ironfleet}}. Every pull
-request must preserve—or strictly improve—both the safe-code share of the
+request must preserve (or strictly improve) both the safe-code share of the
 kernel and the counts of machine-checked proofs, bounded model checks,
 concurrency schedules, and undefined-behavior tests.
 
@@ -127,20 +129,20 @@ until physical runs complete.
 | `cuda-vk` Wave 52A/52B (`DAB-786`, `DAB-785`): `elysian-realm#162`, `#164` | Merged `c913abdb`, `b32fcc72` | PTX-to-SPIR-V 1.5 FP16/BF16, GLSL math, shared atomics, shuffle, CFG merges, `mma` hook (`13` Verus, `4` new Kani); cross-platform RAII Vulkan loader + CUDA 12.x ABI (`155` exports, `20` Verus, `6` Kani, `27` Miri, `2` Loom) |
 | `scx` hint & `BPF_TOKEN` gates (`DAB-535`, `DAB-467`): `Elysia#79` | Merged `ac241c78` | Lock-free `ScxFirmwareHintGate<N>` and `BpfAuthTokenGate<N>` with FIPS 204 ML-DSA envelope checks (`proofs=101, entries=101, unbound=0` in `Elysia`; `20` Verus, `4` Kani, `3` Loom, `3` Miri) |
 
-## 17.4. Epilogue — As I've Written
+## 17.4. Epilogue: As I've Written
 
 This book opened with a reflection on *remembrance* inside iterative systems
 ([Foreword](foreword.md)): unchecked optimization loops forget hard-won
 invariants unless those invariants are written down and enforced mechanically.
-Across seventeen chapters—from the measured UEFI handoff of `PhiLia093` and the
+Across the core seventeen chapters, from the measured UEFI handoff of `PhiLia093` and the
 3,961-line `elysia-ostd` TCB, through `ElyMalloc`, asymmetric scheduling,
 hard-RT determinism locks, `Elysia-ZFS`, sovereign networking, dual-VTL
-virtualization, and rootless containers—every guarantee in this book rests on
+virtualization, and rootless containers, every guarantee in this book rests on
 artifacts you can inspect, replay, and ratchet upward.
 
 Continue into the reference sections below:
 
-- [Appendix A — Crate & Paper Index](appendix-a-crates.md)
+- [Appendix A - Crate & Paper Index](appendix-a-crates.md)
 - [Glossary](glossary.md)
 - [Citation Index](citation-index.md)
 - [Verification Metrics Snapshot](metrics-snapshot.md)

@@ -1,5 +1,7 @@
 # Chapter 4. Memory Management & ElyMalloc
 
+> **Status:** `[Shipped]` (`ElyMalloc`, `vma-core`, and MGLRU/`zswap` models).
+
 Memory safety inside an operating system requires more than safe syntax: it
 demands disciplined physical frame ownership, strict virtual-memory boundaries,
 provenance-clean aliasing, hardened allocators, and cryptographic isolation of

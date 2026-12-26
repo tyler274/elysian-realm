@@ -1,5 +1,7 @@
 # Chapter 27. CUDA-over-Vulkan and the Cross-Vendor AI Runtime
 
+> **Status:** `[In Progress]` (3-ICD CUDA-VK runtime and conformance crates); bare-metal ElyOS guest execution remains `[hardware-blocked: DAB-638]`.
+
 This chapter documents the clean-room, pure-Rust CUDA-over-Vulkan execution
 stack (`crates/elysian-cuda-vk-core`, `crates/elysian-cuda-vk`, and
 `crates/elysian-cuda-ml-abi`) and its Wave 53 through Wave 67 bring-up,
@@ -100,8 +102,8 @@ remediated on `elysian-realm#206` (in flight, verified on `144fb364` /
 
 On `elysian-realm#206` (in flight), the runtime and compiler core pass:
 
-- **Verus** {{cite:lattuada2023verus}}: `138` verified, `0` errors across
-  bound files (`55/0` core `cuda_vk_*.rs`).
+- **Verus** {{cite:lattuada2023verus}}: `138 verified (0 errors)` across
+  bound files (`55 verified (0 errors)` core `cuda_vk_*.rs`).
 - **Kani `0.68.0` / CBMC `6.11.0`** {{cite:kroening2014cbmc}}: `7/7` `ml_`
   harnesses verified with zero `kani::assume`, including
   `kani_sgemm_32x32_tile_and_offset_wrap_freedom`.

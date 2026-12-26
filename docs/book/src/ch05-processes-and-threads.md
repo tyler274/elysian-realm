@@ -1,5 +1,7 @@
 # Chapter 5. Processes, Threads & Structured Concurrency
 
+> **Status:** `[Shipped]` (pure-safe task lifecycle, `clone`, `wait`, `futex`, and structured concurrency).
+
 Following classic UNIX and BSD task decomposition {{cite:mckusick2014freebsd}},
 Elysia separates **process resource containers** (address space, file-descriptor
 table, credentials, capability masks, and namespace bindings) from **schedulable
@@ -81,7 +83,7 @@ verification {{cite:lattuada2023verus}}:
   the race to initiate group teardown) and `FinishThreadOnly` (another thread
   already initiated teardown; finish only the caller).
 - **`ThreadExitDecision`:** Decides whether a single exiting thread is the last
-  live thread—returning `EscalateToGroupExit`—or whether sibling threads remain
+  live thread (returning `EscalateToGroupExit`) or whether sibling threads remain
   alive.
 
 Pairing these pure transition decisions with the `wait` crate ensures
@@ -93,8 +95,8 @@ wraparound ambiguity when waiting on or signaling exiting children.
 
 ## 5.5. Futexes & Unified Error Classification
 
-Userspace synchronization primitives—mutexes, condition variables, rwlocks, and
-barriers—rely on the kernel's `futex` subsystem. Elysia's pure-safe `futex`
+Userspace synchronization primitives (mutexes, condition variables, rwlocks, and
+barriers) rely on the kernel's `futex` subsystem. Elysia's pure-safe `futex`
 crate unifies both legacy `futex(2)` and modern `futex2` entry points behind one
 argument validator and opcode decoder:
 

@@ -1,5 +1,7 @@
 # Chapter 25. ElyOS Toolchain and Self-Hosting Architecture
 
+> **Status:** `[In Progress]` (self-hosting ladder and `ElyLD` coverage advancing in KVM).
+
 Building an operating system kernel and its userspace with an external linker and
 allocator leaves a blind spot in the trusted computing base. Wave 50 moves the
 Elysian Realm stack toward self-hosting across three incremental stages:

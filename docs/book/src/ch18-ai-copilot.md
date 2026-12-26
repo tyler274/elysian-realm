@@ -1,5 +1,7 @@
 # Chapter 18. Pure-Rust Offline AI LiveUSB Co-Pilot
 
+> **Status:** `[In Progress]` (offline AI co-pilot and TTS/router crates); physical NPU/GPU inference remains `[hardware-blocked: DAB-638]`.
+
 `crates/elysian-ai-copilot` (`DAB-721`) provides a zero-dependency,
 `#![forbid(unsafe_code)]` Rust library for the offline LiveUSB AI co-pilot.
 It keeps inference backend selection, local speech synthesis framing,

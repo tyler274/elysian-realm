@@ -1,5 +1,7 @@
 # Chapter 10. Elysia-ZFS: CoW Storage & Integrity
 
+> **Status:** `[Shipped]` (unified `elysia-zfs` CoW, encryption, and OpenZFS parity models).
+
 **Elysia-ZFS** (`elysia-zfs`, `elysia-zfs-cli`, `elysia-zfs-ioctl`) is a
 pure-safe, `#![no_std]` + `alloc` Rust implementation of the OpenZFS on-disk
 format, combining pooled copy-on-write transactions {{cite:bonwick2003zfs}}

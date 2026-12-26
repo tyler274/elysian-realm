@@ -1,5 +1,7 @@
 # Chapter 19. ElyNix Clean-Room Architecture
 
+> **Status:** `[Shipped]` (clean-room pure-Rust `elynix` evaluator, store, and CLI).
+
 ElyNix is Elysian-Realm's clean-room, pure-Rust, `#![forbid(unsafe_code)]`
 implementation of the published Nix wire formats, derivation model, and
 cryptographic cache metadata under `MIT OR Apache-2.0`.

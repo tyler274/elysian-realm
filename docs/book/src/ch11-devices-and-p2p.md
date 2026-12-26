@@ -1,5 +1,7 @@
 # Chapter 11. Device Architecture, NVMe & DMA-BUF P2P
 
+> **Status:** `[Shipped]` (driver protocol crates and IOMMU/DMA-BUF safety); physical P2P DMA remains `[hardware-blocked: DAB-638]`.
+
 Hardware drivers are historically the single largest source of memory-safety
 defects in monolithic kernels. Elysia eliminates most of that risk by splitting
 every driver subsystem into two parts: a `#![no_std]` `#![forbid(unsafe_code)]`
@@ -49,8 +51,8 @@ io_uring SQE  --->  dma-buf lease / pin state machine  --->  NVMe / GPU ring
               (device-scoped address translation)
 ```
 
-Every transfer tracks buffer ownership linearly—unmapped, pinned, in-flight,
-fenced, or revoked—so a buffer cannot be freed, re-aliased, or torn down while
+Every transfer tracks buffer ownership linearly (unmapped, pinned, in-flight,
+fenced, or revoked) so a buffer cannot be freed, re-aliased, or torn down while
 a device holds an active DMA reference. Detailed fence and synchronization
 semantics appear in companion paper **P7** (`docs/papers/p7-dmabuf-p2p/`).
 

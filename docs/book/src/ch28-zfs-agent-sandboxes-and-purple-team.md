@@ -1,5 +1,7 @@
 # Chapter 28. ZFS Agent Sandboxes, Purple-Team Assurance, and Hardware Threat Modeling
 
+> **Status:** `[In Progress]` (agent sandbox, token broker, and PT-1..PT-4 hardening; local VM/ZFS clone budgets remain `[hardware-blocked: DAB-638]`).
+
 This chapter records the Wave 67 agent-sandbox architecture (`M22`), the Wave
 66 through Wave 67 `[M21]` purple-team security hardening sweep across all
 stack repositories, the **Faulty and Malicious Hardware Threat Model**
@@ -37,7 +39,7 @@ coordinator:
   `slot_gen: 32`) with `Acquire`/`AcqRel` single-CAS transitions, monotonic
   no-downgrade `ContainmentTier` (`ns < microvm < vtl1`), generation-checked
   rollback, ABA `slot_gen` protection, and absorbing `Reaped` state
-  (Loom DPOR `3/3`, Miri leak-ON `11/11`, Verus `23/0`, Kani `5/5`).
+  (Loom DPOR `3/3`, Miri leak-ON `11/11`, Verus `23 verified (0 errors)`, Kani `5/5`).
 - Locked-down OpenSSH client config (`StrictHostKeyChecking yes`,
   `ForwardAgent no`, `ClearAllForwardings yes`, `IdentitiesOnly yes`) for
   Zed Remote-SSH over `AF_VSOCK` (`MIN_AGENT_VSOCK_CID = 100`) and monotonic
@@ -81,7 +83,7 @@ pure-safe `#![no_std]` `#![forbid(unsafe_code)]` module
   (PEM/OpenSSH/PGP private key headers, API token prefixes, and quoted/unquoted
   access-code markers).
 - Verified with Loom DPOR (`3/3`), Miri strict-provenance leak-ON (`10/10`),
-  Kani zero-`kani::assume` (`8/8`), and direct Verus (`16/0`).
+  Kani zero-`kani::assume` (`8/8`), and direct Verus (`16 verified (0 errors)`).
 
 ## 28.4. Turnkey Profiles and Elysian Fields Dogfooding
 
