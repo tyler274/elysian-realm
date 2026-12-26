@@ -1,0 +1,31 @@
+[[entry]]
+proof = "formal/verus/w96c_pipewire_graph.rs"
+targets = [
+    "crates/elysian-pipewire-graph/src/graph.rs",
+    "crates/elysian-pipewire-graph/src/dll.rs",
+    "crates/elysian-pipewire-graph/src/dsp.rs",
+]
+symbols = [
+    "compile_dag",
+    "pack_node_activation",
+    "unpack_node_activation",
+    "AtomicNodeActivation",
+    "DoubleBufferGraphSwap",
+    "clamp_ratio_q16",
+    "resample_phase_step_q16",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_GRAPH_NODES = 128
+MAX_GRAPH_EDGES = 512
+NODE_FAULT_BIT = 0x8000000000000000
+NODE_ACTIVE_BIT = 0x4000000000000000
+NODE_GEN_MASK = 0xFFFFFFFF
+RATIO_ONE_Q16 = 65536
+MAX_DLL_DRIFT_Q16 = 3276
+RATIO_MIN_Q16 = 62260
+RATIO_MAX_Q16 = 68812
+SAMPLE_RATE_44K1 = 44100
+MIN_RESAMPLER_TAPS = 4
+MAX_RESAMPLER_TAPS = 64
