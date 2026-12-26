@@ -906,6 +906,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-hotswap-audit"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-fault-lab",
+ "loom",
+]
+
+[[package]]
 name = "elysian-hsrforge-oracle"
 version = "0.1.0"
 dependencies = [
