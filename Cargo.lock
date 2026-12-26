@@ -1204,6 +1204,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-rt-audio"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-sass-audit"
 version = "0.1.0-alpha.1"
 dependencies = [
