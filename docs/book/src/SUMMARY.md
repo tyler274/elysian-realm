@@ -57,6 +57,7 @@
 - [Chapter 40. Dynamic Hot-Swap, FPGA Reconfiguration, and Rust `uutils` Coreutils (`M23`/`M24`)](ch40-hotswap-fpga-and-uutils.md)
 - [Chapter 41. FPGA Fabric Transport, Accelerator Offload, and Pure-Rust EDA (`M24`/`M25`)](ch41-fpga-fabric-and-rust-eda.md)
 - [Chapter 42. GPU-Accelerated P&R, MCMM STA, Formal LEC, and Timing Simulation (`M25`/`M26`)](ch42-gpu-pnr-sta-and-sim.md)
+- [Chapter 46. Live Nested-SVM Validation on Cyrene (`M32`)](ch46-live-nested-svm-validation.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 

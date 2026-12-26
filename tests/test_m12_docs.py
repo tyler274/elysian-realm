@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 43 numbered chapters are indexed in SUMMARY.md (ch01..ch42 plus
-        # ch14-hardware-matrix.md).
+        # 44 numbered chapters are indexed in SUMMARY.md (ch01..ch42, ch46,
+        # plus ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 43)
+        self.assertEqual(len(indexed_chapters), 44)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
@@ -46,6 +46,7 @@ class M12DocsTests(unittest.TestCase):
         self.assertIn("ch40-hotswap-fpga-and-uutils.md", indexed_chapters)
         self.assertIn("ch41-fpga-fabric-and-rust-eda.md", indexed_chapters)
         self.assertIn("ch42-gpu-pnr-sta-and-sim.md", indexed_chapters)
+        self.assertIn("ch46-live-nested-svm-validation.md", indexed_chapters)
         self.assertLess(
             indexed_chapters.index("ch39-flake-consolidation-and-nfs-rdma.md"),
             indexed_chapters.index("ch40-hotswap-fpga-and-uutils.md"),
@@ -58,10 +59,15 @@ class M12DocsTests(unittest.TestCase):
             indexed_chapters.index("ch41-fpga-fabric-and-rust-eda.md"),
             indexed_chapters.index("ch42-gpu-pnr-sta-and-sim.md"),
         )
+        self.assertLess(
+            indexed_chapters.index("ch42-gpu-pnr-sta-and-sim.md"),
+            indexed_chapters.index("ch46-live-nested-svm-validation.md"),
+        )
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m28-nested-zen5-profile.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m23-hotswap-and-uutils-zen5.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m24-m25-fpga-eda-zen5.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m25-m26-pnr-sta-zen5.md").is_file())
+        self.assertTrue((ROOT / "docs" / "benchmarks" / "m32-l0-l1-l2-zen5-overhead.md").is_file())
 
     def test_official_book_title_consistent(self) -> None:
         title = "The Design and Implementation of the Elysian Realm Operating System - As I've Written"

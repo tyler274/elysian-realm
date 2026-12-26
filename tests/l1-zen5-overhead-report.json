@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "ticket": "DAB-1581",
+  "host_cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+  "host_kernel": "Linux 7.3.8 x86_64",
+  "host_hardening_flags": ["slab_nomerge", "page_alloc.shuffle=1", "init_on_alloc=1"],
+  "l1_kernel": "Linux 6.18.67 x86_64",
+  "l1_vcpus": 8,
+  "l1_memory_mib": 32088,
+  "l1_hardening_flags": [],
+  "workloads": {
+    "instant_now_10k": {
+      "l0": {"count": 10000, "min_ns": 10, "p50_ns": 20, "p95_ns": 20, "p99_ns": 20, "max_ns": 120},
+      "l1": {"count": 10000, "min_ns": 9, "p50_ns": 20, "p95_ns": 21, "p99_ns": 21, "max_ns": 21},
+      "p50_ratio_bps": 10000,
+      "p99_ratio_bps": 10500
+    },
+    "stat_cwd_10k": {
+      "l0": {"count": 10000, "min_ns": 360, "p50_ns": 390, "p95_ns": 560, "p99_ns": 640, "max_ns": 10510},
+      "l1": {"count": 10000, "min_ns": 329, "p50_ns": 370, "p95_ns": 390, "p99_ns": 501, "max_ns": 17520},
+      "p50_ratio_bps": 9487,
+      "p99_ratio_bps": 7828,
+      "notes": "L0 cwd is hardened ZFS (/agents/elysian/host/work/w89g-l1-perf-book); L1 cwd is ext4 (~/w89g)."
+    },
+    "alloc_touch_4k_2k": {
+      "l0": {"count": 2000, "min_ns": 1549, "p50_ns": 2030, "p95_ns": 2750, "p99_ns": 3160, "max_ns": 19490},
+      "l1": {"count": 2000, "min_ns": 119, "p50_ns": 120, "p95_ns": 131, "p99_ns": 131, "max_ns": 11349},
+      "p50_ratio_bps": 591,
+      "p99_ratio_bps": 414,
+      "notes": "Delta reflects L0 kernel cmdline hardening (slab_nomerge, page_alloc.shuffle=1, init_on_alloc=1) absent on L1."
+    },
+    "compute_fnv4k_10k": {
+      "l0": {"count": 10000, "min_ns": 2979, "p50_ns": 3000, "p95_ns": 3670, "p99_ns": 3940, "max_ns": 8950},
+      "l1": {"count": 10000, "min_ns": 2959, "p50_ns": 2990, "p95_ns": 3160, "p99_ns": 4030, "max_ns": 48720},
+      "p50_ratio_bps": 9966,
+      "p99_ratio_bps": 10228
+    }
+  },
+  "l2_nested_elysia_boot": {
+    "source_ref": "tyler274/elysian-realm#319 (bc062785)",
+    "accel": "kvm",
+    "boot_to_exit_ms": 297,
+    "exit_code": 0,
+    "tpm2_quote_status": "env_blocked",
+    "acpi_tpm2_table_present": false,
+    "l0_to_l1_boot_comparison_status": "env_blocked"
+  },
+  "dab_638_reconciliation": {
+    "nested_lab_validated": [
+      "NestedSvmExit",
+      "NvmeBlkdebugChaos",
+      "PcieSurprisePull",
+      "SwtpmPcrLock",
+      "MultiFsCrashReplay",
+      "QmpFaultInjection"
+    ],
+    "bare_metal_only": [
+      "RealZen5PmuIbs",
+      "PhysicalRtx4090BarP2p",
+      "PhysicalUsb3Rtl9210",
+      "PhysicalWifiBtRadio",
+      "ColdPowerLossCapacitor",
+      "RealDisplayEdidHdr"
+    ],
+    "wave_88a_hw_noted_status": "bare_metal_only_until_cutover"
+  }
+}
