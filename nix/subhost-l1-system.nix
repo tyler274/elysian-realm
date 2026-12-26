@@ -49,6 +49,19 @@ let
             return "[" + ", ".join(toml_quote(v) for v in values) + "]"
 
 
+        def atomic_copy(src: str, dst: str) -> None:
+            tmp = f"{dst}.tmp"
+            shutil.copyfile(src, tmp)
+            os.replace(tmp, dst)
+
+
+        def atomic_write(dst: str, content: str) -> None:
+            tmp = f"{dst}.tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                fh.write(content)
+            os.replace(tmp, dst)
+
+
         def main() -> None:
             if len(sys.argv) < 2:
                 sys.stderr.write("usage: install-l1-philia093-bootloader <toplevel>\n")
@@ -76,11 +89,11 @@ let
             for d in dirs:
                 os.makedirs(d, exist_ok=True)
 
-            shutil.copyfile("${philiaEfiPath}", os.path.join(esp, "EFI", "BOOT", "BOOTX64.EFI"))
-            shutil.copyfile("${philiaEfiPath}", os.path.join(esp, "EFI", "philia093", "philia093-x86_64.efi"))
-            shutil.copyfile("${elysiaEfiPath}", os.path.join(esp, "EFI", "elysia", "elysia-x86_64.efi"))
-            shutil.copyfile(kernel_src, os.path.join(esp, "EFI", "nixos", "linux-6.18.efi"))
-            shutil.copyfile(initrd_src, os.path.join(esp, "EFI", "nixos", "initrd-6.18"))
+            atomic_copy("${philiaEfiPath}", os.path.join(esp, "EFI", "BOOT", "BOOTX64.EFI"))
+            atomic_copy("${philiaEfiPath}", os.path.join(esp, "EFI", "philia093", "philia093-x86_64.efi"))
+            atomic_copy("${elysiaEfiPath}", os.path.join(esp, "EFI", "elysia", "elysia-x86_64.efi"))
+            atomic_copy(kernel_src, os.path.join(esp, "EFI", "nixos", "linux-6.18.efi"))
+            atomic_copy(initrd_src, os.path.join(esp, "EFI", "nixos", "initrd-6.18"))
 
             elysia_options = ["elysia.uefi=philia093-l1"]
             philia_toml = "\n".join(
@@ -114,8 +127,7 @@ let
                 ]
             )
             toml_path = os.path.join(esp, "EFI", "philia093", "philia093.toml")
-            with open(toml_path, "w", encoding="utf-8") as fh:
-                fh.write(philia_toml)
+            atomic_write(toml_path, philia_toml)
 
 
         if __name__ == "__main__":
@@ -154,6 +166,7 @@ in
   };
 
   # Read-only host Cargo/sccache share exposed via virtiofs when attached.
+  # L1-3 hardening: include noexec so binaries cannot be executed from cache-ro.
   fileSystems."/agents/elysian/cache-ro" = {
     device = "elysian-cache";
     fsType = "virtiofs";
@@ -161,6 +174,7 @@ in
       "ro"
       "nodev"
       "nosuid"
+      "noexec"
       "nofail"
       "x-systemd.automount"
     ];
@@ -225,6 +239,14 @@ in
   ];
   boot.supportedFilesystems = [ "zfs" ];
   boot.zfs.forceImportRoot = false;
+
+  # L1-1 hardening: restrict KVM and vsock device nodes to 0660 root:kvm
+  # instead of world-writable 0666.
+  services.udev.extraRules = ''
+    KERNEL=="kvm", OWNER="root", GROUP="kvm", MODE="0660"
+    KERNEL=="vhost-vsock", OWNER="root", GROUP="kvm", MODE="0660"
+    KERNEL=="vsock", OWNER="root", GROUP="kvm", MODE="0660"
+  '';
 
   # Unprivileged dev user with password login disabled (SSH public-key only).
   users.users.elysian = {
@@ -293,7 +315,7 @@ in
       }
       trap cleanup EXIT
 
-      if mount -t virtiofs -o ro,nodev,nosuid elysian-seed "$mnt" 2>/dev/null; then
+      if mount -t virtiofs -o ro,nodev,nosuid,noexec elysian-seed "$mnt" 2>/dev/null; then
         mounted=1
       elif [[ -e /dev/disk/by-label/ELYSIANSEED ]] && \
            mount -t vfat -o ro,nodev,nosuid,noexec,fmask=0077,dmask=0077 /dev/disk/by-label/ELYSIANSEED "$mnt" 2>/dev/null; then
@@ -471,10 +493,23 @@ in
     '';
   };
 
+  # Expose Mesa Lavapipe software Vulkan ICD for headless CUDA-over-Vulkan L1 runs.
+  hardware.graphics.enable = true;
+  environment.variables.VK_ICD_FILENAMES = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
+
   environment.systemPackages = with pkgs; [
     qemu_kvm
     swtpm
+    tpm2-tools
     zfs
+    xfsprogs
+    f2fs-tools
+    bcachefs-tools
+    nfs-utils
+    rdma-core
+    mesa
+    vulkan-loader
+    vulkan-tools
     openssh
     socat
   ];
