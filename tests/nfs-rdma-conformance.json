@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "ticket": "DAB-1490",
+  "milestone": "M30.4",
+  "reference_server": "Linux knfsd + rpcrdma (RFC 7862 NFSv4.2 / RFC 8166 RPC-over-RDMA)",
+  "elysia_companions": [
+    "crates/fs/fs-nfs",
+    "crates/net/rdma",
+    "crates/kernel/src/drivers/chrdev/uverbs.rs"
+  ],
+  "scenarios": [
+    {
+      "id": "nfs42_export_confinement",
+      "backend": "virtual_rdma_bridge",
+      "layer": "HostL0 <-> GuestL1",
+      "status": "passed_unit_model",
+      "notes": "Blocks /, /rpool, /boot, /efi, /etc/nixos, /var/lib/sbctl, /dev/, /tmp/, control bytes, dot traversal, and RW .zfs/snapshot."
+    },
+    {
+      "id": "nfs42_root_squash_and_stateid",
+      "backend": "virtual_rdma_bridge",
+      "layer": "HostL0 <-> GuestL1",
+      "status": "passed_unit_model",
+      "notes": "Maps uid/gid 0 to SQUASH_NOBODY_ID (65534), rejects NoRootSquash, rejects forged stateid.other and seqid 0/u32::MAX/replay."
+    },
+    {
+      "id": "rpcrdma_header_and_mr_bounds",
+      "backend": "virtual_rdma_bridge",
+      "layer": "GuestL1 <-> NestedL2",
+      "status": "passed_unit_model",
+      "notes": "RFC 8166 version 1, credits 1..=64, chunks <= 16, msg <= 1 MiB, MR <= 256 MiB, blocks revoked UAF, cross-PD, forged/poison rkey, and IOVA overflow."
+    },
+    {
+      "id": "revoke_before_free_fence",
+      "backend": "virtual_rdma_bridge",
+      "layer": "GuestL1 <-> NestedL2",
+      "status": "passed_loom_dpor",
+      "notes": "AtomicTransportFence verified via Loom DPOR (LOOM_MAX_PREEMPTIONS=2) ensuring reclaim only after revoke AND active_rpcs == 0."
+    },
+    {
+      "id": "mmio_all_ones_poison_reject",
+      "backend": "virtual_rdma_bridge",
+      "layer": "GuestL1 <-> NestedL2",
+      "status": "passed_unit_model",
+      "notes": "Delegates directly to elysian-nested-virt-oracle::check_nested_mmio_read_u64 rejecting 0xFFFF_FFFF_FFFF_FFFF."
+    },
+    {
+      "id": "softroce_rxe_live_knfsd_mount",
+      "backend": "rdma_rxe",
+      "layer": "HostL0 <-> GuestL1",
+      "status": "env_blocked_pending_l1_vm",
+      "notes": "Requires running L1 sub-host VM with rdma_rxe module and knfsd peer."
+    },
+    {
+      "id": "softiwarp_siw_live_knfsd_mount",
+      "backend": "siw",
+      "layer": "HostL0 <-> GuestL1",
+      "status": "env_blocked_pending_l1_vm",
+      "notes": "Requires running L1 sub-host VM with siw module and knfsd peer."
+    },
+    {
+      "id": "hardware_rnic_rocev2_nfsordma",
+      "backend": "hardware_rnic",
+      "layer": "HostL0 <-> BareMetal",
+      "status": "hardware_blocked_dab_638",
+      "notes": "Physical RoCEv2/InfiniBand NIC passthrough and wire-rate NFSoRDMA benchmark require bare-metal hardware ([hardware-blocked: DAB-638])."
+    }
+  ]
+}
