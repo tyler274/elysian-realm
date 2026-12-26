@@ -1081,6 +1081,14 @@ name = "elysian-libc-oracle"
 version = "0.1.0"
 
 [[package]]
+name = "elysian-libjack-abi"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-jack-shim",
+ "loom",
+]
+
+[[package]]
 name = "elysian-libpipewire-abi"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1216,6 +1224,13 @@ dependencies = [
 
 [[package]]
 name = "elysian-probe"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
+name = "elysian-pw-cli"
 version = "0.1.0-alpha.1"
 dependencies = [
  "loom",

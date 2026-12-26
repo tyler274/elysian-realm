@@ -1,0 +1,17 @@
+[[entry]]
+proof = "formal/verus/w97c_libjack_cli.rs"
+targets = [
+    "crates/elysian-libjack-abi/src/core.rs",
+    "crates/elysian-pw-cli/src/lib.rs",
+]
+symbols = [
+    "AtomicJackAbiLatch",
+    "pack_jack_word",
+    "unpack_jack_word",
+    "JackAbiRuntime",
+    "AtomicCliLatch",
+    "pack_cli_word",
+    "unpack_cli_word",
+]
+constants = { JACK_PORT_IS_INPUT = 1, JACK_PORT_IS_OUTPUT = 2, JACK_PORT_IS_PHYSICAL = 4, JACK_PORT_TYPE_MIDI = 16, JACK_ABI_FAULT_BIT = 1, JACK_ABI_EPOCH_SHIFT = 1, MAX_JACK_ABI_EPOCH = 9223372036854775807, MAX_JACK_ABI_CLIENTS = 64, MAX_CLI_ARG_LEN = 128, MAX_CLI_ARGS = 16, MAX_SNAPSHOT_NODES = 64, CLI_FAULT_BIT = 1, MAX_CLI_EPOCH = 9223372036854775807 }
+binding = "model-bound"
