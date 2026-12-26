@@ -74,6 +74,7 @@ members = [
   "crates/elysian-sass-decode",
   "crates/elysian-sass-ir",
   "crates/elysian-sass-lifter",
+  "crates/elysian-sass-opt",
   "crates/elysian-sim",
   "crates/elysian-skydive-overlay",
   "crates/elysian-sta",

@@ -1169,6 +1169,14 @@ name = "elysian-sass-lifter"
 version = "0.1.0"
 
 [[package]]
+name = "elysian-sass-opt"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-sass-ir",
+ "loom",
+]
+
+[[package]]
 name = "elysian-sim"
 version = "0.1.0-alpha.1"
 dependencies = [

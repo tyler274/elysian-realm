@@ -117,6 +117,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-sass-decode",
         "elysian-sass-ir",
         "elysian-sass-lifter",
+        "elysian-sass-opt",
         "elysian-sim",
         "elysian-skydive-a11y",
         "elysian-skydive-overlay",
