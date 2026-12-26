@@ -1,0 +1,19 @@
+[[entry]]
+proof = "formal/verus/sass_translator_security.rs"
+targets = [
+  "crates/elysian-sass-audit/src/container.rs",
+  "crates/elysian-sass-audit/src/pipeline.rs",
+  "crates/elysian-sass-audit/src/latch.rs",
+]
+symbols = [
+  "check_compression_bomb_safe",
+  "check_elf64_shdr_table_safe",
+  "check_nv_info_record_safe",
+  "check_cfg_depth_push_safe",
+  "check_workgroup_mem_safe",
+  "check_bda_mem_safe",
+  "check_nccl_collective_safe",
+  "AtomicM33AuditLatch",
+]
+constants = { MAX_COMPRESSED_BYTES = 4194304, MAX_DECOMPRESSED_BYTES = 16777216, MAX_COMPRESSION_RATIO = 64, ELF64_HEADER_LEN = 64, ELF64_SHDR_LEN = 64, MAX_ELF_SECTIONS = 1024, MAX_NV_INFO_RECORDS = 4096, MAX_FATBIN_ENTRIES = 128, SASS_INST_BYTES = 16, MAX_DECODE_INSTS = 65536, MAX_STRUCTURED_CFG_DEPTH = 64, MAX_OPT_INSTRS = 16384, NCCL_MAX_RANKS = 64, NCCL_MAX_ELEMENTS = 1048576 }
+binding = "model-bound"
