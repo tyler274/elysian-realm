@@ -57,6 +57,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-cuda-p2p-oracle",
         "elysian-cuda-vk",
         "elysian-cuda-vk-core",
+        "elysian-cutover-gate",
         "elysian-dogfood-harness",
         "elysian-e2e-deploy-oracle",
         "elysian-fault-lab",

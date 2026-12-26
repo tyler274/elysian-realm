@@ -1,0 +1,34 @@
+{
+  "schema": "elysian-cutover-readiness/v1",
+  "device_id": "tablet-aarch64",
+  "arch": "aarch64",
+  "firmware": "uefi_acpi_or_dt",
+  "hypervisor_backend": "arm64_nv2",
+  "summary": {
+    "passed_real_hw_passthrough_count": 0,
+    "passed_emulated_stub_count": 8,
+    "remaining_bare_metal_only_count": 4
+  },
+  "denylisted_host_storage_ids": [
+    "144d:a80a",
+    "144d:a80c"
+  ],
+  "opt_in_passthrough_ids": [],
+  "passed_real_hw_passthrough": [],
+  "passed_emulated_stub": [
+    "host_storage_denylist",
+    "opt_in_allowlist",
+    "iommu_group_isolation",
+    "gpu_vfio_restore_trap_na_stub",
+    "nested_virt_caps_arm64_nv2",
+    "nested_mmio_poison_guard",
+    "nested_dma_isolation",
+    "platform_dma_bounds_40b"
+  ],
+  "remaining_bare_metal_only": [
+    "tablet_x1e80100_dt_acpi_handoff_real_hw",
+    "tablet_smmuv3_dma_isolation_real_hw",
+    "tablet_wifi_17cb_1107_and_usb4_real_hw",
+    "tablet_secureboot_tpm2_cutover_boot"
+  ]
+}
