@@ -45,7 +45,7 @@ for the interactive LiveUSB installer TUI).
 
 ## Companion Book & Papers
 
-- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-28, 30-42, and 46 plus the [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](docs/book/src/benchmarks-w68-73.md) on `main`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
+- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-28, 30-44, and 46 plus the [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](docs/book/src/benchmarks-w68-73.md) on `main`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
 - **Companion arXiv-ready paper drafts (P1–P8)**: [`docs/papers/`](docs/papers/)
 
 ## CLI Overview

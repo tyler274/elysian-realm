@@ -1,14 +1,14 @@
 {
   "schema": "elysian-eda-conformance-baseline/v1",
-  "ticket": "DAB-1579",
-  "milestone": "M32",
-  "base_commit": "e94ce4a1c61d75b804d01c1953b3f40ce7cf182b",
-  "recorded_on": "elysian-subhost-l1",
+  "ticket": "DAB-1449",
+  "milestone": "M27",
+  "base_commit": "3e10132e86ed0fb178f5dcd97ffc71fad810f105",
+  "recorded_on": "elysian-subhost-l1+zen5-host",
   "non_regressing_floor": {
-    "crate_count": 20,
-    "crates_passed": 20,
+    "crate_count": 23,
+    "crates_passed": 23,
     "crates_failed": 0,
-    "tests_passed": 88,
+    "tests_passed": 122,
     "tests_failed": 0
   },
   "crates": {
@@ -84,6 +84,12 @@
       "failed": 0,
       "binaries": 1
     },
+    "elysian-hw-formal": {
+      "status": "pass",
+      "passed": 17,
+      "failed": 0,
+      "binaries": 2
+    },
     "elysian-pnr-dfx": {
       "status": "pass",
       "passed": 7,
@@ -120,6 +126,18 @@
       "failed": 0,
       "binaries": 1
     },
+    "elysian-sim": {
+      "status": "pass",
+      "passed": 9,
+      "failed": 0,
+      "binaries": 2
+    },
+    "elysian-sta": {
+      "status": "pass",
+      "passed": 8,
+      "failed": 0,
+      "binaries": 1
+    },
     "elysian-synth": {
       "status": "pass",
       "passed": 4,
@@ -136,5 +154,18 @@
   "hardware_blocked_gates": [
     "usb_passthrough_non_storage",
     "physical_ultra96v2_hil"
+  ],
+  "env_blocked_external_oracles": [
+    "yosys",
+    "verilator",
+    "iverilog",
+    "ghdl",
+    "sby",
+    "eqy",
+    "nextpnr-xilinx",
+    "nextpnr-ecp5",
+    "nextpnr-ice40",
+    "sta",
+    "openroad"
   ]
 }

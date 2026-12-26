@@ -57,6 +57,8 @@
 - [Chapter 40. Dynamic Hot-Swap, FPGA Reconfiguration, and Rust `uutils` Coreutils (`M23`/`M24`)](ch40-hotswap-fpga-and-uutils.md)
 - [Chapter 41. FPGA Fabric Transport, Accelerator Offload, and Pure-Rust EDA (`M24`/`M25`)](ch41-fpga-fabric-and-rust-eda.md)
 - [Chapter 42. GPU-Accelerated P&R, MCMM STA, Formal LEC, and Timing Simulation (`M25`/`M26`)](ch42-gpu-pnr-sta-and-sim.md)
+- [Chapter 43. Multi-Vendor FPGA Backends and Elysian FPGA Studio for Zed (`M27`)](ch43-multi-vendor-fpga-and-zed-studio.md)
+- [Chapter 44. Agentic FPGA MCP, Hardware Debugging, and Composed Conformance Corpus (`M27`)](ch44-fpga-mcp-hwdbg-and-corpus.md)
 - [Chapter 46. Live Nested-SVM Validation on Cyrene (`M32`)](ch46-live-nested-svm-validation.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team

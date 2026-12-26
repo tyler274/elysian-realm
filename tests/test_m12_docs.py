@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 44 numbered chapters are indexed in SUMMARY.md (ch01..ch42, ch46,
+        # 46 numbered chapters are indexed in SUMMARY.md (ch01..ch44, ch46,
         # plus ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 44)
+        self.assertEqual(len(indexed_chapters), 46)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
@@ -46,6 +46,8 @@ class M12DocsTests(unittest.TestCase):
         self.assertIn("ch40-hotswap-fpga-and-uutils.md", indexed_chapters)
         self.assertIn("ch41-fpga-fabric-and-rust-eda.md", indexed_chapters)
         self.assertIn("ch42-gpu-pnr-sta-and-sim.md", indexed_chapters)
+        self.assertIn("ch43-multi-vendor-fpga-and-zed-studio.md", indexed_chapters)
+        self.assertIn("ch44-fpga-mcp-hwdbg-and-corpus.md", indexed_chapters)
         self.assertIn("ch46-live-nested-svm-validation.md", indexed_chapters)
         self.assertLess(
             indexed_chapters.index("ch39-flake-consolidation-and-nfs-rdma.md"),
@@ -58,6 +60,18 @@ class M12DocsTests(unittest.TestCase):
         self.assertLess(
             indexed_chapters.index("ch41-fpga-fabric-and-rust-eda.md"),
             indexed_chapters.index("ch42-gpu-pnr-sta-and-sim.md"),
+        )
+        self.assertLess(
+            indexed_chapters.index("ch42-gpu-pnr-sta-and-sim.md"),
+            indexed_chapters.index("ch43-multi-vendor-fpga-and-zed-studio.md"),
+        )
+        self.assertLess(
+            indexed_chapters.index("ch43-multi-vendor-fpga-and-zed-studio.md"),
+            indexed_chapters.index("ch44-fpga-mcp-hwdbg-and-corpus.md"),
+        )
+        self.assertLess(
+            indexed_chapters.index("ch44-fpga-mcp-hwdbg-and-corpus.md"),
+            indexed_chapters.index("ch46-live-nested-svm-validation.md"),
         )
         self.assertLess(
             indexed_chapters.index("ch42-gpu-pnr-sta-and-sim.md"),
