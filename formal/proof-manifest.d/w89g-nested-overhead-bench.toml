@@ -1,0 +1,15 @@
+# Drop-in proof manifest entry for Wave 89 Track 89G (DAB-1581).
+
+[[entry]]
+proof = "formal/verus/w89g_nested_overhead_bench.rs"
+targets = [
+  "crates/elysian-nested-overhead-bench/src/stats.rs",
+  "crates/elysian-nested-overhead-bench/src/bench.rs",
+]
+symbols = [
+  "overhead_bps",
+  "is_closed_by_nested_lab",
+  "summarize_samples_ns",
+]
+constants = { MAX_OVERHEAD_BPS = 1000000, PARITY_BPS = 10000, PAGE_BYTES = 4096 }
+binding = "model-bound"
