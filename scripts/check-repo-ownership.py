@@ -60,6 +60,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-cuda-vk",
         "elysian-cuda-vk-core",
         "elysian-cutover-gate",
+        "elysian-cutover-preflight",
         "elysian-degraded-soak",
         "elysian-dogfood-harness",
         "elysian-dogfood-telemetry",
