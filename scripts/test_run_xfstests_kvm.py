@@ -132,6 +132,33 @@ class RunXfStestsKvmTests(unittest.TestCase):
         bad_cnt["host_smoke"]["fs_f2fs_host_passed"] = -1
         self.assertNotEqual(mod.validate_baseline_doc(bad_cnt), [])
 
+    def test_bcachefs_tools_and_smoke_schema(self) -> None:
+        self.assertIn("bcachefs", mod.ALLOWED_FILESYSTEMS)
+        self.assertIn("bcachefs", mod.REQUIRED_KVM_TOOLS)
+        self.assertEqual(
+            mod.build_fs_tool_argv("bcachefs", "mkfs", "/tmp/b.img"),
+            ["bcachefs", "format", "--force", "--quiet", "/tmp/b.img"],
+        )
+        self.assertEqual(
+            mod.build_fs_tool_argv("bcachefs", "fsck", "/tmp/b.img"),
+            ["bcachefs", "fsck", "-n", "/tmp/b.img"],
+        )
+        with self.assertRaises(ValueError):
+            mod.build_fs_tool_argv("bcachefs", "repair", "/tmp/b.img")
+
+        argv = mod.build_qemu_argv("/k", "/r", "/t", "/s", 2048, 2, "bcachefs", "bcachefs")
+        self.assertTrue(
+            any("elysia.xfstests_fs=bcachefs elysia.xfstests_group=bcachefs" in a for a in argv)
+        )
+
+        base = json.loads(BASELINE.read_text(encoding="utf-8"))
+        bad_bool = copy.deepcopy(base)
+        del bad_bool["host_smoke"]["bcachefs_format_fsck_clean"]
+        self.assertNotEqual(mod.validate_baseline_doc(bad_bool), [])
+        bad_cnt = copy.deepcopy(base)
+        bad_cnt["host_smoke"]["fs_bcachefs_host_passed"] = -1
+        self.assertNotEqual(mod.validate_baseline_doc(bad_cnt), [])
+
 
 if __name__ == "__main__":
     unittest.main()
