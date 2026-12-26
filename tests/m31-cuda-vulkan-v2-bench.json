@@ -1,0 +1,60 @@
+{
+  "schema": "m31-cuda-vulkan-v2-bench/v1",
+  "ticket": "DAB-1562",
+  "host_cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+  "host_kernel": "Linux 7.3.8 x86_64",
+  "mesa_version": "26.3.2",
+  "vulkan_loader_version": "1.4.363.0",
+  "core_crate": {
+    "name": "elysian-cuda-vk-core",
+    "profile": "release",
+    "passed": 35,
+    "failed": 0,
+    "harness_s": 0.03
+  },
+  "icds": {
+    "lavapipe": {
+      "icd": "lvp_icd.x86_64.json",
+      "device_name": "llvmpipe (LLVM 21.1.8, 256 bits)",
+      "status": "pass",
+      "passed": 44,
+      "failed": 0,
+      "runs_wall_ms": [584, 390, 397],
+      "warm_median_wall_ms": 397,
+      "warm_harness_s": 0.37,
+      "pipelines_created": 160,
+      "desc_pools": 1,
+      "ml_max_err": 4.77e-7
+    },
+    "radeon_610m_igpu": {
+      "icd": "radeon_icd.x86_64.json",
+      "pci_id": "1002:13c0",
+      "device_name": "AMD Ryzen 9 9950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO)",
+      "status": "pass",
+      "passed": 44,
+      "failed": 0,
+      "runs_wall_ms": [280, 230, 245],
+      "warm_median_wall_ms": 245,
+      "warm_harness_s": 0.23,
+      "pipelines_created": 160,
+      "desc_pools": 2,
+      "ml_max_err": 4.77e-7
+    },
+    "nvidia_rtx_4090_passthrough_and_external_suites": {
+      "icd": "nvidia_icd.json",
+      "pci_id": "10de:2684",
+      "status": "hardware_blocked",
+      "reason": "Full RTX 4090 CUDA Samples, cuBLAS/cuDNN upstream parity, and L1 passthrough suites remain hardware-blocked pending explicit opt-in and external test binaries."
+    }
+  },
+  "radeon_vs_lavapipe_warm_speedup_bps": 16204,
+  "observed_readonly_host_vulkan_probe": {
+    "test": "elysian-cuda-vk::hw_gpu_cross_vendor",
+    "status": "pass",
+    "kernels_passed": 9,
+    "kernels_total": 9,
+    "elapsed_s": 0.85,
+    "max_err": 4.77e-7,
+    "note": "Read-only host Vulkan enumeration only; does not close CUDA Samples, PyTorch, ONNX, or L1 passthrough gates."
+  }
+}
