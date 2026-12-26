@@ -801,6 +801,13 @@ name = "elysian-cuda-p2p-oracle"
 version = "0.1.0-alpha.2"
 
 [[package]]
+name = "elysian-cuda-v2-audit"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-cuda-vk"
 version = "0.1.0-alpha.2"
 dependencies = [
