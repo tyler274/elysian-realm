@@ -1,0 +1,101 @@
+{
+  "schema": "shadow-dogfood-parity/v1",
+  "tracking": "DAB-1483",
+  "milestone": "M29.3",
+  "shadow_mode": true,
+  "authoritative_sources": [
+    "linear",
+    "github",
+    "upstream_c_git"
+  ],
+  "outbound_writes_allowed": false,
+  "outbound_writes_executed": 0,
+  "evidence_kind": "offline_deterministic_simulation",
+  "live_seven_day_verified": false,
+  "consecutive_live_clean_days": 0,
+  "required_live_clean_days": 7,
+  "pending_note": "7-day continuous live multi-repo shadow soak has not yet elapsed (DAB-1483).",
+  "scopes": [
+    {
+      "id": "P-DAB-15",
+      "kind": "linear_project",
+      "authoritative_source": "linear",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    },
+    {
+      "id": "irontomb",
+      "kind": "git_repo",
+      "authoritative_source": "github",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    },
+    {
+      "id": "nixos",
+      "kind": "git_repo",
+      "authoritative_source": "github",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    },
+    {
+      "id": "agent-skills",
+      "kind": "git_repo",
+      "authoritative_source": "github",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    },
+    {
+      "id": "DabneyMoeWebsite",
+      "kind": "git_repo",
+      "authoritative_source": "github",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    },
+    {
+      "id": "calibre-voicebox",
+      "kind": "git_repo",
+      "authoritative_source": "github",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    },
+    {
+      "id": "elysian-studio",
+      "kind": "git_repo",
+      "authoritative_source": "github",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    },
+    {
+      "id": "P-TYL-10",
+      "kind": "linear_project",
+      "authoritative_source": "linear",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    },
+    {
+      "id": "P-DAB-27",
+      "kind": "linear_project",
+      "authoritative_source": "linear",
+      "inbound_only": true,
+      "shadow_mode": true,
+      "outbound_writes_blocked_verified": true,
+      "live_parity_status": "pending_live_soak"
+    }
+  ]
+}

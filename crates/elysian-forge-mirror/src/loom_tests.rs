@@ -81,3 +81,21 @@ fn loom_concurrent_counter_updates_are_linearizable() {
         assert_eq!(counters.snapshot(), (0, 2, 0, 1, 1));
     });
 }
+
+#[test]
+fn loom_shadow_kill_switch_permanently_blocks_disable() {
+    loom::model(|| {
+        let gate = Arc::new(crate::shadow::AtomicShadowGate::new_shadow_only());
+        let g1 = Arc::clone(&gate);
+        let g2 = Arc::clone(&gate);
+
+        let t1 = thread::spawn(move || g1.latch_shadow_only());
+        let t2 = thread::spawn(move || g2.try_disable_shadow_mode());
+
+        let _ = t1.join().unwrap();
+        let _ = t2.join().unwrap();
+        assert!(gate.is_kill_switch_latched());
+        assert!(gate.is_shadow_enforced());
+        assert!(!gate.try_disable_shadow_mode());
+    });
+}

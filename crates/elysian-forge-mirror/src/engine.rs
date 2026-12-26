@@ -110,6 +110,8 @@ pub enum OutwardOutcome {
     Suppressed(ReconcileReason),
     /// Blocked fail-closed before touching the transport.
     BlockedRedaction(RedactDeny),
+    /// Blocked unconditionally by the shadow-mode policy layer (`DAB-1483`).
+    BlockedShadowMode(crate::shadow::ShadowWriteDeny),
     /// Transport failed permanently or exhausted retries.
     FailedTransport(TransportError),
 }
@@ -123,6 +125,45 @@ pub enum InboundOutcome {
     Suppressed(ReconcileReason),
     /// Failed to parse the incoming provider payload.
     ParseError(AdapterError),
+}
+
+/// Policy-layer guarded wrapper around [`sync_outward`] (`DAB-1483`).
+///
+/// Checks [`crate::shadow::authorize_shadow_request`] *before* touching either
+/// redaction or transport, guaranteeing zero outbound writes when
+/// `shadow_mode = true`.
+#[allow(clippy::too_many_arguments)]
+pub fn sync_outward_shadow_guarded<T: MirrorTransport>(
+    shadow_mode: bool,
+    scope_id: &str,
+    adapter: &ForgeAdapter,
+    transport: &mut T,
+    watermarks: &mut WatermarkStore,
+    fence: &MirrorFence,
+    counters: &MirrorSyncCounters,
+    policy: BackoffPolicy,
+    state: &ReconcileState,
+    event: &EventEnvelope,
+    resource: &MirrorResource<'_>,
+    is_private_snapshot: bool,
+) -> OutwardOutcome {
+    let probe_req = adapter.build_outward_request(resource, event.hop_count, None);
+    if let Err(deny) = crate::shadow::authorize_shadow_request(shadow_mode, scope_id, &probe_req) {
+        counters.record_redacted_block();
+        return OutwardOutcome::BlockedShadowMode(deny);
+    }
+    sync_outward(
+        adapter,
+        transport,
+        watermarks,
+        fence,
+        counters,
+        policy,
+        state,
+        event,
+        resource,
+        is_private_snapshot,
+    )
 }
 
 /// Executes one fail-closed canonical-outward mirror step with anti-loop
@@ -559,5 +600,73 @@ mod tests {
             echo_out,
             InboundOutcome::Suppressed(ReconcileReason::EchoMarkerSuppressed)
         );
+    }
+
+    #[test]
+    fn shadow_mode_hard_blocks_policy_and_transport_layers() {
+        let adapter = ForgeAdapter::new(
+            MirrorProvider::GitHub,
+            "https://api.github.com",
+            "tyler274",
+            "irontomb",
+        );
+        let mut inner = MockTransport::new();
+        let mut guarded_transport =
+            crate::transport::ShadowOnlyTransport::new(inner, "irontomb", true);
+        let mut wm = WatermarkStore::new();
+        let fence = MirrorFence::new(4);
+        let counters = MirrorSyncCounters::new();
+        let pr = sample_pr("shadow blocked");
+
+        // Layer 1 (policy): sync_outward_shadow_guarded blocks before touching transport.
+        let policy_out = sync_outward_shadow_guarded(
+            true,
+            "irontomb",
+            &adapter,
+            &mut guarded_transport,
+            &mut wm,
+            &fence,
+            &counters,
+            BackoffPolicy::default(),
+            &base_state(),
+            &base_event(),
+            &MirrorResource::PullRequest(&pr),
+            false,
+        );
+        assert!(matches!(policy_out, OutwardOutcome::BlockedShadowMode(_)));
+        assert!(guarded_transport.inner().recorded.is_empty());
+
+        // Layer 2 (transport): even direct sync_outward bypassing policy fails closed.
+        let transport_out = sync_outward(
+            &adapter,
+            &mut guarded_transport,
+            &mut wm,
+            &fence,
+            &counters,
+            BackoffPolicy::default(),
+            &base_state(),
+            &base_event(),
+            &MirrorResource::PullRequest(&pr),
+            false,
+        );
+        assert!(matches!(
+            transport_out,
+            OutwardOutcome::FailedTransport(TransportError::ShadowWriteBlocked(_))
+        ));
+        assert!(guarded_transport.inner().recorded.is_empty());
+
+        // Inbound GET succeeds cleanly through the transport wrapper.
+        inner = MockTransport::new();
+        inner.enqueue(Ok(crate::transport::HttpResponse::new(200, "[]")));
+        let mut read_transport =
+            crate::transport::ShadowOnlyTransport::new(inner, "irontomb", true);
+        let get_req = crate::transport::HttpRequest {
+            method: crate::transport::HttpMethod::Get,
+            url: "https://api.github.com/repos/tyler274/irontomb/issues".to_owned(),
+            headers: BTreeMap::new(),
+            body: String::new(),
+        };
+        assert_eq!(read_transport.execute(&get_req).unwrap().status, 200);
+        assert_eq!(read_transport.inner().recorded.len(), 1);
     }
 }

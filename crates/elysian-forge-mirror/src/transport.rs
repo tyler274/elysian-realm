@@ -93,6 +93,8 @@ pub enum TransportError {
         /// Final HTTP status, if received.
         last_status: Option<u16>,
     },
+    /// Blocked unconditionally at the transport layer while `shadow_mode = true`.
+    ShadowWriteBlocked(String),
 }
 
 /// Abstract synchronous HTTP transport implemented by daemons and test mocks.
@@ -242,6 +244,57 @@ impl MirrorTransport for MockTransport {
         self.responses
             .pop_front()
             .unwrap_or_else(|| Err(TransportError::Transient("mock queue exhausted".to_owned())))
+    }
+}
+
+/// Transport-layer inbound-only enforcement wrapper (`DAB-1483`).
+///
+/// Even if a caller bypasses the policy layer, [`ShadowOnlyTransport`] refuses
+/// to forward any outbound mutating HTTP verb, mutating GraphQL payload,
+/// non-HTTPS request, unregistered scope, or authoritative-ref write while
+/// `shadow_mode` is enforced.
+pub struct ShadowOnlyTransport<T> {
+    inner: T,
+    scope_id: String,
+    shadow_mode: bool,
+}
+
+impl<T> ShadowOnlyTransport<T> {
+    /// Wraps `inner` in an inbound-only transport bound to `scope_id`.
+    #[must_use]
+    pub fn new(inner: T, scope_id: impl Into<String>, shadow_mode: bool) -> Self {
+        Self {
+            inner,
+            scope_id: scope_id.into(),
+            shadow_mode,
+        }
+    }
+
+    /// Returns a shared reference to the wrapped transport (for test inspection).
+    #[must_use]
+    pub const fn inner(&self) -> &T {
+        &self.inner
+    }
+
+    /// Returns `true` when this transport enforces inbound-only shadow mode.
+    #[must_use]
+    pub const fn is_shadow_mode(&self) -> bool {
+        self.shadow_mode
+    }
+}
+
+impl<T: MirrorTransport> MirrorTransport for ShadowOnlyTransport<T> {
+    fn execute(&mut self, req: &HttpRequest) -> Result<HttpResponse, TransportError> {
+        crate::shadow::authorize_shadow_request(self.shadow_mode, &self.scope_id, req).map_err(
+            |deny| {
+                TransportError::ShadowWriteBlocked(format!(
+                    "scope={} denied code={}",
+                    self.scope_id,
+                    deny.code()
+                ))
+            },
+        )?;
+        self.inner.execute(req)
     }
 }
 
