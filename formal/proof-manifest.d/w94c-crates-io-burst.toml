@@ -1,0 +1,32 @@
+# Drop-in proof manifest entry for Wave 94 Track 94C (DAB-1649):
+# Crates.io ~5-crate burst publishing, HTTP 429 retry-after, and ledger policy.
+
+[[entry]]
+proof = "formal/verus/crates_io_burst_policy.rs"
+targets = [
+    "crates/elysian-release-guard/src/crates_io_burst.rs",
+]
+symbols = [
+    "StackRepo",
+    "BurstPlanItem",
+    "OidcPublisherEntry",
+    "is_valid_burst_size",
+    "clamp_retry_after_secs",
+    "validate_in_memory_token",
+    "should_skip_already_published",
+    "plan_bursts",
+    "build_oidc_publisher_checklist",
+    "parse_http_429_retry_after",
+    "AtomicBurstLedger",
+]
+binding = "model-bound"
+
+[entry.constants]
+DEFAULT_BURST_SIZE = 5
+MAX_BURST_SIZE = 5
+DEFAULT_RETRY_AFTER_SECS = 60
+MAX_RETRY_AFTER_SECS = 3600
+MAX_STDERR_SCAN_BYTES = 1048576
+MAX_TIER_INDEX = 7
+LEDGER_SKIP_SHIFT = 21
+LEDGER_PUB_SHIFT = 42
