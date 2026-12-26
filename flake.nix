@@ -351,6 +351,7 @@
 
       subhost-l1-system = nixpkgs.lib.nixosSystem {
         inherit system;
+        specialArgs = { inherit inputs; };
         modules = [ ./nix/subhost-l1-system.nix ];
       };
 
