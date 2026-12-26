@@ -1,0 +1,19 @@
+# Drop-in proof manifest entry for Wave 76 Track 76I (DAB-1405):
+# elysian-release-guard SemVer 2.0.0, Conventional Commit bump, and atomic latch invariants.
+
+[[entry]]
+proof = "formal/verus/w76i_release_guard_invariants.rs"
+targets = [
+    "crates/elysian-release-guard/src/semver.rs",
+    "crates/elysian-release-guard/src/commits.rs",
+    "crates/elysian-release-guard/src/latch.rs",
+    "crates/elysian-release-guard/src/topo.rs",
+]
+symbols = [
+    "SemVer",
+    "check_monotonic",
+    "apply_min_bump",
+    "AtomicReleaseGateLatch",
+    "topo_publish_order",
+]
+binding = "model-bound"

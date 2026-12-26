@@ -57,6 +57,10 @@ jobs:
             python3 -W error -B scripts/check-semver.py --manifest Cargo.toml --allow-equal
           fi
 
+      - name: Verify workspace metadata and READMEs via elysian-release-guard
+        run: |
+          cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- check-workspace Cargo.toml
+
       - name: Verify crate READMEs (present, non-empty, zero em dashes)
         run: |
           python3 -W error -B - <<'PY'

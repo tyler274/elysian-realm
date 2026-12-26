@@ -41,3 +41,9 @@ jobs:
         env:
           RUSTDOCFLAGS: "-D warnings -D rustdoc::broken_intra_doc_links"
         run: cargo doc --no-deps --locked
+
+      - name: Run elysian-release-guard checks
+        run: |
+          cargo test --manifest-path crates/elysian-release-guard/Cargo.toml
+          cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- check-workspace Cargo.toml
+          cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- check-semver 0.1.0-alpha.2 0.1.0-alpha.10
