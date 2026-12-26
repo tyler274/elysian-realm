@@ -1,0 +1,18 @@
+[[entry]]
+proof = "formal/verus/nfs_rdma_transport.rs"
+targets = [
+  "crates/elysian-nfs-rdma-harness/src/export.rs",
+  "crates/elysian-nfs-rdma-harness/src/rdma_transport.rs",
+  "crates/elysian-nfs-rdma-harness/src/topology.rs",
+]
+symbols = [
+  "squash_credentials",
+  "validate_export_spec",
+  "validate_stateid",
+  "validate_rpcrdma_header",
+  "validate_mr_access",
+  "AtomicTransportFence",
+  "validate_hop_path",
+]
+constants = {}
+binding = "model-bound"
