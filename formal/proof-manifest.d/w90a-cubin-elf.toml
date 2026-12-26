@@ -1,0 +1,37 @@
+# Drop-in proof manifest entry for Wave 90 Track 90A (DAB-1603):
+# Pure-safe CUDA fatbin container, LZ4/Zstd framing, ELF64 CUBIN parser, and 3-tier router.
+
+[[entry]]
+proof = "formal/verus/w90a_cubin_elf.rs"
+targets = [
+    "crates/elysian-cubin-elf/src/compress.rs",
+    "crates/elysian-cubin-elf/src/fatbin.rs",
+    "crates/elysian-cubin-elf/src/elf64.rs",
+    "crates/elysian-cubin-elf/src/router.rs",
+]
+symbols = [
+    "check_decompression_budget",
+    "decompress_lz4_block",
+    "parse_zstd_frame_header",
+    "parse_fatbin",
+    "parse_cubin_elf64",
+    "parse_nv_info",
+    "route_kernel_artifact",
+    "AtomicCubinCacheLatch",
+    "pack_cache_latch",
+    "unpack_cache_latch",
+]
+binding = "model-bound"
+
+[entry.constants]
+FATBIN_MAGIC = 0xBA55ED50
+FATBIN_VERSION = 1
+FATBIN_HEADER_LEN = 16
+MAX_FATBIN_ENTRIES = 128
+EM_CUDA = 190
+MAX_ELF_SECTIONS = 1024
+MAX_NV_INFO_RECORDS = 4096
+MAX_SECTION_NAME_LEN = 256
+MAX_COMPRESSION_RATIO = 64
+CACHE_PTX_SHIFT = 21
+CACHE_NATIVE_SHIFT = 42

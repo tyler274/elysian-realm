@@ -767,6 +767,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-cubin-elf"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-cuda-ecosystem"
 version = "0.1.0-alpha.1"
 dependencies = [
