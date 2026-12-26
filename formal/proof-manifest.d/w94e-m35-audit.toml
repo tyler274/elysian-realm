@@ -1,0 +1,22 @@
+[[entry]]
+proof = "formal/verus/m35_audit_invariants.rs"
+targets = [
+  "crates/elysian-m35-audit/src/checks.rs",
+  "crates/elysian-m35-audit/src/latch.rs",
+]
+symbols = [
+  "check_ci_dataset_strict",
+  "check_ci_ro_cache_path_safe",
+  "check_oom_quota_fail_closed",
+  "check_link_flap_fenced",
+  "check_soak_non_regressing",
+  "check_burst_and_retry_safe",
+  "check_in_memory_token_safe",
+  "check_cutover_pool_ci_safe",
+  "check_bootnext_dry_run_safe",
+  "check_secure_boot_and_quote_safe",
+  "check_zfs_gen_both_bounded",
+  "AtomicM35AuditLatch",
+]
+constants = { MAX_CONCURRENT_JOBS = 8, MAX_JOB_TIMEOUT_SECS = 7200, MAX_LINK_FLAPS = 8, FULL_PASS_BPS = 10000, MAX_BURST_SIZE = 5, MAX_RETRY_AFTER_SECS = 3600, MAX_STDERR_SCAN_BYTES = 1048576, MIN_TOKEN_LEN = 8, MAX_TOKEN_LEN = 256, MAX_BOOT_SLOT = 255, MAX_ZFS_GEN = 1000000 }
+binding = "model-bound"

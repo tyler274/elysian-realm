@@ -1,0 +1,15 @@
+[package]
+name = "elysian-m35-audit"
+version = "0.1.0-alpha.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe no_std Purple-Team security auditor for Milestone M35 (94A-94D)"
+
+[lib]
+path = "src/lib.rs"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[dev-dependencies]
+loom = "0.7"
