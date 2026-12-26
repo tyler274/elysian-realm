@@ -22,7 +22,6 @@
 - [Chapter 9. Virtual File System, Naming & Access Control](ch09-vfs-and-acls.md)
 - [Chapter 10. Elysia-ZFS: CoW Storage & Integrity](ch10-elysia-zfs.md)
 - [Chapter 11. Device Architecture, NVMe & DMA-BUF P2P](ch11-devices-and-p2p.md)
-- [Chapter 40. Dynamic Hot-Swap, FPGA Reconfiguration, and Rust `uutils` Coreutils (`M23`/`M24`)](ch40-hotswap-fpga-and-uutils.md)
 - [Chapter 33. RW XFS v5, `xfstests`, `bcachefs-tools`, and Filesystem Profiling](ch33-rw-xfs-xfstests-and-bcachefs-tools.md)
 - [Chapter 34. Clean-Room RW F2FS, `xfstests` Burn-Down, and XLOG Performance](ch34-f2fs-and-xfstests-burndown.md)
 - [Chapter 35. Unified Four-Filesystem Zen 5 Comparative Benchmarks](ch35-four-fs-unified-zen5-bench.md)
@@ -55,6 +54,8 @@
 - [Chapter 32. Zero-Touch Multi-Host Redeploy and Desktop Showcase](ch32-zero-touch-redeploy-and-desktop-showcase.md)
 - [Chapter 38. IronTomb and `elygit` Shadow Dogfood](ch38-irontomb-elygit-dogfood.md)
 - [Chapter 39. Flake Consolidation and NFSv4.2-over-RDMA](ch39-flake-consolidation-and-nfs-rdma.md)
+- [Chapter 40. Dynamic Hot-Swap, FPGA Reconfiguration, and Rust `uutils` Coreutils (`M23`/`M24`)](ch40-hotswap-fpga-and-uutils.md)
+- [Chapter 41. FPGA Fabric Transport, Accelerator Offload, and Pure-Rust EDA (`M24`/`M25`)](ch41-fpga-fabric-and-rust-eda.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
