@@ -50,6 +50,7 @@
 - [Chapter 31. Formal Telemetry, Hardening, and Proof-Citation Standards (Waves 68-73)](ch31-formal-telemetry-and-hardening-w68-73.md)
 - [Chapter 32. Zero-Touch Multi-Host Redeploy and Desktop Showcase](ch32-zero-touch-redeploy-and-desktop-showcase.md)
 - [Chapter 33. RW XFS v5, `xfstests`, `bcachefs-tools`, and Filesystem Profiling](ch33-rw-xfs-xfstests-and-bcachefs-tools.md)
+- [Chapter 34. Clean-Room RW F2FS, `xfstests` Burn-Down, and XLOG Performance](ch34-f2fs-and-xfstests-burndown.md)
 - [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](benchmarks-w68-73.md)
 
 ---
