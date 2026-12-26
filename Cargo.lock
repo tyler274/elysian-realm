@@ -1024,6 +1024,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-subhost-mcp"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-nested-virt-oracle",
+ "loom",
+]
+
+[[package]]
 name = "elysian-zpool-compat"
 version = "0.1.0"
 

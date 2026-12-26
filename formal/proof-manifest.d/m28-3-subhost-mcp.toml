@@ -1,0 +1,20 @@
+[[entry]]
+proof = "formal/verus/subhost_mcp_policy.rs"
+targets = [
+  "crates/elysian-subhost-mcp/src/capability.rs",
+  "crates/elysian-subhost-mcp/src/transport.rs",
+  "crates/elysian-subhost-mcp/src/auth.rs",
+  "crates/elysian-subhost-mcp/src/protocol.rs",
+]
+symbols = [
+  "authorize_tool_call",
+  "BridgePrincipal",
+  "validate_transport",
+  "encode_frame",
+  "decode_frame",
+  "AuthSession",
+  "BridgeKillSwitch",
+  "SubhostBridge",
+]
+constants = {}
+binding = "model-bound"
