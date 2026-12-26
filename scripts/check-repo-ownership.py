@@ -125,6 +125,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-vodka-check",
         "elysian-zed-fpga",
         "elysian-zfs-delegate",
+        "elysian-zluda-oracle",
         "elysian-zpool-compat",
     }
 )

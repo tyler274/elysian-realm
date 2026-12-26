@@ -1175,6 +1175,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-zluda-oracle"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-zpool-compat"
 version = "0.1.0"
 

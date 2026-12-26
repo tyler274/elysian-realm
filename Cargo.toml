@@ -75,6 +75,7 @@ members = [
   "crates/elysian-synth",
   "crates/elysian-zed-fpga",
   "crates/elysian-zfs-delegate",
+  "crates/elysian-zluda-oracle",
   "crates/elysian-zpool-compat",
 ]
 exclude = [

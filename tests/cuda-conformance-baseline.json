@@ -33,6 +33,11 @@
       "passed": 5,
       "failed": 0,
       "ignored": 0
+    },
+    "elysian-zluda-oracle": {
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0
     }
   },
   "external_suites": {
@@ -63,6 +68,22 @@
       "passed": 0,
       "failed": 0,
       "unverified_reason": "External Voicebox/LLM model weights and audio fixtures are not committed (zero weights policy)."
+    },
+    "zluda_differential_oracle": {
+      "abi_modes": ["cu130", "legacy_11_12"],
+      "icds": ["nvidia_icd.json", "radeon_icd.x86_64.json", "lvp_icd.x86_64.json"],
+      "status": "env_blocked",
+      "passed": 0,
+      "failed": 0,
+      "unverified_reason": "Opt-in userspace vosen/ZLUDA binaries (zluda_trace*, cuda_check) are not installed in this environment; pass zludaBinDir to nix/pkgs/zluda-oracle.nix to enable live runs."
+    },
+    "zluda_real_app_matrix": {
+      "abi_modes": ["cu130", "legacy_11_12"],
+      "icds": ["nvidia_icd.json", "radeon_icd.x86_64.json", "lvp_icd.x86_64.json"],
+      "status": "hardware_blocked",
+      "passed": 0,
+      "failed": 0,
+      "unverified_reason": "External real-app CUDA binaries/weights across RTX 4090, Radeon iGPU, and Lavapipe are not bundled in this repository."
     }
   }
 }
