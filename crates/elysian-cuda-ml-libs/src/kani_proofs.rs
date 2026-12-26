@@ -154,3 +154,43 @@ fn prove_rng_seed_invariants() {
     assert_eq!(p.generate([0, 0, 0, 1]), p.generate([0, 0, 0, 1]));
     assert_ne!(p.generate([0, 0, 0, 1]), p.generate([0, 0, 0, 2]));
 }
+
+#[kani::proof]
+fn prove_spirv_header_validation_rejects_bad_magic_and_len() {
+    let w0: u32 = kani::any();
+    let w1: u32 = kani::any();
+    let w3: u32 = kani::any();
+    let words = [w0, w1, 0u32, w3, 0u32];
+    let ok = crate::vk_shaders::validate_spirv_words(&words).is_ok();
+    if ok {
+        assert_eq!(w0, crate::vk_shaders::SPV_MAGIC);
+        assert!(w1 >= 0x0001_0000 && w1 <= crate::vk_shaders::SPV_VERSION_1_6);
+        assert!(w3 > 0);
+    }
+}
+
+#[kani::proof]
+fn prove_ml_shader_catalog_valid_and_unique() {
+    let mut seen: u8 = 0;
+    for kind in crate::vk_shaders::VulkanMlKernelKind::ALL {
+        let idx = kind.index();
+        assert!(idx < crate::vk_shaders::ML_SHADER_COUNT);
+        let bit = 1u8 << idx;
+        assert_eq!(seen & bit, 0);
+        seen |= bit;
+        assert!(kind.storage_bindings() > 0);
+        assert!(kind.push_constant_words() > 0);
+    }
+    assert_eq!(seen, (1u8 << crate::vk_shaders::ML_SHADER_COUNT) - 1);
+}
+
+#[kani::proof]
+fn prove_fft_stage_count_exact() {
+    let shift: u8 = kani::any();
+    let rank: u8 = kani::any();
+    if shift <= 12 && rank >= 1 && rank <= 3 {
+        let n = 1usize << shift;
+        let stages = crate::fft::fft_stage_count(n, rank).unwrap();
+        assert_eq!(stages, (shift as u32) * (rank as u32));
+    }
+}

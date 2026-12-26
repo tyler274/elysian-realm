@@ -1,0 +1,35 @@
+# Drop-in proof manifest entry for Wave 87 Track 87C (DAB-1559, M31.3):
+# Vulkan 1.3 SPIR-V shader emission, cooperative-matrix GEMM, FlashAttention,
+# and VkFFT-class radix-2 FFT dispatch contracts in elysian-cuda-ml-libs.
+
+[[entry]]
+proof = "formal/verus/w87c_cuda_ml_vk.rs"
+targets = [
+    "crates/elysian-cuda-ml-libs/src/vk_shaders.rs",
+    "crates/elysian-cuda-ml-libs/src/blas.rs",
+    "crates/elysian-cuda-ml-libs/src/dnn.rs",
+    "crates/elysian-cuda-ml-libs/src/fft.rs",
+]
+symbols = [
+    "VulkanMlKernelKind",
+    "ExecutionTarget",
+    "emit_ml_shader",
+    "validate_spirv_words",
+    "select_dispatch_target",
+    "div_ceil_workgroups",
+    "plan_gemm_vk_dispatch",
+    "flash_attention_tiled_ref",
+    "plan_dnn_vk_dispatch",
+    "fft_stage_count",
+    "fft_stage_plan_vk",
+    "fft_1d_radix2_staged_ref",
+]
+binding = "model-bound"
+
+[entry.constants]
+SPV_MAGIC = 0x07230203
+SPV_VERSION_1_6 = 0x00010600
+MAX_SPIRV_WORDS = 16384
+ML_SHADER_COUNT = 6
+MAX_FLASH_TILE_SIZE = 128
+MAX_FFT_STAGE_RADIX = 2
