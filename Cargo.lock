@@ -1230,7 +1230,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-pw-alsa"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-rt-audio",
+ "loom",
+]
+
+[[package]]
 name = "elysian-pw-cli"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
+name = "elysian-pw-pulse"
 version = "0.1.0-alpha.1"
 dependencies = [
  "loom",

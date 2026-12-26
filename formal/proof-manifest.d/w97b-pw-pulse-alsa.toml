@@ -1,0 +1,36 @@
+[[entry]]
+proof = "formal/verus/w97b_pw_pulse_alsa.rs"
+targets = [
+    "crates/elysian-pw-pulse/src/framing.rs",
+    "crates/elysian-pw-pulse/src/tagstruct.rs",
+    "crates/elysian-pw-pulse/src/protocol.rs",
+    "crates/elysian-pw-pulse/src/latch.rs",
+    "crates/elysian-pw-alsa/src/pcm.rs",
+    "crates/elysian-pw-alsa/src/ctl.rs",
+]
+symbols = [
+    "encode_frame_header",
+    "decode_frame_header",
+    "TagWriter",
+    "TagReader",
+    "PulseServerState",
+    "AtomicPulseLatch",
+    "AlsaPcmCore",
+    "AlsaCtlTable",
+]
+binding = "model-bound"
+
+[entry.constants]
+PA_NATIVE_DESCRIPTOR_BYTES = 20
+PA_MAX_FRAME_BYTES = 16777216
+PA_MAX_TAGSTRUCT_BYTES = 4096
+PA_MAX_STREAMS = 128
+PA_MAX_SINKS = 32
+PA_MAX_SOURCES = 32
+PA_MAX_VOLUME = 65536
+PULSE_FAULT_BIT = 1
+PULSE_EPOCH_SHIFT = 1
+PULSE_MAX_EPOCH = 9223372036854775807
+ALSA_MAX_FRAMES_PER_CALL = 48000
+ALSA_MAX_CTL_ELEMS = 64
+ALSA_CTL_MAX_VOLUME = 65536
