@@ -448,6 +448,7 @@
         disasterRecovery = ./nix/modules/disaster-recovery.nix;
         cargoCasDev = ./nix/modules/cargo-cas-dev.nix;
         vodka = ./nix/modules/vodka.nix;
+        uutilsCoreutils = ./nix/modules/uutils-coreutils.nix;
         cudaVulkan =
           { lib, pkgs, ... }:
           {

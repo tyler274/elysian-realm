@@ -1,0 +1,317 @@
+{
+  "schema": "elysian-uutils-compat-baseline/v1",
+  "toolchains": {
+    "gnu_coreutils": "dq6g7c4js4914pngiy51mj19jj1fnd27-coreutils-9.12",
+    "uutils_coreutils": "0vgcx6hpqh7l14isjh0hinfdww6qv5pi-uutils-coreutils-0.13.0",
+    "gnu_findutils": "m1zh4kxi9s7ybkngk8lhxvsvjss4nr9s-findutils-4.11.0",
+    "uutils_findutils": "011h5v1l3libbc4d438fzsn400c4x6qi-uutils-findutils-0.11.0",
+    "gnu_diffutils": "i38jsv0p4w31zgsyl5621fpkiy8jv08i-diffutils-3.12",
+    "uutils_diffutils": "a22mrxlj5z0dwsxky7vi3rx56a3c20ih-uutils-diffutils-0.6.0"
+  },
+  "summary": {
+    "total_cases": 42,
+    "passed_cases": 42,
+    "failed_cases": 0,
+    "parity_bps": 10000,
+    "missing_binaries_count": 4
+  },
+  "missing_binaries_fallback_required": {
+    "coreutils": [
+      "chcon",
+      "runcon"
+    ],
+    "findutils": [],
+    "diffutils": [
+      "diff3",
+      "sdiff"
+    ]
+  },
+  "domains": {
+    "systemd": {
+      "passed": 12,
+      "failed": 0
+    },
+    "storage": {
+      "passed": 3,
+      "failed": 0
+    },
+    "dev": {
+      "passed": 11,
+      "failed": 0
+    },
+    "ci": {
+      "passed": 6,
+      "failed": 0
+    },
+    "crypto": {
+      "passed": 5,
+      "failed": 0
+    },
+    "vcs": {
+      "passed": 1,
+      "failed": 0
+    },
+    "zfs": {
+      "passed": 3,
+      "failed": 0
+    },
+    "elygit": {
+      "passed": 1,
+      "failed": 0
+    }
+  },
+  "cases": [
+    {
+      "domain": "systemd",
+      "id": "printf_format",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "dirname_nested",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "basename_suffix",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "true_rc",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "false_rc",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "uname_kernel",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "id_uid",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "env_var",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "test_eq",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "test_ne_fail",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "symlink_and_dangling",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "systemd",
+      "id": "readlink_missing_err",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "storage",
+      "id": "truncate_dd_stat_cp_mv_rm",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "storage",
+      "id": "non_utf8_filename_bytes",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "storage",
+      "id": "non_utf8_cat_passthrough",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "sort_numeric",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "uniq_count",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "cut_fields",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "tr_upper",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "wc_lines_bytes",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "head_bytes_non_utf8",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "tail_lines",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "seq_range",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "expr_add",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "nl_lines",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "dev",
+      "id": "diff_unified_and_cmp",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "ci",
+      "id": "sha256sum_stdin",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "ci",
+      "id": "b2sum_stdin",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "ci",
+      "id": "cksum_stdin",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "ci",
+      "id": "base64_encode",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "ci",
+      "id": "base32_encode",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "ci",
+      "id": "find_print0_and_xargs0",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "crypto",
+      "id": "sha384sum_raw",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "crypto",
+      "id": "sha512sum_raw",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "crypto",
+      "id": "md5sum_raw",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "crypto",
+      "id": "basenc_base16",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "crypto",
+      "id": "od_hex",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "vcs",
+      "id": "tree_copy_symlink_sort_z",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "zfs",
+      "id": "numfmt_iec",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "zfs",
+      "id": "numfmt_si",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "zfs",
+      "id": "split_cat_checksum_roundtrip",
+      "status": "pass",
+      "detail": "exact"
+    },
+    {
+      "domain": "elygit",
+      "id": "object_hash_and_atomic_stage",
+      "status": "pass",
+      "detail": "exact"
+    }
+  ]
+}

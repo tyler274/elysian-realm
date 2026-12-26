@@ -1,0 +1,26 @@
+[package]
+name = "elysian-uutils-conformance"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tyler274/elysian-realm"
+description = "Pure-safe policy validator, parity ratchet, and atomic fallback latch for tiered Rust uutils coreutils replacement"
+readme = "README.md"
+
+[workspace]
+
+[lib]
+name = "elysian_uutils_conformance"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-uutils-conformance"
+path = "src/main.rs"
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
