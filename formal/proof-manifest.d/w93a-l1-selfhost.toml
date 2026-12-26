@@ -1,0 +1,28 @@
+# Drop-in proof manifest entry for Wave 93 Track 93A (DAB-1631):
+# Persistent PhiLia093 -> Elysia L1 root, cache mount, SSH policy, and self-host latch.
+
+[[entry]]
+proof = "formal/verus/w93a_l1_selfhost.rs"
+targets = [
+    "crates/elysian-l1-selfhost/src/config.rs",
+    "crates/elysian-l1-selfhost/src/state.rs",
+]
+symbols = [
+    "L1ZfsRootConfig",
+    "CacheMountPolicy",
+    "SshControlPlanePolicy",
+    "PhiliaBootEntry",
+    "is_cache_policy_secure",
+    "is_ssh_policy_base_secure",
+    "validate_selfhost_spec",
+    "AtomicL1SelfhostLatch",
+    "pack_selfhost_latch",
+    "unpack_selfhost_latch",
+]
+binding = "model-bound"
+
+[entry.constants]
+REQUIRED_ASHIFT = 12
+MIN_SSH_PORT = 1024
+MAX_PATH_LEN = 256
+MAX_ED25519_KEY_LEN = 512
