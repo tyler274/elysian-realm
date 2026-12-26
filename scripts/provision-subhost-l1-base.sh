@@ -105,6 +105,9 @@ validate_source_image() {
   [[ "$src" != *"/../"* && "$src" != ../* && "$src" != */.. && "$src" != ".." ]] || die "source-image must not contain traversal segments: $src"
   [[ "$src" != /tmp/* && "$src" != /var/tmp/* ]] || die "refusing /tmp source-image: $src"
   [[ -f "$src" ]] || die "source-image does not exist or is not a regular file: $src"
+  local resolved=""
+  resolved="$(realpath -e -- "$src")" || die "failed to resolve realpath of source-image: $src"
+  [[ "$resolved" != /tmp && "$resolved" != /tmp/* && "$resolved" != /var/tmp && "$resolved" != /var/tmp/* ]] || die "refusing /tmp resolved source-image: $resolved"
 }
 
 while [[ $# -gt 0 ]]; do

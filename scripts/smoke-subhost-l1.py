@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Headless nested-SVM QEMU smoke harness for subhost-l1-image (DAB-1531).
+"""Headless nested-SVM QEMU smoke harness for subhost-l1-image (DAB-1531, DAB-1540).
 
 Boots a scratch qcow2 overlay backed by l1-root.raw under OVMF UEFI and KVM
 nested SVM, waits for `ELYSIAN_L1_BOOT_OK kvm=1 nested_svm=1` on the serial
-console, and deletes every scratch artifact in a finally block.
+console, optionally injects an ephemeral ED25519 key via a read-only FAT seed
+image to verify loopback SSH (`ELYSIAN_L1_SSH_OK kvm=1 nested_svm=1`), and
+deletes every scratch artifact in a finally block.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -18,6 +21,7 @@ import time
 
 DEFAULT_SCRATCH_DIR = Path("/agents/elysian/host/tmp")
 READY_MARKER = "ELYSIAN_L1_BOOT_OK kvm=1 nested_svm=1"
+SSH_READY_MARKER = "ELYSIAN_L1_SSH_OK kvm=1 nested_svm=1"
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -53,6 +57,26 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Path or name of qemu-img",
     )
     ap.add_argument(
+        "--mkfs-vfat-bin",
+        default="mkfs.vfat",
+        help="Path or name of mkfs.vfat (used with --verify-ssh)",
+    )
+    ap.add_argument(
+        "--mcopy-bin",
+        default="mcopy",
+        help="Path or name of mcopy (used with --verify-ssh)",
+    )
+    ap.add_argument(
+        "--ssh-keygen-bin",
+        default="ssh-keygen",
+        help="Path or name of ssh-keygen (used with --verify-ssh)",
+    )
+    ap.add_argument(
+        "--ssh-bin",
+        default="ssh",
+        help="Path or name of ssh (used with --verify-ssh)",
+    )
+    ap.add_argument(
         "--scratch-dir",
         type=Path,
         default=DEFAULT_SCRATCH_DIR,
@@ -61,8 +85,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--memory-mib", type=int, default=2048)
     ap.add_argument("--smp", type=int, default=2)
     ap.add_argument("--timeout-secs", type=int, default=150)
+    ap.add_argument("--ssh-timeout-secs", type=int, default=60)
+    ap.add_argument("--verify-ssh", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     return ap.parse_args(argv)
+
+
+def validate_no_commas(label: str, path: Path) -> None:
+    if "," in str(path):
+        raise ValueError(f"refusing comma in QEMU {label} path: {path}")
 
 
 def validate_scratch_dir(scratch_dir: Path) -> None:
@@ -71,6 +102,35 @@ def validate_scratch_dir(scratch_dir: Path) -> None:
         raise ValueError(f"refusing /tmp scratch directory: {scratch_dir}")
     if ".." in scratch_dir.parts:
         raise ValueError(f"refusing traversal in scratch directory: {scratch_dir}")
+    validate_no_commas("scratch-dir", scratch_dir)
+
+
+def pick_loopback_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def create_seed_image(
+    *,
+    seed_img: Path,
+    authorized_keys: Path,
+    mkfs_vfat_bin: str,
+    mcopy_bin: str,
+) -> None:
+    # 2 MiB sparse FAT image labeled ELYSIANSEED (11-char FAT limit).
+    with seed_img.open("wb") as fh:
+        fh.truncate(2 * 1024 * 1024)
+    subprocess.run(
+        [mkfs_vfat_bin, "-n", "ELYSIANSEED", str(seed_img)],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+    subprocess.run(
+        [mcopy_bin, "-i", str(seed_img), str(authorized_keys), "::authorized_keys"],
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
 
 
 def build_qemu_cmd(
@@ -81,8 +141,16 @@ def build_qemu_cmd(
     overlay_qcow2: Path,
     memory_mib: int,
     smp: int,
+    seed_img: Path | None = None,
+    ssh_forward_port: int | None = None,
 ) -> list[str]:
-    return [
+    for label, p in (
+        ("ovmf-code", ovmf_code),
+        ("ovmf-vars", ovmf_vars_copy),
+        ("overlay", overlay_qcow2),
+    ):
+        validate_no_commas(label, p)
+    cmd = [
         qemu_bin,
         "-machine",
         "q35,accel=kvm",
@@ -104,9 +172,71 @@ def build_qemu_cmd(
         f"if=pflash,format=raw,unit=1,file={ovmf_vars_copy}",
         "-drive",
         f"file={overlay_qcow2},format=qcow2,if=virtio",
-        "-nic",
-        "user,model=virtio-net-pci",
     ]
+    if seed_img is not None:
+        validate_no_commas("seed-img", seed_img)
+        cmd.extend(
+            [
+                "-drive",
+                f"file={seed_img},format=raw,if=virtio,readonly=on",
+            ]
+        )
+    if ssh_forward_port is not None:
+        cmd.extend(
+            [
+                "-netdev",
+                f"user,id=l1net,hostfwd=tcp:127.0.0.1:{ssh_forward_port}-:22",
+                "-device",
+                "virtio-net-pci,netdev=l1net",
+            ]
+        )
+    else:
+        cmd.extend(["-nic", "user,model=virtio-net-pci"])
+    return cmd
+
+
+def verify_ssh_kvm(
+    *,
+    ssh_bin: str,
+    priv_key: Path,
+    port: int,
+    timeout_secs: int,
+) -> tuple[bool, str]:
+    remote_cmd = (
+        "test -c /dev/kvm && "
+        "nested=$(cat /sys/module/kvm_amd/parameters/nested) && "
+        'echo "ELYSIAN_L1_SSH_OK kvm=1 nested_svm=$nested"'
+    )
+    deadline = time.monotonic() + timeout_secs
+    last_out = ""
+    while time.monotonic() < deadline:
+        res = subprocess.run(
+            [
+                ssh_bin,
+                "-i",
+                str(priv_key),
+                "-p",
+                str(port),
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "UserKnownHostsFile=/dev/null",
+                "-o",
+                "ConnectTimeout=5",
+                "elysian@127.0.0.1",
+                remote_cmd,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0 and SSH_READY_MARKER in res.stdout:
+            return True, res.stdout.strip()
+        last_out = (res.stdout + res.stderr).strip()
+        time.sleep(1.0)
+    return False, last_out
 
 
 def run_smoke(args: argparse.Namespace) -> int:
@@ -116,6 +246,7 @@ def run_smoke(args: argparse.Namespace) -> int:
         ("ovmf-code", args.ovmf_code),
         ("ovmf-vars", args.ovmf_vars),
     ):
+        validate_no_commas(label, path)
         if not path.is_file():
             print(f"ERROR: missing {label}: {path}", file=sys.stderr)
             return 2
@@ -128,6 +259,8 @@ def run_smoke(args: argparse.Namespace) -> int:
             overlay_qcow2=args.scratch_dir / "l1-overlay.qcow2",
             memory_mib=args.memory_mib,
             smp=args.smp,
+            seed_img=(args.scratch_dir / "seed.img") if args.verify_ssh else None,
+            ssh_forward_port=2222 if args.verify_ssh else None,
         )
         print("DRY_RUN_OK")
         print("CMD=" + " ".join(cmd))
@@ -158,6 +291,37 @@ def run_smoke(args: argparse.Namespace) -> int:
             check=True,
         )
 
+        seed_img: Path | None = None
+        priv_key: Path | None = None
+        ssh_port: int | None = None
+        if args.verify_ssh:
+            priv_key = tmp / "id_ed25519"
+            pub_key = tmp / "id_ed25519.pub"
+            subprocess.run(
+                [
+                    args.ssh_keygen_bin,
+                    "-q",
+                    "-t",
+                    "ed25519",
+                    "-N",
+                    "",
+                    "-C",
+                    "smoke-l1@localhost",
+                    "-f",
+                    str(priv_key),
+                ],
+                check=True,
+            )
+            priv_key.chmod(0o600)
+            seed_img = tmp / "seed.img"
+            create_seed_image(
+                seed_img=seed_img,
+                authorized_keys=pub_key,
+                mkfs_vfat_bin=args.mkfs_vfat_bin,
+                mcopy_bin=args.mcopy_bin,
+            )
+            ssh_port = pick_loopback_port()
+
         cmd = build_qemu_cmd(
             qemu_bin=args.qemu_bin,
             ovmf_code=args.ovmf_code,
@@ -165,6 +329,8 @@ def run_smoke(args: argparse.Namespace) -> int:
             overlay_qcow2=overlay,
             memory_mib=args.memory_mib,
             smp=args.smp,
+            seed_img=seed_img,
+            ssh_forward_port=ssh_port,
         )
 
         proc = subprocess.Popen(
@@ -197,6 +363,30 @@ def run_smoke(args: argparse.Namespace) -> int:
                 if "ELYSIAN_L1_BOOT_OK " in stripped:
                     matched_line = stripped
                     break
+
+            if matched_line is None or READY_MARKER not in matched_line:
+                print(f"SMOKE_FAIL: marker={matched_line!r}", file=sys.stderr)
+                for ln in captured_tail[-30:]:
+                    print(f"  {ln}", file=sys.stderr)
+                return 1
+
+            if args.verify_ssh:
+                assert priv_key is not None and ssh_port is not None
+                ok, detail = verify_ssh_kvm(
+                    ssh_bin=args.ssh_bin,
+                    priv_key=priv_key,
+                    port=ssh_port,
+                    timeout_secs=args.ssh_timeout_secs,
+                )
+                if not ok:
+                    print(f"SMOKE_SSH_FAIL: {detail}", file=sys.stderr)
+                    return 1
+                print(f"SMOKE_PASS: {matched_line}")
+                print(f"SSH_PASS: {detail}")
+                return 0
+
+            print(f"SMOKE_PASS: {matched_line}")
+            return 0
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -205,17 +395,6 @@ def run_smoke(args: argparse.Namespace) -> int:
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait(timeout=5)
-
-        if matched_line == READY_MARKER or (
-            matched_line is not None and READY_MARKER in matched_line
-        ):
-            print(f"SMOKE_PASS: {matched_line}")
-            return 0
-
-        print(f"SMOKE_FAIL: marker={matched_line!r}", file=sys.stderr)
-        for ln in captured_tail[-30:]:
-            print(f"  {ln}", file=sys.stderr)
-        return 1
 
 
 def main(argv: list[str] | None = None) -> int:

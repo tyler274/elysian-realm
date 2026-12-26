@@ -198,6 +198,20 @@ class ProvisionSubhostL1Tests(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("already exists", res.stderr)
 
+    def test_rejects_symlink_source_resolving_to_tmp(self) -> None:
+        with tempfile.NamedTemporaryFile(dir="/tmp", prefix="bad-l1-") as tf:
+            link = self.base / "link-to-tmp.raw"
+            link.symlink_to(tf.name)
+            res = self._run(
+                "--source-image",
+                str(link),
+                "--findmnt-bin",
+                str(self.findmnt_ok),
+                "--dry-run",
+            )
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("/tmp resolved", res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
