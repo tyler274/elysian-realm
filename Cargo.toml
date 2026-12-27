@@ -65,6 +65,7 @@ members = [
   "crates/elysian-install-gui",
   "crates/elysian-jack-shim",
   "crates/elysian-l1-ci-runner",
+  "crates/elysian-l1-dogfood",
   "crates/elysian-l1-selfhost",
   "crates/elysian-l1-zfs-provision",
   "crates/elysian-libc-oracle",

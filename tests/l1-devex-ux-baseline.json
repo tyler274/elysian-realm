@@ -1,0 +1,39 @@
+{
+  "schema": "l1-devex-ux-baseline/v1",
+  "ticket": "DAB-1844",
+  "milestone": "M45.1",
+  "crate": "elysian-l1-dogfood",
+  "license": "MIT OR Apache-2.0",
+  "loop_policy": {
+    "pure_elysia_boot_required": true,
+    "zfs_cow_rollback_required": true,
+    "allow_host_storage_rw": false,
+    "min_memory_mib": 4096,
+    "max_vcpus": 16
+  },
+  "ux_invariants": [
+    "clipboard_roundtrip",
+    "drag_and_drop",
+    "xdg_portal_file_picker",
+    "xdg_portal_screencast_consent",
+    "ime_composition",
+    "hidpi_scaling_100_to_400",
+    "hdr10_vrr_direct_scanout_pacing"
+  ],
+  "shadow_workflows": {
+    "antigravity": "shadow_only",
+    "zed": "shadow_only",
+    "irontomb": "shadow_linear_authoritative",
+    "elygit": "shadow_github_and_c_git_authoritative"
+  },
+  "live_execution": {
+    "cyrene_l1_dogfood_cutover": {
+      "status": "pending_cutover",
+      "ref": "DAB-1829"
+    },
+    "silicon_hdr10_vrr_and_input_hw": {
+      "status": "hardware_blocked",
+      "ref": "DAB-638"
+    }
+  }
+}

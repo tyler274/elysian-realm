@@ -100,6 +100,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-install-gui",
         "elysian-jack-shim",
         "elysian-l1-ci-runner",
+        "elysian-l1-dogfood",
         "elysian-l1-selfhost",
         "elysian-l1-zfs-provision",
         "elysian-libc-oracle",
