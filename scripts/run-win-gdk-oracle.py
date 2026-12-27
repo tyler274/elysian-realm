@@ -25,13 +25,32 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 ALLOWED_PREFIX_ROOT = "/agents/elysian/host/tmp/"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-DENIED_SUBSTRINGS = ("/boot", "/etc", "/rpool", "/dev/", "/var/lib/sbctl", "..", "//", "\\")
+DENIED_SUBSTRINGS = (
+    "/boot",
+    "/etc",
+    "/rpool",
+    "/dev/",
+    "/proc/",
+    "/sys/",
+    "/var/lib/sbctl",
+    "..",
+    "//",
+    "/./",
+    "\\",
+)
+PROTECTED_ROOTS = ("/boot", "/etc", "/rpool", "/dev", "/proc", "/sys", "/var/lib/sbctl")
+
+
+def is_protected_path(path: str) -> bool:
+    low = path.lower().rstrip("/")
+    return any(low == root or low.startswith(root + "/") for root in PROTECTED_ROOTS)
 
 
 def is_safe_prefix(prefix: str) -> bool:
     if not prefix.startswith(ALLOWED_PREFIX_ROOT) or len(prefix) <= len(ALLOWED_PREFIX_ROOT):
         return False
-    if any(tok in prefix for tok in DENIED_SUBSTRINGS):
+    low = prefix.lower()
+    if any(tok in low for tok in DENIED_SUBSTRINGS) or prefix.endswith("/."):
         return False
     if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in prefix):
         return False
@@ -69,7 +88,7 @@ def probe_mode2(
             "read_only_bind": True,
         }
     resolved_str = str(bin_dir.resolve())
-    if any(tok in resolved_str for tok in ("/boot", "/etc", "/rpool", "/var/lib/sbctl")):
+    if is_protected_path(resolved_str):
         raise ValueError(f"protected --larp-bin-dir path rejected: {resolved_str}")
     if not expected_sha256 or not SHA256_RE.match(expected_sha256):
         raise ValueError("Mode-2 requires a 64-char lowercase hex --expected-sha256")
@@ -155,6 +174,13 @@ def run_self_test(root: Path) -> int:
     assert not is_safe_prefix("/boot/efi")
     assert not is_safe_prefix("/agents/elysian/host/tmp/../escape")
     assert not is_safe_prefix("/agents/elysian/host/tmp//double")
+    assert not is_safe_prefix("/agents/elysian/host/tmp/./dot")
+    assert not is_safe_prefix("/agents/elysian/host/tmp/sub/.")
+    assert is_protected_path("/dev")
+    assert is_protected_path("/DEV/shm")
+    assert is_protected_path("/Proc/self")
+    assert is_protected_path("/SYS/kernel")
+    assert not is_protected_path("/agents/elysian/host/tmp/development")
     assert is_safe_prefix("/agents/elysian/host/tmp/w98e-prefix")
 
     m2_skip = probe_mode2(None, None, "/agents/elysian/host/tmp/w98e-prefix")
