@@ -155,6 +155,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-subhost-mcp",
         "elysian-sv",
         "elysian-synth",
+        "elysian-sys",
         "elysian-unsafe-audit",
         "elysian-upstream-watch",
         "elysian-uutils-conformance",
