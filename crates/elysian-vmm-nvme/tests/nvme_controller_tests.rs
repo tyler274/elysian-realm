@@ -8,17 +8,17 @@ use elysian_vmm_nvme::cmd::{
     ADMIN_GET_FEATURES, ADMIN_IDENTIFY, ADMIN_SET_FEATURES, CNS_ACTIVE_NS_LIST, CNS_CONTROLLER,
     CNS_NAMESPACE, Cqe, DSM_ATTR_DEALLOCATE, DSM_RANGE_BYTES, DsmRange, FEAT_NUMBER_OF_QUEUES,
     IO_DSM, IO_FLUSH, IO_READ, IO_WRITE, PSDT_PRP, PSDT_SGL_DATA, SC_INVALID_FIELD,
-    SC_INVALID_OPCODE, SC_INVALID_QUEUE_ID, SC_LBA_OUT_OF_RANGE, SC_SGL_INVALID_LENGTH, SC_SUCCESS,
-    Sqe,
+    SC_INVALID_OPCODE, SC_INVALID_QUEUE_ID, SC_INVALID_QUEUE_SIZE, SC_LBA_OUT_OF_RANGE,
+    SC_SGL_INVALID_LENGTH, SC_SUCCESS, Sqe,
 };
 use elysian_vmm_nvme::dma::{
     GuestMemory, SglDescriptor, SglType, VecGuestMemory, resolve_prp_regions, resolve_sgl_regions,
 };
 use elysian_vmm_nvme::lifecycle::LifecycleState;
 use elysian_vmm_nvme::regs::{
-    CC_EN, CQE_SIZE, CSTS_RDY, CSTS_SHST_COMPLETE, MMIO_POISON_32, MMIO_POISON_64, NSSR_MAGIC,
-    NVME_VS_2_0, PAGE_SIZE, REG_ACQ, REG_AQA, REG_ASQ, REG_CAP, REG_CC, REG_CSTS, REG_INTMC,
-    REG_INTMS, REG_NSSR, REG_VS, SECTOR_SIZE, SQE_SIZE, doorbell_offset,
+    BAR0_SIZE, CC_EN, CQE_SIZE, CSTS_RDY, CSTS_SHST_COMPLETE, MMIO_POISON_32, MMIO_POISON_64,
+    NSSR_MAGIC, NVME_VS_2_0, PAGE_SIZE, REG_ACQ, REG_AQA, REG_ASQ, REG_CAP, REG_CC, REG_CSTS,
+    REG_INTMC, REG_INTMS, REG_NSSR, REG_VS, SECTOR_SIZE, SQE_SIZE, doorbell_offset,
 };
 use elysian_vmm_nvme::{NvmeController, NvmeError};
 
@@ -604,4 +604,238 @@ fn mmio_poison_and_surprise_pull_guarantee_zero_post_detach_writes() {
 
     ctrl.lifecycle().end_dma(guard);
     assert!(ctrl.lifecycle().try_drain());
+}
+
+/// GuestMemory wrapper that injects write failures to verify DmaGuard cleanup on post_cqe error.
+struct FailWriteGuestMem {
+    inner: VecGuestMemory,
+    fail_writes: bool,
+}
+
+impl GuestMemory for FailWriteGuestMem {
+    fn len(&self) -> u64 {
+        self.inner.len()
+    }
+    fn read(&self, addr: u64, dst: &mut [u8]) -> Result<(), NvmeError> {
+        self.inner.read(addr, dst)
+    }
+    fn write(&mut self, addr: u64, src: &[u8]) -> Result<(), NvmeError> {
+        if self.fail_writes {
+            return Err(NvmeError::DmaOutOfBounds);
+        }
+        self.inner.write(addr, src)
+    }
+}
+
+#[test]
+fn regression_guard_release_qsize_overflow_cc_retry_and_dsm_atomicity() {
+    // 1. Failed CC.EN and failed CC.DIS preserve self.cc and allow clean retries.
+    let mut ctrl = NvmeController::new(MemBlockBackend::new(32));
+    let mut mem = VecGuestMemory::new(0x1_0000);
+    assert_eq!(
+        ctrl.write_mmio64(BAR0_SIZE, 0x1234, &mut mem),
+        Err(NvmeError::InvalidField)
+    );
+    // Invalid AQA (0) fails enable without flipping CC.EN.
+    ctrl.write_mmio32(REG_AQA, 0, &mut mem).unwrap();
+    ctrl.write_mmio64(REG_ASQ, ASQ_ADDR, &mut mem).unwrap();
+    ctrl.write_mmio64(REG_ACQ, ACQ_ADDR, &mut mem).unwrap();
+    assert_eq!(
+        ctrl.write_mmio32(REG_CC, CC_EN, &mut mem),
+        Err(NvmeError::InvalidQueueSize)
+    );
+    assert_eq!(ctrl.read_mmio32(REG_CC) & CC_EN, 0);
+    assert_eq!(ctrl.read_mmio32(REG_CSTS), 0);
+
+    // Fix AQA and retry enable cleanly.
+    let aqa = ((QUEUE_DEPTH as u32 - 1) << 16) | (QUEUE_DEPTH as u32 - 1);
+    ctrl.write_mmio32(REG_AQA, aqa, &mut mem).unwrap();
+    ctrl.write_mmio32(REG_CC, CC_EN | (6 << 16) | (4 << 20), &mut mem)
+        .unwrap();
+    assert_eq!(ctrl.read_mmio32(REG_CSTS) & CSTS_RDY, CSTS_RDY);
+
+    // Fail disable while DMA guard is held; CC.EN must remain set so retry succeeds after end_dma.
+    let guard = ctrl.lifecycle().begin_dma().unwrap();
+    assert_eq!(
+        ctrl.write_mmio32(REG_CC, 0, &mut mem),
+        Err(NvmeError::DmaInFlight)
+    );
+    assert_eq!(ctrl.read_mmio32(REG_CC) & CC_EN, CC_EN);
+    ctrl.lifecycle().end_dma(guard);
+    ctrl.write_mmio32(REG_CC, 0, &mut mem).unwrap();
+    assert_eq!(ctrl.read_mmio32(REG_CSTS), 0);
+
+    // Re-enable cleanly for Admin/IO tests below.
+    ctrl.write_mmio32(REG_CC, CC_EN | (6 << 16) | (4 << 20), &mut mem)
+        .unwrap();
+
+    // 2. CDW10 upper 16 bits == 0xFFFF must not overflow/panic on Create IO CQ/SQ.
+    let bad_cq = Sqe {
+        opcode: ADMIN_CREATE_IO_CQ,
+        flags: 0,
+        cid: 1,
+        nsid: 0,
+        dptr1: IO_CQ1_ADDR,
+        dptr2: 0,
+        cdw10: 0xFFFF_0001,
+        cdw11: 0x3,
+        cdw12: 0,
+        cdw13: 0,
+        cdw14: 0,
+        cdw15: 0,
+    };
+    let cqe = submit_and_poll(&mut ctrl, &mut mem, 0, ASQ_ADDR, ACQ_ADDR, 0, &bad_cq);
+    assert_eq!(cqe.sc, SC_INVALID_QUEUE_SIZE);
+
+    let cq_ok = Sqe {
+        opcode: ADMIN_CREATE_IO_CQ,
+        flags: 0,
+        cid: 2,
+        nsid: 0,
+        dptr1: IO_CQ1_ADDR,
+        dptr2: 0,
+        cdw10: ((QUEUE_DEPTH as u32 - 1) << 16) | 1,
+        cdw11: 0x3,
+        cdw12: 0,
+        cdw13: 0,
+        cdw14: 0,
+        cdw15: 0,
+    };
+    assert_eq!(
+        submit_and_poll(&mut ctrl, &mut mem, 0, ASQ_ADDR, ACQ_ADDR, 1, &cq_ok).sc,
+        SC_SUCCESS
+    );
+
+    let bad_sq = Sqe {
+        opcode: ADMIN_CREATE_IO_SQ,
+        flags: 0,
+        cid: 3,
+        nsid: 0,
+        dptr1: IO_SQ1_ADDR,
+        dptr2: 0,
+        cdw10: 0xFFFF_0001,
+        cdw11: (1 << 16) | 0x1,
+        cdw12: 0,
+        cdw13: 0,
+        cdw14: 0,
+        cdw15: 0,
+    };
+    let cqe = submit_and_poll(&mut ctrl, &mut mem, 0, ASQ_ADDR, ACQ_ADDR, 2, &bad_sq);
+    assert_eq!(cqe.sc, SC_INVALID_QUEUE_SIZE);
+
+    let sq_ok = Sqe {
+        opcode: ADMIN_CREATE_IO_SQ,
+        flags: 0,
+        cid: 4,
+        nsid: 0,
+        dptr1: IO_SQ1_ADDR,
+        dptr2: 0,
+        cdw10: ((QUEUE_DEPTH as u32 - 1) << 16) | 1,
+        cdw11: (1 << 16) | 0x1,
+        cdw12: 0,
+        cdw13: 0,
+        cdw14: 0,
+        cdw15: 0,
+    };
+    assert_eq!(
+        submit_and_poll(&mut ctrl, &mut mem, 0, ASQ_ADDR, ACQ_ADDR, 3, &sq_ok).sc,
+        SC_SUCCESS
+    );
+
+    // 3. DSM rejects non-PRP PSDT and validates all ranges before discarding any range.
+    let bad_psdt_dsm = Sqe {
+        opcode: IO_DSM,
+        flags: PSDT_SGL_DATA << 6,
+        cid: 50,
+        nsid: 1,
+        dptr1: DATA_PAGE_1,
+        dptr2: 0,
+        cdw10: 0,
+        cdw11: DSM_ATTR_DEALLOCATE,
+        cdw12: 0,
+        cdw13: 0,
+        cdw14: 0,
+        cdw15: 0,
+    };
+    assert_eq!(
+        submit_and_poll(
+            &mut ctrl,
+            &mut mem,
+            1,
+            IO_SQ1_ADDR,
+            IO_CQ1_ADDR,
+            0,
+            &bad_psdt_dsm
+        )
+        .sc,
+        SC_INVALID_FIELD
+    );
+
+    let r0 = DsmRange {
+        context_attrs: 0,
+        length_blocks: 4,
+        start_lba: 0,
+    };
+    let r1_oob = DsmRange {
+        context_attrs: 0,
+        length_blocks: 4,
+        start_lba: 30, // capacity is 32, so 30+4 exceeds capacity
+    };
+    mem.write(DATA_PAGE_1, &r0.encode()).unwrap();
+    mem.write(DATA_PAGE_1 + 16, &r1_oob.encode()).unwrap();
+    let dsm_partial = Sqe {
+        opcode: IO_DSM,
+        flags: 0,
+        cid: 51,
+        nsid: 1,
+        dptr1: DATA_PAGE_1,
+        dptr2: 0,
+        cdw10: 1, // 2 ranges
+        cdw11: DSM_ATTR_DEALLOCATE,
+        cdw12: 0,
+        cdw13: 0,
+        cdw14: 0,
+        cdw15: 0,
+    };
+    assert_eq!(
+        submit_and_poll(
+            &mut ctrl,
+            &mut mem,
+            1,
+            IO_SQ1_ADDR,
+            IO_CQ1_ADDR,
+            1,
+            &dsm_partial
+        )
+        .sc,
+        SC_LBA_OUT_OF_RANGE
+    );
+    assert_eq!(ctrl.backend().discard_count(), 0);
+
+    // 4. Failed post_cqe must release DmaGuard so inflight returns to 0 and disable succeeds.
+    let nop_flush = Sqe {
+        opcode: IO_FLUSH,
+        flags: 0,
+        cid: 52,
+        nsid: 1,
+        dptr1: 0,
+        dptr2: 0,
+        cdw10: 0,
+        cdw11: 0,
+        cdw12: 0,
+        cdw13: 0,
+        cdw14: 0,
+        cdw15: 0,
+    };
+    mem.write(IO_SQ1_ADDR + 2 * (SQE_SIZE as u64), &nop_flush.encode())
+        .unwrap();
+    let mut failing_mem = FailWriteGuestMem {
+        inner: mem,
+        fail_writes: true,
+    };
+    let res = ctrl.write_mmio32(doorbell_offset(1, false).unwrap(), 3, &mut failing_mem);
+    assert_eq!(res, Err(NvmeError::DmaOutOfBounds));
+    assert_eq!(ctrl.lifecycle().snapshot().inflight, 0);
+    ctrl.write_mmio32(REG_CC, 0, &mut failing_mem).unwrap();
+    assert_eq!(ctrl.read_mmio32(REG_CSTS), 0);
 }

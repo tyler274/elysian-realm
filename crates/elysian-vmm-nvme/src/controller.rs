@@ -212,7 +212,7 @@ impl<B: BlockBackend> NvmeController<B> {
         }
     }
 
-    /// Performs a 32-bit `BAR0` MMIO write. Silently ignored when poisoned or detached.
+    /// Performs a 32-bit `BAR0` MMIO write. Returns `Err(Detached)` or `Err(Poisoned)` when unavailable.
     pub fn write_mmio32<M: GuestMemory>(
         &mut self,
         offset: u64,
@@ -257,7 +257,7 @@ impl<B: BlockBackend> NvmeController<B> {
         Ok(())
     }
 
-    /// Performs a 64-bit `BAR0` MMIO write. Silently ignored when poisoned or detached.
+    /// Performs a 64-bit `BAR0` MMIO write. Returns `Err(Detached)` or `Err(Poisoned)` when unavailable.
     pub fn write_mmio64<M: GuestMemory>(
         &mut self,
         offset: u64,
@@ -269,6 +269,9 @@ impl<B: BlockBackend> NvmeController<B> {
         }
         if self.lifecycle.is_poisoned() {
             return Err(NvmeError::Poisoned);
+        }
+        if offset >= BAR0_SIZE {
+            return Err(NvmeError::InvalidField);
         }
         if self.lifecycle.snapshot().state != LifecycleState::Reset
             && (offset == REG_ASQ || offset == REG_ACQ)
@@ -322,10 +325,10 @@ impl<B: BlockBackend> NvmeController<B> {
     fn handle_cc_write(&mut self, val: u32, guest_len: u64) -> Result<(), NvmeError> {
         let was_enabled = cc_enabled(self.cc);
         let now_enabled = cc_enabled(val);
-        self.cc = val;
 
         if cc_shutdown_requested(val) && self.lifecycle.snapshot().state == LifecycleState::Ready {
             self.lifecycle.shutdown()?;
+            self.cc = val;
             self.irq_pending = false;
             return Ok(());
         }
@@ -337,6 +340,8 @@ impl<B: BlockBackend> NvmeController<B> {
             {
                 return Err(NvmeError::InvalidField);
             }
+            self.lifecycle.enable()?;
+            self.cc = val;
             self.sq_queues[0] = Some(SubmissionQueue {
                 id: 0,
                 cq_id: 0,
@@ -353,10 +358,12 @@ impl<B: BlockBackend> NvmeController<B> {
                 phase: true,
                 irq_enabled: true,
             });
-            self.lifecycle.enable()?;
         } else if was_enabled && !now_enabled {
             self.lifecycle.disable()?;
+            self.cc = val;
             self.reset_queues();
+        } else {
+            self.cc = val;
         }
         Ok(())
     }
@@ -491,8 +498,9 @@ impl<B: BlockBackend> NvmeController<B> {
                 sc,
                 phase: false,
             };
-            self.post_cqe(cq_id, cqe, mem, &guard)?;
+            let post_res = self.post_cqe(cq_id, cqe, mem, &guard);
             self.lifecycle.end_dma(guard);
+            post_res?;
             processed += 1;
         }
         Ok(processed)
@@ -621,13 +629,14 @@ impl<B: BlockBackend> NvmeController<B> {
 
     fn exec_create_io_cq(&mut self, sqe: &Sqe, guest_len: u64) -> (u32, u8, u8) {
         let qid = (sqe.cdw10 & 0xFFFF) as u16;
-        let qsize = ((sqe.cdw10 >> 16) & 0xFFFF) as u16 + 1;
+        let qsize = ((sqe.cdw10 >> 16) & 0xFFFF).saturating_add(1);
         if qid == 0 || qid > MAX_IO_QUEUES || self.cq_queues[qid as usize].is_some() {
             return (0, SCT_CMD_SPECIFIC, SC_INVALID_QUEUE_ID);
         }
-        if !(MIN_QUEUE_DEPTH..=MAX_QUEUE_DEPTH).contains(&qsize) {
+        if !(MIN_QUEUE_DEPTH as u32..=MAX_QUEUE_DEPTH as u32).contains(&qsize) {
             return (0, SCT_CMD_SPECIFIC, SC_INVALID_QUEUE_SIZE);
         }
+        let qsize = qsize as u16;
         let pc = (sqe.cdw11 & 1) != 0;
         let irq_enabled = (sqe.cdw11 & 2) != 0;
         if !pc || !validate_queue_base(sqe.dptr1, qsize, CQE_SIZE, guest_len) {
@@ -646,7 +655,7 @@ impl<B: BlockBackend> NvmeController<B> {
 
     fn exec_create_io_sq(&mut self, sqe: &Sqe, guest_len: u64) -> (u32, u8, u8) {
         let qid = (sqe.cdw10 & 0xFFFF) as u16;
-        let qsize = ((sqe.cdw10 >> 16) & 0xFFFF) as u16 + 1;
+        let qsize = ((sqe.cdw10 >> 16) & 0xFFFF).saturating_add(1);
         let cq_id = ((sqe.cdw11 >> 16) & 0xFFFF) as u16;
         if qid == 0 || qid > MAX_IO_QUEUES || self.sq_queues[qid as usize].is_some() {
             return (0, SCT_CMD_SPECIFIC, SC_INVALID_QUEUE_ID);
@@ -654,9 +663,10 @@ impl<B: BlockBackend> NvmeController<B> {
         if cq_id == 0 || cq_id > MAX_IO_QUEUES || self.cq_queues[cq_id as usize].is_none() {
             return (0, SCT_CMD_SPECIFIC, SC_INVALID_QUEUE_ID);
         }
-        if !(MIN_QUEUE_DEPTH..=MAX_QUEUE_DEPTH).contains(&qsize) {
+        if !(MIN_QUEUE_DEPTH as u32..=MAX_QUEUE_DEPTH as u32).contains(&qsize) {
             return (0, SCT_CMD_SPECIFIC, SC_INVALID_QUEUE_SIZE);
         }
+        let qsize = qsize as u16;
         let pc = (sqe.cdw11 & 1) != 0;
         if !pc || !validate_queue_base(sqe.dptr1, qsize, SQE_SIZE, guest_len) {
             return (0, SCT_GENERIC, SC_INVALID_FIELD);
@@ -739,7 +749,7 @@ impl<B: BlockBackend> NvmeController<B> {
             },
             IO_READ => self.exec_rw(sqe, mem, false, guard),
             IO_WRITE => self.exec_rw(sqe, mem, true, guard),
-            IO_DSM => self.exec_dsm(sqe, mem),
+            IO_DSM => self.exec_dsm(sqe, mem, guard),
             _ => (0, SCT_GENERIC, SC_INVALID_OPCODE),
         }
     }
@@ -800,6 +810,10 @@ impl<B: BlockBackend> NvmeController<B> {
                 }
                 pos += len;
             }
+            if !self.lifecycle.is_dma_write_permitted(guard) {
+                self.aborted_dma_writes = self.aborted_dma_writes.saturating_add(1);
+                return (0, SCT_GENERIC, SC_ABORTED_POWER_LOSS);
+            }
             match self.backend.write_at(lba, &buf) {
                 Ok(()) => (0, SCT_GENERIC, SC_SUCCESS),
                 Err(_) => (0, SCT_GENERIC, SC_INTERNAL_ERROR),
@@ -824,9 +838,17 @@ impl<B: BlockBackend> NvmeController<B> {
         }
     }
 
-    fn exec_dsm<M: GuestMemory>(&mut self, sqe: &Sqe, mem: &mut M) -> (u32, u8, u8) {
+    fn exec_dsm<M: GuestMemory>(
+        &mut self,
+        sqe: &Sqe,
+        mem: &mut M,
+        guard: &crate::lifecycle::DmaGuard,
+    ) -> (u32, u8, u8) {
         if (sqe.cdw11 & DSM_ATTR_DEALLOCATE) == 0 {
             return (0, SCT_GENERIC, SC_SUCCESS);
+        }
+        if sqe.psdt() != PSDT_PRP {
+            return (0, SCT_GENERIC, SC_INVALID_FIELD);
         }
         let Ok(count) = validate_dsm_range_count(sqe.cdw10) else {
             return (0, SCT_GENERIC, SC_INVALID_FIELD);
@@ -847,7 +869,9 @@ impl<B: BlockBackend> NvmeController<B> {
             pos += r.len;
         }
 
+        // Validate every DSM range before mutating backing storage (all-or-nothing bounds check).
         let cap = self.backend.capacity_sectors();
+        let mut ranges = Vec::with_capacity(count);
         for i in 0..count {
             let off = i * DSM_RANGE_BYTES;
             let mut entry = [0u8; DSM_RANGE_BYTES];
@@ -856,6 +880,13 @@ impl<B: BlockBackend> NvmeController<B> {
             if !range.validate_bounds(cap) {
                 return (0, SCT_GENERIC, SC_LBA_OUT_OF_RANGE);
             }
+            ranges.push(range);
+        }
+        if !self.lifecycle.is_dma_write_permitted(guard) {
+            self.aborted_dma_writes = self.aborted_dma_writes.saturating_add(1);
+            return (0, SCT_GENERIC, SC_ABORTED_POWER_LOSS);
+        }
+        for range in ranges {
             if range.length_blocks > 0
                 && self
                     .backend
