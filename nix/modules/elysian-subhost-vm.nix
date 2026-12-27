@@ -159,10 +159,10 @@ let
   swtpmSocket = "${cfg.runtimeDir}/swtpm.sock";
   virtiofsSocket = "${cfg.runtimeDir}/virtiofs-cache.sock";
   seedDir = "${cfg.runtimeDir}/seed";
-  tpmStateDir = "${cfg.stateDir}/tpm";
-  efiDir = "${cfg.stateDir}/efi";
-  varsFile = "${cfg.stateDir}/OVMF_VARS.fd";
-  diskPath = "${cfg.stateDir}/${cfg.diskImageName}";
+  tpmStateDir = "${cfg.vmDir}/tpm";
+  efiDir = "${cfg.vmDir}/efi";
+  varsFile = "${cfg.vmDir}/OVMF_VARS.fd";
+  diskPath = "${cfg.vmDir}/${cfg.diskImageName}";
   runtimeDirName = lib.removePrefix "/run/" cfg.runtimeDir;
 
   detectedKvmModule =
@@ -203,7 +203,7 @@ let
       fi
 
       ${lib.optionalString cfg.requireAgentsPool ''
-        probe=${lib.escapeShellArg cfg.stateDir}
+        probe=${lib.escapeShellArg cfg.vmDir}
         while [ ! -e "$probe" ] && [ "$probe" != "/" ]; do
           probe="$(dirname "$probe")"
         done
@@ -494,8 +494,14 @@ in
 
     stateDir = lib.mkOption {
       type = lib.types.str;
+      default = "/agents/elysian/vms";
+      description = "Parent host directory holding authorized_keys and sibling VM subdirectories (distinct from vmDir).";
+    };
+
+    vmDir = lib.mkOption {
+      type = lib.types.str;
       default = "/agents/elysian/vms/subhost-l1";
-      description = "Host directory holding the active L1 disk image, NVRAM, and TPM state.";
+      description = "Mountpoint subdirectory for the active L1 ZFS CoW clone, disk image, NVRAM, and TPM state (must differ from stateDir).";
     };
 
     tmpDir = lib.mkOption {
@@ -686,6 +692,14 @@ in
         message = "services.elysianSubhostVm.stateDir violates the M28.6 host/storage denylist.";
       }
       {
+        assertion = isSafeStateDir cfg.vmDir;
+        message = "services.elysianSubhostVm.vmDir violates the M28.6 host/storage denylist.";
+      }
+      {
+        assertion = cfg.vmDir != cfg.stateDir;
+        message = "services.elysianSubhostVm.vmDir must be distinct from parent stateDir so the ZFS clone mountpoint does not shadow authorized_keys.";
+      }
+      {
         assertion = isSafeStateDir cfg.tmpDir;
         message = "services.elysianSubhostVm.tmpDir violates the M28.6 host/storage denylist.";
       }
@@ -763,7 +777,7 @@ in
       isSystemUser = true;
       group = cfg.group;
       extraGroups = [ "kvm" ];
-      home = cfg.stateDir;
+      home = cfg.vmDir;
       createHome = false;
       description = "Unprivileged L1 Elysian sub-host lab VM service user";
     };
@@ -817,7 +831,7 @@ in
         script = ''
           set -euo pipefail
           ${lib.optionalString cfg.requireAgentsPool ''
-            probe=${lib.escapeShellArg cfg.stateDir}
+            probe=${lib.escapeShellArg cfg.vmDir}
             while [ ! -e "$probe" ] && [ "$probe" != "/" ]; do
               probe="$(dirname "$probe")"
             done
@@ -825,7 +839,7 @@ in
             case "$src" in
               agents/*) ;;
               *)
-                echo "elysian-subhost-prepare: refusing unmounted /agents path '${cfg.stateDir}' (probe='$probe', source='$src')" >&2
+                echo "elysian-subhost-prepare: refusing unmounted /agents path '${cfg.vmDir}' (probe='$probe', source='$src')" >&2
                 exit 1
                 ;;
             esac
@@ -848,16 +862,67 @@ in
               esac
             ''
           }
+          ${lib.optionalString (cfg.baseImagePackage != null) ''
+            base_ds=${lib.escapeShellArg cfg.baseDataset}
+            base_snap=${lib.escapeShellArg "${cfg.baseDataset}@${cfg.baseSnapshot}"}
+            ${lib.optionalString cfg.requireAgentsPool ''
+              base_probe=${lib.escapeShellArg "/${cfg.baseDataset}"}
+              while [ ! -e "$base_probe" ] && [ "$base_probe" != "/" ]; do
+                base_probe="$(dirname "$base_probe")"
+              done
+              base_src="$(findmnt -n -o SOURCE --target "$base_probe" || true)"
+              case "$base_src" in
+                agents/*) ;;
+                *)
+                  echo "elysian-subhost-prepare: refusing unmounted base dataset parent (probe='$base_probe', source='$base_src')" >&2
+                  exit 1
+                  ;;
+              esac
+            ''}
+            if ! zfs list -H "$base_ds" >/dev/null 2>&1; then
+              zfs create -o mountpoint=${lib.escapeShellArg "/${cfg.baseDataset}"} "$base_ds"
+            fi
+            if ! zfs list -H -t snapshot "$base_snap" >/dev/null 2>&1; then
+              src_img=${lib.escapeShellArg "${cfg.baseImagePackage}/${cfg.diskImageName}"}
+              if [ ! -f "$src_img" ]; then
+                echo "elysian-subhost-prepare: baseImagePackage missing '$src_img'" >&2
+                exit 1
+              fi
+              base_mnt="$(zfs get -H -o value mountpoint "$base_ds")"
+              case "$base_mnt" in
+                ${if cfg.requireAgentsPool then "/agents/*" else "/*"}) ;;
+                *)
+                  echo "elysian-subhost-prepare: refusing unexpected base mountpoint '$base_mnt'" >&2
+                  exit 1
+                  ;;
+              esac
+              dst_img="$base_mnt/${cfg.diskImageName}"
+              tmp_img="$dst_img.tmp.$$"
+              trap 'rm -f "$tmp_img"' EXIT
+              src_sha="$(sha256sum "$src_img" | awk '{print $1}')"
+              cp --reflink=auto "$src_img" "$tmp_img"
+              dst_sha="$(sha256sum "$tmp_img" | awk '{print $1}')"
+              if [ "$src_sha" != "$dst_sha" ]; then
+                echo "elysian-subhost-prepare: sha256 mismatch copying base image" >&2
+                exit 1
+              fi
+              chown ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} "$tmp_img"
+              chmod 0640 "$tmp_img"
+              mv -f "$tmp_img" "$dst_img"
+              trap - EXIT
+              zfs snapshot -o org.elysian:image-path=${lib.escapeShellArg "${cfg.baseImagePackage}"} "$base_snap"
+            fi
+          ''}
           if ! zfs list -H ${lib.escapeShellArg cfg.activeDataset} >/dev/null 2>&1; then
             snap=${lib.escapeShellArg "${cfg.baseDataset}@${cfg.baseSnapshot}"}
             if ! zfs list -H -t snapshot "$snap" >/dev/null 2>&1; then
               echo "elysian-subhost-prepare: golden snapshot '$snap' not found" >&2
               exit 1
             fi
-            zfs clone -o mountpoint=${lib.escapeShellArg cfg.stateDir} "$snap" ${lib.escapeShellArg cfg.activeDataset}
+            zfs clone -o mountpoint=${lib.escapeShellArg cfg.vmDir} "$snap" ${lib.escapeShellArg cfg.activeDataset}
           fi
           install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
-            ${lib.escapeShellArg cfg.stateDir} \
+            ${lib.escapeShellArg cfg.vmDir} \
             ${lib.escapeShellArg tpmStateDir} \
             ${lib.escapeShellArg efiDir} \
             ${lib.escapeShellArg cfg.tmpDir}
@@ -1017,7 +1082,7 @@ in
             "char-pts rw"
           ];
           ReadWritePaths = [
-            cfg.stateDir
+            cfg.vmDir
             cfg.tmpDir
             cfg.runtimeDir
           ];

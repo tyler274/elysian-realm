@@ -92,7 +92,25 @@ class M45DevEnvModuleTests(unittest.TestCase):
         self.assertIn("elysian-dev-ssh-agent", text)
         self.assertIn("elysian-dev-ssh-agent.sock", text)
         self.assertIn("elysian-dev-env", text)
+        self.assertIn('vmDir = lib.mkDefault "${cfg.stateDir}/subhost-l1"', text)
+        self.assertIn('tmpDir = lib.mkDefault "${cfg.stateDir}/subhost-l1/.tmp"', text)
+        self.assertIn('authorizedKeysFile = lib.mkDefault "${cfg.stateDir}/authorized_keys"', text)
         self.assertNotIn("PRIVATE KEY", text)
+
+    def test_base_image_auto_provision_and_distinct_vm_dir(self) -> None:
+        subhost = SUBHOST_MOD.read_text(encoding="utf-8")
+        for token in (
+            "cfg.baseImagePackage != null",
+            "sha256sum",
+            "zfs snapshot -o org.elysian:image-path=",
+            "zfs clone -o mountpoint=${lib.escapeShellArg cfg.vmDir}",
+            "cfg.vmDir != cfg.stateDir",
+        ):
+            self.assertIn(token, subhost, f"missing M45.6 invariant {token!r}")
+
+        dev_env = DEV_ENV_MOD.read_text(encoding="utf-8")
+        self.assertIn('default = "/agents/elysian/vms";', dev_env)
+        self.assertIn('vmDir = lib.mkDefault "${cfg.stateDir}/subhost-l1";', dev_env)
 
     def test_flake_exports_m45_2_outputs(self) -> None:
         text = FLAKE_NIX.read_text(encoding="utf-8")
