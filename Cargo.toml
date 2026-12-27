@@ -34,6 +34,7 @@ members = [
   "crates/elysian-cutover-preflight",
   "crates/elysian-dogfood-harness",
   "crates/elysian-dogfood-telemetry",
+  "crates/elysian-dx12-runtime",
   "crates/elysian-e2e-deploy-oracle",
   "crates/elysian-eda-ir",
   "crates/elysian-eda-lsp",

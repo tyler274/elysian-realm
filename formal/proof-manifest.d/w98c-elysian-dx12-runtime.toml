@@ -1,0 +1,49 @@
+[[entry]]
+proof = "formal/verus/w98c_elysian_dx12_runtime.rs"
+targets = [
+    "crates/elysian-dx12-runtime/src/display.rs",
+    "crates/elysian-dx12-runtime/src/write_watch.rs",
+    "crates/elysian-dx12-runtime/src/capabilities.rs",
+    "crates/elysian-dx12-runtime/src/shader_cache.rs",
+    "crates/elysian-dx12-runtime/src/latch.rs",
+]
+symbols = [
+    "validate_vrr_pacing",
+    "validate_hdr_metadata",
+    "compute_frame_budget_ns",
+    "range_to_page_span",
+    "negotiate_rt_tier",
+    "negotiate_dx12_caps",
+    "is_lower_hex_byte",
+    "decode_cache_header",
+    "pack_dx12_latch",
+    "unpack_dx12_latch",
+    "AtomicDx12Latch",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_VRR_REFRESH_HZ = 1000
+MAX_HDR_PRIMARY_COORD = 50000
+MAX_HDR_LUMINANCE_NITS = 10000
+MAX_HDR_FRAME_AVG_NITS = 10000
+MIN_SWAPCHAIN_IMAGES = 2
+MAX_SWAPCHAIN_IMAGES = 8
+PAGE_SIZE_BYTES = 4096
+MAX_HEAP_PAGES = 16384
+MAX_DIRTY_BATCH = 4096
+MAX_SHADER_MODEL_MAJOR = 6
+MAX_SHADER_MODEL_MINOR = 9
+MIN_AGILITY_SDK_VERSION = 600
+MAX_AGILITY_SDK_VERSION = 799
+MAX_RT_RECURSION_DEPTH = 31
+MAX_CACHE_ENTRIES = 4096
+MAX_CACHE_TOTAL_BYTES = 268435456
+MAX_CACHE_ENTRY_BYTES = 16777216
+CACHE_KEY_HEX_LEN = 64
+CACHE_FORMAT_VERSION = 1
+CACHE_HEADER_BYTES = 24
+DX12_FAULT_BIT = 0x8000000000000000
+DX12_EPOCH_SHIFT = 32
+DX12_EPOCH_MASK = 0x7FFFFFFF
+DX12_COMPILED_MASK = 0xFFFFFFFF
