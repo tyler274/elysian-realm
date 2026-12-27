@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 53 numbered chapters are indexed in SUMMARY.md (ch01..ch52 plus
+        # 54 numbered chapters are indexed in SUMMARY.md (ch01..ch53 plus
         # ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 53)
+        self.assertEqual(len(indexed_chapters), 54)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
@@ -56,6 +56,7 @@ class M12DocsTests(unittest.TestCase):
         self.assertIn("ch50-workstation-gaming-audio-and-hardening.md", indexed_chapters)
         self.assertIn("ch51-pure-rust-pipewire-and-jack-audio.md", indexed_chapters)
         self.assertIn("ch52-dropin-pipewire-abi-and-oracle.md", indexed_chapters)
+        self.assertIn("ch53-native-windows-dx12-compat-and-oracle.md", indexed_chapters)
         self.assertLess(
             indexed_chapters.index("ch39-flake-consolidation-and-nfs-rdma.md"),
             indexed_chapters.index("ch40-hotswap-fpga-and-uutils.md"),
@@ -108,6 +109,11 @@ class M12DocsTests(unittest.TestCase):
             indexed_chapters.index("ch51-pure-rust-pipewire-and-jack-audio.md"),
             indexed_chapters.index("ch52-dropin-pipewire-abi-and-oracle.md"),
         )
+        self.assertLess(
+            indexed_chapters.index("ch52-dropin-pipewire-abi-and-oracle.md"),
+            indexed_chapters.index("ch53-native-windows-dx12-compat-and-oracle.md"),
+        )
+        self.assertTrue((ROOT / "docs" / "benchmarks" / "m39-elyos-win-dx12-vs-linux.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m38-pipewire-dropin-vs-upstream.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m37-pipewire-jack-latency.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m36-workstation-latency-report.md").is_file())
