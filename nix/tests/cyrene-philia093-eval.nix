@@ -210,12 +210,12 @@ let
       '';
 
   # Verify sprout-nixos-tool builds, passes tests, and links cleanly under
-  # ElyLD (`inputs.elyld.overlays.default` -> `elyld-ld` setup-hook).
+  # ElyLD (zero-IFD `elyld-zero-ifd.nix` -> `elyld-ld` setup-hook).
   pkgsWithElyld = import nixpkgs {
     inherit system;
     config.allowUnfree = true;
     overlays = [
-      inputs.elyld.overlays.default
+      (import ../overlays/elyld-zero-ifd.nix { elyld = inputs.elyld; })
     ];
   };
 

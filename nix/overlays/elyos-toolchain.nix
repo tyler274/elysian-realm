@@ -25,7 +25,7 @@ let
   inherit (nixpkgs) lib;
 
   elyosOverlays = [
-    elyld.overlays.default
+    (import ./elyld-zero-ifd.nix { inherit elyld; })
     elymalloc.overlays.default
     elymalloc.overlays.replaceMimalloc
   ];
