@@ -161,6 +161,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-sv",
         "elysian-synth",
         "elysian-sys",
+        "elysian-uname",
         "elysian-unsafe-audit",
         "elysian-upstream-watch",
         "elysian-uutils-conformance",

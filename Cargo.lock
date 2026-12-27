@@ -1481,6 +1481,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-uname"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "rustix",
+]
+
+[[package]]
 name = "elysian-vgsp-audit"
 version = "0.1.0-alpha.1"
 dependencies = [

@@ -1,0 +1,29 @@
+[package]
+name = "elysian-uname"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room pure-safe POSIX/GNU uname replacement reporting ElyOS for Elysia kernels"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "elysian_uname"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-uname"
+path = "src/main.rs"
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+rustix = { version = "0.38.44", default-features = false, features = ["std", "system"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

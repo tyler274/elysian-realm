@@ -115,6 +115,7 @@ members = [
   "crates/elysian-sv",
   "crates/elysian-synth",
   "crates/elysian-sys",
+  "crates/elysian-uname",
   "crates/elysian-vgsp-audit",
   "crates/elysian-vgsp-ctl",
   "crates/elysian-vhdl",

@@ -1,0 +1,33 @@
+[[entry]]
+proof = "formal/verus/m45_14_elysian_uname.rs"
+targets = [
+    "crates/elysian-uname/src/lib.rs",
+]
+symbols = [
+    "operating_system",
+    "sanitize_field",
+    "parse_args",
+    "format_uname",
+    "kernel_release_major_minor",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_UNAME_ARGS = 64
+MAX_UTS_FIELD_BYTES = 65
+
+[[entry]]
+proof = "formal/lean/ElysianUname.lean"
+targets = [
+    "crates/elysian-uname/src/lib.rs",
+]
+symbols = [
+    "operating_system",
+    "sanitize_field",
+    "format_uname",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_UNAME_ARGS = 64
+MAX_UTS_FIELD_BYTES = 65
