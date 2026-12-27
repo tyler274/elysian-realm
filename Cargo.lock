@@ -1439,6 +1439,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-win-gdk-oracle"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-dx12-runtime",
+ "elysian-win-abi",
+ "elysian-win-io-haptics",
+ "loom",
+]
+
+[[package]]
 name = "elysian-win-io-haptics"
 version = "0.1.0-alpha.1"
 dependencies = [
