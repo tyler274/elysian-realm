@@ -126,7 +126,7 @@ class M459L1ElymallocElyldTests(unittest.TestCase):
     def test_l2_guest_profiles_wire_elymalloc_and_elyld_probe(self) -> None:
         guest_text = L2_GUEST.read_text(encoding="utf-8")
         self.assertIn("inputs.elymalloc.overlays.default", guest_text)
-        self.assertIn("inputs.elyld.overlays.default", guest_text)
+        self.assertIn("elyld-zero-ifd.nix", guest_text)
         self.assertIn("libmimalloc.so", guest_text)
         self.assertIn("elysia-elyld-probe --require-elymalloc", guest_text)
         self.assertIn("Linker: ElyLD ", guest_text)

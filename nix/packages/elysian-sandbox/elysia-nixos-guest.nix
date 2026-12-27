@@ -29,7 +29,7 @@ let
     config.allowUnfree = true;
     overlays = [
       inputs.elymalloc.overlays.default
-      inputs.elyld.overlays.default
+      (import ../../overlays/elyld-zero-ifd.nix { elyld = inputs.elyld; })
     ];
   };
 
@@ -143,23 +143,24 @@ let
     }
   '';
 
-  elyldProbe = guestPkgs.runCommand "elysia-elyld-probe"
-    {
-      nativeBuildInputs = [
-        guestPkgs.stdenv.cc
-        guestPkgs.elyld-ld
-        guestPkgs.binutils-unwrapped
-      ];
-    }
-    ''
-      mkdir -p "$out/bin"
-      $CC -O2 -Wall -Wextra -Werror \
-        -B${guestPkgs.elyld-ld}/ld-prefix \
-        ${elyldProbeSrc} -ldl -o "$out/bin/elysia-elyld-probe"
-      readelf -p .comment "$out/bin/elysia-elyld-probe" | grep -q "Linker: ElyLD "
-      # Quick host sanity check that the dynamically linked binary executes cleanly.
-      "$out/bin/elysia-elyld-probe"
-    '';
+  elyldProbe =
+    guestPkgs.runCommand "elysia-elyld-probe"
+      {
+        nativeBuildInputs = [
+          guestPkgs.stdenv.cc
+          guestPkgs.elyld-ld
+          guestPkgs.binutils-unwrapped
+        ];
+      }
+      ''
+        mkdir -p "$out/bin"
+        $CC -O2 -Wall -Wextra -Werror \
+          -B${guestPkgs.elyld-ld}/ld-prefix \
+          ${elyldProbeSrc} -ldl -o "$out/bin/elysia-elyld-probe"
+        readelf -p .comment "$out/bin/elysia-elyld-probe" | grep -q "Linker: ElyLD "
+        # Quick host sanity check that the dynamically linked binary executes cleanly.
+        "$out/bin/elysia-elyld-probe"
+      '';
 
   guestTools = guestPkgs.buildEnv {
     name = "elysia-nixos-tools";
