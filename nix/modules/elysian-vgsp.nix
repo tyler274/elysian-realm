@@ -30,25 +30,29 @@ let
 
   isSafeAbsPath =
     p:
+    let
+      low = lib.toLower p;
+    in
     p != "/"
     && lib.hasPrefix "/" p
     && !(lib.hasInfix ".." p)
     && !(lib.hasInfix "//" p)
     && !(lib.hasInfix "/./" p)
+    && !(lib.hasSuffix "/." p)
     && builtins.match "/[A-Za-z0-9_./-]+" p != null
-    && p != "/boot"
-    && !(lib.hasPrefix "/boot/" p)
-    && p != "/dev"
-    && !(lib.hasPrefix "/dev/" p)
-    && p != "/etc"
-    && !(lib.hasPrefix "/etc/" p)
-    && p != "/proc"
-    && !(lib.hasPrefix "/proc/" p)
-    && p != "/sys"
-    && !(lib.hasPrefix "/sys/" p)
-    && p != "/tmp"
-    && !(lib.hasPrefix "/tmp/" p)
-    && !(lib.hasPrefix "/var/lib/sbctl" p);
+    && low != "/boot"
+    && !(lib.hasPrefix "/boot/" low)
+    && low != "/dev"
+    && !(lib.hasPrefix "/dev/" low)
+    && low != "/etc"
+    && !(lib.hasPrefix "/etc/" low)
+    && low != "/proc"
+    && !(lib.hasPrefix "/proc/" low)
+    && low != "/sys"
+    && !(lib.hasPrefix "/sys/" low)
+    && low != "/tmp"
+    && !(lib.hasPrefix "/tmp/" low)
+    && !(lib.hasPrefix "/var/lib/sbctl" low);
 
   isValidDeviceId =
     id:
@@ -164,8 +168,10 @@ in
         message = "elysian.vgsp.backingPool must not reference the protected rpool dataset (M28.6 denylist).";
       }
       {
-        assertion = cfg.backingMount == "" || !(isProtectedBootMount cfg.backingMount);
-        message = "elysian.vgsp.backingMount must not reference the protected /boot mount (M28.6 denylist).";
+        assertion =
+          cfg.backingMount == ""
+          || (isSafeAbsPath cfg.backingMount && !(isProtectedBootMount cfg.backingMount));
+        message = "elysian.vgsp.backingMount must be a safe absolute path outside protected /boot and host system directories (M28.6 denylist).";
       }
       {
         assertion = cfg.maxInstances * selectedMiB + cfg.hostReserveMiB <= totalBudgetMiB;
