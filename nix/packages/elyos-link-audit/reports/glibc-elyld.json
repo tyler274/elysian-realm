@@ -1,6 +1,6 @@
 {
-  "drv_path": "/nix/store/jf9mb9vrmngi95sw75c2mnryl2248929-glibc-elyld-2.44-79.drv",
-  "elyld_coverage_percent": 99.286,
+  "drv_path": "/nix/store/8d6k1ividva2nskm5l61mghc9bjl79h7-glibc-elyld-2.44-79.drv",
+  "elyld_coverage_percent": 99.322,
   "name": "glibc-elyld",
   "non_elyld_files": [
     "/nix/store/b595iz5p53fs9lgf9204vrcmis10b2pp-libidn2-2.3.8/lib/libidn2.so.0.4.0",
@@ -34,10 +34,10 @@
     "^rustc-bootstrap-",
     "^cargo-bootstrap-"
   ],
-  "store_paths": 4,
+  "store_paths": 5,
   "totals": {
-    "elf": 281,
-    "elyld": 278,
+    "elf": 296,
+    "elyld": 293,
     "non_elyld": 2,
     "seed_elf": 1
   }

@@ -39,7 +39,9 @@ let
 
   # Small dynamically linked C binary linked with ElyLD against NixOS glibc.
   # Exercises heap allocation (verifying ElyMalloc LD_PRELOAD interposition via
-  # `mi_version` / `mi_usable_size`), uname(), getpid(), and clock_gettime().
+  # `mi_version` / `mi_usable_size` for full-ABI `libmimalloc.so`, or `dladdr`
+  # basename `libmimalloc-preload.so` for the preload-only DSO that hides
+  # `mi_*` exports), uname(), getpid(), and clock_gettime().
   elyldProbeSrc = guestPkgs.writeText "elysia-elyld-probe.c" ''
     #define _GNU_SOURCE
     #include <dlfcn.h>
@@ -111,7 +113,21 @@ let
         mi_version_fn mi_ver = (mi_version_fn)dlsym(RTLD_DEFAULT, "mi_version");
         mi_usable_size_fn mi_usable = (mi_usable_size_fn)dlsym(RTLD_DEFAULT, "mi_usable_size");
         int elymalloc_active = (mi_ver != NULL);
+        int preload_only = 0;
         int ver = elymalloc_active ? mi_ver() : 0;
+
+        if (!elymalloc_active) {
+            void *malloc_sym = dlsym(RTLD_DEFAULT, "malloc");
+            Dl_info info;
+            if (malloc_sym != NULL && dladdr(malloc_sym, &info) != 0 && info.dli_fname != NULL) {
+                const char *base = strrchr(info.dli_fname, '/');
+                base = (base != NULL) ? (base + 1) : info.dli_fname;
+                if (strcmp(base, "libmimalloc-preload.so") == 0) {
+                    elymalloc_active = 1;
+                    preload_only = 1;
+                }
+            }
+        }
 
         if (elymalloc_active && mi_usable != NULL) {
             void *probe = malloc(128);
@@ -125,18 +141,22 @@ let
         }
 
         if (require_elymalloc && !elymalloc_active) {
-            fprintf(stderr, "FAIL: --require-elymalloc set but mi_version symbol not interposed\n");
+            fprintf(
+                stderr,
+                "FAIL: --require-elymalloc set but neither mi_version nor libmimalloc-preload.so interposes malloc\n"
+            );
             return 32;
         }
 
         printf(
-            "ELYLD_PROBE_OK pid=%ld sys=%s rel=%s arch=%s elymalloc=%s mi_version=%d alloc_check=ok\n",
+            "ELYLD_PROBE_OK pid=%ld sys=%s rel=%s arch=%s elymalloc=%s mi_version=%d preload_only=%s alloc_check=ok\n",
             (long)getpid(),
             uts.sysname,
             uts.release,
             uts.machine,
             elymalloc_active ? "yes" : "no",
-            ver
+            ver,
+            preload_only ? "yes" : "no"
         );
         fflush(stdout);
         return 0;
