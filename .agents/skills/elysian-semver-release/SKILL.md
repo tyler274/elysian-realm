@@ -1,6 +1,6 @@
 ---
 name: elysian-semver-release
-description: Semantic Versioning 2.0.0 enforcement, RustDoc hygiene, Conventional Commit bump guidance, and GitHub Release-tied crates.io OIDC Trusted Publishing workflow for Elysian Realm stack repositories.
+description: Semantic Versioning 2.0.0 enforcement, RustDoc hygiene, Conventional Commit bump guidance, and GitHub Release-tied crates.io Trusted Publishing workflow for Elysian Realm stack repositories.
 ---
 
 # Elysian SemVer 2.0.0 & Release Publishing
@@ -11,19 +11,20 @@ Use this skill whenever bumping crate versions, preparing a GitHub Release, fixi
 
 - Every publishable crate follows **SemVer 2.0.0** (`MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD]`).
 - Git release tags use the exact form `v<version>` matching `[package].version` in `Cargo.toml`.
-- Versions are **strictly monotonic**: a new release tag must sort strictly greater than the highest prior SemVer `v*` tag per SemVer 2.0.0 §11 precedence rules (`0.1.0-alpha.2 < 0.1.0-alpha.10 < 0.1.0`).
+- Versions are **strictly monotonic**: a new release tag must sort strictly greater than the highest prior SemVer `v*` tag per SemVer 2.0.0 section 11 precedence rules (`0.1.0-alpha.2 < 0.1.0-alpha.10 < 0.1.0`).
 - **Conventional Commit bump guidance**:
-  - `feat!:` / `fix!:` / `BREAKING CHANGE:` → **major** (or **minor** while `0.x.y`).
-  - `feat:` / `feat(scope):` → **minor**.
-  - `fix:`, `perf:`, `refactor:` → **patch**.
-  - `docs:`, `chore:`, `ci:`, `test:` → **none**.
+  - `feat!:` / `fix!:` / `BREAKING CHANGE:` -> **major** (or **minor** while `0.x.y`).
+  - `feat:` / `feat(scope):` -> **minor**.
+  - `fix:`, `perf:`, `refactor:` -> **patch**.
+  - `docs:`, `chore:`, `ci:`, `test:` -> **none**.
 
 ## 2. Local Verification Commands
 
-Run these checks before opening any release or metadata PR:
+Before opening any release or metadata PR, check:
 
 ```sh
-# 1. Validate SemVer grammar, monotonicity, and bump guidance
+# 1. Validate SemVer grammar, monotonicity, bump guidance, git deps, README/CHANGELOG, and publish order
+elysian-release-guard --workspace Cargo.toml --tag "vX.Y.Z"
 python3 -W error -B scripts/check-semver.py --self-test
 python3 -W error -B scripts/check-semver.py --manifest Cargo.toml --allow-equal
 
@@ -34,24 +35,25 @@ python3 -W error -B scripts/check-semver.py --manifest Cargo.toml --tag "vX.Y.Z"
 RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" \
   cargo doc --no-deps --locked
 
-# 3. Package & publish dry-run (NEVER run live `cargo publish` manually)
+# 3. Local package dry-run check only
 cargo publish --dry-run --locked
 ```
 
-## 3. Release-Tied Publishing Workflow
+## 3. Release-Tied Publishing Workflow (All 5 Repos)
 
-Publishing to `crates.io` runs **exclusively** inside `.github/workflows/release-publish.yml` triggered by GitHub Release `published` events (or `workflow_dispatch` with `dry_run: true`):
+Publishing to `crates.io` runs **exclusively** inside `.github/workflows/release-publish.yml` triggered by GitHub Release `published` events (or `workflow_dispatch` with `dry_run: true`) across all five stack repositories (`ElyMalloc`, `ElyLD`, `PhiLia093`, `Elysia`, and `elysian-realm`):
 
-1. Verifies `v<Cargo.toml version> == github.event.release.tag_name` and monotonicity.
+1. Runs `elysian-release-guard` (`v<Cargo.toml version> == github.event.release.tag_name`, SemVer 2.0.0 section-11 monotonicity, Conventional Commit minimum bump, workspace version alignment, zero git dependencies on publishable crates, `README.md` + `CHANGELOG.md` + zero-em-dash check, topological publish order, and `cargo-semver-checks`).
 2. Builds `cargo doc --no-deps --locked` with `RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links"`.
-3. Runs `cargo test --locked`.
+3. Runs `cargo test --locked` (in `Elysia`, verify dual-target `#[cfg_attr(target_os = "none", elysia_macros::ktest)]` / `#[cfg_attr(not(target_os = "none"), test)]` unit tests).
 4. Runs `cargo publish --dry-run --locked`.
-5. Authenticates via `crates.io` **OIDC Trusted Publishing** (`rust-lang/crates-io-auth-action`, full SHA-pinned), falling back cleanly to `secrets.CARGO_REGISTRY_TOKEN` when configured.
+5. Publishes via `crates.io` **OIDC Trusted Publishing** configured inside the release workflow (full 40-char SHA-pinned action). Cut wave-end releases only via GitHub Releases after independent verifier sign-off (`author != auditor`).
 
 ## 4. Guardrails
 
 - Pin every GitHub Action to a **full 40-character commit SHA** with its version in a trailing comment.
-- Sign off every release or version-bump commit with **`git commit -s`** (DCO 1.1, enforced by `.github/workflows/dco.yml`) and link the matching public GitHub tracking issue (`Refs #NN` on Project V2 #1).
-- Never run live `cargo publish` from local agent shells or read `~/.cargo/credentials.toml`.
-- Keep `Cargo.toml` metadata complete (`license`, `description`, `repository`, `documentation`, `readme`, `keywords`, `categories`, `exclude`), and avoid redundant `homepage` when identical to `repository`.
-- Note `#[cfg(kani)]` modules in doc comments using inline code (`` `kani_proofs` ``) rather than intra-doc links (`` [`kani_proofs`] ``) so non-Kani `rustdoc` stays warning-free.
+- **NEVER run manual `cargo publish`** from local agent shells or workstations; use dry-run packaging only and let GitHub Actions OIDC Trusted Publishing execute live releases.
+- Sign off every release or version-bump commit with **`git commit -S -s`** (ED25519 SSH signature + DCO 1.1, enforced by `.github/workflows/dco.yml`) and include bare `Refs DAB-NNN` / `Refs #NN` lines.
+- Keep `Cargo.toml` metadata complete (`license`, `description`, `repository`, `documentation`, `readme`, `keywords`, `categories`, `exclude`), zero Unicode em dashes (`U+2014`), and avoid redundant `homepage` when identical to `repository`.
+- Register any proof changes via drop-in **`formal/proof-manifest.d/*.toml`** (`unbound=0`), standalone **`fn main() {}`** in `formal/verus/*.rs`, and report Verus strictly as **`N verified (0 errors)`** (never legacy slash-zero notation).
+- Note `#[cfg(kani)]` modules in doc comments using inline code (`kani_proofs`) rather than bracketed intra-doc links so non-Kani `rustdoc` stays warning-free.
