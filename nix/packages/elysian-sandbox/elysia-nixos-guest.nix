@@ -165,6 +165,9 @@ let
     name = "elysia-nixos-tools";
     paths = [
       guestPkgs.bash
+      (lib.hiPrio guestPkgs.uutils-coreutils-noprefix)
+      guestPkgs.uutils-findutils
+      guestPkgs.uutils-diffutils
       guestPkgs.coreutils
       guestPkgs.gnugrep
       elyldProbe

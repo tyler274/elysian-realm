@@ -9,6 +9,11 @@
   ...
 }:
 
+let
+  hasElyldLd = pkgs ? elyld-ld;
+  hasElyld = pkgs ? elyld;
+  elyldLdPrefix = lib.optionalString hasElyldLd "${pkgs.elyld-ld}/ld-prefix";
+in
 {
   environment.variables = {
     TMPDIR = "/agents/elysian/host/tmp";
@@ -16,6 +21,14 @@
     ELYSIAN_SUBHOST_WORK = "/agents/elysian/host/work";
     ELYSIAN_SUBHOST_VMS = "/agents/elysian/vms";
     ELYSIAN_DOGFOOD_NO_HOST_SECRETS = "1";
+  }
+  // lib.optionalAttrs hasElyldLd {
+    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-B${elyldLdPrefix}";
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "-C link-arg=-B${elyldLdPrefix}";
+    NIX_CFLAGS_LINK = "-B${elyldLdPrefix}";
+  }
+  // lib.optionalAttrs hasElyld {
+    LD = "${pkgs.elyld}/bin/ld";
   };
 
   environment.systemPackages =
@@ -29,6 +42,8 @@
       python3
       jq
     ]
+    ++ lib.optional hasElyld pkgs.elyld
+    ++ lib.optional hasElyldLd pkgs.elyld-ld
     ++ lib.optionals enableGuiIde [
       zed-editor
     ];

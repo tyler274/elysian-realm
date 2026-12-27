@@ -161,6 +161,7 @@ jobs:
           nix eval --raw .#selfhostCore.drvPath; echo
           nix eval --raw .#nixosConfigurations.example-full-stack-desktop.config.system.build.toplevel.drvPath; echo
           nix eval --raw .#nixosConfigurations.elysian-live-usb.config.system.build.toplevel.drvPath; echo
+          nix eval --raw .#nixosConfigurations.subhost-l1.config.system.build.subhostL1Image.drvPath; echo
       # Renders the real activation snippet from the flake example and runs it
       # in bash with a stub `zfs`, a sanoid pool, and no `sed`, like the PATH
       # that NixOS gives activation scripts.

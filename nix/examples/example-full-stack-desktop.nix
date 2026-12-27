@@ -35,6 +35,7 @@ in
     ../modules/elysia-dualboot.nix
     ../modules/zfs-rebuild-snapshots.nix
     ../modules/kde-branding.nix
+    ../modules/uutils-coreutils.nix
     ../packages/cyrene-vm-e2e-soak/target-kde-branded-vm.nix
   ];
 
@@ -105,12 +106,22 @@ in
   # ElyMalloc as system-wide allocator (`environment.memoryAllocator.provider = "elymalloc"`).
   environment.memoryAllocator.provider = "elymalloc";
 
+  # Rust uutils (lib.hiPrio -10) outranks selfhostCore (-5) with zero buildEnv
+  # collisions; selfhostCore still beats stock nixpkgs (5) for toolchain tools.
+  elysian.uutilsCoreutils = {
+    enable = true;
+    mode = "elysian-services";
+    enableFindutils = true;
+    enableDiffutils = true;
+  };
+
   # Include ElyLD-linked probe binary, PhiLia093 CLI tooling, and native
   # showcase desktop applications (DAB-1214 / DAB-1243) so captures require
   # zero overlayfs mounts.
   environment.systemPackages = [
-    # ElyLD-linked self-hosting toolchain; wins on PATH over default tools.
-    (lib.hiPrio pkgs.selfhostCore)
+    # ElyLD-linked self-hosting toolchain; priority -5 yields coreutils/
+    # findutils/diffutils to uutils (lib.hiPrio -10) while beating nixpkgs (5).
+    (lib.setPrio (-5) pkgs.selfhostCore)
     elysiaGuest.elysia-elyld-probe
     inputs.philia093.packages.${system}.philia093-nixos-tool
     pkgs.mpv
