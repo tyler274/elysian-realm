@@ -101,8 +101,12 @@ fn enroll_public_key_polkit(
         return Ok(());
     }
     let line = read_validated_pubkey(key_path)?;
-    let mut child = Command::new(&spec.program)
-        .args(&spec.args)
+    let mut cmd = Command::new(&spec.program);
+    cmd.args(&spec.args);
+    for (k, v) in &spec.env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd
         .stdin(Stdio::piped())
         .spawn()
         .map_err(|e| format!("failed to spawn '{}': {e}", spec.program))?;

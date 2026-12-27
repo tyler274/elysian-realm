@@ -489,6 +489,9 @@ pub fn validate_polkit_rule(action_id: &str, helper_path: &str) -> Result<(), Po
     if !helper_path.starts_with(POLKIT_STORE_PREFIX)
         || helper_path.len() <= POLKIT_STORE_PREFIX.len()
         || has_unsafe_path_tokens(helper_path)
+        || helper_path.contains("//")
+        || helper_path.contains("/./")
+        || helper_path.ends_with("/.")
         || helper_path.contains(' ')
         || helper_path.contains('\t')
     {
@@ -672,6 +675,14 @@ mod tests {
         );
         assert_eq!(
             validate_polkit_rule(POLKIT_ACTION_SUBHOST_MANAGE, "/usr/bin/env"),
+            Err(PolicyError::InvalidPolkitHelper)
+        );
+        assert_eq!(
+            validate_polkit_rule(POLKIT_ACTION_SUBHOST_MANAGE, "/nix/store//x/bin/x"),
+            Err(PolicyError::InvalidPolkitHelper)
+        );
+        assert_eq!(
+            validate_polkit_rule(POLKIT_ACTION_SUBHOST_MANAGE, "/nix/store/./x/bin/x"),
             Err(PolicyError::InvalidPolkitHelper)
         );
         assert!(validate_key_modes(0o600, 0o644).is_ok());
