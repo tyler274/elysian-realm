@@ -52,8 +52,10 @@ class M45DevEnvModuleTests(unittest.TestCase):
         ):
             self.assertIn(token, text, f"missing denylist token {token!r} in subhost module")
 
-        # Polkit action must be scoped and pinned under /nix/store/.
+        # Polkit actions must be scoped and pinned under /nix/store/.
         self.assertIn("moe.dabney.elysian.subhost.manage", text)
+        self.assertIn("moe.dabney.elysian.subhost.enroll-key", text)
+        self.assertIn("elysian-subhost-enroll-key", text)
         self.assertIn("org.freedesktop.policykit.exec.path", text)
         self.assertIn("/nix/store/", text)
         self.assertIn("enablePolkitDelegation", text)
@@ -87,6 +89,8 @@ class M45DevEnvModuleTests(unittest.TestCase):
         self.assertIn("prefer", text)
         self.assertIn("SSH_ASKPASS", text)
         self.assertIn("enableDesktopAskpass", text)
+        self.assertIn("elysian-dev-ssh-agent", text)
+        self.assertIn("elysian-dev-ssh-agent.sock", text)
         self.assertIn("elysian-dev-env", text)
         self.assertNotIn("PRIVATE KEY", text)
 

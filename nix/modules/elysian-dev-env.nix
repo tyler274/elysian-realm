@@ -88,5 +88,20 @@ in
     };
 
     environment.systemPackages = lib.optional (cfg.package != null) cfg.package;
+
+    # Dedicated writable ssh-agent socket so developer ED25519 keys never
+    # collide with an ambient read-only password-manager SSH_AUTH_SOCK.
+    systemd.user.services.elysian-dev-ssh-agent = {
+      description = "Dedicated writable ssh-agent for Elysian developer ED25519 keys";
+      wantedBy = [ "default.target" ];
+      serviceConfig = {
+        Type = "simple";
+        ExecStartPre = "${pkgs.coreutils}/bin/rm -f %t/elysian-dev-ssh-agent.sock";
+        ExecStart = "${pkgs.openssh}/bin/ssh-agent -D -a %t/elysian-dev-ssh-agent.sock";
+        ExecStopPost = "${pkgs.coreutils}/bin/rm -f %t/elysian-dev-ssh-agent.sock";
+        Restart = "on-failure";
+        RestartSec = "2s";
+      };
+    };
   };
 }

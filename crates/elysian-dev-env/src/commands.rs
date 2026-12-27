@@ -5,9 +5,10 @@
 //! `(program, args, env)` specification validated against [`crate::policy`].
 
 use crate::policy::{
-    ChaosScenario, M45_MIN_KDF_ROUNDS, PolicyError, validate_chaos_target, validate_dev_key_path,
-    validate_flake_ref, validate_kdf_rounds, validate_key_comment, validate_polkit_rule,
-    validate_runtime_dir, validate_ssh_port, validate_state_dir, validate_username,
+    ChaosScenario, M45_MIN_KDF_ROUNDS, POLKIT_ACTION_ENROLL_KEY, PolicyError,
+    validate_agent_socket_path, validate_chaos_target, validate_dev_key_path, validate_flake_ref,
+    validate_kdf_rounds, validate_key_comment, validate_polkit_rule, validate_runtime_dir,
+    validate_ssh_port, validate_state_dir, validate_username,
 };
 
 /// Validated argv-only command specification.
@@ -49,13 +50,28 @@ pub fn build_keygen_cmd(
     })
 }
 
-/// Builds the `ssh-add` command to unlock the developer key into `ssh-agent`.
+/// Builds the `ssh-agent` startup command bound to a dedicated writable socket.
+pub fn build_agent_start_cmd(agent_sock: &str) -> Result<ArgvSpec, PolicyError> {
+    validate_agent_socket_path(agent_sock)?;
+    Ok(ArgvSpec {
+        program: String::from("ssh-agent"),
+        args: vec![String::from("-a"), agent_sock.to_string()],
+        env: Vec::new(),
+    })
+}
+
+/// Builds the `ssh-add` command to unlock the developer key into the dedicated agent.
 pub fn build_ssh_add_cmd(
     key_path: &str,
     askpass_bin: Option<&str>,
+    agent_sock: Option<&str>,
 ) -> Result<ArgvSpec, PolicyError> {
     validate_dev_key_path(key_path)?;
     let mut env = vec![(String::from("SSH_ASKPASS_REQUIRE"), String::from("prefer"))];
+    if let Some(sock) = agent_sock {
+        validate_agent_socket_path(sock)?;
+        env.push((String::from("SSH_AUTH_SOCK"), sock.to_string()));
+    }
     if let Some(bin) = askpass_bin {
         validate_polkit_rule("moe.dabney.elysian.subhost.askpass", bin)?;
         env.push((String::from("SSH_ASKPASS"), bin.to_string()));
@@ -67,16 +83,35 @@ pub fn build_ssh_add_cmd(
     })
 }
 
+/// Builds the Polkit-gated public key enrollment command (`pkexec <pinned-helper>`).
+///
+/// The single validated `ssh-ed25519` public key line is written to `stdin`,
+/// never passed on `argv`.
+pub fn build_enroll_key_cmd(helper_path: &str) -> Result<ArgvSpec, PolicyError> {
+    validate_polkit_rule(POLKIT_ACTION_ENROLL_KEY, helper_path)?;
+    Ok(ArgvSpec {
+        program: String::from("pkexec"),
+        args: vec![helper_path.to_string()],
+        env: Vec::new(),
+    })
+}
+
 /// Builds the loopback-only `ssh` command to connect into the L1 sub-host VM.
 pub fn build_ssh_cmd(
     port: u16,
     user: &str,
     key_path: &str,
+    agent_sock: Option<&str>,
     extra_args: &[String],
 ) -> Result<ArgvSpec, PolicyError> {
     validate_ssh_port(port)?;
     validate_username(user)?;
     validate_dev_key_path(key_path)?;
+    let mut env = Vec::new();
+    if let Some(sock) = agent_sock {
+        validate_agent_socket_path(sock)?;
+        env.push((String::from("SSH_AUTH_SOCK"), sock.to_string()));
+    }
     let mut args = vec![
         String::from("-p"),
         port.to_string(),
@@ -86,13 +121,14 @@ pub fn build_ssh_cmd(
         String::from("IdentitiesOnly=yes"),
         String::from("-o"),
         String::from("StrictHostKeyChecking=accept-new"),
+        String::from("--"),
         format!("{user}@127.0.0.1"),
     ];
     args.extend(extra_args.iter().cloned());
     Ok(ArgvSpec {
         program: String::from("ssh"),
         args,
-        env: Vec::new(),
+        env,
     })
 }
 
@@ -188,19 +224,49 @@ mod tests {
 
     #[test]
     fn ssh_and_reset_builders_enforce_policy() {
+        let sock = "/run/user/1000/elysian-dev-ssh-agent.sock";
         let ssh = build_ssh_cmd(
             2222,
             "elysian",
             "/home/dev/.ssh/elysian_dev_ed25519",
+            Some(sock),
             &[String::from("uname"), String::from("-a")],
         )
         .expect("valid ssh");
         assert_eq!(ssh.program, "ssh");
-        assert!(ssh.args.contains(&String::from("elysian@127.0.0.1")));
+        let dd_pos = ssh
+            .args
+            .iter()
+            .position(|a| a == "--")
+            .expect("double dash separator");
+        assert_eq!(ssh.args[dd_pos + 1], "elysian@127.0.0.1");
+        assert!(
+            ssh.env
+                .contains(&(String::from("SSH_AUTH_SOCK"), sock.to_string()))
+        );
         assert_eq!(
-            build_ssh_cmd(22, "elysian", "/home/dev/.ssh/elysian_dev_ed25519", &[]),
+            build_ssh_cmd(
+                22,
+                "elysian",
+                "/home/dev/.ssh/elysian_dev_ed25519",
+                None,
+                &[]
+            ),
             Err(PolicyError::PrivilegedPort)
         );
+        let add = build_ssh_add_cmd("/home/dev/.ssh/elysian_dev_ed25519", None, Some(sock))
+            .expect("valid ssh-add");
+        assert!(
+            add.env
+                .contains(&(String::from("SSH_AUTH_SOCK"), sock.to_string()))
+        );
+        let enroll = build_enroll_key_cmd(
+            "/nix/store/abc-elysian-subhost-enroll-key/bin/elysian-subhost-enroll-key",
+        )
+        .expect("valid enroll-key");
+        assert_eq!(enroll.program, "pkexec");
+        let agent = build_agent_start_cmd(sock).expect("valid agent start");
+        assert_eq!(agent.program, "ssh-agent");
         let reset = build_reset_cmd(
             POLKIT_ACTION_SUBHOST_MANAGE,
             "/nix/store/abc-elysian-subhost-reset/bin/elysian-subhost-reset",

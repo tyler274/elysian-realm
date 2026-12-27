@@ -44,6 +44,19 @@ pub open spec fn spec_askpass_desktop(has_display: bool, has_bin: bool) -> bool 
     has_display && has_bin
 }
 
+pub open spec fn spec_existing_keypair_ok(
+    priv_exists: bool,
+    pub_exists: bool,
+    priv_mode: u32,
+    pub_mode: u32,
+) -> bool {
+    priv_exists && pub_exists && spec_key_modes_ok(priv_mode, pub_mode)
+}
+
+pub open spec fn spec_enroll_single_line_ok(line_count: u64, valid_ed25519: bool) -> bool {
+    line_count == 1 && valid_ed25519
+}
+
 pub open spec fn spec_encode_latch(epoch: u64, faulted: bool) -> u64 {
     let clamped = if epoch > M45_MAX_EPOCH { M45_MAX_EPOCH } else { epoch };
     (clamped << M45_EPOCH_SHIFT) | (if faulted { M45_FAULT_BIT } else { 0u64 })
@@ -102,6 +115,27 @@ pub fn check_askpass_desktop(has_display: bool, has_bin: bool) -> (desktop: bool
         !has_display ==> !desktop,
 {
     has_display && has_bin
+}
+
+pub fn check_idempotent_keypair_reuse(
+    priv_exists: bool,
+    pub_exists: bool,
+    priv_mode: u32,
+    pub_mode: u32,
+) -> (ok: bool)
+    ensures
+        ok == spec_existing_keypair_ok(priv_exists, pub_exists, priv_mode, pub_mode),
+        ok ==> (priv_exists && pub_exists),
+{
+    priv_exists && pub_exists && (priv_mode & 0o777) == M45_PRIVKEY_MODE && (pub_mode & 0o777) == M45_PUBKEY_MODE
+}
+
+pub fn check_enroll_key_single_line(line_count: u64, valid_ed25519: bool) -> (ok: bool)
+    ensures
+        ok == spec_enroll_single_line_ok(line_count, valid_ed25519),
+        ok ==> line_count == 1,
+{
+    line_count == 1 && valid_ed25519
 }
 
 pub fn encode_latch(epoch: u64, faulted: bool) -> (raw: u64)

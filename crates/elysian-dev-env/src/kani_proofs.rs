@@ -3,8 +3,9 @@
 use crate::latch::{M45_FAULT_BIT, M45_MAX_EPOCH, decode_state, encode_state};
 use crate::policy::{
     AskpassMode, M45_MAX_KDF_ROUNDS, M45_MIN_KDF_ROUNDS, M45_MIN_MEMORY_MIB, M45_MIN_UNPRIV_PORT,
-    M45_MIN_VCPUS, M45_MIN_VSOCK_CID, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, select_askpass_mode,
-    validate_kdf_rounds, validate_key_modes, validate_ssh_port, validate_vm_sizing,
+    M45_MIN_VCPUS, M45_MIN_VSOCK_CID, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, is_valid_existing_keypair,
+    select_askpass_mode, validate_kdf_rounds, validate_key_modes, validate_ssh_port,
+    validate_vm_sizing,
 };
 
 #[kani::proof]
@@ -71,4 +72,20 @@ fn kani_latch_encode_decode_preserves_fault_and_clamps_epoch() {
     } else {
         assert_eq!(snap.epoch, M45_MAX_EPOCH);
     }
+}
+
+#[kani::proof]
+fn kani_idempotent_keypair_requires_both_and_exact_modes() {
+    let priv_exists: bool = kani::any();
+    let pub_exists: bool = kani::any();
+    let priv_mode: u32 = kani::any();
+    let pub_mode: u32 = kani::any();
+    let ok = is_valid_existing_keypair(priv_exists, pub_exists, priv_mode, pub_mode);
+    assert_eq!(
+        ok,
+        priv_exists
+            && pub_exists
+            && (priv_mode & 0o777) == M45_PRIVKEY_MODE
+            && (pub_mode & 0o777) == M45_PUBKEY_MODE
+    );
 }

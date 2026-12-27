@@ -11,6 +11,8 @@ symbols = [
     "validate_key_modes",
     "validate_vm_sizing",
     "select_askpass_mode",
+    "is_valid_existing_keypair",
+    "validate_agent_socket_path",
     "encode_state",
     "decode_state",
     "AtomicDevEnvLatch",

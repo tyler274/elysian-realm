@@ -276,6 +276,60 @@ let
     '';
   };
 
+  enrollKeyHelper = pkgs.writeShellApplication {
+    name = "elysian-subhost-enroll-key";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnugrep
+    ];
+    text = ''
+      set -euo pipefail
+      if [ "$#" -ne 0 ]; then
+        echo "usage: elysian-subhost-enroll-key < id_ed25519.pub" >&2
+        exit 2
+      fi
+      raw="$(cat)"
+      if [ -z "$raw" ]; then
+        echo "elysian-subhost-enroll-key: empty public key input" >&2
+        exit 1
+      fi
+      line_count="$(printf '%s\n' "$raw" | wc -l)"
+      if [ "$line_count" -ne 1 ]; then
+        echo "elysian-subhost-enroll-key: expected exactly one public key line" >&2
+        exit 1
+      fi
+      key_line="$(printf '%s' "$raw" | tr -d '\n')"
+      if ! printf '%s\n' "$key_line" | grep -Eq '^(ssh-ed25519|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/]{20,}={0,2}( [A-Za-z0-9._@:+-][A-Za-z0-9._@:+ -]*)?$'; then
+        echo "elysian-subhost-enroll-key: invalid ssh-ed25519 public key" >&2
+        exit 1
+      fi
+      state_dir=${lib.escapeShellArg cfg.stateDir}
+      auth_file="$state_dir/authorized_keys"
+      if [ -L "$state_dir" ] || [ -L "$auth_file" ]; then
+        echo "elysian-subhost-enroll-key: refusing symlink path" >&2
+        exit 1
+      fi
+      install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} "$state_dir"
+      if [ -f "$auth_file" ] && grep -Fxq "$key_line" "$auth_file"; then
+        echo "elysian-subhost-enroll-key: key already enrolled"
+        exit 0
+      fi
+      tmp_file="$(mktemp "$state_dir/.authorized_keys.XXXXXX")"
+      trap 'rm -f "$tmp_file"' EXIT
+      if [ -f "$auth_file" ]; then
+        cat "$auth_file" > "$tmp_file"
+      fi
+      printf '%s\n' "$key_line" >> "$tmp_file"
+      chown ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} "$tmp_file"
+      chmod 0640 "$tmp_file"
+      mv -f "$tmp_file" "$auth_file"
+      trap - EXIT
+      echo "elysian-subhost-enroll-key: enrolled key into $auth_file"
+    '';
+  };
+
+  enrollKeyHelperPath = "${enrollKeyHelper}/bin/elysian-subhost-enroll-key";
+
   polkitActionXml = pkgs.writeTextDir "share/polkit-1/actions/moe.dabney.elysian.subhost.policy" ''
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE policyconfig PUBLIC
@@ -293,6 +347,16 @@ let
           <allow_active>auth_admin</allow_active>
         </defaults>
         <annotate key="org.freedesktop.policykit.exec.path">${lib.escapeXML resetHelperPath}</annotate>
+      </action>
+      <action id="moe.dabney.elysian.subhost.enroll-key">
+        <description>Enroll a developer ED25519 public key for the Elysian L1 sub-host VM</description>
+        <message>Authentication is required to enroll a developer SSH public key.</message>
+        <defaults>
+          <allow_any>auth_admin</allow_any>
+          <allow_inactive>auth_admin</allow_inactive>
+          <allow_active>auth_admin</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">${lib.escapeXML enrollKeyHelperPath}</annotate>
       </action>
     </policyconfig>
   '';
@@ -681,8 +745,10 @@ in
         message = "services.elysianSubhostVm.hardwarePassthrough.pciIds must be valid vendor:device IDs and must not match M28.6 denied storage controllers (144d:a80a, 144d:a80c).";
       }
       {
-        assertion = !cfg.enablePolkitDelegation || isSafeStoreHelper resetHelperPath;
-        message = "services.elysianSubhostVm Polkit helper path must be pinned under /nix/store/.";
+        assertion =
+          !cfg.enablePolkitDelegation
+          || (isSafeStoreHelper resetHelperPath && isSafeStoreHelper enrollKeyHelperPath);
+        message = "services.elysianSubhostVm Polkit helper paths must be pinned under /nix/store/.";
       }
     ];
 
@@ -706,7 +772,11 @@ in
     security.polkit.extraConfig = lib.mkIf cfg.enablePolkitDelegation ''
       polkit.addRule(function(action, subject) {
         var allowedUsers = ${devUsersJson};
-        if (action.id === "moe.dabney.elysian.subhost.manage" &&
+        var allowedActions = [
+          "moe.dabney.elysian.subhost.manage",
+          "moe.dabney.elysian.subhost.enroll-key"
+        ];
+        if (allowedActions.indexOf(action.id) !== -1 &&
             subject.active &&
             subject.local &&
             (subject.isInGroup(${builtins.toJSON cfg.group}) || allowedUsers.indexOf(subject.user) !== -1)) {
@@ -723,6 +793,7 @@ in
       sshHelper
       ++ [
         resetHelper
+        enrollKeyHelper
         l1UpdateHelper
       ]
       ++ lib.optional cfg.enablePolkitDelegation polkitActionXml;
