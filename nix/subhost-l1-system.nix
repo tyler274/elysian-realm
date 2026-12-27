@@ -100,8 +100,11 @@ let
             atomic_copy(kernel_src, os.path.join(esp, "EFI", "nixos", "linux-6.18.efi"))
             atomic_copy(initrd_src, os.path.join(esp, "EFI", "nixos", "initrd-6.18"))
 
+            # Boot NixOS stage-2 directly (no Linux initrd) so /run/current-system,
+            # activation links, and /run/current-system/sw/bin/{bash,ls} exist before
+            # systemd starts. Linux fallback keeps bootspec's initrd-driven init.
             elysia_options = [
-                f"init={init_path}",
+                f"init={toplevel}/prepare-root",
                 "root=LABEL=nixos",
                 "--rootfs=ext4fs",
                 "console=ttyS0,115200n8",
@@ -284,13 +287,15 @@ in
   '';
 
   # Unprivileged dev user with password login disabled (SSH public-key only).
+  # Use "*" instead of "!" so OpenSSH with UsePAM = false accepts pubkey login
+  # while keeping crypt() password authentication permanently impossible.
   users.users.elysian = {
     isNormalUser = true;
     extraGroups = [
       "wheel"
       "kvm"
     ];
-    hashedPassword = "!";
+    hashedPassword = "*";
   };
 
   systemd.tmpfiles.rules = [
@@ -307,6 +312,10 @@ in
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
       PermitRootLogin = "prohibit-password";
+      # Keep PAM disabled until run-wrappers.mount / setuid unix_chkpwd works
+      # on Elysia; otherwise pam_unix.so returns PAM_AUTHINFO_UNAVAIL (9) and
+      # rejects already-verified ED25519 public keys.
+      UsePAM = false;
     };
   };
 
@@ -362,7 +371,21 @@ in
            mount -t vfat -o ro,nodev,nosuid,noexec,fmask=0077,dmask=0077 '/dev/disk/by-label/QEMU\x20VVFAT' "$mnt" 2>/dev/null; then
         mounted=1
       else
-        echo "ELYSIAN_L1_SEED absent"
+        for candidate in /dev/vda1 /dev/vda /dev/vdb1 /dev/vdb; do
+          if mount -t vfat -o ro,nodev,nosuid,noexec,fmask=0077,dmask=0077 "$candidate" "$mnt" 2>/dev/null; then
+            if [[ -f "$mnt/authorized_keys" && ! -L "$mnt/authorized_keys" ]] || \
+               [[ -f "$mnt/runner.pat" && ! -L "$mnt/runner.pat" ]]; then
+              mounted=1
+              break
+            fi
+            umount "$mnt" || true
+          fi
+        done
+      fi
+      if [[ "$mounted" -eq 0 ]]; then
+        msg="ELYSIAN_L1_SEED absent"
+        echo "$msg"
+        [[ -w /dev/console ]] && echo "$msg" >/dev/console || true
         exit 0
       fi
 
@@ -396,7 +419,9 @@ in
         if (( count > 0 )); then
           install -d -m 0700 -o elysian -g users /home/elysian/.ssh
           install -m 0600 -o elysian -g users "$validated" /home/elysian/.ssh/authorized_keys
-          echo "ELYSIAN_L1_SEED keys_installed=$count"
+          msg="ELYSIAN_L1_SEED keys_installed=$count"
+          echo "$msg"
+          [[ -w /dev/console ]] && echo "$msg" >/dev/console || true
         fi
         rm -f "$validated"
       fi
@@ -543,7 +568,9 @@ in
       if [[ -x /run/current-system/sw/bin/ls ]] && /run/current-system/sw/bin/ls --version 2>/dev/null | grep -qi uutils; then
         uutils_ok=1
       fi
-      echo "ELYSIAN_L1_BOOT_OK kvm=$kvm_ok nested_svm=$nested_ok elymalloc=$elymalloc_ok elyld=$elyld_ok uutils=$uutils_ok"
+      msg="ELYSIAN_L1_BOOT_OK kvm=$kvm_ok nested_svm=$nested_ok elymalloc=$elymalloc_ok elyld=$elyld_ok uutils=$uutils_ok"
+      echo "$msg"
+      [[ -w /dev/console ]] && echo "$msg" >/dev/console || true
     '';
   };
 
