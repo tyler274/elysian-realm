@@ -251,7 +251,7 @@ in {
         self.assertIn("-B", data["nix_cflags_link"])
         self.assertIn("/ld-prefix", data["nix_cflags_link"])
         self.assertTrue(data["ld"].endswith("/bin/ld"))
-        self.assertIn("libmimalloc.so", data["ld_preload"])
+        self.assertIn("libmimalloc-preload.so", data["ld_preload"])
         self.assertFalse(data["standalone_has_ld"])
         self.assertFalse(data["standalone_has_rustflags"])
         self.assertFalse(data["standalone_has_cflags"])
