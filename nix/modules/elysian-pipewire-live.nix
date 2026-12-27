@@ -12,23 +12,27 @@ let
 
   isSafeAbsPath =
     p:
+    let
+      low = lib.toLower p;
+    in
     p != "/"
     && lib.hasPrefix "/" p
     && !(lib.hasInfix ".." p)
     && !(lib.hasInfix "//" p)
     && !(lib.hasInfix "/./" p)
+    && !(lib.hasSuffix "/." p)
     && builtins.match "/[A-Za-z0-9_./-]+" p != null
-    && p != "/dev"
-    && !(lib.hasPrefix "/dev/" p)
-    && p != "/etc"
-    && !(lib.hasPrefix "/etc/" p)
-    && p != "/boot"
-    && !(lib.hasPrefix "/boot/" p)
-    && p != "/proc"
-    && !(lib.hasPrefix "/proc/" p)
-    && p != "/sys"
-    && !(lib.hasPrefix "/sys/" p)
-    && !(lib.hasPrefix "/var/lib/sbctl" p);
+    && low != "/dev"
+    && !(lib.hasPrefix "/dev/" low)
+    && low != "/etc"
+    && !(lib.hasPrefix "/etc/" low)
+    && low != "/boot"
+    && !(lib.hasPrefix "/boot/" low)
+    && low != "/proc"
+    && !(lib.hasPrefix "/proc/" low)
+    && low != "/sys"
+    && !(lib.hasPrefix "/sys/" low)
+    && !(lib.hasPrefix "/var/lib/sbctl" low);
 in
 {
   options.elysian.pipewireLive = {

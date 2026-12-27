@@ -288,7 +288,7 @@ let
         echo "usage: elysian-subhost-enroll-key < id_ed25519.pub" >&2
         exit 2
       fi
-      raw="$(cat)"
+      raw="$(head -c 4096)"
       if [ -z "$raw" ]; then
         echo "elysian-subhost-enroll-key: empty public key input" >&2
         exit 1
