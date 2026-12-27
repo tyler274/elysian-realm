@@ -92,7 +92,8 @@ pub fn build_enroll_key_cmd(helper_path: &str) -> Result<ArgvSpec, PolicyError> 
     Ok(ArgvSpec {
         program: String::from("pkexec"),
         args: vec![helper_path.to_string()],
-        env: Vec::new(),
+        // Override non-/etc/shells login shells (e.g. brush) so pkexec accepts SHELL.
+        env: vec![(String::from("SHELL"), String::from("/bin/sh"))],
     })
 }
 
@@ -146,7 +147,8 @@ pub fn build_reset_cmd(
     Ok(ArgvSpec {
         program: String::from("pkexec"),
         args,
-        env: Vec::new(),
+        // Override non-/etc/shells login shells (e.g. brush) so pkexec accepts SHELL.
+        env: vec![(String::from("SHELL"), String::from("/bin/sh"))],
     })
 }
 
@@ -265,6 +267,11 @@ mod tests {
         )
         .expect("valid enroll-key");
         assert_eq!(enroll.program, "pkexec");
+        assert!(
+            enroll
+                .env
+                .contains(&(String::from("SHELL"), String::from("/bin/sh")))
+        );
         let agent = build_agent_start_cmd(sock).expect("valid agent start");
         assert_eq!(agent.program, "ssh-agent");
         let reset = build_reset_cmd(
@@ -274,6 +281,11 @@ mod tests {
         )
         .expect("valid reset");
         assert_eq!(reset.program, "pkexec");
+        assert!(
+            reset
+                .env
+                .contains(&(String::from("SHELL"), String::from("/bin/sh")))
+        );
         assert!(reset.args.contains(&String::from("--refresh-base")));
     }
 

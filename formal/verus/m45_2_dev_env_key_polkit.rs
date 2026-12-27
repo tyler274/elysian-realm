@@ -57,6 +57,10 @@ pub open spec fn spec_enroll_single_line_ok(line_count: u64, valid_ed25519: bool
     line_count == 1 && valid_ed25519
 }
 
+pub open spec fn spec_helper_source_ok(in_nix_store: bool, has_traversal: bool) -> bool {
+    in_nix_store && !has_traversal
+}
+
 pub open spec fn spec_encode_latch(epoch: u64, faulted: bool) -> u64 {
     let clamped = if epoch > M45_MAX_EPOCH { M45_MAX_EPOCH } else { epoch };
     (clamped << M45_EPOCH_SHIFT) | (if faulted { M45_FAULT_BIT } else { 0u64 })
@@ -136,6 +140,15 @@ pub fn check_enroll_key_single_line(line_count: u64, valid_ed25519: bool) -> (ok
         ok ==> line_count == 1,
 {
     line_count == 1 && valid_ed25519
+}
+
+pub fn check_resolved_helper_pinned(in_nix_store: bool, has_traversal: bool) -> (ok: bool)
+    ensures
+        ok == spec_helper_source_ok(in_nix_store, has_traversal),
+        !in_nix_store ==> !ok,
+        has_traversal ==> !ok,
+{
+    in_nix_store && !has_traversal
 }
 
 pub fn encode_latch(epoch: u64, faulted: bool) -> (raw: u64)

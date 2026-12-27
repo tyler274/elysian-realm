@@ -17,11 +17,34 @@ use elysian_dev_env::commands::{
 };
 use elysian_dev_env::policy::{
     ChaosScenario, DEFAULT_DEV_KEY_NAME, DEFAULT_RUNTIME_DIR, DEFAULT_SSH_PORT, DEFAULT_SSH_USER,
-    DEFAULT_STATE_DIR, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_SUBHOST_MANAGE,
-    PolicyError, default_agent_socket_path, is_valid_existing_keypair, select_askpass_mode,
-    validate_agent_socket_path, validate_dev_key_path, validate_ed25519_public_key,
-    validate_state_dir,
+    DEFAULT_STATE_DIR, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_ENROLL_KEY,
+    POLKIT_ACTION_SUBHOST_MANAGE, PolicyError, SYSTEM_ENROLL_HELPER_LINK, SYSTEM_RESET_HELPER_LINK,
+    default_agent_socket_path, is_valid_existing_keypair, select_askpass_mode,
+    select_polkit_helper_path, validate_agent_socket_path, validate_dev_key_path,
+    validate_ed25519_public_key, validate_state_dir,
 };
+
+fn resolve_polkit_helper(
+    action_id: &str,
+    explicit: Option<&str>,
+    env_name: &str,
+    compile_default: Option<&str>,
+    system_link: &str,
+) -> Result<Option<String>, String> {
+    let runtime_env = env::var(env_name)
+        .ok()
+        .or_else(|| compile_default.map(String::from));
+    let canonical = fs::canonicalize(system_link)
+        .ok()
+        .and_then(|p| p.to_str().map(String::from));
+    select_polkit_helper_path(
+        action_id,
+        explicit,
+        runtime_env.as_deref(),
+        canonical.as_deref(),
+    )
+    .map_err(policy_err)
+}
 
 fn current_uid() -> Option<u32> {
     let status = fs::read_to_string("/proc/self/status").ok()?;
@@ -78,8 +101,12 @@ fn enroll_public_key_polkit(
         return Ok(());
     }
     let line = read_validated_pubkey(key_path)?;
-    let mut child = Command::new(&spec.program)
-        .args(&spec.args)
+    let mut cmd = Command::new(&spec.program);
+    cmd.args(&spec.args);
+    for (k, v) in &spec.env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd
         .stdin(Stdio::piped())
         .spawn()
         .map_err(|e| format!("failed to spawn '{}': {e}", spec.program))?;
@@ -194,7 +221,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut comment = String::from("elysian-dev");
             let mut seed_dir = format!("{DEFAULT_RUNTIME_DIR}/seed");
             let mut agent_sock_arg: Option<String> = None;
-            let mut enroll_helper = option_env!("ELYSIAN_SUBHOST_ENROLL_HELPER").map(String::from);
+            let mut enroll_helper_arg: Option<String> = None;
             let mut explicit_seed = false;
             let mut rounds = default_kdf_rounds();
             let mut dry_run = false;
@@ -211,7 +238,7 @@ fn run(args: &[String]) -> Result<(), String> {
                         agent_sock_arg = Some(next_arg(rest, &mut i, "--agent-sock")?)
                     }
                     "--enroll-helper" => {
-                        enroll_helper = Some(next_arg(rest, &mut i, "--enroll-helper")?)
+                        enroll_helper_arg = Some(next_arg(rest, &mut i, "--enroll-helper")?)
                     }
                     "--rounds" => {
                         let raw = next_arg(rest, &mut i, "--rounds")?;
@@ -263,6 +290,17 @@ fn run(args: &[String]) -> Result<(), String> {
                     build_ssh_add_cmd(&key_path, askpass_env.as_deref(), agent_sock.as_deref())
                         .map_err(policy_err)?;
                 exec_spec(&add_spec, dry_run)?;
+                let enroll_helper = if explicit_seed {
+                    None
+                } else {
+                    resolve_polkit_helper(
+                        POLKIT_ACTION_ENROLL_KEY,
+                        enroll_helper_arg.as_deref(),
+                        "ELYSIAN_SUBHOST_ENROLL_HELPER",
+                        option_env!("ELYSIAN_SUBHOST_ENROLL_HELPER"),
+                        SYSTEM_ENROLL_HELPER_LINK,
+                    )?
+                };
                 if let Some(ref helper) = enroll_helper {
                     enroll_public_key_polkit(&key_path, helper, dry_run)?;
                 } else if explicit_seed || dry_run {
@@ -270,7 +308,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 } else {
                     stage_public_key(&key_path, &seed_dir, dry_run).map_err(|e| {
                         format!(
-                            "{e} (hint: pass --enroll-helper /nix/store/.../elysian-subhost-enroll-key for Polkit enrollment)"
+                            "{e} (hint: set ELYSIAN_SUBHOST_ENROLL_HELPER or pass --enroll-helper /nix/store/.../elysian-subhost-enroll-key)"
                         )
                     })?;
                 }
@@ -311,21 +349,30 @@ fn run(args: &[String]) -> Result<(), String> {
             exec_spec(&spec, dry_run)
         }
         "reset" => {
-            let mut helper = option_env!("ELYSIAN_SUBHOST_RESET_HELPER").map(String::from);
+            let mut helper_arg: Option<String> = None;
             let mut refresh_base = false;
             let mut dry_run = false;
             let mut i = 0;
             while i < rest.len() {
                 match rest[i].as_str() {
-                    "--helper" => helper = Some(next_arg(rest, &mut i, "--helper")?),
+                    "--helper" => helper_arg = Some(next_arg(rest, &mut i, "--helper")?),
                     "--refresh-base" => refresh_base = true,
                     "--dry-run" => dry_run = true,
                     other => return Err(format!("unknown flag: {other}")),
                 }
                 i += 1;
             }
-            let helper_path = helper.ok_or_else(|| {
-                String::from("reset requires --helper /nix/store/.../elysian-subhost-reset")
+            let helper_path = resolve_polkit_helper(
+                POLKIT_ACTION_SUBHOST_MANAGE,
+                helper_arg.as_deref(),
+                "ELYSIAN_SUBHOST_RESET_HELPER",
+                option_env!("ELYSIAN_SUBHOST_RESET_HELPER"),
+                SYSTEM_RESET_HELPER_LINK,
+            )?
+            .ok_or_else(|| {
+                String::from(
+                    "reset could not locate pinned /nix/store/.../elysian-subhost-reset (set ELYSIAN_SUBHOST_RESET_HELPER or pass --helper)",
+                )
             })?;
             let spec = build_reset_cmd(POLKIT_ACTION_SUBHOST_MANAGE, &helper_path, refresh_base)
                 .map_err(policy_err)?;

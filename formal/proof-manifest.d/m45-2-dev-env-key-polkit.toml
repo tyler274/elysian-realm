@@ -11,6 +11,7 @@ symbols = [
     "validate_key_modes",
     "validate_vm_sizing",
     "select_askpass_mode",
+    "select_polkit_helper_path",
     "is_valid_existing_keypair",
     "validate_agent_socket_path",
     "encode_state",
