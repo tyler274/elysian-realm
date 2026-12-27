@@ -1043,6 +1043,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-hoyoverse-oracle"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-hsrforge-oracle"
 version = "0.1.0"
 dependencies = [

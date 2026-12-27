@@ -58,6 +58,7 @@ members = [
   "crates/elysian-gds-llm-oracle",
   "crates/elysian-hotswap-audit",
   "crates/elysian-hotswap-bench",
+  "crates/elysian-hoyoverse-oracle",
   "crates/elysian-hsrforge-oracle",
   "crates/elysian-hw-dbg",
   "crates/elysian-install-gui",
