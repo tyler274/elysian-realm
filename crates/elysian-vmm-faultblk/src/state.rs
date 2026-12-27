@@ -35,9 +35,10 @@ pub enum FaultBlkPhase {
 impl FaultBlkPhase {
     const fn from_bits(bits: u8) -> Self {
         match bits & 0xF {
+            0 => Self::Active,
             1 => Self::Cut,
-            2 => Self::Aborted,
-            _ => Self::Active,
+            // Reserved values fail closed to the absorbing Aborted state.
+            _ => Self::Aborted,
         }
     }
 }

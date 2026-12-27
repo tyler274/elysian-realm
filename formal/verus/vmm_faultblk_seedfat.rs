@@ -13,7 +13,7 @@ pub const MAX_FAULTBLK_EPOCH: u32 = 0x0FFF_FFFFu32;
 
 pub const MAX_AUTHORIZED_KEYS_BYTES: usize = 65_536;
 pub const MAX_ENTRY_BYTES: usize = 65_536;
-pub const MAX_SEED_ENTRIES: usize = 16;
+pub const MAX_SEED_ENTRIES: usize = 15;
 pub const MAX_IMAGE_BYTES: usize = 134_217_728;
 pub const MIN_FAT32_DATA_CLUSTERS: u32 = 65_525;
 pub const FAT32_DATA_CLUSTERS: u32 = 65_536;

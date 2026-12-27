@@ -165,7 +165,7 @@ impl SeedDiskBuilder {
             BACKUP_GPT_ENTRIES_LBA,
             entries_crc,
         );
-        write_fat32_volume(&mut sectors, self.volume_label, &self.entries);
+        write_fat32_volume(&mut sectors, self.volume_label, &self.entries)?;
 
         Ok(SeedDiskImage {
             sectors,
@@ -310,7 +310,7 @@ fn write_fat32_volume(
     sectors: &mut BTreeMap<u64, [u8; SECTOR_SIZE]>,
     volume_label: [u8; 11],
     entries: &[SeedEntry],
-) {
+) -> Result<(), SeedError> {
     // 1. BPB (sector 0 of partition) + backup BPB (sector 6).
     let mut bpb = [0u8; SECTOR_SIZE];
     bpb[0..3].copy_from_slice(&[0xEB, 0x58, 0x90]);
@@ -347,6 +347,8 @@ fn write_fat32_volume(
     fsinfo[492..496].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
     fsinfo[508..512].copy_from_slice(&0xAA55_0000u32.to_le_bytes());
     sectors.insert(PARTITION_START_LBA + 1, fsinfo);
+    // Mirror FSInfo next to backup boot sector (offset 7).
+    sectors.insert(PARTITION_START_LBA + 7, fsinfo);
 
     // 3. Allocate FAT chains and write file data clusters + root directory.
     let fat1_start = PARTITION_START_LBA + FAT32_RESERVED_SECTORS as u64;
@@ -367,7 +369,7 @@ fn write_fat32_volume(
     for (idx, entry) in entries.iter().enumerate() {
         let off = (idx + 1) * 32;
         if off + 32 > SECTOR_SIZE {
-            break;
+            return Err(SeedError::TooManyEntries);
         }
         let first_cluster = if entry.data.is_empty() {
             0
@@ -414,6 +416,7 @@ fn write_fat32_volume(
         sectors.insert(fat1_start + sec_idx, *sec);
         sectors.insert(fat2_start + sec_idx, *sec);
     }
+    Ok(())
 }
 
 #[cfg(all(test, not(loom)))]
@@ -515,5 +518,51 @@ mod tests {
             .unwrap()
             .add_entry(e2);
         assert!(matches!(res, Err(SeedError::DuplicateEntryName)));
+    }
+
+    #[test]
+    fn supports_max_seed_entries_without_truncation_and_rejects_overflow() {
+        let mut builder = SeedDiskBuilder::default();
+        for i in 0..MAX_SEED_ENTRIES {
+            let name = alloc::format!("F{i:02}");
+            let entry = SeedEntry::new(
+                crate::policy::SeedEntryKind::RegularFile,
+                &name,
+                vec![i as u8],
+            )
+            .expect("entry");
+            builder = builder.add_entry(entry).expect("add");
+        }
+        // Adding one more entry past MAX_SEED_ENTRIES must fail closed.
+        let extra =
+            SeedEntry::new(crate::policy::SeedEntryKind::RegularFile, "EXTRA", vec![99]).unwrap();
+        let mut full_builder = SeedDiskBuilder::default();
+        for i in 0..MAX_SEED_ENTRIES {
+            let name = alloc::format!("F{i:02}");
+            let entry = SeedEntry::new(
+                crate::policy::SeedEntryKind::RegularFile,
+                &name,
+                vec![i as u8],
+            )
+            .unwrap();
+            full_builder = full_builder.add_entry(entry).unwrap();
+        }
+        assert!(matches!(
+            full_builder.add_entry(extra),
+            Err(SeedError::TooManyEntries)
+        ));
+
+        let img = builder.build().expect("build");
+        let data_start = PARTITION_START_LBA
+            + (FAT32_RESERVED_SECTORS as u64)
+            + (FAT32_NUM_FATS as u64) * (FAT32_SECTORS_PER_FAT as u64);
+        let mut root = [0u8; SECTOR_SIZE];
+        img.read_sector(data_start, &mut root).expect("root");
+        for i in 0..MAX_SEED_ENTRIES {
+            let off = (i + 1) * 32;
+            let expected = alloc::format!("F{i:02}        ");
+            assert_eq!(&root[off..off + 11], expected.as_bytes());
+            assert_eq!(root[off + 11], 0x01);
+        }
     }
 }

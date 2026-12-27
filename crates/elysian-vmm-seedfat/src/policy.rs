@@ -11,7 +11,10 @@ pub const MAX_AUTHORIZED_KEYS_BYTES: usize = 65_536;
 pub const MAX_ENTRY_BYTES: usize = 65_536;
 
 /// Hard upper bound on entries in one synthesized seed disk image.
-pub const MAX_SEED_ENTRIES: usize = 16;
+///
+/// The single 512-byte root directory sector holds 16 x 32-byte slots; slot 0
+/// stores the FAT32 volume label, leaving 15 slots for regular files.
+pub const MAX_SEED_ENTRIES: usize = 15;
 
 /// Hard upper bound on materialized seed disk image bytes (`128 MiB`).
 pub const MAX_IMAGE_BYTES: usize = 128 * 1024 * 1024;
