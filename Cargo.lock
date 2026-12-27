@@ -1492,6 +1492,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-vmm-nvme"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-vmm-usernet"
 version = "0.1.0-alpha.1"
 dependencies = [
