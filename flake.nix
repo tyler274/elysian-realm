@@ -649,8 +649,10 @@
               qemu_kvm
               swtpm
               zfs
+              z3
             ])
-            ++ formalToolchain.packages;
+            ++ formalToolchain.packages
+            ++ pkgs.lib.optional (pkgs ? jaq) pkgs.jaq;
         };
 
       checks.${system} = {
