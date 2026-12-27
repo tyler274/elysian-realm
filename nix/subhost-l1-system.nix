@@ -95,7 +95,13 @@ let
             atomic_copy(kernel_src, os.path.join(esp, "EFI", "nixos", "linux-6.18.efi"))
             atomic_copy(initrd_src, os.path.join(esp, "EFI", "nixos", "initrd-6.18"))
 
-            elysia_options = ["elysia.uefi=philia093-l1"]
+            elysia_options = [
+                f"init={init_path}",
+                "root=LABEL=nixos",
+                "--rootfs=ext4fs",
+                "console=ttyS0,115200n8",
+                "elysia.uefi=philia093-l1",
+            ]
             philia_toml = "\n".join(
                 [
                     "version = 1",
@@ -198,7 +204,13 @@ in
         title = "Elysia (Default)";
         efiBinary = elysiaEfiPath;
         sortKey = "00-elysia";
-        options = [ "elysia.uefi=philia093-l1" ];
+        options = [
+          "init=/sbin/init"
+          "root=LABEL=nixos"
+          "--rootfs=ext4fs"
+          "console=ttyS0,115200n8"
+          "elysia.uefi=philia093-l1"
+        ];
       };
       settings = {
         options = {
