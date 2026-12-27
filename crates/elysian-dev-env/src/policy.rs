@@ -30,6 +30,10 @@ pub const M45_PUBKEY_MODE: u32 = 0o644;
 pub const POLKIT_STORE_PREFIX: &str = "/nix/store/";
 /// Canonical Polkit action ID for L1 sub-host VM management.
 pub const POLKIT_ACTION_SUBHOST_MANAGE: &str = "moe.dabney.elysian.subhost.manage";
+/// Canonical Polkit action ID for enrolling a single developer ED25519 `.pub` key.
+pub const POLKIT_ACTION_ENROLL_KEY: &str = "moe.dabney.elysian.subhost.enroll-key";
+/// Dedicated writable SSH agent socket filename under `$XDG_RUNTIME_DIR`.
+pub const DEFAULT_DEV_AGENT_SOCK_NAME: &str = "elysian-dev-ssh-agent.sock";
 /// Default key filename placed inside `~/.ssh/`.
 pub const DEFAULT_DEV_KEY_NAME: &str = "elysian_dev_ed25519";
 /// Default SSH forwarding port on loopback.
@@ -146,6 +150,8 @@ pub enum PolicyError {
     InvalidFlakeRef,
     /// Key comment contains control characters or excessive length.
     InvalidComment,
+    /// SSH agent Unix socket path is not a safe path under `/run/`.
+    InvalidAgentSocket,
 }
 
 /// Returns `true` if `raw` contains the legacy four-byte prefix (ASCII CI).
@@ -284,6 +290,57 @@ pub fn validate_runtime_dir(path: &str) -> Result<(), PolicyError> {
         return Err(PolicyError::ForbiddenLegacyName);
     }
     Ok(())
+}
+
+/// Validates a dedicated writable SSH agent Unix socket path under `/run/`.
+pub fn validate_agent_socket_path(path: &str) -> Result<(), PolicyError> {
+    if !path.starts_with("/run/") || path == "/run/" || path.ends_with('/') {
+        return Err(PolicyError::InvalidAgentSocket);
+    }
+    if has_unsafe_path_tokens(path) || path.contains(' ') || path.contains('\t') {
+        return Err(PolicyError::InvalidAgentSocket);
+    }
+    if contains_legacy_prefix(path) {
+        return Err(PolicyError::ForbiddenLegacyName);
+    }
+    Ok(())
+}
+
+/// Computes the default dedicated writable SSH agent socket path.
+///
+/// Prefers `$XDG_RUNTIME_DIR/elysian-dev-ssh-agent.sock` when valid under
+/// `/run/`, otherwise falls back to `/run/user/<uid>/elysian-dev-ssh-agent.sock`.
+pub fn default_agent_socket_path(
+    xdg_runtime_dir: Option<&str>,
+    uid: Option<u32>,
+) -> Option<String> {
+    if let Some(dir) = xdg_runtime_dir {
+        let trimmed = dir.trim_end_matches('/');
+        let candidate = format!("{trimmed}/{DEFAULT_DEV_AGENT_SOCK_NAME}");
+        if validate_agent_socket_path(&candidate).is_ok() {
+            return Some(candidate);
+        }
+    }
+    if let Some(id) = uid {
+        let candidate = format!("/run/user/{id}/{DEFAULT_DEV_AGENT_SOCK_NAME}");
+        if validate_agent_socket_path(&candidate).is_ok() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Returns `true` when an existing keypair is complete and satisfies `0600`/`0644`.
+pub const fn is_valid_existing_keypair(
+    priv_exists: bool,
+    pub_exists: bool,
+    priv_mode: u32,
+    pub_mode: u32,
+) -> bool {
+    priv_exists
+        && pub_exists
+        && (priv_mode & 0o777) == M45_PRIVKEY_MODE
+        && (pub_mode & 0o777) == M45_PUBKEY_MODE
 }
 
 /// Validates a mutable VM state directory (must never live in `/tmp`, `rpool`,
@@ -611,5 +668,28 @@ mod tests {
         assert!(!validate_ed25519_public_key(
             "command=\"/bin/sh\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyDataForUnitTestsOnly"
         ));
+    }
+
+    #[test]
+    fn agent_socket_and_idempotent_keypair_checks() {
+        assert_eq!(
+            default_agent_socket_path(Some("/run/user/1000"), None),
+            Some(String::from("/run/user/1000/elysian-dev-ssh-agent.sock"))
+        );
+        assert_eq!(
+            default_agent_socket_path(Some("/tmp/bad"), Some(1000)),
+            Some(String::from("/run/user/1000/elysian-dev-ssh-agent.sock"))
+        );
+        assert_eq!(
+            validate_agent_socket_path("/tmp/agent.sock"),
+            Err(PolicyError::InvalidAgentSocket)
+        );
+        assert_eq!(
+            validate_agent_socket_path("/run/user/1000/../escape.sock"),
+            Err(PolicyError::InvalidAgentSocket)
+        );
+        assert!(is_valid_existing_keypair(true, true, 0o600, 0o644));
+        assert!(!is_valid_existing_keypair(true, false, 0o600, 0o644));
+        assert!(!is_valid_existing_keypair(true, true, 0o644, 0o644));
     }
 }

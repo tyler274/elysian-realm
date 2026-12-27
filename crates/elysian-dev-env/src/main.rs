@@ -5,20 +5,96 @@
 
 use std::env;
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 use elysian_dev_env::commands::{
-    ArgvSpec, build_keygen_cmd, build_l1_update_cmd, build_l2_chaos_cmd, build_reset_cmd,
-    build_ssh_add_cmd, build_ssh_cmd, default_kdf_rounds, validate_status_paths,
+    ArgvSpec, build_agent_start_cmd, build_enroll_key_cmd, build_keygen_cmd, build_l1_update_cmd,
+    build_l2_chaos_cmd, build_reset_cmd, build_ssh_add_cmd, build_ssh_cmd, default_kdf_rounds,
+    validate_status_paths,
 };
 use elysian_dev_env::policy::{
     ChaosScenario, DEFAULT_DEV_KEY_NAME, DEFAULT_RUNTIME_DIR, DEFAULT_SSH_PORT, DEFAULT_SSH_USER,
     DEFAULT_STATE_DIR, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_SUBHOST_MANAGE,
-    PolicyError, select_askpass_mode, validate_dev_key_path, validate_ed25519_public_key,
+    PolicyError, default_agent_socket_path, is_valid_existing_keypair, select_askpass_mode,
+    validate_agent_socket_path, validate_dev_key_path, validate_ed25519_public_key,
     validate_state_dir,
 };
+
+fn current_uid() -> Option<u32> {
+    let status = fs::read_to_string("/proc/self/status").ok()?;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("Uid:") {
+            return rest.split_whitespace().next()?.parse().ok();
+        }
+    }
+    None
+}
+
+fn resolve_agent_sock(explicit: Option<String>) -> Result<Option<String>, String> {
+    if let Some(sock) = explicit {
+        validate_agent_socket_path(&sock).map_err(policy_err)?;
+        return Ok(Some(sock));
+    }
+    let xdg = env::var("XDG_RUNTIME_DIR").ok();
+    Ok(default_agent_socket_path(xdg.as_deref(), current_uid()))
+}
+
+fn ensure_agent_running(agent_sock: &str, dry_run: bool) -> Result<(), String> {
+    if Path::new(agent_sock).exists() {
+        return Ok(());
+    }
+    let spec = build_agent_start_cmd(agent_sock).map_err(policy_err)?;
+    exec_spec(&spec, dry_run)
+}
+
+fn read_validated_pubkey(key_path: &str) -> Result<String, String> {
+    let pub_path = format!("{key_path}.pub");
+    let content = fs::read_to_string(&pub_path).map_err(|e| format!("read '{pub_path}': {e}"))?;
+    let line = content.trim();
+    if !validate_ed25519_public_key(line) {
+        return Err(String::from(
+            "public key failed strict ssh-ed25519 validation",
+        ));
+    }
+    Ok(line.to_string())
+}
+
+fn enroll_public_key_polkit(
+    key_path: &str,
+    helper_path: &str,
+    dry_run: bool,
+) -> Result<(), String> {
+    validate_dev_key_path(key_path).map_err(policy_err)?;
+    let spec = build_enroll_key_cmd(helper_path).map_err(policy_err)?;
+    if dry_run {
+        println!(
+            "dry-run: {} {} < {key_path}.pub",
+            spec.program,
+            spec.args.join(" ")
+        );
+        return Ok(());
+    }
+    let line = read_validated_pubkey(key_path)?;
+    let mut child = Command::new(&spec.program)
+        .args(&spec.args)
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("failed to spawn '{}': {e}", spec.program))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        writeln!(stdin, "{line}").map_err(|e| format!("write pubkey stdin: {e}"))?;
+    }
+    let status = child
+        .wait()
+        .map_err(|e| format!("wait '{}': {e}", spec.program))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("'{}' exited with status {status}", spec.program))
+    }
+}
 
 fn default_key_path() -> String {
     let home = env::var("HOME").unwrap_or_else(|_| String::from("/nonexistent"));
@@ -29,9 +105,9 @@ fn usage() {
     eprintln!(
         "usage: elysian-dev-env <subcommand> [options]\n\
          subcommands:\n\
-           init [--key-path PATH] [--seed-dir DIR] [--dry-run]\n\
+           init [--key-path PATH] [--agent-sock SOCK] [--enroll-helper PATH] [--seed-dir DIR] [--dry-run]\n\
            keygen [--key-path PATH] [--comment TEXT] [--rounds N] [--dry-run]\n\
-           ssh [--port PORT] [--user USER] [--key-path PATH] [--dry-run] [-- ARGS...]\n\
+           ssh [--port PORT] [--user USER] [--key-path PATH] [--agent-sock SOCK] [--dry-run] [-- ARGS...]\n\
            reset [--helper PATH] [--refresh-base] [--dry-run]\n\
            status [--state-dir DIR] [--runtime-dir DIR]\n\
            l1-update [--flake REF] [--dry-run]\n\
@@ -117,6 +193,9 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut key_path = default_key_path();
             let mut comment = String::from("elysian-dev");
             let mut seed_dir = format!("{DEFAULT_RUNTIME_DIR}/seed");
+            let mut agent_sock_arg: Option<String> = None;
+            let mut enroll_helper = option_env!("ELYSIAN_SUBHOST_ENROLL_HELPER").map(String::from);
+            let mut explicit_seed = false;
             let mut rounds = default_kdf_rounds();
             let mut dry_run = false;
             let mut i = 0;
@@ -124,7 +203,16 @@ fn run(args: &[String]) -> Result<(), String> {
                 match rest[i].as_str() {
                     "--key-path" => key_path = next_arg(rest, &mut i, "--key-path")?,
                     "--comment" => comment = next_arg(rest, &mut i, "--comment")?,
-                    "--seed-dir" => seed_dir = next_arg(rest, &mut i, "--seed-dir")?,
+                    "--seed-dir" => {
+                        seed_dir = next_arg(rest, &mut i, "--seed-dir")?;
+                        explicit_seed = true;
+                    }
+                    "--agent-sock" => {
+                        agent_sock_arg = Some(next_arg(rest, &mut i, "--agent-sock")?)
+                    }
+                    "--enroll-helper" => {
+                        enroll_helper = Some(next_arg(rest, &mut i, "--enroll-helper")?)
+                    }
                     "--rounds" => {
                         let raw = next_arg(rest, &mut i, "--rounds")?;
                         rounds = raw.parse().map_err(|_| format!("invalid rounds: {raw}"))?;
@@ -134,19 +222,58 @@ fn run(args: &[String]) -> Result<(), String> {
                 }
                 i += 1;
             }
-            if !Path::new(&key_path).exists() || sub == "keygen" {
+            let pub_path = format!("{key_path}.pub");
+            let priv_exists = Path::new(&key_path).exists();
+            let pub_exists = Path::new(&pub_path).exists();
+            let skip_keygen = if sub == "init" && priv_exists && pub_exists {
+                let priv_mode = fs::metadata(&key_path)
+                    .map_err(|e| format!("stat '{key_path}': {e}"))?
+                    .permissions()
+                    .mode()
+                    & 0o777;
+                let pub_mode = fs::metadata(&pub_path)
+                    .map_err(|e| format!("stat '{pub_path}': {e}"))?
+                    .permissions()
+                    .mode()
+                    & 0o777;
+                if !is_valid_existing_keypair(priv_exists, pub_exists, priv_mode, pub_mode) {
+                    return Err(format!(
+                        "existing keypair has unsafe modes (priv={priv_mode:o}, pub={pub_mode:o}; expected 600/644)"
+                    ));
+                }
+                println!("reusing existing keypair: {key_path}");
+                true
+            } else {
+                false
+            };
+            if !skip_keygen {
                 let spec = build_keygen_cmd(&key_path, &comment, rounds).map_err(policy_err)?;
                 exec_spec(&spec, dry_run)?;
             }
             if sub == "init" {
+                let agent_sock = resolve_agent_sock(agent_sock_arg)?;
+                if let Some(ref sock) = agent_sock {
+                    ensure_agent_running(sock, dry_run)?;
+                }
                 let has_display =
                     env::var_os("DISPLAY").is_some() || env::var_os("WAYLAND_DISPLAY").is_some();
                 let askpass_env = env::var("SSH_ASKPASS").ok();
                 let _mode = select_askpass_mode(has_display, askpass_env.is_some());
                 let add_spec =
-                    build_ssh_add_cmd(&key_path, askpass_env.as_deref()).map_err(policy_err)?;
+                    build_ssh_add_cmd(&key_path, askpass_env.as_deref(), agent_sock.as_deref())
+                        .map_err(policy_err)?;
                 exec_spec(&add_spec, dry_run)?;
-                stage_public_key(&key_path, &seed_dir, dry_run)?;
+                if let Some(ref helper) = enroll_helper {
+                    enroll_public_key_polkit(&key_path, helper, dry_run)?;
+                } else if explicit_seed || dry_run {
+                    stage_public_key(&key_path, &seed_dir, dry_run)?;
+                } else {
+                    stage_public_key(&key_path, &seed_dir, dry_run).map_err(|e| {
+                        format!(
+                            "{e} (hint: pass --enroll-helper /nix/store/.../elysian-subhost-enroll-key for Polkit enrollment)"
+                        )
+                    })?;
+                }
             }
             Ok(())
         }
@@ -154,6 +281,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut port = DEFAULT_SSH_PORT;
             let mut user = String::from(DEFAULT_SSH_USER);
             let mut key_path = default_key_path();
+            let mut agent_sock_arg: Option<String> = None;
             let mut dry_run = false;
             let mut extra = Vec::new();
             let mut i = 0;
@@ -165,6 +293,9 @@ fn run(args: &[String]) -> Result<(), String> {
                     }
                     "--user" => user = next_arg(rest, &mut i, "--user")?,
                     "--key-path" => key_path = next_arg(rest, &mut i, "--key-path")?,
+                    "--agent-sock" => {
+                        agent_sock_arg = Some(next_arg(rest, &mut i, "--agent-sock")?)
+                    }
                     "--dry-run" => dry_run = true,
                     "--" => {
                         extra.extend(rest[i + 1..].iter().cloned());
@@ -174,7 +305,9 @@ fn run(args: &[String]) -> Result<(), String> {
                 }
                 i += 1;
             }
-            let spec = build_ssh_cmd(port, &user, &key_path, &extra).map_err(policy_err)?;
+            let agent_sock = resolve_agent_sock(agent_sock_arg)?;
+            let spec = build_ssh_cmd(port, &user, &key_path, agent_sock.as_deref(), &extra)
+                .map_err(policy_err)?;
             exec_spec(&spec, dry_run)
         }
         "reset" => {
