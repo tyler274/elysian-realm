@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   verify-and-publish:
-    name: Verify Release & Publish to crates.io
+    name: Verify Release & Publish to crates.io (OIDC)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -57,44 +57,11 @@ jobs:
             python3 -W error -B scripts/check-semver.py --manifest Cargo.toml --allow-equal
           fi
 
-      - name: Verify workspace metadata and READMEs via elysian-release-guard
+      - name: Verify workspace metadata and declarative publish tiers via elysian-release-guard
         run: |
           cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- check-workspace Cargo.toml
-
-      - name: Verify crate READMEs (present, non-empty, zero em dashes)
-        run: |
-          python3 -W error -B - <<'PY'
-          from pathlib import Path
-          import sys
-
-          crates = [
-              ".",
-              "crates/elysian-ai-copilot",
-              "crates/elysian-book-citations",
-              "crates/elysian-cuda-p2p-oracle",
-              "crates/elysian-cuda-vk",
-              "crates/elysian-cuda-vk-core",
-              "crates/elysian-install-gui",
-              "crates/elysian-relibc",
-              "crates/elysian-stage4-bench",
-              "crates/elysian-zpool-compat",
-          ]
-          bad = []
-          for c in crates:
-              toml = Path(c) / "Cargo.toml"
-              readme = Path(c) / "README.md"
-              if 'readme = "README.md"' not in toml.read_text(encoding="utf-8"):
-                  bad.append(f"{toml}: missing readme = \"README.md\"")
-              if not readme.is_file() or not readme.read_text(encoding="utf-8").strip():
-                  bad.append(f"{readme}: missing or empty")
-              elif "\u2014" in readme.read_text(encoding="utf-8"):
-                  bad.append(f"{readme}: contains Unicode em dash (U+2014)")
-          if bad:
-              for msg in bad:
-                  print(msg, file=sys.stderr)
-              sys.exit(1)
-          print(f"README_GATE_OK count={len(crates)}")
-          PY
+          cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- \
+            check-tiers docs/release/elysian-realm-publish-tiers.toml Cargo.toml
 
       - name: Run RustDoc with warnings and broken links denied
         env:
@@ -104,26 +71,48 @@ jobs:
       - name: Run test suite
         run: cargo test --locked
 
-      - name: Dry-run crate publish
-        run: cargo publish --dry-run --locked
+      - name: Dry-run live crates from publish-tier manifest
+        run: |
+          mapfile -t LIVE_ENTRIES < <(
+            cargo run --quiet --manifest-path crates/elysian-release-guard/Cargo.toml -- \
+              check-tiers docs/release/elysian-realm-publish-tiers.toml Cargo.toml --emit-live
+          )
+          if [[ ${#LIVE_ENTRIES[@]} -eq 0 ]]; then
+            echo "::error::No crates marked crates_io_live = true in publish-tier manifest."
+            exit 1
+          fi
+          for entry in "${LIVE_ENTRIES[@]}"; do
+            read -r tier pkg <<< "${entry}"
+            echo "=== Dry-run tier ${tier}: ${pkg} ==="
+            cargo publish -p "${pkg}" --dry-run --locked
+          done
 
       - name: Authenticate via crates.io OIDC Trusted Publishing
         if: github.event_name == 'release' || inputs.dry_run == false
         id: crates-auth
-        continue-on-error: true
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
 
-      - name: Publish crate to crates.io
+      - name: Publish live crates tier-by-tier via OIDC Trusted Publishing
         if: github.event_name == 'release' || inputs.dry_run == false
         env:
           OIDC_TOKEN: ${{ steps.crates-auth.outputs.token }}
-          FALLBACK_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          if [[ -n "${OIDC_TOKEN}" ]]; then
-            CARGO_REGISTRY_TOKEN="${OIDC_TOKEN}" cargo publish --locked
-          elif [[ -n "${FALLBACK_TOKEN}" ]]; then
-            CARGO_REGISTRY_TOKEN="${FALLBACK_TOKEN}" cargo publish --locked
-          else
-            echo "::error::Neither crates.io OIDC token nor CARGO_REGISTRY_TOKEN secret is available."
+          if [[ -z "${OIDC_TOKEN}" ]]; then
+            echo "::error::crates.io OIDC Trusted Publishing token missing (manual API tokens are disabled)."
             exit 1
           fi
+          mapfile -t LIVE_ENTRIES < <(
+            cargo run --quiet --manifest-path crates/elysian-release-guard/Cargo.toml -- \
+              check-tiers docs/release/elysian-realm-publish-tiers.toml Cargo.toml --emit-live
+          )
+          prev_tier=""
+          for entry in "${LIVE_ENTRIES[@]}"; do
+            read -r tier pkg <<< "${entry}"
+            if [[ -n "${prev_tier}" && "${tier}" != "${prev_tier}" ]]; then
+              echo "Waiting 30s for crates.io sparse index propagation before tier ${tier}..."
+              sleep 30
+            fi
+            prev_tier="${tier}"
+            echo "=== Publishing tier ${tier}: ${pkg} (OIDC) ==="
+            CARGO_REGISTRY_TOKEN="${OIDC_TOKEN}" cargo publish -p "${pkg}" --locked
+          done

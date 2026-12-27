@@ -9,6 +9,7 @@ pub mod crates_io_burst;
 pub mod latch;
 pub mod manifest;
 pub mod semver;
+pub mod tiers;
 pub mod topo;
 
 #[cfg(kani)]
@@ -32,4 +33,9 @@ pub use manifest::{
     parse_crate_meta,
 };
 pub use semver::{PrereleaseId, SemVer, SemVerError, check_monotonic};
+pub use tiers::{
+    PUBLISH_TIERS_SCHEMA, PublishTierManifest, PublishableCrate, TierValidationReport,
+    WorkspaceMemberInfo, parse_member_info, parse_publish_tiers, parse_workspace_members,
+    validate_workspace_tiers,
+};
 pub use topo::{CrateNode, TopoError, topo_publish_order};
