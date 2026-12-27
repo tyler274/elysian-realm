@@ -9,6 +9,9 @@ use std::process::{Command, ExitCode};
 use elysian_release_guard::commits::{apply_min_bump, min_bump_from_commits};
 use elysian_release_guard::manifest::{check_doc_file, check_workspace_report, parse_crate_meta};
 use elysian_release_guard::semver::{SemVer, check_monotonic};
+use elysian_release_guard::tiers::{
+    parse_member_info, parse_publish_tiers, parse_workspace_members, validate_workspace_tiers,
+};
 use elysian_release_guard::topo::{CrateNode, topo_publish_order};
 
 fn is_safe_arg(s: &str) -> bool {
@@ -19,7 +22,7 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     let Some(cmd) = args.first().map(String::as_str) else {
         return Err(
-            "usage: elysian-release-guard <check-semver|min-bump|check-workspace|topo-order|semver-checks> ..."
+            "usage: elysian-release-guard <check-semver|min-bump|check-workspace|check-tiers|topo-order|semver-checks> ..."
                 .to_owned(),
         );
     };
@@ -69,6 +72,54 @@ fn run() -> Result<(), String> {
                 }
             }
             println!("OK: {} {}", meta.name, meta.version);
+            Ok(())
+        }
+        "check-tiers" => {
+            if args.len() < 3 {
+                return Err(
+                    "usage: check-tiers <tiers-manifest> <workspace-cargo-toml> [--emit-live]"
+                        .to_owned(),
+                );
+            }
+            let tiers_path = std::path::Path::new(&args[1]);
+            let root_cargo_path = std::path::Path::new(&args[2]);
+            let emit_live = args.iter().skip(3).any(|a| a == "--emit-live");
+            let tiers_text = std::fs::read_to_string(tiers_path).map_err(|e| e.to_string())?;
+            let root_cargo_text =
+                std::fs::read_to_string(root_cargo_path).map_err(|e| e.to_string())?;
+            let manifest = parse_publish_tiers(&tiers_text)?;
+            let member_rels = parse_workspace_members(&root_cargo_text)?;
+            let ws_root = root_cargo_path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| std::path::Path::new("."));
+            let mut members = Vec::with_capacity(member_rels.len());
+            for rel in &member_rels {
+                let cpath = ws_root.join(rel).join("Cargo.toml");
+                let ctext = std::fs::read_to_string(&cpath)
+                    .map_err(|e| format!("failed to read {}: {e}", cpath.display()))?;
+                members.push(parse_member_info(rel, &ctext)?);
+            }
+            let report = validate_workspace_tiers(&manifest, &members, Some(ws_root));
+            if !report.errors.is_empty() {
+                return Err(report.errors.join("; "));
+            }
+            if emit_live {
+                for entry in manifest.live_crates() {
+                    println!("{} {}", entry.tier, entry.name);
+                }
+            } else {
+                for w in &report.warnings {
+                    eprintln!("WARN: {w}");
+                }
+                println!(
+                    "OK: tiers validated (members={}, publishable={}, non_publishable={}, live={})",
+                    report.total_members,
+                    report.publishable_count,
+                    report.non_publishable_count,
+                    report.live_count,
+                );
+            }
             Ok(())
         }
         "topo-order" => {

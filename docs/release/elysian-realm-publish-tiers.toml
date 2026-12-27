@@ -1,0 +1,301 @@
+# Declarative crates.io publish tier manifest for tyler274/elysian-realm.
+# Refs: DAB-2091 (M45.15 Track B).
+# Validated by: elysian-release-guard check-tiers docs/release/elysian-realm-publish-tiers.toml Cargo.toml
+# Publish order is strictly bottom-up by `tier` (0 -> 1 -> 2 -> 3) via OIDC Trusted Publishing.
+
+schema = "elysian-publish-tiers/v1"
+repository = "https://github.com/tyler274/elysian-realm"
+root_package = "elysian-realm"
+
+# Standalone workspace crates excluded from root Cargo.toml [workspace] members.
+excluded = [
+    "crates/elysian-degraded-soak",
+    "crates/elysian-hw-formal",
+    "crates/elysian-pnr-sta-audit",
+    "crates/elysian-release-guard",
+    "crates/elysian-storage-bridge-audit",
+    "crates/elysian-unsafe-audit",
+    "crates/elysian-upstream-watch",
+    "crates/elysian-uutils-conformance",
+]
+
+# Workspace members explicitly marked `publish = false`.
+non_publishable = [
+    "elygit",
+    "elygit-core",
+    "elygit-merge",
+    "elygit-tap-harness",
+    "elygit-transport",
+    "elysian-acp-agent",
+    "elysian-agent-guardrails",
+    "elysian-agent-sandbox",
+    "elysian-app-corpus",
+    "elysian-assurance-gate",
+    "elysian-audio-session",
+    "elysian-bench-suite",
+    "elysian-bpf-oracle",
+    "elysian-companion-oracle",
+    "elysian-cri-runtime",
+    "elysian-cubin-elf",
+    "elysian-cuda-ecosystem",
+    "elysian-cuda-ml-abi",
+    "elysian-cuda-ml-libs",
+    "elysian-cuda-p2p-oracle",
+    "elysian-cuda-v2-audit",
+    "elysian-cuda-vk",
+    "elysian-cutover-gate",
+    "elysian-cutover-preflight",
+    "elysian-dev-env",
+    "elysian-dogfood-harness",
+    "elysian-dogfood-telemetry",
+    "elysian-dx12-runtime",
+    "elysian-e2e-deploy-oracle",
+    "elysian-eda-ir",
+    "elysian-eda-lsp",
+    "elysian-eda-view",
+    "elysian-fault-lab",
+    "elysian-fc-ext",
+    "elysian-firstparty-gpu-conformance",
+    "elysian-forge-audit",
+    "elysian-forge-ci",
+    "elysian-forge-git",
+    "elysian-forge-mirror",
+    "elysian-forge-schema",
+    "elysian-fpga-amd",
+    "elysian-fpga-broker",
+    "elysian-fpga-db",
+    "elysian-fpga-eda-audit",
+    "elysian-fpga-eda-bench",
+    "elysian-fpga-emerging",
+    "elysian-fpga-lattice-intel",
+    "elysian-fpga-mcp",
+    "elysian-gds-llm-oracle",
+    "elysian-hotswap-audit",
+    "elysian-hotswap-bench",
+    "elysian-hoyoverse-oracle",
+    "elysian-hsrforge-oracle",
+    "elysian-hw-dbg",
+    "elysian-jack-shim",
+    "elysian-l1-ci-runner",
+    "elysian-l1-dogfood",
+    "elysian-l1-selfhost",
+    "elysian-l1-zfs-provision",
+    "elysian-libc-oracle",
+    "elysian-libjack-abi",
+    "elysian-libpipewire-abi",
+    "elysian-m32-escape-audit",
+    "elysian-m34-audit",
+    "elysian-m36-audit",
+    "elysian-m37-audit",
+    "elysian-m38-audit",
+    "elysian-multihop-vfio",
+    "elysian-nested-overhead-bench",
+    "elysian-nested-virt-oracle",
+    "elysian-nfs-rdma-harness",
+    "elysian-onnx-cuda-conformance",
+    "elysian-pipewire-daemon",
+    "elysian-pipewire-graph",
+    "elysian-pipewire-proto",
+    "elysian-pnr-dfx",
+    "elysian-pnr-place",
+    "elysian-pnr-route",
+    "elysian-pnr-sta-bench",
+    "elysian-probe",
+    "elysian-pw-alsa",
+    "elysian-pw-cli",
+    "elysian-pw-pulse",
+    "elysian-pytorch-cuda-conformance",
+    "elysian-rt-audio",
+    "elysian-sass-lifter",
+    "elysian-sass-opt",
+    "elysian-sim",
+    "elysian-skydive-overlay",
+    "elysian-sovereign-ssh",
+    "elysian-sta",
+    "elysian-subhost-audit",
+    "elysian-subhost-ctl",
+    "elysian-subhost-mcp",
+    "elysian-sv",
+    "elysian-synth",
+    "elysian-uname",
+    "elysian-vgsp-audit",
+    "elysian-vgsp-ctl",
+    "elysian-vhdl",
+    "elysian-vmm-faultblk",
+    "elysian-vmm-nvme",
+    "elysian-vmm-seedfat",
+    "elysian-win-gdk-audit",
+    "elysian-win-gdk-oracle",
+    "elysian-win-io-haptics",
+    "elysian-zed-fpga",
+    "elysian-zfs-delegate",
+    "elysian-zluda-oracle",
+]
+
+[[publishable]]
+name = "elysian-ai-copilot"
+path = "crates/elysian-ai-copilot"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-book-audiobook"
+path = "crates/elysian-book-audiobook"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-book-citations"
+path = "crates/elysian-book-citations"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-cuda-vk-core"
+path = "crates/elysian-cuda-vk-core"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-install-gui"
+path = "crates/elysian-install-gui"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-llm-router"
+path = "crates/elysian-llm-router"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-m35-audit"
+path = "crates/elysian-m35-audit"
+tier = 0
+crates_io_live = false
+readme_ready = false
+deps = []
+
+[[publishable]]
+name = "elysian-realm"
+path = "."
+tier = 0
+crates_io_live = true
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-relibc"
+path = "crates/elysian-relibc"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-sass-audit"
+path = "crates/elysian-sass-audit"
+tier = 0
+crates_io_live = false
+readme_ready = false
+deps = []
+
+[[publishable]]
+name = "elysian-sass-ir"
+path = "crates/elysian-sass-ir"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-stage4-bench"
+path = "crates/elysian-stage4-bench"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-sys"
+path = "crates/elysian-sys"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-vmm-usernet"
+path = "crates/elysian-vmm-usernet"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-win-abi"
+path = "crates/elysian-win-abi"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-zpool-compat"
+path = "crates/elysian-zpool-compat"
+tier = 0
+crates_io_live = false
+readme_ready = true
+deps = []
+
+[[publishable]]
+name = "elysian-book-director"
+path = "crates/elysian-book-director"
+tier = 1
+crates_io_live = false
+readme_ready = true
+deps = ["elysian-book-audiobook"]
+
+[[publishable]]
+name = "elysian-sass-decode"
+path = "crates/elysian-sass-decode"
+tier = 1
+crates_io_live = false
+readme_ready = true
+deps = ["elysian-sass-ir"]
+
+[[publishable]]
+name = "elysian-book-render"
+path = "crates/elysian-book-render"
+tier = 2
+crates_io_live = false
+readme_ready = true
+deps = ["elysian-book-audiobook", "elysian-book-director"]
+
+[[publishable]]
+name = "elysian-sass-lift"
+path = "crates/elysian-sass-lift"
+tier = 2
+crates_io_live = false
+readme_ready = true
+deps = ["elysian-sass-decode", "elysian-sass-ir"]
+
+[[publishable]]
+name = "elysian-book-web-reader"
+path = "crates/elysian-book-web-reader"
+tier = 3
+crates_io_live = false
+readme_ready = true
+deps = ["elysian-book-audiobook", "elysian-book-render"]
