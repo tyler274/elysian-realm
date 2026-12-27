@@ -42,6 +42,7 @@ members = [
   "crates/elysian-eda-lsp",
   "crates/elysian-eda-view",
   "crates/elysian-fault-lab",
+  "crates/elysian-fc-ext",
   "crates/elysian-fpga-broker",
   "crates/elysian-firstparty-gpu-conformance",
   "crates/elysian-forge-audit",

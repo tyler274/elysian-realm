@@ -1,0 +1,33 @@
+[[entry]]
+proof = "formal/verus/m46_4_fc_ext.rs"
+targets = [
+    "crates/elysian-fc-ext/src/cpuid.rs",
+    "crates/elysian-fc-ext/src/gdbstub.rs",
+    "crates/elysian-fc-ext/src/config.rs",
+]
+symbols = [
+    "NestedVirtPolicy",
+    "CpuidMask",
+    "compute_cpuid_masks",
+    "allowed_nested_msrs",
+    "GdbEndpoint",
+    "validate_gdb_endpoint",
+    "AtomicFcExtLifecycle",
+    "FcExtConfig",
+    "validate_fc_ext_config",
+]
+constants = { AMD_EXT_LEAF_FEATURES = 2147483649, AMD_EXT_LEAF_SVM = 2147483658, AMD_SVM_EDX_SAFE_MASK = 255, INTEL_LEAF_FEATURES = 1, GDB_PORT_MIN = 1024, GDB_PORT_MAX = 65535, MAX_GDB_SOCKET_PATH = 108, GDB_UNIX_SOCKET_MODE = 384, MAX_VCPUS = 64, MIN_MEM_MIB = 16, MAX_MEM_MIB = 65536 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/lean/M46_4FcExt.lean"
+targets = [
+    "crates/elysian-fc-ext/src/gdbstub.rs",
+    "crates/elysian-fc-ext/src/config.rs",
+]
+symbols = [
+    "FcExtConfig",
+    "AtomicFcExtLifecycle",
+]
+constants = { GDB_PORT_MIN = 1024, GDB_PORT_MAX = 65535, MAX_GDB_SOCKET_PATH = 108, MAX_VCPUS = 64, MIN_MEM_MIB = 16, MAX_MEM_MIB = 65536 }
+binding = "model-bound"
