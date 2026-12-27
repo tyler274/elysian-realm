@@ -1,0 +1,55 @@
+{
+  "schema": "hoyoverse-win-compat-baseline/v1",
+  "ticket": "DAB-1861",
+  "crate": "elysian-hoyoverse-oracle",
+  "license": "MIT OR Apache-2.0",
+  "anti_cheat_bypass": false,
+  "authentic_m7_15_lockdown": true,
+  "gpl3_aagl_code_copied": false,
+  "copyrighted_assets_committed": false,
+  "launcher_profiles": [
+    "anime-game-launcher",
+    "anime-games-launcher",
+    "honkers-railway-launcher",
+    "honkers-launcher",
+    "sleepy-launcher",
+    "wavey-launcher"
+  ],
+  "mode1_synthetic": {
+    "status": "passed",
+    "profiles_checked": 6,
+    "passed": 9,
+    "total": 9,
+    "pass_bps": 10000,
+    "checks": [
+      { "name": "ntsync_unity_jobsystem_waits", "status": "passed" },
+      { "name": "fast_veh_dual_gs_il2cpp_gc", "status": "passed" },
+      { "name": "vk_gpl_shader_cache_confined", "status": "passed" },
+      { "name": "drm_hdr10_vrr_pointer_lock", "status": "passed" },
+      { "name": "media_foundation_pipewire_zero_xruns", "status": "passed" },
+      { "name": "dualsense_xinput_hidraw_hotplug", "status": "passed" },
+      { "name": "zfs_case_insensitive_prefix", "status": "passed" },
+      { "name": "gtk4_tls_http2_launcher_net", "status": "passed" },
+      { "name": "authentic_m7_15_lockdown_visibility", "status": "passed" }
+    ]
+  },
+  "mode2_external_blackbox": {
+    "status": "skipped_absent",
+    "shader_cache_root": "/agents/elysian/host/cache/",
+    "zfs_prefix_root": "agents/elysian/",
+    "requires_case_insensitive_zfs": true,
+    "note": "No user-owned external AAGL prefix is mounted in CI; skips cleanly without launching external binaries."
+  },
+  "physical_hardware": {
+    "rtx_4090_10de_2684_hdr_vrr": {
+      "status": "hardware_blocked",
+      "ref": "DAB-638",
+      "note": "Requires bare-metal Cyrene RTX 4090 display/shader execution window."
+    },
+    "dualsense_hidraw_silicon": {
+      "status": "hardware_blocked",
+      "ref": "DAB-638",
+      "note": "Requires physical DualSense controller attached on bare-metal Cyrene."
+    }
+  }
+}

@@ -1,0 +1,31 @@
+[[entry]]
+proof = "formal/verus/w101b_hoyoverse_oracle.rs"
+targets = [
+    "crates/elysian-hoyoverse-oracle/src/profiles.rs",
+    "crates/elysian-hoyoverse-oracle/src/synthetic.rs",
+    "crates/elysian-hoyoverse-oracle/src/latch.rs",
+]
+symbols = [
+    "LauncherProfile",
+    "validate_integrity_policy",
+    "run_mode1_synthetic_suite",
+    "AtomicOracleLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+LAUNCHER_PROFILE_COUNT = 6
+MAX_WAIT_OBJECTS = 64
+MAX_VEH_DEPTH = 16
+USER_VA_LIMIT_48 = 140737488355328
+MAX_HDR10_NITS = 10000
+MIN_VRR_HZ = 24
+MAX_VRR_HZ = 240
+MAX_QUANTUM_US = 2000
+MAX_DUALSENSE_REPORT_BYTES = 64
+MAX_DUALSENSE_QUEUE = 64
+ORACLE_FAULT_BIT = 9223372036854775808
+ORACLE_INTEGRITY_OK_BIT = 4611686018427387904
+ORACLE_MODE1_DONE_BIT = 2305843009213693952
+ORACLE_MODE2_ARMED_BIT = 1152921504606846976
+ORACLE_PROFILES_MASK = 63
