@@ -52,6 +52,20 @@ pub open spec fn spec_dedup_emits_verbatim(run_count: u64, burst_limit: u64) -> 
     run_count <= burst_limit
 }
 
+pub open spec fn spec_safe_sgr_byte(b: u8) -> bool {
+    (b >= 48u8 && b <= 57u8) || b == 59u8
+}
+
+pub open spec fn spec_auto_color_enabled(is_tty: bool, no_color: bool, clicolor_force: bool) -> bool {
+    if no_color {
+        false
+    } else if clicolor_force {
+        true
+    } else {
+        is_tty
+    }
+}
+
 pub fn check_collector_bounds(
     max_boot_bytes: u64,
     max_total_bytes: u64,
@@ -118,6 +132,29 @@ pub fn check_dedup_verbatim(run_count: u64, burst_limit: u64) -> (emit: bool)
         run_count > burst_limit ==> !emit,
 {
     run_count <= burst_limit
+}
+
+pub fn check_safe_sgr_byte(b: u8) -> (ok: bool)
+    ensures
+        ok == spec_safe_sgr_byte(b),
+        b == 0x1bu8 ==> !ok,
+        b == 0x48u8 ==> !ok,
+{
+    (b >= 48u8 && b <= 57u8) || b == 59u8
+}
+
+pub fn check_auto_color_enabled(is_tty: bool, no_color: bool, clicolor_force: bool) -> (on: bool)
+    ensures
+        on == spec_auto_color_enabled(is_tty, no_color, clicolor_force),
+        no_color ==> !on,
+{
+    if no_color {
+        false
+    } else if clicolor_force {
+        true
+    } else {
+        is_tty
+    }
 }
 
 pub proof fn lemma_defaults_valid()

@@ -8,6 +8,8 @@ symbols = [
     "should_prune_boots",
     "BootCapTracker",
     "RepeatDeduplicator",
+    "is_safe_sgr_byte",
+    "resolve_color_enabled",
 ]
 binding = "model-bound"
 

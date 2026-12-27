@@ -2,7 +2,8 @@
 
 use crate::latch::{M45_FAULT_BIT, M45_MAX_EPOCH, decode_state, encode_state};
 use crate::log_collector::{
-    BootCapTracker, CapDecision, should_prune_boots, validate_collector_bounds,
+    BootCapTracker, CapDecision, ColorMode, is_safe_sgr_byte, resolve_color_enabled,
+    should_prune_boots, validate_collector_bounds,
 };
 use crate::policy::{
     AskpassMode, M45_MAX_KDF_ROUNDS, M45_MIN_KDF_ROUNDS, M45_MIN_MEMORY_MIB, M45_MIN_UNPRIV_PORT,
@@ -130,4 +131,28 @@ fn kani_log_cap_tracker_monotonic_and_absorbing() {
         assert_eq!(d1, CapDecision::Write);
         assert!(!tracker.capped);
     }
+}
+
+#[kani::proof]
+fn kani_color_mode_and_sgr_byte_policy() {
+    let is_tty: bool = kani::any();
+    let no_color: bool = kani::any();
+    let force: bool = kani::any();
+    assert!(resolve_color_enabled(
+        ColorMode::Always,
+        is_tty,
+        no_color,
+        force
+    ));
+    assert!(!resolve_color_enabled(
+        ColorMode::Never,
+        is_tty,
+        no_color,
+        force
+    ));
+    if no_color {
+        assert!(!resolve_color_enabled(ColorMode::Auto, is_tty, true, force));
+    }
+    let b: u8 = kani::any();
+    assert_eq!(is_safe_sgr_byte(b), (b >= b'0' && b <= b'9') || b == b';');
 }

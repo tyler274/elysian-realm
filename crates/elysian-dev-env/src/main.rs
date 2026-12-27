@@ -16,7 +16,7 @@ use elysian_dev_env::commands::{
     validate_status_paths,
 };
 use elysian_dev_env::log_collector::{
-    CollectorConfig, DEFAULT_LOG_DIR, DEFAULT_LOG_SOCKET, LogsQuery,
+    CollectorConfig, ColorMode, DEFAULT_LOG_DIR, DEFAULT_LOG_SOCKET, LogsQuery,
     M45_LOG_DEFAULT_MAX_BOOT_BYTES, M45_LOG_DEFAULT_MAX_BOOTS, M45_LOG_DEFAULT_MAX_TOTAL_BYTES,
     M45_LOG_DEFAULT_REPEAT_BURST, M45_LOG_DEFAULT_REPEAT_SUMMARY_SECS, run_collector,
     run_logs_query,
@@ -143,7 +143,7 @@ fn usage() {
            ssh [--port PORT] [--user USER] [--key-path PATH] [--agent-sock SOCK] [--dry-run] [--] [COMMAND...]\n\
            reset [--helper PATH] [--refresh-base] [--dry-run]\n\
            status [--state-dir DIR] [--runtime-dir DIR]\n\
-           logs [--log-dir DIR] [--tail N] [--all] [--follow|-f] [--boot SPEC] [--grep SUBSTR] [--json] [--path]\n\
+           logs [--log-dir DIR] [--tail N] [--all] [--follow|-f] [--boot SPEC] [--grep SUBSTR] [--color auto|always|never] [--raw-ansi] [--json] [--path]\n\
            log-collector [--socket PATH] [--log-dir DIR] [--max-boot-bytes N] [--max-total-bytes N] [--max-boots N] [--repeat-burst N] [--repeat-summary-secs N]\n\
            l1-update [--flake REF] [--dry-run]\n\
            l2-chaos [--scenario NAME] [--target DIR] [--dry-run]"
@@ -475,6 +475,8 @@ fn run(args: &[String]) -> Result<(), String> {
                 grep: None,
                 json: false,
                 print_path: false,
+                color: ColorMode::Auto,
+                raw_ansi: false,
             };
             let mut i = 0;
             while i < rest.len() {
@@ -488,6 +490,11 @@ fn run(args: &[String]) -> Result<(), String> {
                     "--follow" | "-f" => query.follow = true,
                     "--boot" => query.boot = next_arg(rest, &mut i, "--boot")?,
                     "--grep" => query.grep = Some(next_arg(rest, &mut i, "--grep")?),
+                    "--color" => {
+                        let raw = next_arg(rest, &mut i, "--color")?;
+                        query.color = ColorMode::parse(&raw)?;
+                    }
+                    "--raw-ansi" => query.raw_ansi = true,
                     "--json" => query.json = true,
                     "--path" => query.print_path = true,
                     other => return Err(format!("unknown flag: {other}")),

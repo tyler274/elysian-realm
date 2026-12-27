@@ -856,8 +856,12 @@ in
         message = "services.elysianSubhostVm.logging.logDir must be distinct from vmDir so ZFS CoW rollbacks preserve boot logs.";
       }
       {
-        assertion = !cfg.logging.enable || isSafeRunPath cfg.logging.socketPath;
-        message = "services.elysianSubhostVm.logging.socketPath must live under /run/ without traversal.";
+        assertion =
+          !cfg.logging.enable
+          || (
+            isSafeRunPath cfg.logging.socketPath && lib.hasPrefix "/run/elysian-subhost/" cfg.logging.socketPath
+          );
+        message = "services.elysianSubhostVm.logging.socketPath must live under /run/elysian-subhost/ without traversal.";
       }
       {
         assertion =

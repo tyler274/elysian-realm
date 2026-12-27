@@ -3,21 +3,26 @@
 //! Pure-safe (`#![forbid(unsafe_code)]`), zero-`libc` implementation covering:
 //! - Path validation for log directories (`/agents/...`), Unix sockets
 //!   (`/run/elysian-subhost/...`), and boot filenames.
-//! - ANSI CSI/OSC/DCS escape stripping and `\r` sanitization.
+//! - Plain UTF-8 ANSI/CR stripping (`boot-<id>.log`) for agents and scripts.
+//! - Safe SGR-only ANSI companion log (`boot-<id>.ansi.log` + `current.ansi.log`)
+//!   preserving only `\x1b[<digits/semicolons>m` color escapes with line-end reset.
+//! - Semantic `anstyle` rendering with `--color auto|always|never` and `--raw-ansi`.
 //! - Consecutive repeated-line suppression ignoring leading kernel timestamps.
 //! - Hard per-boot byte cap (draining socket without stalling QEMU).
-//! - Retention pruning across `max_boots` and `max_total_bytes`.
+//! - Retention pruning across `max_boots` and `max_total_bytes` (including `.ansi.log`).
 //! - Boot milestone tracking into `boot-<id>.meta.json` and `latest.meta.json`.
 //! - `sd_notify` `READY=1\n` via `std::os::unix::net::UnixDatagram`.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
 #[cfg(target_os = "linux")]
 use std::os::linux::net::SocketAddrExt;
 use std::os::unix::fs::{FileTypeExt, PermissionsExt, symlink};
 use std::os::unix::net::{SocketAddr, UnixDatagram, UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use anstyle::{AnsiColor, Effects, Style};
 
 use crate::policy::{
     PolicyError, contains_legacy_prefix, has_no_control_bytes, has_unsafe_path_tokens,
@@ -44,6 +49,63 @@ pub const DEFAULT_LOG_DIR: &str = "/agents/elysian/vms/logs";
 /// Default serial Unix stream socket path.
 pub const DEFAULT_LOG_SOCKET: &str = "/run/elysian-subhost/serial.sock";
 
+/// Terminal colorization policy for `elysian-dev-env logs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColorMode {
+    /// Emit color when stdout is a TTY (respecting `NO_COLOR` and `CLICOLOR_FORCE`).
+    Auto,
+    /// Always emit ANSI SGR styling.
+    Always,
+    /// Never emit ANSI SGR styling.
+    Never,
+}
+
+impl ColorMode {
+    /// Parses `--color` values strictly.
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw {
+            "auto" => Ok(Self::Auto),
+            "always" => Ok(Self::Always),
+            "never" => Ok(Self::Never),
+            _ => Err(format!(
+                "invalid --color value '{raw}' (expected auto|always|never)"
+            )),
+        }
+    }
+}
+
+/// Pure color-enablement decision matching the standalone Verus specification.
+pub const fn resolve_color_enabled(
+    mode: ColorMode,
+    is_tty: bool,
+    no_color_set: bool,
+    clicolor_force_set: bool,
+) -> bool {
+    match mode {
+        ColorMode::Always => true,
+        ColorMode::Never => false,
+        ColorMode::Auto => {
+            if no_color_set {
+                false
+            } else if clicolor_force_set {
+                true
+            } else {
+                is_tty
+            }
+        }
+    }
+}
+
+/// Returns `true` if `b` is permitted inside a safe CSI SGR parameter sequence.
+pub const fn is_safe_sgr_byte(b: u8) -> bool {
+    (b >= b'0' && b <= b'9') || b == b';'
+}
+
+/// Returns `true` if every byte in `params` is a digit or semicolon.
+pub fn is_safe_sgr_params(params: &[u8]) -> bool {
+    params.iter().all(|&b| is_safe_sgr_byte(b))
+}
+
 /// Configuration for the rotating serial log collector.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CollectorConfig {
@@ -51,9 +113,9 @@ pub struct CollectorConfig {
     pub socket_path: String,
     /// Persistent directory holding rotated boot logs and metadata JSON files.
     pub log_dir: String,
-    /// Maximum bytes written to any single boot log file before draining only.
+    /// Maximum bytes written to any single boot (plain + companion ANSI) before draining only.
     pub max_boot_bytes: u64,
-    /// Maximum aggregate bytes retained across all boot logs.
+    /// Maximum aggregate bytes retained across all boot logs (including `.ansi.log`).
     pub max_total_bytes: u64,
     /// Maximum number of boot log files retained.
     pub max_boots: usize,
@@ -123,6 +185,7 @@ pub fn validate_boot_filename(name: &str) -> bool {
         || name.len() > 64
         || !name.starts_with("boot-")
         || !name.ends_with(".log")
+        || name.ends_with(".ansi.log")
         || name.contains('/')
         || name.contains('\\')
         || name.contains("..")
@@ -215,6 +278,20 @@ impl BootCapTracker {
     }
 }
 
+fn push_utf8_char(bytes: &[u8], i: &mut usize, out: &mut String) {
+    let end = (*i + 4).min(bytes.len());
+    let mut len = 1;
+    while len <= end - *i {
+        if let Ok(s) = core::str::from_utf8(&bytes[*i..*i + len]) {
+            out.push_str(s);
+            *i += len;
+            return;
+        }
+        len += 1;
+    }
+    *i += 1;
+}
+
 /// Strips ANSI CSI/OSC/DCS escape sequences and `\r` / unsafe control bytes.
 pub fn strip_ansi_and_cr(input: &str) -> String {
     let bytes = input.as_bytes();
@@ -229,7 +306,6 @@ pub fn strip_ansi_and_cr(input: &str) -> String {
             }
             match bytes[i] {
                 b'[' => {
-                    // CSI: ESC [ params intermediates final (0x40..=0x7e)
                     i += 1;
                     while i < bytes.len() {
                         let c = bytes[i];
@@ -240,7 +316,6 @@ pub fn strip_ansi_and_cr(input: &str) -> String {
                     }
                 }
                 b']' | b'P' | b'^' | b'_' | b'X' => {
-                    // OSC/DCS/PM/APC/SOS: terminated by BEL (0x07) or ST (ESC \)
                     i += 1;
                     while i < bytes.len() {
                         let c = bytes[i];
@@ -256,7 +331,6 @@ pub fn strip_ansi_and_cr(input: &str) -> String {
                     }
                 }
                 _ => {
-                    // Two-byte escape sequence
                     i += 1;
                 }
             }
@@ -272,28 +346,103 @@ pub fn strip_ansi_and_cr(input: &str) -> String {
             continue;
         }
         if b >= 0x80 {
-            if let Ok(rest) = core::str::from_utf8(&bytes[i..])
-                && let Some(ch) = rest.chars().next()
-            {
-                out.push(ch);
-                i += ch.len_utf8();
-                continue;
-            }
-            i += 1;
+            push_utf8_char(bytes, &mut i, &mut out);
             continue;
         }
-        // Drop remaining ASCII control characters (< 0x20 or 0x7f).
         i += 1;
     }
     out
 }
 
-/// Strips a leading kernel monotonic timestamp prefix such as `[  14.321171] `
-/// when comparing consecutive lines for repeat suppression.
-pub fn canonical_line_for_dedup(line: &str) -> &str {
+/// Strips all terminal-control/OSC/DCS/cursor sequences while preserving only
+/// safe CSI SGR (`\x1b[<digits/semicolons>m`) color escapes.
+///
+/// Whenever any SGR sequence is preserved, appends `\x1b[0m` at line end so
+/// incomplete guest color codes never bleed across lines.
+pub fn strip_non_sgr_ansi(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(bytes.len() + 4);
+    let mut saw_sgr = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == 0x1b {
+            i += 1;
+            if i >= bytes.len() {
+                break;
+            }
+            match bytes[i] {
+                b'[' => {
+                    i += 1;
+                    let param_start = i;
+                    let mut final_byte = 0u8;
+                    while i < bytes.len() {
+                        let c = bytes[i];
+                        i += 1;
+                        if (0x40..=0x7e).contains(&c) {
+                            final_byte = c;
+                            break;
+                        }
+                    }
+                    if final_byte == b'm' {
+                        let params = &bytes[param_start..i - 1];
+                        if is_safe_sgr_params(params) {
+                            out.push('\x1b');
+                            out.push('[');
+                            if let Ok(s) = core::str::from_utf8(params) {
+                                out.push_str(s);
+                            }
+                            out.push('m');
+                            saw_sgr = true;
+                        }
+                    }
+                }
+                b']' | b'P' | b'^' | b'_' | b'X' => {
+                    i += 1;
+                    while i < bytes.len() {
+                        let c = bytes[i];
+                        if c == 0x07 {
+                            i += 1;
+                            break;
+                        }
+                        if c == 0x1b && i + 1 < bytes.len() && bytes[i + 1] == b'\\' {
+                            i += 2;
+                            break;
+                        }
+                        i += 1;
+                    }
+                }
+                _ => {
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if b == b'\r' {
+            i += 1;
+            continue;
+        }
+        if b == b'\t' || (0x20..0x7f).contains(&b) {
+            out.push(b as char);
+            i += 1;
+            continue;
+        }
+        if b >= 0x80 {
+            push_utf8_char(bytes, &mut i, &mut out);
+            continue;
+        }
+        i += 1;
+    }
+    if saw_sgr {
+        out.push_str("\x1b[0m");
+    }
+    out
+}
+
+fn kernel_timestamp_prefix_len(line: &str) -> usize {
     let bytes = line.as_bytes();
     if bytes.first() != Some(&b'[') {
-        return line;
+        return 0;
     }
     let mut i = 1;
     while i < bytes.len() && bytes[i] == b' ' {
@@ -304,7 +453,7 @@ pub fn canonical_line_for_dedup(line: &str) -> &str {
         i += 1;
     }
     if i == digits_start {
-        return line;
+        return 0;
     }
     if i < bytes.len() && bytes[i] == b'.' {
         i += 1;
@@ -313,7 +462,7 @@ pub fn canonical_line_for_dedup(line: &str) -> &str {
             i += 1;
         }
         if i == frac_start {
-            return line;
+            return 0;
         }
     }
     if i < bytes.len() && bytes[i] == b']' {
@@ -321,9 +470,122 @@ pub fn canonical_line_for_dedup(line: &str) -> &str {
         if i < bytes.len() && bytes[i] == b' ' {
             i += 1;
         }
-        return &line[i..];
+        return i;
     }
-    line
+    0
+}
+
+fn iso8601_prefix_len(line: &str) -> usize {
+    let b = line.as_bytes();
+    if b.len() >= 21
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b[10] == b'T'
+        && b[13] == b':'
+        && b[16] == b':'
+        && b[19] == b'Z'
+        && b[20] == b' '
+    {
+        21
+    } else {
+        0
+    }
+}
+
+/// Strips a leading kernel monotonic timestamp prefix such as `[  14.321171] `
+/// when comparing consecutive lines for repeat suppression.
+pub fn canonical_line_for_dedup(line: &str) -> &str {
+    let off = kernel_timestamp_prefix_len(line);
+    &line[off..]
+}
+
+fn highlight_grep(text: &str, grep: Option<&str>, base_style: Style) -> String {
+    let Some(pat) = grep.filter(|p| !p.is_empty()) else {
+        return format!("{base_style}{text}{base_style:#}");
+    };
+    let hl_style = Style::new()
+        .fg_color(Some(AnsiColor::Yellow.into()))
+        .effects(Effects::BOLD | Effects::INVERT);
+    let mut out = String::with_capacity(text.len() + 32);
+    let mut rest = text;
+    while let Some(pos) = rest.find(pat) {
+        if pos > 0 {
+            out.push_str(&format!("{base_style}{}{base_style:#}", &rest[..pos]));
+        }
+        out.push_str(&format!("{hl_style}{pat}{hl_style:#}"));
+        rest = &rest[pos + pat.len()..];
+    }
+    if !rest.is_empty() {
+        out.push_str(&format!("{base_style}{rest}{base_style:#}"));
+    }
+    out
+}
+
+fn classify_line_style(body: &str) -> Style {
+    if body.contains("[ERROR]")
+        || body.contains("PANIC")
+        || body.contains("BACKTRACE")
+        || body.contains("Caught <ABRT>")
+        || body.contains("Freezing execution")
+        || body.contains("ELYSIA_EXIT=1")
+        || body.contains("[FAILED]")
+    {
+        Style::new()
+            .fg_color(Some(AnsiColor::BrightRed.into()))
+            .effects(Effects::BOLD)
+    } else if body.contains("[WARN]")
+        || body.contains("Unhandled x86_64 syscall")
+        || body.contains("Failed to")
+        || body.contains("[elysian-logd] suppressed ")
+    {
+        Style::new()
+            .fg_color(Some(AnsiColor::Yellow.into()))
+            .effects(Effects::BOLD)
+    } else if body.contains("Elysia")
+        || body.contains("PhiLia093")
+        || body.contains("elysia-uefi")
+        || body.contains("Miss Pink Elf")
+    {
+        Style::new()
+            .fg_color(Some(AnsiColor::Magenta.into()))
+            .effects(Effects::BOLD)
+    } else if body.contains("Welcome to NixOS")
+        || body.contains("[  OK  ]")
+        || body.contains("PASSED")
+        || body.contains("Mounted")
+        || body.contains("Started")
+        || body.contains("online")
+    {
+        Style::new()
+            .fg_color(Some(AnsiColor::Green.into()))
+            .effects(Effects::BOLD)
+    } else {
+        Style::new()
+    }
+}
+
+/// Renders one log line with semantic `anstyle` styling when `color` is enabled.
+pub fn render_log_line(line: &str, grep: Option<&str>, color: bool) -> String {
+    if !color {
+        return line.to_string();
+    }
+    let dim = Style::new()
+        .fg_color(Some(AnsiColor::BrightBlack.into()))
+        .effects(Effects::DIMMED);
+    let iso_len = iso8601_prefix_len(line);
+    let (host_ts, after_host) = line.split_at(iso_len);
+    let k_len = kernel_timestamp_prefix_len(after_host);
+    let (k_ts, body) = after_host.split_at(k_len);
+    let body_style = classify_line_style(body);
+    let mut out = String::with_capacity(line.len() + 32);
+    if !host_ts.is_empty() {
+        out.push_str(&format!("{dim}{host_ts}{dim:#}"));
+    }
+    if !k_ts.is_empty() {
+        out.push_str(&format!("{dim}{k_ts}{dim:#}"));
+    }
+    out.push_str(&highlight_grep(body, grep, body_style));
+    out
 }
 
 /// Tracks consecutive repeated lines and emits periodic suppression summaries.
@@ -578,11 +840,11 @@ fn write_file_atomic_0640(path: &Path, content: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn update_current_symlink(log_dir: &Path, boot_filename: &str) -> Result<(), String> {
-    let tmp = log_dir.join(format!(".current.log.tmp.{}", std::process::id()));
-    let target = log_dir.join("current.log");
+fn update_symlink_atomic(log_dir: &Path, link_name: &str, target_name: &str) -> Result<(), String> {
+    let tmp = log_dir.join(format!(".{link_name}.tmp.{}", std::process::id()));
+    let target = log_dir.join(link_name);
     let _ = fs::remove_file(&tmp);
-    symlink(boot_filename, &tmp).map_err(|e| format!("symlink '{}': {e}", tmp.display()))?;
+    symlink(target_name, &tmp).map_err(|e| format!("symlink '{}': {e}", tmp.display()))?;
     fs::rename(&tmp, &target).map_err(|e| format!("rename '{}': {e}", target.display()))?;
     Ok(())
 }
@@ -618,7 +880,11 @@ fn write_boot_meta(log_dir: &Path, meta: &BootMeta<'_>) -> Result<(), String> {
     Ok(())
 }
 
-/// Lists retained boot log files in chronological (ascending name) order.
+fn companion_ansi_name(boot_file: &str) -> String {
+    boot_file.replace(".log", ".ansi.log")
+}
+
+/// Lists retained boot log files in chronological order, counting `.ansi.log` companion bytes.
 pub fn list_boot_logs(log_dir: &Path) -> Result<Vec<(String, u64)>, String> {
     let mut entries = Vec::new();
     let rd = match fs::read_dir(log_dir) {
@@ -638,14 +904,19 @@ pub fn list_boot_logs(log_dir: &Path) -> Result<Vec<(String, u64)>, String> {
         let meta = fs::symlink_metadata(entry.path())
             .map_err(|e| format!("stat '{}': {e}", entry.path().display()))?;
         if meta.file_type().is_file() {
-            entries.push((name_str.to_string(), meta.len()));
+            let ansi_sz = fs::symlink_metadata(log_dir.join(companion_ansi_name(name_str)))
+                .ok()
+                .filter(|m| m.file_type().is_file())
+                .map(|m| m.len())
+                .unwrap_or(0);
+            entries.push((name_str.to_string(), meta.len().saturating_add(ansi_sz)));
         }
     }
     entries.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(entries)
 }
 
-/// Prunes oldest boot logs (and matching `.meta.json` files) until retention caps hold.
+/// Prunes oldest boot logs (and matching `.ansi.log` + `.meta.json` files) until caps hold.
 pub fn prune_old_boots(
     log_dir: &Path,
     max_boots: usize,
@@ -658,6 +929,7 @@ pub fn prune_old_boots(
         let (oldest_name, oldest_sz) = entries.remove(0);
         total_bytes = total_bytes.saturating_sub(oldest_sz);
         let _ = fs::remove_file(log_dir.join(&oldest_name));
+        let _ = fs::remove_file(log_dir.join(companion_ansi_name(&oldest_name)));
         let meta_name = oldest_name.replace(".log", ".meta.json");
         let _ = fs::remove_file(log_dir.join(meta_name));
         removed += 1;
@@ -714,7 +986,56 @@ pub fn bind_serial_socket(socket_path: &Path) -> Result<UnixListener, String> {
     Ok(listener)
 }
 
-/// Processes a single accepted QEMU serial connection into a rotated boot log.
+fn open_unique_boot_files(
+    log_dir: &Path,
+    stamp: &str,
+    start_seq: u64,
+) -> Result<(String, String, File, File), String> {
+    let mut seq = start_seq;
+    for _ in 0..1024 {
+        let boot_file = format!("boot-{stamp}-{seq:04}.log");
+        let ansi_file = companion_ansi_name(&boot_file);
+        let boot_path = log_dir.join(&boot_file);
+        match OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&boot_path)
+        {
+            Ok(plain_f) => {
+                let ansi_path = log_dir.join(&ansi_file);
+                let ansi_f = match OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .open(&ansi_path)
+                {
+                    Ok(f) => f,
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                        let _ = fs::remove_file(&boot_path);
+                        seq = seq.saturating_add(1);
+                        continue;
+                    }
+                    Err(e) => {
+                        let _ = fs::remove_file(&boot_path);
+                        return Err(format!("open '{}': {e}", ansi_path.display()));
+                    }
+                };
+                fs::set_permissions(&boot_path, fs::Permissions::from_mode(0o640))
+                    .map_err(|e| format!("chmod '{}': {e}", boot_path.display()))?;
+                fs::set_permissions(&ansi_path, fs::Permissions::from_mode(0o640))
+                    .map_err(|e| format!("chmod '{}': {e}", ansi_path.display()))?;
+                return Ok((boot_file, ansi_file, plain_f, ansi_f));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                seq = seq.saturating_add(1);
+                continue;
+            }
+            Err(e) => return Err(format!("open '{}': {e}", boot_path.display())),
+        }
+    }
+    Err(String::from("failed to allocate unique boot log filename"))
+}
+
+/// Processes a single accepted QEMU serial connection into rotated plain and ANSI logs.
 pub fn handle_boot_connection(
     stream: UnixStream,
     cfg: &CollectorConfig,
@@ -724,18 +1045,12 @@ pub fn handle_boot_connection(
     fs::create_dir_all(log_dir).map_err(|e| format!("mkdir '{}': {e}", log_dir.display()))?;
     let started_secs = now_unix_secs();
     let started_iso = format_utc_iso8601(started_secs);
-    let boot_file = format!("boot-{}-{seq:04}.log", format_boot_stamp(started_secs));
+    let stamp = format_boot_stamp(started_secs);
+    let (boot_file, ansi_file, mut plain_file, mut ansi_file_h) =
+        open_unique_boot_files(log_dir, &stamp, seq)?;
     let boot_path = log_dir.join(&boot_file);
-
-    let mut file = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .open(&boot_path)
-        .map_err(|e| format!("open '{}': {e}", boot_path.display()))?;
-    fs::set_permissions(&boot_path, fs::Permissions::from_mode(0o640))
-        .map_err(|e| format!("chmod '{}': {e}", boot_path.display()))?;
-    update_current_symlink(log_dir, &boot_file)?;
+    update_symlink_atomic(log_dir, "current.log", &boot_file)?;
+    update_symlink_atomic(log_dir, "current.ansi.log", &ansi_file)?;
 
     let mut cap = BootCapTracker::new(cfg.max_boot_bytes);
     let mut dedup = RepeatDeduplicator::new(cfg.repeat_burst, cfg.repeat_summary_secs);
@@ -763,7 +1078,6 @@ pub fn handle_boot_connection(
 
     loop {
         if cap.capped {
-            // Continue draining socket until EOF so QEMU never blocks.
             match reader.read(&mut drain_buf) {
                 Ok(0) => break,
                 Ok(_) => continue,
@@ -779,19 +1093,31 @@ pub fn handle_boot_connection(
         }
         let lossy = String::from_utf8_lossy(&raw_buf);
         let trimmed = lossy.trim_end_matches('\n');
-        let sanitized = strip_ansi_and_cr(trimmed);
-        if sanitized.is_empty() {
+        let plain_line = strip_ansi_and_cr(trimmed);
+        if plain_line.is_empty() {
             continue;
         }
+        let sgr_line = strip_non_sgr_ansi(trimmed);
         let now = Instant::now();
-        for out_line in dedup.push(&sanitized, now) {
-            milestones.observe(&out_line);
+        let emitted = dedup.push(&plain_line, now);
+        for (idx, out_line) in emitted.iter().enumerate() {
+            milestones.observe(out_line);
             let ts = format_utc_iso8601(now_unix_secs());
-            let formatted = format!("{ts} {out_line}\n");
-            match cap.record_bytes(formatted.len() as u64) {
+            let plain_formatted = format!("{ts} {out_line}\n");
+            let ansi_body = if idx == emitted.len() - 1 && out_line == &plain_line {
+                &sgr_line
+            } else {
+                out_line
+            };
+            let ansi_formatted = format!("{ts} {ansi_body}\n");
+            let combined_len =
+                (plain_formatted.len() as u64).saturating_add(ansi_formatted.len() as u64);
+            match cap.record_bytes(combined_len) {
                 CapDecision::Write => {
-                    file.write_all(formatted.as_bytes())
+                    plain_file
+                        .write_all(plain_formatted.as_bytes())
                         .map_err(|e| format!("write '{}': {e}", boot_path.display()))?;
+                    let _ = ansi_file_h.write_all(ansi_formatted.as_bytes());
                     lines_emitted = lines_emitted.saturating_add(1);
                 }
                 CapDecision::EmitMarkerOnce => {
@@ -799,7 +1125,8 @@ pub fn handle_boot_connection(
                         "{ts} [elysian-logd] boot log byte cap reached ({} bytes); draining remaining stream\n",
                         cfg.max_boot_bytes
                     );
-                    let _ = file.write_all(marker.as_bytes());
+                    let _ = plain_file.write_all(marker.as_bytes());
+                    let _ = ansi_file_h.write_all(marker.as_bytes());
                     lines_emitted = lines_emitted.saturating_add(1);
                     break;
                 }
@@ -807,7 +1134,8 @@ pub fn handle_boot_connection(
             }
         }
         if now.duration_since(last_meta_flush) >= Duration::from_secs(2) {
-            let _ = file.flush();
+            let _ = plain_file.flush();
+            let _ = ansi_file_h.flush();
             let _ = write_boot_meta(
                 log_dir,
                 &BootMeta {
@@ -829,12 +1157,15 @@ pub fn handle_boot_connection(
     {
         let ts = format_utc_iso8601(now_unix_secs());
         let formatted = format!("{ts} {summary}\n");
-        if cap.record_bytes(formatted.len() as u64) == CapDecision::Write {
-            let _ = file.write_all(formatted.as_bytes());
+        let combined_len = (formatted.len() as u64).saturating_mul(2);
+        if cap.record_bytes(combined_len) == CapDecision::Write {
+            let _ = plain_file.write_all(formatted.as_bytes());
+            let _ = ansi_file_h.write_all(formatted.as_bytes());
             lines_emitted = lines_emitted.saturating_add(1);
         }
     }
-    let _ = file.flush();
+    let _ = plain_file.flush();
+    let _ = ansi_file_h.flush();
     let ended_iso = format_utc_iso8601(now_unix_secs());
     write_boot_meta(
         log_dir,
@@ -966,11 +1297,67 @@ pub struct LogsQuery {
     pub json: bool,
     /// Print only the resolved file path.
     pub print_path: bool,
+    /// Colorization policy (`auto`, `always`, `never`).
+    pub color: ColorMode,
+    /// Replay the safe SGR-only guest companion log (`boot-<id>.ansi.log`) when color is active.
+    pub raw_ansi: bool,
+}
+
+fn color_active(mode: ColorMode, json: bool) -> bool {
+    if json {
+        return false;
+    }
+    let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+    let force = std::env::var_os("CLICOLOR_FORCE").is_some_and(|v| v != "0" && !v.is_empty());
+    resolve_color_enabled(mode, std::io::stdout().is_terminal(), no_color, force)
+}
+
+fn resolve_ansi_companion(plain_path: &Path) -> Option<PathBuf> {
+    let resolved = fs::canonicalize(plain_path).ok()?;
+    let name = resolved.file_name()?.to_str()?;
+    if !validate_boot_filename(name) {
+        return None;
+    }
+    let ansi_path = resolved.parent()?.join(companion_ansi_name(name));
+    if ansi_path.is_file() {
+        Some(ansi_path)
+    } else {
+        None
+    }
+}
+
+fn print_boot_list_row(dir: &Path, name: &str, size: u64, color: bool) {
+    if !color {
+        println!("{name}\t{size}");
+        return;
+    }
+    let dim = Style::new()
+        .fg_color(Some(AnsiColor::BrightBlack.into()))
+        .effects(Effects::DIMMED);
+    let ok_style = Style::new()
+        .fg_color(Some(AnsiColor::Green.into()))
+        .effects(Effects::BOLD);
+    let err_style = Style::new()
+        .fg_color(Some(AnsiColor::BrightRed.into()))
+        .effects(Effects::BOLD);
+    let meta_text =
+        fs::read_to_string(dir.join(name.replace(".log", ".meta.json"))).unwrap_or_default();
+    let badge = if meta_text.contains("\"panic_or_abort\":true") {
+        format!("{err_style}PANIC/ABORT{err_style:#}")
+    } else if meta_text.contains("\"sshd_started\":true") {
+        format!("{ok_style}SSHD_READY{ok_style:#}")
+    } else if meta_text.contains("\"systemd_pid1\":true") {
+        format!("{ok_style}SYSTEMD_PID1{ok_style:#}")
+    } else {
+        format!("{dim}LOGGED{dim:#}")
+    };
+    println!("{name}  {dim}{size}B{dim:#}  {badge}");
 }
 
 /// Executes the `elysian-dev-env logs` query against `log_dir`.
 pub fn run_logs_query(query: &LogsQuery) -> Result<(), String> {
     let dir = Path::new(&query.log_dir);
+    let use_color = color_active(query.color, query.json);
     if query.boot == "list" {
         let entries = list_boot_logs(dir)?;
         if query.json {
@@ -981,12 +1368,18 @@ pub fn run_logs_query(query: &LogsQuery) -> Result<(), String> {
             println!("[{}]", items.join(","));
         } else {
             for (name, size) in entries {
-                println!("{name}\t{size}");
+                print_boot_list_row(dir, &name, size, use_color);
             }
         }
         return Ok(());
     }
-    let path = resolve_boot_selection(dir, &query.boot)?;
+    let plain_path = resolve_boot_selection(dir, &query.boot)?;
+    let use_raw_ansi = query.raw_ansi && use_color;
+    let path = if use_raw_ansi {
+        resolve_ansi_companion(&plain_path).unwrap_or(plain_path)
+    } else {
+        plain_path
+    };
     if query.print_path {
         println!("{}", path.display());
         return Ok(());
@@ -1018,8 +1411,10 @@ pub fn run_logs_query(query: &LogsQuery) -> Result<(), String> {
     for out in &matched[start..] {
         if query.json {
             println!("{{\"line\":\"{}\"}}", json_escape(out));
-        } else {
+        } else if use_raw_ansi {
             println!("{out}");
+        } else {
+            println!("{}", render_log_line(out, query.grep.as_deref(), use_color));
         }
     }
     if query.follow {
@@ -1040,8 +1435,13 @@ pub fn run_logs_query(query: &LogsQuery) -> Result<(), String> {
             {
                 if query.json {
                     println!("{{\"line\":\"{}\"}}", json_escape(trimmed));
-                } else {
+                } else if use_raw_ansi {
                     println!("{trimmed}");
+                } else {
+                    println!(
+                        "{}",
+                        render_log_line(trimmed, query.grep.as_deref(), use_color)
+                    );
                 }
             }
         }
@@ -1084,6 +1484,9 @@ mod tests {
             Err(PolicyError::InvalidAgentSocket)
         );
         assert!(validate_boot_filename("boot-20261226-224000-0001.log"));
+        assert!(!validate_boot_filename(
+            "boot-20261226-224000-0001.ansi.log"
+        ));
         assert!(!validate_boot_filename("../evil.log"));
         assert!(!validate_boot_filename("boot-bad/name.log"));
         assert!(!validate_boot_filename("not-a-boot.txt"));
@@ -1093,6 +1496,36 @@ mod tests {
     fn ansi_csi_osc_dcs_and_cr_are_stripped() {
         let raw = "\x1b[1;32mWelcome\x1b[0m\r\n\x1b]0;title\x07OK\x1bPignored\x1b\\!\r";
         assert_eq!(strip_ansi_and_cr(raw), "WelcomeOK!");
+    }
+
+    #[test]
+    fn sgr_only_sanitizer_preserves_colors_and_drops_non_sgr() {
+        let raw = "\x1b[1;32mWelcome\x1b[2J\x1b[10;20H\x1b]0;evil\x07\x1bPdcs\x1b\\\x1b[?25l!";
+        let out = strip_non_sgr_ansi(raw);
+        assert_eq!(out, "\x1b[1;32mWelcome!\x1b[0m");
+        assert!(!out.contains("\x1b[2J"));
+        assert!(!out.contains("\x1b[10;20H"));
+        assert!(!out.contains("\x1b]"));
+        assert!(!out.contains("\x1bP"));
+        assert!(!out.contains("\x1b[?25l"));
+        assert!(strip_non_sgr_ansi("plain text").eq("plain text"));
+    }
+
+    #[test]
+    fn color_mode_policy_and_semantic_rendering() {
+        assert!(resolve_color_enabled(ColorMode::Always, false, true, false));
+        assert!(!resolve_color_enabled(ColorMode::Never, true, false, true));
+        assert!(!resolve_color_enabled(ColorMode::Auto, true, true, true));
+        assert!(resolve_color_enabled(ColorMode::Auto, false, false, true));
+        assert!(resolve_color_enabled(ColorMode::Auto, true, false, false));
+        assert!(!resolve_color_enabled(ColorMode::Auto, false, false, false));
+
+        let line = "2026-12-26T22:40:00Z [  1.000000] Caught <ABRT>, from our own process.";
+        let plain = render_log_line(line, None, false);
+        assert_eq!(plain, line);
+        let styled = render_log_line(line, Some("ABRT"), true);
+        assert!(styled.contains("\x1b["));
+        assert!(styled.contains("ABRT"));
     }
 
     #[test]
@@ -1112,7 +1545,6 @@ mod tests {
         if let Some(summary) = dedup.finish() {
             emitted.push(summary);
         }
-        // First 5 verbatim + 1 EOF suppression summary for all remaining lines.
         let expected_suppressed = total_lines - 5;
         let expected_msg = format!(
             "suppressed {expected_suppressed} repeated lines matching: Unhandled x86_64 syscall nr=34"
@@ -1154,15 +1586,15 @@ mod tests {
     }
 
     #[test]
-    fn unix_socket_integration_cap_and_retention() {
+    fn unix_socket_integration_plain_and_sgr_companion_logs() {
         let dir = temp_test_dir("sock");
         let log_dir = dir.join("logs");
         let sock_path = dir.join("serial.sock");
         let cfg = CollectorConfig {
             socket_path: sock_path.to_string_lossy().into_owned(),
             log_dir: log_dir.to_string_lossy().into_owned(),
-            max_boot_bytes: 2048,
-            max_total_bytes: 4096,
+            max_boot_bytes: 8192,
+            max_total_bytes: 16384,
             max_boots: 2,
             repeat_burst: 5,
             repeat_summary_secs: 10,
@@ -1176,7 +1608,11 @@ mod tests {
         });
         for boot in 1..=3u32 {
             let mut client = UnixStream::connect(&sock_path).expect("connect");
-            writeln!(client, "\x1b[32mWelcome to NixOS 27.05 boot {boot}\x1b[0m").expect("write");
+            writeln!(
+                client,
+                "\x1b[32mWelcome to NixOS 27.05 boot {boot}\x1b[2J\x1b[0m"
+            )
+            .expect("write");
             for i in 0..200u32 {
                 writeln!(client, "[  {i}.000001] Unhandled x86_64 syscall nr=34").expect("write");
             }
@@ -1187,10 +1623,16 @@ mod tests {
         let retained = list_boot_logs(&log_dir).expect("list logs");
         assert_eq!(retained.len(), 2);
         let latest = resolve_boot_selection(&log_dir, "latest").expect("resolve latest");
-        let text = fs::read_to_string(latest).expect("read latest");
-        assert!(text.contains("Welcome to NixOS 27.05 boot 3"));
-        assert!(!text.contains("\x1b["));
-        assert!(text.contains("suppressed 195 repeated lines"));
+        let plain_text = fs::read_to_string(&latest).expect("read plain");
+        assert!(plain_text.contains("Welcome to NixOS 27.05 boot 3"));
+        assert!(!plain_text.contains("\x1b["));
+        assert!(plain_text.contains("suppressed 195 repeated lines"));
+
+        let ansi_latest = log_dir.join("current.ansi.log");
+        let ansi_text = fs::read_to_string(ansi_latest).expect("read ansi companion");
+        assert!(ansi_text.contains("\x1b[32m"));
+        assert!(!ansi_text.contains("\x1b[2J"));
+        assert!(ansi_text.contains("\x1b[0m"));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1206,16 +1648,19 @@ mod tests {
     }
 
     #[test]
-    fn prune_old_boots_enforces_count_and_bytes() {
+    fn prune_old_boots_removes_plain_ansi_and_meta() {
         let dir = temp_test_dir("prune");
         for i in 1..=4u32 {
             let name = format!("boot-20261226-22000{i}-000{i}.log");
+            let ansi = format!("boot-20261226-22000{i}-000{i}.ansi.log");
             let meta = format!("boot-20261226-22000{i}-000{i}.meta.json");
-            fs::write(dir.join(&name), vec![b'x'; 100]).expect("write boot");
+            fs::write(dir.join(&name), vec![b'x'; 60]).expect("write boot");
+            fs::write(dir.join(&ansi), vec![b'y'; 40]).expect("write ansi");
             fs::write(dir.join(&meta), b"{}").expect("write meta");
         }
         let removed = prune_old_boots(&dir, 2, 1024).expect("prune by count");
         assert_eq!(removed, 2);
+        assert!(!dir.join("boot-20261226-220001-0001.ansi.log").exists());
         let left = list_boot_logs(&dir).expect("list");
         assert_eq!(left.len(), 2);
         assert!(left[0].0.contains("0003"));
