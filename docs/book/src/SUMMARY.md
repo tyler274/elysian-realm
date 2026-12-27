@@ -68,6 +68,7 @@
 - [Chapter 51. Pure-Rust PipeWire, ALSA mmap, and JACK Audio (`M37`)](ch51-pure-rust-pipewire-and-jack-audio.md)
 - [Chapter 52. Drop-In PipeWire & JACK ABI Shims and Differential Oracle (`M38`)](ch52-dropin-pipewire-abi-and-oracle.md)
 - [Chapter 53. Native Windows, DX12, and GDK Compatibility Stack (`M39`)](ch53-native-windows-dx12-compat-and-oracle.md)
+- [Chapter 54. Clean-Room Rust vGSP & VFIO-mdev GPU Sharing (`M40`)](ch54-clean-room-rust-vgsp-gpu-sharing.md)
 - [Chapter 55. Turnkey Nested-Virt Developer Environment (`M45`)](ch55-turnkey-nested-dev-environment.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
