@@ -39,8 +39,8 @@ in
 
     stateDir = lib.mkOption {
       type = lib.types.str;
-      default = "/agents/elysian/vms/subhost-l1";
-      description = "Mutable L1 sub-host VM state directory passed through to services.elysianSubhostVm.";
+      default = "/agents/elysian/vms";
+      description = "Parent L1 sub-host state directory holding authorized_keys (active clone mounts at <stateDir>/subhost-l1).";
     };
 
     vcpus = lib.mkOption {
@@ -73,6 +73,9 @@ in
       enable = lib.mkDefault true;
       devUsers = lib.mkDefault cfg.devUsers;
       stateDir = lib.mkDefault cfg.stateDir;
+      vmDir = lib.mkDefault "${cfg.stateDir}/subhost-l1";
+      tmpDir = lib.mkDefault "${cfg.stateDir}/subhost-l1/.tmp";
+      authorizedKeysFile = lib.mkDefault "${cfg.stateDir}/authorized_keys";
       vcpus = lib.mkDefault cfg.vcpus;
       memoryMiB = lib.mkDefault cfg.memoryMiB;
       enablePolkitDelegation = lib.mkDefault true;
