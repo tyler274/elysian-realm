@@ -11,6 +11,7 @@
   lib,
   pkgs,
   inputs,
+  elyosToolchainOverlay,
   modulesPath,
   ...
 }:
@@ -21,6 +22,10 @@ let
   philiaEfiPath = "${philiaPkg}/share/philia093/philia093-x86_64.efi";
   elysiaUefiPkg = inputs.elysia.packages.${system}.elysia-uefi;
   elysiaEfiPath = "${elysiaUefiPkg}/share/elysia/elysia-x86_64.efi";
+  elysiaGuest = import ./packages/elysian-sandbox/elysia-nixos-guest.nix {
+    inherit pkgs system inputs;
+    nixpkgs = inputs.nixpkgs;
+  };
 
   # Zero-secret offline ESP installer for golden L1 raw images.
   #
@@ -144,10 +149,28 @@ in
   imports = [
     inputs.lanzaboote.nixosModules.lanzaboote
     inputs.philia093.nixosModules.philia093
+    inputs.elymalloc.nixosModules.memoryAllocator
     ./modules/philia093.nix
+    ./modules/uutils-coreutils.nix
     ./subhost-dev-profile.nix
     (modulesPath + "/profiles/qemu-guest.nix")
   ];
+
+  # ElyOS toolchain overlay (DAB-781 / DAB-1898): ElyMalloc, ElyLD, and
+  # ElyLD-linked selfhostCore without replacing the global stdenv.
+  nixpkgs.overlays = [ elyosToolchainOverlay ];
+
+  # ElyMalloc as system-wide allocator via /etc/ld-nix.so.preload.
+  environment.memoryAllocator.provider = "elymalloc";
+
+  # Strict L1 VM Rust uutils coreutils: lib.hiPrio (-10) strictly outranks
+  # selfhostCore (-5) so uutils wins on PATH with zero buildEnv collisions.
+  elysian.uutilsCoreutils = {
+    enable = true;
+    mode = "strict-l1-vm";
+    enableFindutils = true;
+    enableDiffutils = true;
+  };
 
   # subhost-dev-profile.nix declares `enableGuiIde ? false` as a module arg.
   _module.args.enableGuiIde = lib.mkDefault false;
@@ -474,14 +497,21 @@ in
     '';
   };
 
-  # Ensure serial readiness check reports nested KVM availability cleanly to
-  # headless QEMU smoke harnesses without requiring any baked-in login secret.
+  # Ensure serial readiness check reports nested KVM, ElyMalloc preload, ElyLD
+  # linker, and uutils availability cleanly to headless QEMU smoke harnesses
+  # without requiring any baked-in login secret.
   systemd.services.elysian-l1-readiness = {
-    description = "Report L1 nested-SVM readiness on serial console";
+    description = "Report L1 nested-SVM, ElyMalloc, ElyLD, and uutils readiness on serial console";
     wantedBy = [ "multi-user.target" ];
     after = [
       "systemd-modules-load.service"
       "elysian-l1-seed.service"
+    ];
+    path = [
+      pkgs.gnugrep
+      pkgs.elyld-ld
+      pkgs.elyld
+      elysiaGuest.elysia-elyld-probe
     ];
     serviceConfig = {
       Type = "oneshot";
@@ -492,16 +522,28 @@ in
     script = ''
       kvm_ok=0
       nested_ok=0
+      elymalloc_ok=0
+      elyld_ok=0
+      uutils_ok=0
       if [[ -c /dev/kvm ]]; then
         kvm_ok=1
       fi
       if [[ -r /sys/module/kvm_amd/parameters/nested ]]; then
-        val="$(cat /sys/module/kvm_amd/parameters/nested)"
+        val="$(</sys/module/kvm_amd/parameters/nested)"
         if [[ "$val" == "1" || "$val" == "Y" || "$val" == "y" ]]; then
           nested_ok=1
         fi
       fi
-      echo "ELYSIAN_L1_BOOT_OK kvm=$kvm_ok nested_svm=$nested_ok"
+      if elysia-elyld-probe --require-elymalloc; then
+        elymalloc_ok=1
+      fi
+      if command -v ld.elyld >/dev/null 2>&1 && command -v elyld >/dev/null 2>&1; then
+        elyld_ok=1
+      fi
+      if [[ -x /run/current-system/sw/bin/ls ]] && /run/current-system/sw/bin/ls --version 2>/dev/null | grep -qi uutils; then
+        uutils_ok=1
+      fi
+      echo "ELYSIAN_L1_BOOT_OK kvm=$kvm_ok nested_svm=$nested_ok elymalloc=$elymalloc_ok elyld=$elyld_ok uutils=$uutils_ok"
     '';
   };
 
@@ -510,6 +552,13 @@ in
   environment.variables.VK_ICD_FILENAMES = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
 
   environment.systemPackages = with pkgs; [
+    # Priority -5 lets selfhostCore outrank default packages (5) while yielding
+    # coreutils/findutils/diffutils binaries to uutils (lib.hiPrio -10).
+    (lib.setPrio (-5) selfhostCore)
+    elyld
+    elyld-ld
+    elymalloc
+    elysiaGuest.elysia-elyld-probe
     qemu_kvm
     swtpm
     tpm2-tools

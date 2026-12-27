@@ -338,16 +338,25 @@
         modules = [
           elymalloc.nixosModules.memoryAllocator
           ./nix/modules/live-usb.nix
+          ./nix/modules/uutils-coreutils.nix
           (
             { pkgs, lib, ... }:
             {
               nixpkgs.config.allowUnfree = true;
               nixpkgs.overlays = [ elyosToolchainOverlay ];
               elysian.liveUsb.elysiaDemoEfi = "${elysia.packages.${system}.elysia-uefi}/share/elysia/elysia-x86_64.efi";
+              # Rust uutils (lib.hiPrio -10) outranks selfhostCore (-5) with zero
+              # buildEnv collisions; selfhostCore still beats stock nixpkgs (5).
+              elysian.uutilsCoreutils = {
+                enable = true;
+                mode = "elysian-services";
+                enableFindutils = true;
+                enableDiffutils = true;
+              };
               environment.systemPackages = [
                 elysia-nixos-guest.elysia-elyld-probe
-                # ElyLD-linked self-hosting toolchain (DAB-781); wins on PATH.
-                (lib.hiPrio pkgs.selfhostCore)
+                # ElyLD-linked self-hosting toolchain (DAB-781).
+                (lib.setPrio (-5) pkgs.selfhostCore)
               ];
               system.stateVersion = "25.11";
             }
@@ -357,7 +366,7 @@
 
       subhost-l1-system = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit inputs; };
+        specialArgs = { inherit inputs elyosToolchainOverlay; };
         modules = [ ./nix/subhost-l1-system.nix ];
       };
 
