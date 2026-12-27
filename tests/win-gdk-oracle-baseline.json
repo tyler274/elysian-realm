@@ -1,0 +1,27 @@
+{
+  "schema": "elysian-win-gdk-oracle/v1",
+  "ticket": "DAB-1720",
+  "milestone": "M39.5",
+  "license": "MIT OR Apache-2.0",
+  "mode1_synthetic": {
+    "status": "pass",
+    "mode": "contract-check",
+    "check_count": 8,
+    "checks": [
+      "pe64_header_parse",
+      "win_abi_negotiation",
+      "dx12_display_and_cache",
+      "write_watch_tracker",
+      "directstorage_and_denylist",
+      "wasapi_dualsense_haptics",
+      "hidraw_triggers_rumble",
+      "wayland_pointer_portal"
+    ]
+  },
+  "mode2_external": {
+    "status": "external_oracle_skipped",
+    "reason": "no --larp-bin-dir or ELYSIAN_LARP_BIN_DIR supplied",
+    "network_isolated": true,
+    "read_only_bind": true
+  }
+}

@@ -1,0 +1,26 @@
+[package]
+name = "elysian-win-gdk-oracle"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room no_std Windows/GDK synthetic Mode-1 oracle and confined Mode-2 black-box policy validator exercising elysian-win-abi, elysian-dx12-runtime, and elysian-win-io-haptics"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-dx12-runtime = { path = "../elysian-dx12-runtime" }
+elysian-win-abi = { path = "../elysian-win-abi" }
+elysian-win-io-haptics = { path = "../elysian-win-io-haptics" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"
