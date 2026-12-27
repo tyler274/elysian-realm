@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 54 numbered chapters are indexed in SUMMARY.md (ch01..ch53 plus
-        # ch14-hardware-matrix.md).
+        # 55 numbered chapters are indexed in SUMMARY.md (ch01..ch53,
+        # ch14-hardware-matrix.md, and ch55; ch54 is reserved for 99F).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 54)
+        self.assertEqual(len(indexed_chapters), 55)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
@@ -57,6 +57,7 @@ class M12DocsTests(unittest.TestCase):
         self.assertIn("ch51-pure-rust-pipewire-and-jack-audio.md", indexed_chapters)
         self.assertIn("ch52-dropin-pipewire-abi-and-oracle.md", indexed_chapters)
         self.assertIn("ch53-native-windows-dx12-compat-and-oracle.md", indexed_chapters)
+        self.assertIn("ch55-turnkey-nested-dev-environment.md", indexed_chapters)
         self.assertLess(
             indexed_chapters.index("ch39-flake-consolidation-and-nfs-rdma.md"),
             indexed_chapters.index("ch40-hotswap-fpga-and-uutils.md"),
@@ -113,6 +114,23 @@ class M12DocsTests(unittest.TestCase):
             indexed_chapters.index("ch52-dropin-pipewire-abi-and-oracle.md"),
             indexed_chapters.index("ch53-native-windows-dx12-compat-and-oracle.md"),
         )
+        self.assertLess(
+            indexed_chapters.index("ch53-native-windows-dx12-compat-and-oracle.md"),
+            indexed_chapters.index("ch55-turnkey-nested-dev-environment.md"),
+        )
+        guide = ROOT / "docs" / "guides" / "nested-dev-environment.md"
+        self.assertTrue(guide.is_file())
+        guide_text = guide.read_text(encoding="utf-8")
+        for token in (
+            "inputs.elysian-realm.nixosModules.elysianDevEnv",
+            "elysian-dev-env keygen",
+            "144d:a80a",
+            "144d:a80c",
+            "rpool",
+            "/boot",
+            "moe.dabney.elysian.subhost.manage",
+        ):
+            self.assertIn(token, guide_text, token)
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m39-elyos-win-dx12-vs-linux.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m38-pipewire-dropin-vs-upstream.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m37-pipewire-jack-latency.md").is_file())
