@@ -108,6 +108,7 @@ members = [
   "crates/elysian-subhost-mcp",
   "crates/elysian-sv",
   "crates/elysian-synth",
+  "crates/elysian-vgsp-ctl",
   "crates/elysian-vhdl",
   "crates/elysian-win-abi",
   "crates/elysian-win-gdk-audit",

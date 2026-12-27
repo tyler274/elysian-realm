@@ -463,6 +463,7 @@
           };
         thinkpadP16Gen2 = ./nix/hardware/thinkpad-p16-gen2.nix;
         surfaceX1e80100 = ./nix/hardware/surface-x1e80100.nix;
+        elysianVgsp = ./nix/modules/elysian-vgsp.nix;
       };
 
       nixosConfigurations = {

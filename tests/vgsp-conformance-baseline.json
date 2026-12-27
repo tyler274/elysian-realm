@@ -1,0 +1,34 @@
+{
+  "schema": "vgsp-conformance-baseline/v1",
+  "ticket": "DAB-1833",
+  "crate": "elysian-vgsp-ctl",
+  "license": "MIT OR Apache-2.0",
+  "total": 8,
+  "passed": 8,
+  "pass_bps": 10000,
+  "mock_gsp_scenarios": [
+    { "name": "slice_4g_6x_packing_budget", "status": "passed" },
+    { "name": "slice_8g_plus_12g_budget", "status": "passed" },
+    { "name": "cross_tenant_handle_isolation", "status": "passed" },
+    { "name": "default_deny_rpc_allowlist", "status": "passed" },
+    { "name": "gmmu_pte_writable_without_present_rejected", "status": "passed" },
+    { "name": "non_display_class_and_storage_denied", "status": "passed" },
+    { "name": "flr_required_and_fault_absorbing", "status": "passed" },
+    { "name": "rtx_4090_opt_in_and_restore_armed_gate", "status": "passed" }
+  ],
+  "hardening_rules": {
+    "gmmu_writable_requires_present": true,
+    "mediated_attach_requires_display_class": true,
+    "blocked_pci_ids": ["144d:a80a", "144d:a80c"],
+    "blocked_pools": ["rpool"],
+    "blocked_mounts": ["/boot"],
+    "rtx_4090_requires_opt_in_and_restore_armed": true
+  },
+  "physical_hardware": {
+    "rtx_4090_10de_2684_mediated_passthrough": {
+      "status": "hardware_blocked",
+      "ref": "DAB-638",
+      "note": "Live physical RTX 4090 mediated passthrough, PCIe FLR, and host restore on bare-metal Cyrene require a dedicated physical test window."
+    }
+  }
+}
