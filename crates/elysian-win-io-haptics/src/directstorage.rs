@@ -127,8 +127,9 @@ fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
 
 /// Validate a Wine/GDK prefix path intended for `elysia-zfs` `casesensitivity=insensitive`.
 ///
-/// Rejects empty, relative, NUL-containing, traversal (`..`), backslash, and
-/// protected host paths (`rpool`, `/boot`, `/dev`) using ASCII case-insensitive checks.
+/// Rejects empty, relative, NUL/DEL/control-containing, double-slash (`//`),
+/// traversal (`.` / `..`), backslash, and protected host paths (`rpool`, `/boot`,
+/// `/dev`, `/etc`, `/proc`, `/sys`, `/var/lib/sbctl`) using ASCII case-insensitive checks.
 pub fn validate_wine_prefix_path(
     path: &str,
     case_insensitive_zfs: bool,
@@ -136,7 +137,13 @@ pub fn validate_wine_prefix_path(
     if !case_insensitive_zfs || path.is_empty() || !path.starts_with('/') {
         return Err(IoHapticsError::InvalidPrefixPath);
     }
-    if path.bytes().any(|b| b == 0 || b == b'\\' || b < 0x20) {
+    if path
+        .bytes()
+        .any(|b| b == 0 || b == 0x7f || b == b'\\' || b < 0x20)
+    {
+        return Err(IoHapticsError::InvalidPrefixPath);
+    }
+    if path.contains("//") {
         return Err(IoHapticsError::InvalidPrefixPath);
     }
     if contains_ascii_ci(path, "rpool") {
@@ -147,8 +154,21 @@ pub fn validate_wine_prefix_path(
             return Err(IoHapticsError::InvalidPrefixPath);
         }
     }
-    let first_seg = path.split('/').nth(1).unwrap_or("");
-    if first_seg.eq_ignore_ascii_case("boot") || first_seg.eq_ignore_ascii_case("dev") {
+    let first_seg = path.split('/').find(|s| !s.is_empty()).unwrap_or("");
+    if first_seg.eq_ignore_ascii_case("boot")
+        || first_seg.eq_ignore_ascii_case("dev")
+        || first_seg.eq_ignore_ascii_case("etc")
+        || first_seg.eq_ignore_ascii_case("proc")
+        || first_seg.eq_ignore_ascii_case("sys")
+    {
+        return Err(IoHapticsError::HostStorageDenied);
+    }
+    let mut segs = path.split('/').filter(|s| !s.is_empty());
+    if let (Some(s0), Some(s1), Some(s2)) = (segs.next(), segs.next(), segs.next())
+        && s0.eq_ignore_ascii_case("var")
+        && s1.eq_ignore_ascii_case("lib")
+        && s2.eq_ignore_ascii_case("sbctl")
+    {
         return Err(IoHapticsError::HostStorageDenied);
     }
     Ok(())

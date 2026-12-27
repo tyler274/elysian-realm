@@ -120,6 +120,26 @@ fn directstorage_routing_and_denylist() {
         validate_wine_prefix_path("/dev/shm/pfx", true),
         Err(IoHapticsError::HostStorageDenied)
     );
+    assert!(validate_wine_prefix_path("//boot/efi", true).is_err());
+    assert!(validate_wine_prefix_path("//dev/sdd", true).is_err());
+    assert!(validate_wine_prefix_path("//games/ok", true).is_err());
+    assert_eq!(
+        validate_wine_prefix_path("/ETC/foo", true),
+        Err(IoHapticsError::HostStorageDenied)
+    );
+    assert_eq!(
+        validate_wine_prefix_path("/proc/self", true),
+        Err(IoHapticsError::HostStorageDenied)
+    );
+    assert_eq!(
+        validate_wine_prefix_path("/sys/firmware", true),
+        Err(IoHapticsError::HostStorageDenied)
+    );
+    assert_eq!(
+        validate_wine_prefix_path("/VAR/LIB/SBCTL/keys", true),
+        Err(IoHapticsError::HostStorageDenied)
+    );
+    assert!(validate_wine_prefix_path("/agents/bad\x7fpfx", true).is_err());
     assert!(validate_wine_prefix_path("/agents/../rpool/pfx", true).is_err());
     assert!(validate_wine_prefix_path("/agents\\wine", true).is_err());
 }
