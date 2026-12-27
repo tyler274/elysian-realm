@@ -109,6 +109,7 @@ members = [
   "crates/elysian-sv",
   "crates/elysian-synth",
   "crates/elysian-vhdl",
+  "crates/elysian-win-abi",
   "crates/elysian-win-io-haptics",
   "crates/elysian-zed-fpga",
   "crates/elysian-zfs-delegate",

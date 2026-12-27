@@ -1,0 +1,16 @@
+[[entry]]
+proof = "formal/verus/w98b_elysian_win_abi.rs"
+targets = [
+    "crates/elysian-win-abi/src/caps.rs",
+    "crates/elysian-win-abi/src/latch.rs",
+]
+symbols = [
+    "WIN_ABI_MAGIC",
+    "WIN_ABI_VERSION",
+    "MAX_VEH_NESTING_DEPTH",
+    "MAX_HIDRAW_QUEUE_DEPTH",
+    "ABI_READY_BIT",
+    "ABI_FAULT_BIT",
+]
+constants = { WIN_ABI_MAGIC = 0x4557494E, WIN_ABI_VERSION = 1, MAX_VEH_NESTING_DEPTH = 16, MAX_HIDRAW_QUEUE_DEPTH = 256, ABI_READY_BIT = 1, ABI_FAULT_BIT = 2 }
+binding = "model-bound"

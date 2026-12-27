@@ -160,6 +160,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-vhdl",
         "elysian-vk-hw-accel",
         "elysian-vodka-check",
+        "elysian-win-abi",
         "elysian-win-io-haptics",
         "elysian-zed-fpga",
         "elysian-zfs-delegate",
