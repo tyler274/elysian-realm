@@ -133,6 +133,9 @@ let
         ln -sf "$bin" "$out/bin/$name"
       done
     ''
+    + lib.optionalString (cfg.useElysianUname && cfg.elysianUnamePackage != null) ''
+      ln -sf ${lib.escapeShellArg "${cfg.elysianUnamePackage}/bin/elysian-uname"} "$out/bin/uname"
+    ''
     + lib.concatMapStringsSep "\n" resolveFallbackScript cfg.fallbackToGnu
   );
 
@@ -142,6 +145,12 @@ let
     stdenvOverride = false;
     enableFindutils = cfg.enableFindutils;
     enableDiffutils = cfg.enableDiffutils;
+    useElysianUname = cfg.useElysianUname;
+    elysianUnamePackage =
+      if cfg.useElysianUname && cfg.elysianUnamePackage != null then
+        "${cfg.elysianUnamePackage}"
+      else
+        null;
     coreutilsPackage = "${cfg.coreutilsPackage}";
     findutilsPackage = if cfg.enableFindutils then "${cfg.findutilsPackage}" else null;
     diffutilsPackage = if cfg.enableDiffutils then "${cfg.diffutilsPackage}" else null;
@@ -200,6 +209,20 @@ in
       description = "uutils diffutils package used when enableDiffutils is true.";
     };
 
+    useElysianUname = lib.mkOption {
+      type = lib.types.bool;
+      default = cfg.mode == "strict-l1-vm" || cfg.mode == "elysian-services";
+      defaultText = lib.literalExpression ''cfg.mode == "strict-l1-vm" || cfg.mode == "elysian-services"'';
+      description = "Override $out/bin/uname with elysian-uname so uname -o reports ElyOS on Elysia kernels.";
+    };
+
+    elysianUnamePackage = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = pkgs.elysian-uname or null;
+      defaultText = lib.literalExpression "pkgs.elysian-uname or null";
+      description = "Pure-safe elysian-uname package providing bin/elysian-uname when useElysianUname is true.";
+    };
+
     gnuCoreutilsPackage = lib.mkOption {
       type = lib.types.package;
       default = pkgs.coreutils;
@@ -256,7 +279,12 @@ in
 
     environment.systemPackages = [
       (lib.hiPrio (
-        if cfg.fallbackToGnu == [ ] && !cfg.enableFindutils && !cfg.enableDiffutils then
+        if
+          cfg.fallbackToGnu == [ ]
+          && !cfg.enableFindutils
+          && !cfg.enableDiffutils
+          && !(cfg.useElysianUname && cfg.elysianUnamePackage != null)
+        then
           cfg.coreutilsPackage
         else
           uutilsCompatEnv

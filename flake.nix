@@ -143,6 +143,12 @@
         description = "Clean-room pure-safe CLI and policy library for Elysian developer environments, Polkit-aware ED25519 SSH key setup, L0/L1 orchestration, and L2 chaos runners";
         mainProgram = "elysian-dev-env";
       };
+      elysian-uname = mkWorkspaceCrate {
+        pname = "elysian-uname";
+        version = "0.1.0-alpha.1";
+        description = "Clean-room pure-safe POSIX/GNU uname replacement reporting ElyOS for Elysia kernels";
+        mainProgram = "elysian-uname";
+      };
 
       elysian-cuda-vk = pkgs.rustPlatform.buildRustPackage {
         pname = "elysian-cuda-vk";
@@ -352,6 +358,7 @@
                 mode = "elysian-services";
                 enableFindutils = true;
                 enableDiffutils = true;
+                elysianUnamePackage = elysian-uname;
               };
               environment.systemPackages = [
                 elysia-nixos-guest.elysia-elyld-probe
@@ -366,13 +373,19 @@
 
       subhost-l1-system = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit inputs elyosToolchainOverlay; };
+        specialArgs = {
+          inherit inputs elyosToolchainOverlay;
+          elysianUnamePkg = elysian-uname;
+        };
         modules = [ ./nix/subhost-l1-system.nix ];
       };
 
       example-full-stack-desktop = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit inputs elyosToolchainOverlay; };
+        specialArgs = {
+          inherit inputs elyosToolchainOverlay;
+          elysianUnamePkg = elysian-uname;
+        };
         modules = [
           ./nix/examples/example-full-stack-desktop.nix
           {
@@ -469,7 +482,14 @@
         disasterRecovery = ./nix/modules/disaster-recovery.nix;
         cargoCasDev = ./nix/modules/cargo-cas-dev.nix;
         vodka = ./nix/modules/vodka.nix;
-        uutilsCoreutils = ./nix/modules/uutils-coreutils.nix;
+        uutilsCoreutils =
+          { lib, pkgs, ... }:
+          {
+            imports = [ ./nix/modules/uutils-coreutils.nix ];
+            elysian.uutilsCoreutils.elysianUnamePackage = lib.mkDefault (
+              self.packages.${pkgs.stdenv.hostPlatform.system}.elysian-uname or null
+            );
+          };
         cudaVulkan =
           { lib, pkgs, ... }:
           {
@@ -544,6 +564,7 @@
           elysian-forge-mirror
           elysian-forge-ci
           elysian-dev-env
+          elysian-uname
           ;
         # Additional Nix oracle, VM soak, and hardware torture packages (32C-flake-wire, DAB-655).
         inherit

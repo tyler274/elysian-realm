@@ -12,6 +12,7 @@
   pkgs,
   inputs,
   elyosToolchainOverlay,
+  elysianUnamePkg ? null,
   modulesPath,
   ...
 }:
@@ -173,6 +174,7 @@ in
     mode = "strict-l1-vm";
     enableFindutils = true;
     enableDiffutils = true;
+    elysianUnamePackage = elysianUnamePkg;
   };
 
   # subhost-dev-profile.nix declares `enableGuiIde ? false` as a module arg.

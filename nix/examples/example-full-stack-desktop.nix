@@ -14,6 +14,7 @@
   pkgs,
   inputs,
   elyosToolchainOverlay,
+  elysianUnamePkg ? null,
   ...
 }:
 let
@@ -113,6 +114,7 @@ in
     mode = "elysian-services";
     enableFindutils = true;
     enableDiffutils = true;
+    elysianUnamePackage = elysianUnamePkg;
   };
 
   # Include ElyLD-linked probe binary, PhiLia093 CLI tooling, and native
