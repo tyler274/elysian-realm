@@ -1,0 +1,29 @@
+[package]
+name = "elysian-dev-env"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room pure-safe CLI and policy library for Elysian developer environments, Polkit-aware ED25519 SSH key setup, L0/L1 orchestration, and L2 chaos runners"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "elysian_dev_env"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-dev-env"
+path = "src/main.rs"
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

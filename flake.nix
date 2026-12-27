@@ -137,6 +137,12 @@
         pname = "elysian-forge-ci";
         description = "Pure-safe self-hosted forge CI engine with workflow DAG parser, owner-only auth gate, and ephemeral KVM runner FSM";
       };
+      elysian-dev-env = mkWorkspaceCrate {
+        pname = "elysian-dev-env";
+        version = "0.1.0-alpha.1";
+        description = "Clean-room pure-safe CLI and policy library for Elysian developer environments, Polkit-aware ED25519 SSH key setup, L0/L1 orchestration, and L2 chaos runners";
+        mainProgram = "elysian-dev-env";
+      };
 
       elysian-cuda-vk = pkgs.rustPlatform.buildRustPackage {
         pname = "elysian-cuda-vk";
@@ -461,6 +467,15 @@
             imports = [ ./nix/modules/cuda-vulkan.nix ];
             elysian.cudaVulkan.package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.elysian-cuda-vk;
           };
+        elysianSubhostVm = ./nix/modules/elysian-subhost-vm.nix;
+        elysianDevEnv =
+          { lib, pkgs, ... }:
+          {
+            imports = [ ./nix/modules/elysian-dev-env.nix ];
+            services.elysianDevEnv.package = lib.mkDefault (
+              self.packages.${pkgs.stdenv.hostPlatform.system}.elysian-dev-env or null
+            );
+          };
         thinkpadP16Gen2 = ./nix/hardware/thinkpad-p16-gen2.nix;
         surfaceX1e80100 = ./nix/hardware/surface-x1e80100.nix;
       };
@@ -518,6 +533,7 @@
           elysian-forge-git
           elysian-forge-mirror
           elysian-forge-ci
+          elysian-dev-env
           ;
         # Additional Nix oracle, VM soak, and hardware torture packages (32C-flake-wire, DAB-655).
         inherit
@@ -590,6 +606,7 @@
         elysian-assurance-gate = mkApp assurance-gate.elysian-assurance-gate;
         # Binary workspace crates & additional Nix harnesses (32C-flake-wire, DAB-655).
         elysian-install-gui = mkApp elysian-install-gui;
+        elysian-dev-env = mkApp elysian-dev-env;
         elygit = mkApp elygit;
         elysian-stage4-bench-rs = mkApp elysian-stage4-bench-rs;
         elysian-cyrene-vm-e2e-soak = mkApp elysian-cyrene-vm-e2e-soak;

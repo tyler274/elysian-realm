@@ -1,0 +1,92 @@
+# Turnkey Elysian developer environment module (DAB-1846, M45.2).
+#
+# Wraps `services.elysianSubhostVm` with:
+# - Polkit-aware `ssh-agent` (`SSH_ASKPASS_REQUIRE=prefer`).
+# - Optional desktop askpass helper with automatic headless CLI/TUI fallback.
+# - Installation of the clean-room `elysian-dev-env` CLI package.
+# - Zero private keys or secrets stored in `/nix/store`.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.services.elysianDevEnv;
+  askpassBin =
+    if cfg.enableDesktopAskpass && cfg.desktopAskpassPackage != null then
+      lib.getExe cfg.desktopAskpassPackage
+    else
+      null;
+in
+{
+  imports = [ ./elysian-subhost-vm.nix ];
+
+  options.services.elysianDevEnv = {
+    enable = lib.mkEnableOption "turnkey Elysian developer environment with L1 sub-host VM and Polkit-aware SSH agent";
+
+    package = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = null;
+      description = "The elysian-dev-env CLI package to install into environment.systemPackages.";
+    };
+
+    devUsers = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Developer usernames granted elysian-subhost group and Polkit delegation.";
+    };
+
+    stateDir = lib.mkOption {
+      type = lib.types.str;
+      default = "/agents/elysian/vms/subhost-l1";
+      description = "Mutable L1 sub-host VM state directory passed through to services.elysianSubhostVm.";
+    };
+
+    vcpus = lib.mkOption {
+      type = lib.types.int;
+      default = 8;
+      description = "vCPU count passed through to services.elysianSubhostVm.";
+    };
+
+    memoryMiB = lib.mkOption {
+      type = lib.types.int;
+      default = 32768;
+      description = "Memory allocation in MiB passed through to services.elysianSubhostVm.";
+    };
+
+    enableDesktopAskpass = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Enable graphical SSH askpass when a desktop session is active (falls back to CLI/TUI when headless).";
+    };
+
+    desktopAskpassPackage = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = pkgs.kdePackages.ksshaskpass or null;
+      description = "Graphical askpass package used when enableDesktopAskpass is true.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    services.elysianSubhostVm = {
+      enable = lib.mkDefault true;
+      devUsers = lib.mkDefault cfg.devUsers;
+      stateDir = lib.mkDefault cfg.stateDir;
+      vcpus = lib.mkDefault cfg.vcpus;
+      memoryMiB = lib.mkDefault cfg.memoryMiB;
+      enablePolkitDelegation = lib.mkDefault true;
+    };
+
+    programs.ssh.startAgent = lib.mkDefault true;
+
+    environment.variables = {
+      SSH_ASKPASS_REQUIRE = lib.mkDefault "prefer";
+    }
+    // lib.optionalAttrs (askpassBin != null) {
+      SSH_ASKPASS = lib.mkDefault askpassBin;
+    };
+
+    environment.systemPackages = lib.optional (cfg.package != null) cfg.package;
+  };
+}
