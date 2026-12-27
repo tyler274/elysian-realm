@@ -117,6 +117,7 @@ members = [
   "crates/elysian-vgsp-audit",
   "crates/elysian-vgsp-ctl",
   "crates/elysian-vhdl",
+  "crates/elysian-vmm-usernet",
   "crates/elysian-win-abi",
   "crates/elysian-win-gdk-audit",
   "crates/elysian-win-gdk-oracle",
