@@ -1,0 +1,27 @@
+{
+  "schema": "elysian-cross-os-ux-perf-baseline/v1",
+  "ticket": "DAB-1843",
+  "milestone": "M44.1",
+  "cache_root": "/agents/elysian/host/cache/app-corpus/",
+  "network_enabled": false,
+  "read_only_cache": true,
+  "live_l1_l2_status": "pending_dab_1829_live_cutover",
+  "silicon_gate_status": "hardware_blocked_dab_638",
+  "external_corpus_status": "external_cache_absent",
+  "os_abis": [
+    "linux-elf",
+    "win-pe64",
+    "macos-macho"
+  ],
+  "tracked_metrics": [
+    "launch_latency_us",
+    "frametime_p99_us",
+    "frametime_p99_9_us",
+    "audio_xruns",
+    "peak_rss_mib",
+    "io_throughput_mib_s",
+    "wayland_pass_bps"
+  ],
+  "in_tree_third_party_binaries": 0,
+  "entries": []
+}
