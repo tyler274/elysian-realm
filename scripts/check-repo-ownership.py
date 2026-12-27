@@ -73,6 +73,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-eda-lsp",
         "elysian-eda-view",
         "elysian-fault-lab",
+        "elysian-fc-ext",
         "elysian-firstparty-gpu-conformance",
         "elysian-forge-audit",
         "elysian-forge-ci",

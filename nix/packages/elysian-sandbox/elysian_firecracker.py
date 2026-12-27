@@ -60,6 +60,46 @@ def build_boot_args(
     return " ".join(tokens)
 
 
+ALLOWED_FC_GDB_UNIX_PREFIXES = ("/agents/elysian/vms/", "/run/elysian-")
+MAX_FC_GDB_SOCKET_PATH = 108
+
+
+def validate_fc_gdb_endpoint(gdb_unix: str | None = None, gdb_port: int | None = None) -> dict[str, object]:
+    """Validate optional Firecracker gdbstub endpoint policy (default-disabled)."""
+    if gdb_unix is not None and gdb_port is not None:
+        raise ValueError("Specify at most one of --fc-gdb-unix or --fc-gdb-port")
+    if gdb_unix is None and gdb_port is None:
+        return {"mode": "disabled"}
+    if gdb_port is not None:
+        if gdb_port < 1024 or gdb_port > 65535:
+            raise ValueError(f"--fc-gdb-port must be in 1024..=65535, got {gdb_port}")
+        return {"mode": "tcp", "host": "127.0.0.1", "port": gdb_port}
+    assert gdb_unix is not None
+    if len(gdb_unix) == 0 or len(gdb_unix) > MAX_FC_GDB_SOCKET_PATH:
+        raise ValueError("--fc-gdb-unix path length must be in 1..=108")
+    if any(ord(ch) <= 0x20 or ord(ch) == 0x7F or ch in ("\\", ":") for ch in gdb_unix):
+        raise ValueError("--fc-gdb-unix contains forbidden control or separator characters")
+    if "//" in gdb_unix or gdb_unix.endswith("/"):
+        raise ValueError("--fc-gdb-unix must not contain '//' or trailing '/'")
+    prefix = next((p for p in ALLOWED_FC_GDB_UNIX_PREFIXES if gdb_unix.startswith(p)), None)
+    if prefix is None or len(gdb_unix) == len(prefix):
+        raise ValueError(
+            f"--fc-gdb-unix must start with one of {ALLOWED_FC_GDB_UNIX_PREFIXES}"
+        )
+    if any(seg in (".", "..") for seg in gdb_unix.split("/")):
+        raise ValueError("--fc-gdb-unix must not contain '.' or '..' traversal segments")
+    return {"mode": "unix", "path": gdb_unix, "file_mode": "0600"}
+
+
+def build_nested_virt_policy(enable: bool = False, vendor: str | None = None) -> dict[str, object]:
+    """Build opt-in AMD SVM / Intel VMX policy matching elysian-fc-ext."""
+    if not enable:
+        return {"enabled": False, "vendor": "unknown"}
+    if vendor not in ("amd", "intel"):
+        raise ValueError("--enable-nested-virt requires --nested-cpu-vendor amd|intel")
+    return {"enabled": True, "vendor": vendor}
+
+
 def build_firecracker_config(
     kernel: Path,
     boot_args: str,
@@ -70,6 +110,10 @@ def build_firecracker_config(
     rw_rootfs: Path | None = None,
     ro_drives: Sequence[Path] = (),
     scratch_disk: Path | None = None,
+    enable_nested_virt: bool = False,
+    nested_cpu_vendor: str | None = None,
+    fc_gdb_unix: str | None = None,
+    fc_gdb_port: int | None = None,
 ) -> dict:
     boot_source: dict[str, object] = {
         "kernel_image_path": str(kernel.resolve()),
@@ -116,7 +160,7 @@ def build_firecracker_config(
             }
         )
 
-    return {
+    cfg: dict[str, object] = {
         "boot-source": boot_source,
         "drives": drives,
         "machine-config": {
@@ -125,6 +169,13 @@ def build_firecracker_config(
             "smt": False,
         },
     }
+    if enable_nested_virt or fc_gdb_unix is not None or fc_gdb_port is not None:
+        cfg["x-elysian-ext"] = {
+            "schema": "elysian-fc-ext/v1",
+            "nested_virt": build_nested_virt_policy(enable_nested_virt, nested_cpu_vendor),
+            "gdb": validate_fc_gdb_endpoint(fc_gdb_unix, fc_gdb_port),
+        }
+    return cfg
 
 
 def build_qemu_gdb_command(
@@ -425,6 +476,30 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Use TCG software emulation in --gdb mode (useful for early real/PVH mode stepping)",
     )
+
+    ext_group = ap.add_argument_group("elysian-fc-ext opt-in extensions")
+    ext_group.add_argument(
+        "--enable-nested-virt",
+        action="store_true",
+        help="Opt in to nested virtualization CPUID/MSR policy (default: disabled)",
+    )
+    ext_group.add_argument(
+        "--nested-cpu-vendor",
+        choices=("amd", "intel"),
+        default=None,
+        help="Target CPU vendor required when --enable-nested-virt is set",
+    )
+    ext_group.add_argument(
+        "--fc-gdb-unix",
+        default=None,
+        help="Optional 0600 gdbstub Unix socket under /agents/elysian/vms/ or /run/elysian-",
+    )
+    ext_group.add_argument(
+        "--fc-gdb-port",
+        type=int,
+        default=None,
+        help="Optional loopback 127.0.0.1:<1024..=65535> gdbstub port",
+    )
     return ap
 
 
@@ -490,17 +565,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         extra_args=args.extra_boot_args,
         for_qemu=False,
     )
-    config = build_firecracker_config(
-        kernel=kernel,
-        boot_args=boot_args,
-        vcpus=args.vcpus,
-        mem_mib=args.mem_mib,
-        initrd=initrd,
-        rootfs=rootfs,
-        rw_rootfs=rw_rootfs,
-        ro_drives=ro_drives,
-        scratch_disk=scratch,
-    )
+    try:
+        config = build_firecracker_config(
+            kernel=kernel,
+            boot_args=boot_args,
+            vcpus=args.vcpus,
+            mem_mib=args.mem_mib,
+            initrd=initrd,
+            rootfs=rootfs,
+            rw_rootfs=rw_rootfs,
+            ro_drives=ro_drives,
+            scratch_disk=scratch,
+            enable_nested_virt=args.enable_nested_virt,
+            nested_cpu_vendor=args.nested_cpu_vendor,
+            fc_gdb_unix=args.fc_gdb_unix,
+            fc_gdb_port=args.fc_gdb_port,
+        )
+    except ValueError as err:
+        sys.stderr.write(f"elysian-firecracker: {err}\n")
+        return 2
     if args.dry_run:
         print(json.dumps({"mode": "firecracker", "sentinel": sentinel, "config": config}, indent=2))
         return 0

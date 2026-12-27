@@ -230,6 +230,42 @@ class ElysianFirecrackerTests(unittest.TestCase):
             )
             self.assertEqual(missing_kvm_rc, 125)
 
+    def test_fc_ext_opt_in_nested_virt_and_gdb_policy(self):
+        with tempfile.TemporaryDirectory() as td:
+            kernel = Path(td) / "elysia.elf"
+            kernel.write_bytes(b"")
+
+            # Default config remains byte-clean with no x-elysian-ext section.
+            base = cf.build_firecracker_config(
+                kernel=kernel,
+                boot_args="console=ttyS0 reboot=k panic=1",
+                vcpus=1,
+                mem_mib=256,
+            )
+            self.assertNotIn("x-elysian-ext", base)
+
+            ext = cf.build_firecracker_config(
+                kernel=kernel,
+                boot_args="console=ttyS0 reboot=k panic=1",
+                vcpus=2,
+                mem_mib=512,
+                enable_nested_virt=True,
+                nested_cpu_vendor="amd",
+                fc_gdb_unix="/run/elysian-fc/gdb.sock",
+            )
+            self.assertEqual(ext["x-elysian-ext"]["schema"], "elysian-fc-ext/v1")
+            self.assertTrue(ext["x-elysian-ext"]["nested_virt"]["enabled"])
+            self.assertEqual(ext["x-elysian-ext"]["gdb"]["file_mode"], "0600")
+
+            with self.assertRaises(ValueError):
+                cf.build_nested_virt_policy(enable=True, vendor=None)
+            with self.assertRaises(ValueError):
+                cf.validate_fc_gdb_endpoint(gdb_port=22)
+            with self.assertRaises(ValueError):
+                cf.validate_fc_gdb_endpoint(gdb_unix="/run/elysian-fc/../escape.sock")
+            with self.assertRaises(ValueError):
+                cf.validate_fc_gdb_endpoint(gdb_unix="/var/tmp/gdb.sock")
+
 
 if __name__ == "__main__":
     unittest.main()
