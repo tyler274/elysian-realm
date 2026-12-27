@@ -363,7 +363,11 @@ pub fn parse_member_info(rel_path: &str, cargo_text: &str) -> Result<WorkspaceMe
                 "readme" if val == "\"README.md\"" => has_readme_field = true,
                 _ => {}
             }
-        } else if (section == "dependencies" || section == "build-dependencies")
+        } else if (section == "dependencies"
+            || section == "build-dependencies"
+            || (section.starts_with("target.")
+                && (section.ends_with(".dependencies")
+                    || section.ends_with(".build-dependencies"))))
             && val.contains("path")
             && val.contains('=')
         {
@@ -477,6 +481,14 @@ pub fn validate_workspace_tiers(
             .filter(|d| member_map.contains_key(d.as_str()))
             .cloned()
             .collect();
+        let actual_set: BTreeSet<&str> = internal_actual.iter().map(String::as_str).collect();
+        let declared_set: BTreeSet<&str> = entry.deps.iter().map(String::as_str).collect();
+        if actual_set != declared_set {
+            errors.push(format!(
+                "deps drift for {}: manifest declares {:?}, Cargo.toml has {:?}",
+                entry.name, entry.deps, internal_actual
+            ));
+        }
         nodes.push(CrateNode {
             name: entry.name.clone(),
             deps: internal_actual,
