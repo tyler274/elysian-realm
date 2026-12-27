@@ -112,6 +112,23 @@ class M45DevEnvModuleTests(unittest.TestCase):
         self.assertIn('default = "/agents/elysian/vms";', dev_env)
         self.assertIn('vmDir = lib.mkDefault "${cfg.stateDir}/subhost-l1";', dev_env)
 
+    def test_helper_auto_resolution_and_mktemp_hardening(self) -> None:
+        subhost = SUBHOST_MOD.read_text(encoding="utf-8")
+        self.assertIn("polkitHelpers = lib.mkOption", subhost)
+        self.assertIn('if [ -L "$dst_img" ]; then', subhost)
+        self.assertIn('mktemp "$base_mnt/.${cfg.diskImageName}.tmp.XXXXXX"', subhost)
+
+        dev_env = DEV_ENV_MOD.read_text(encoding="utf-8")
+        self.assertIn("ELYSIAN_SUBHOST_ENROLL_HELPER", dev_env)
+        self.assertIn("ELYSIAN_SUBHOST_RESET_HELPER", dev_env)
+        self.assertIn("environment.sessionVariables", dev_env)
+
+        main_rs = (CRATE_DIR / "src" / "main.rs").read_text(encoding="utf-8")
+        self.assertIn("resolve_polkit_helper", main_rs)
+        self.assertIn("fs::canonicalize", main_rs)
+        self.assertIn("SYSTEM_ENROLL_HELPER_LINK", main_rs)
+        self.assertIn("SYSTEM_RESET_HELPER_LINK", main_rs)
+
     def test_flake_exports_m45_2_outputs(self) -> None:
         text = FLAKE_NIX.read_text(encoding="utf-8")
         for export in (

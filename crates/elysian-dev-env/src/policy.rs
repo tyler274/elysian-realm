@@ -32,6 +32,10 @@ pub const POLKIT_STORE_PREFIX: &str = "/nix/store/";
 pub const POLKIT_ACTION_SUBHOST_MANAGE: &str = "moe.dabney.elysian.subhost.manage";
 /// Canonical Polkit action ID for enrolling a single developer ED25519 `.pub` key.
 pub const POLKIT_ACTION_ENROLL_KEY: &str = "moe.dabney.elysian.subhost.enroll-key";
+/// Default runtime directory symlink to the pinned `elysian-subhost-enroll-key` helper.
+pub const SYSTEM_ENROLL_HELPER_LINK: &str = "/run/current-system/sw/bin/elysian-subhost-enroll-key";
+/// Default runtime directory symlink to the pinned `elysian-subhost-reset` helper.
+pub const SYSTEM_RESET_HELPER_LINK: &str = "/run/current-system/sw/bin/elysian-subhost-reset";
 /// Dedicated writable SSH agent socket filename under `$XDG_RUNTIME_DIR`.
 pub const DEFAULT_DEV_AGENT_SOCK_NAME: &str = "elysian-dev-ssh-agent.sock";
 /// Default key filename placed inside `~/.ssh/`.
@@ -448,6 +452,30 @@ pub fn validate_username(user: &str) -> Result<(), PolicyError> {
     Ok(())
 }
 
+/// Selects and validates a pinned Polkit helper path with strict precedence:
+/// explicit CLI flag, non-empty environment override, then canonicalized system link.
+///
+/// Always enforces `/nix/store/...` pinning via [`validate_polkit_rule`] before
+/// returning a helper path.
+pub fn select_polkit_helper_path(
+    action_id: &str,
+    explicit: Option<&str>,
+    env_val: Option<&str>,
+    canonical_fallback: Option<&str>,
+) -> Result<Option<String>, PolicyError> {
+    let candidate = explicit
+        .filter(|s| !s.is_empty())
+        .or_else(|| env_val.filter(|s| !s.is_empty()))
+        .or_else(|| canonical_fallback.filter(|s| !s.is_empty()));
+    match candidate {
+        Some(path) => {
+            validate_polkit_rule(action_id, path)?;
+            Ok(Some(path.to_string()))
+        }
+        None => Ok(None),
+    }
+}
+
 /// Validates a Polkit action ID and helper executable path.
 pub fn validate_polkit_rule(action_id: &str, helper_path: &str) -> Result<(), PolicyError> {
     if !action_id.starts_with("moe.dabney.elysian.")
@@ -691,5 +719,56 @@ mod tests {
         assert!(is_valid_existing_keypair(true, true, 0o600, 0o644));
         assert!(!is_valid_existing_keypair(true, false, 0o600, 0o644));
         assert!(!is_valid_existing_keypair(true, true, 0o644, 0o644));
+    }
+
+    #[test]
+    fn polkit_helper_auto_resolution_precedence_and_pinning() {
+        let store_env = "/nix/store/111-elysian-subhost-reset/bin/elysian-subhost-reset";
+        let store_fb = "/nix/store/222-elysian-subhost-reset/bin/elysian-subhost-reset";
+        let store_cli = "/nix/store/333-elysian-subhost-reset/bin/elysian-subhost-reset";
+        assert_eq!(
+            select_polkit_helper_path(
+                POLKIT_ACTION_SUBHOST_MANAGE,
+                Some(store_cli),
+                Some(store_env),
+                Some(store_fb),
+            ),
+            Ok(Some(store_cli.to_string()))
+        );
+        assert_eq!(
+            select_polkit_helper_path(
+                POLKIT_ACTION_SUBHOST_MANAGE,
+                None,
+                Some(store_env),
+                Some(store_fb),
+            ),
+            Ok(Some(store_env.to_string()))
+        );
+        assert_eq!(
+            select_polkit_helper_path(POLKIT_ACTION_SUBHOST_MANAGE, None, Some(""), Some(store_fb)),
+            Ok(Some(store_fb.to_string()))
+        );
+        assert_eq!(
+            select_polkit_helper_path(POLKIT_ACTION_SUBHOST_MANAGE, None, None, None),
+            Ok(None)
+        );
+        assert_eq!(
+            select_polkit_helper_path(
+                POLKIT_ACTION_ENROLL_KEY,
+                None,
+                Some("/run/current-system/sw/bin/elysian-subhost-enroll-key"),
+                Some(store_fb),
+            ),
+            Err(PolicyError::InvalidPolkitHelper)
+        );
+        assert_eq!(
+            select_polkit_helper_path(
+                POLKIT_ACTION_SUBHOST_MANAGE,
+                None,
+                None,
+                Some("/usr/local/bin/evil"),
+            ),
+            Err(PolicyError::InvalidPolkitHelper)
+        );
     }
 }

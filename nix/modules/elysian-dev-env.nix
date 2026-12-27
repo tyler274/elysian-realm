@@ -90,6 +90,11 @@ in
       SSH_ASKPASS = lib.mkDefault askpassBin;
     };
 
+    environment.sessionVariables = {
+      ELYSIAN_SUBHOST_ENROLL_HELPER = config.services.elysianSubhostVm.polkitHelpers.enrollKey;
+      ELYSIAN_SUBHOST_RESET_HELPER = config.services.elysianSubhostVm.polkitHelpers.reset;
+    };
+
     environment.systemPackages = lib.optional (cfg.package != null) cfg.package;
 
     # Dedicated writable ssh-agent socket so developer ED25519 keys never

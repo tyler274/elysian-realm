@@ -664,6 +664,17 @@ in
       default = [ ];
       description = "Additional QEMU command-line arguments appended after the hardened defaults.";
     };
+
+    polkitHelpers = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      internal = true;
+      readOnly = true;
+      default = {
+        reset = resetHelperPath;
+        enrollKey = enrollKeyHelperPath;
+      };
+      description = "Internal exact /nix/store paths of the pinned Polkit helper executables.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -897,7 +908,11 @@ in
                   ;;
               esac
               dst_img="$base_mnt/${cfg.diskImageName}"
-              tmp_img="$dst_img.tmp.$$"
+              if [ -L "$dst_img" ]; then
+                echo "elysian-subhost-prepare: refusing symlink base image '$dst_img'" >&2
+                exit 1
+              fi
+              tmp_img="$(mktemp "$base_mnt/.${cfg.diskImageName}.tmp.XXXXXX")"
               trap 'rm -f "$tmp_img"' EXIT
               src_sha="$(sha256sum "$src_img" | awk '{print $1}')"
               cp --reflink=auto "$src_img" "$tmp_img"
