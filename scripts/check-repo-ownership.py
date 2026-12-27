@@ -158,6 +158,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-unsafe-audit",
         "elysian-upstream-watch",
         "elysian-uutils-conformance",
+        "elysian-vgsp-ctl",
         "elysian-vhdl",
         "elysian-vk-hw-accel",
         "elysian-vodka-check",
