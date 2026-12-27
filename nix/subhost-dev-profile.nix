@@ -42,6 +42,9 @@ in
       python3
       jq
     ]
+    ++ lib.optional (pkgs ? lean4) pkgs.lean4
+    ++ lib.optional (pkgs ? z3) pkgs.z3
+    ++ lib.optional (pkgs ? jaq) pkgs.jaq
     ++ lib.optional hasElyld pkgs.elyld
     ++ lib.optional hasElyldLd pkgs.elyld-ld
     ++ lib.optionals enableGuiIde [

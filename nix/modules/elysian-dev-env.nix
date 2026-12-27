@@ -13,6 +13,7 @@
 }:
 let
   cfg = config.services.elysianDevEnv;
+  formalToolchain = import ../formal-toolchain/toolchain.nix pkgs;
   askpassBin =
     if cfg.enableDesktopAskpass && cfg.desktopAskpassPackage != null then
       lib.getExe cfg.desktopAskpassPackage
@@ -66,6 +67,12 @@ in
       default = pkgs.kdePackages.ksshaskpass or null;
       description = "Graphical askpass package used when enableDesktopAskpass is true.";
     };
+
+    enableFormalToolchain = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Install lean4, jq, z3, python3, and optional jaq on ambient PATH for local formal verification.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -96,7 +103,16 @@ in
       ELYSIAN_SUBHOST_RESET_HELPER = config.services.elysianSubhostVm.polkitHelpers.reset;
     };
 
-    environment.systemPackages = lib.optional (cfg.package != null) cfg.package;
+    environment.systemPackages =
+      lib.optional (cfg.package != null) cfg.package
+      ++ lib.optionals cfg.enableFormalToolchain (
+        formalToolchain.packages
+        ++ [
+          pkgs.z3
+          pkgs.python3
+        ]
+        ++ lib.optional (pkgs ? jaq) pkgs.jaq
+      );
 
     # Dedicated writable ssh-agent socket so developer ED25519 keys never
     # collide with an ambient read-only password-manager SSH_AUTH_SOCK.
