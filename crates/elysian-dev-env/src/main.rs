@@ -15,6 +15,12 @@ use elysian_dev_env::commands::{
     build_l2_chaos_cmd, build_reset_cmd, build_ssh_add_cmd, build_ssh_cmd, default_kdf_rounds,
     validate_status_paths,
 };
+use elysian_dev_env::log_collector::{
+    CollectorConfig, DEFAULT_LOG_DIR, DEFAULT_LOG_SOCKET, LogsQuery,
+    M45_LOG_DEFAULT_MAX_BOOT_BYTES, M45_LOG_DEFAULT_MAX_BOOTS, M45_LOG_DEFAULT_MAX_TOTAL_BYTES,
+    M45_LOG_DEFAULT_REPEAT_BURST, M45_LOG_DEFAULT_REPEAT_SUMMARY_SECS, run_collector,
+    run_logs_query,
+};
 use elysian_dev_env::policy::{
     ChaosScenario, DEFAULT_DEV_KEY_NAME, DEFAULT_RUNTIME_DIR, DEFAULT_SSH_PORT, DEFAULT_SSH_USER,
     DEFAULT_STATE_DIR, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_ENROLL_KEY,
@@ -134,9 +140,11 @@ fn usage() {
          subcommands:\n\
            init [--key-path PATH] [--agent-sock SOCK] [--enroll-helper PATH] [--seed-dir DIR] [--dry-run]\n\
            keygen [--key-path PATH] [--comment TEXT] [--rounds N] [--dry-run]\n\
-           ssh [--port PORT] [--user USER] [--key-path PATH] [--agent-sock SOCK] [--dry-run] [-- ARGS...]\n\
+           ssh [--port PORT] [--user USER] [--key-path PATH] [--agent-sock SOCK] [--dry-run] [--] [COMMAND...]\n\
            reset [--helper PATH] [--refresh-base] [--dry-run]\n\
            status [--state-dir DIR] [--runtime-dir DIR]\n\
+           logs [--log-dir DIR] [--tail N] [--all] [--follow|-f] [--boot SPEC] [--grep SUBSTR] [--json] [--path]\n\
+           log-collector [--socket PATH] [--log-dir DIR] [--max-boot-bytes N] [--max-total-bytes N] [--max-boots N] [--repeat-burst N] [--repeat-summary-secs N]\n\
            l1-update [--flake REF] [--dry-run]\n\
            l2-chaos [--scenario NAME] [--target DIR] [--dry-run]"
     );
@@ -339,6 +347,10 @@ fn run(args: &[String]) -> Result<(), String> {
                         extra.extend(rest[i + 1..].iter().cloned());
                         break;
                     }
+                    other if !other.starts_with('-') => {
+                        extra.extend(rest[i..].iter().cloned());
+                        break;
+                    }
                     other => return Err(format!("unknown flag: {other}")),
                 }
                 i += 1;
@@ -401,6 +413,88 @@ fn run(args: &[String]) -> Result<(), String> {
                  runtime_dir={runtime_dir} qmp_sock={qmp_exists} seed_keys={seed_exists}"
             );
             Ok(())
+        }
+        "log-collector" => {
+            let mut cfg = CollectorConfig {
+                socket_path: String::from(DEFAULT_LOG_SOCKET),
+                log_dir: String::from(DEFAULT_LOG_DIR),
+                max_boot_bytes: M45_LOG_DEFAULT_MAX_BOOT_BYTES,
+                max_total_bytes: M45_LOG_DEFAULT_MAX_TOTAL_BYTES,
+                max_boots: M45_LOG_DEFAULT_MAX_BOOTS,
+                repeat_burst: M45_LOG_DEFAULT_REPEAT_BURST,
+                repeat_summary_secs: M45_LOG_DEFAULT_REPEAT_SUMMARY_SECS,
+            };
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--socket" => cfg.socket_path = next_arg(rest, &mut i, "--socket")?,
+                    "--log-dir" => cfg.log_dir = next_arg(rest, &mut i, "--log-dir")?,
+                    "--max-boot-bytes" => {
+                        let raw = next_arg(rest, &mut i, "--max-boot-bytes")?;
+                        cfg.max_boot_bytes = raw
+                            .parse()
+                            .map_err(|_| format!("invalid max-boot-bytes: {raw}"))?;
+                    }
+                    "--max-total-bytes" => {
+                        let raw = next_arg(rest, &mut i, "--max-total-bytes")?;
+                        cfg.max_total_bytes = raw
+                            .parse()
+                            .map_err(|_| format!("invalid max-total-bytes: {raw}"))?;
+                    }
+                    "--max-boots" => {
+                        let raw = next_arg(rest, &mut i, "--max-boots")?;
+                        cfg.max_boots = raw
+                            .parse()
+                            .map_err(|_| format!("invalid max-boots: {raw}"))?;
+                    }
+                    "--repeat-burst" => {
+                        let raw = next_arg(rest, &mut i, "--repeat-burst")?;
+                        cfg.repeat_burst = raw
+                            .parse()
+                            .map_err(|_| format!("invalid repeat-burst: {raw}"))?;
+                    }
+                    "--repeat-summary-secs" => {
+                        let raw = next_arg(rest, &mut i, "--repeat-summary-secs")?;
+                        cfg.repeat_summary_secs = raw
+                            .parse()
+                            .map_err(|_| format!("invalid repeat-summary-secs: {raw}"))?;
+                    }
+                    other => return Err(format!("unknown flag: {other}")),
+                }
+                i += 1;
+            }
+            run_collector(&cfg)
+        }
+        "logs" => {
+            let mut query = LogsQuery {
+                log_dir: String::from(DEFAULT_LOG_DIR),
+                tail: 200,
+                show_all: false,
+                follow: false,
+                boot: String::from("latest"),
+                grep: None,
+                json: false,
+                print_path: false,
+            };
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--log-dir" => query.log_dir = next_arg(rest, &mut i, "--log-dir")?,
+                    "--tail" => {
+                        let raw = next_arg(rest, &mut i, "--tail")?;
+                        query.tail = raw.parse().map_err(|_| format!("invalid tail: {raw}"))?;
+                    }
+                    "--all" => query.show_all = true,
+                    "--follow" | "-f" => query.follow = true,
+                    "--boot" => query.boot = next_arg(rest, &mut i, "--boot")?,
+                    "--grep" => query.grep = Some(next_arg(rest, &mut i, "--grep")?),
+                    "--json" => query.json = true,
+                    "--path" => query.print_path = true,
+                    other => return Err(format!("unknown flag: {other}")),
+                }
+                i += 1;
+            }
+            run_logs_query(&query)
         }
         "l1-update" => {
             let mut flake = String::from("path:.#subhost-l1");

@@ -79,6 +79,7 @@ in
       vcpus = lib.mkDefault cfg.vcpus;
       memoryMiB = lib.mkDefault cfg.memoryMiB;
       enablePolkitDelegation = lib.mkDefault true;
+      logging.collectorPackage = lib.mkDefault cfg.package;
     };
 
     programs.ssh.startAgent = lib.mkDefault true;

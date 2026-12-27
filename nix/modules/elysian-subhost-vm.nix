@@ -363,6 +363,8 @@ let
 
   devUsersJson = builtins.toJSON cfg.devUsers;
 
+  useSerialCollector = cfg.logging.enable && cfg.logging.collectorPackage != null;
+
   qemuArgs = [
     "-name"
     "elysian-subhost-l1"
@@ -377,8 +379,22 @@ let
     "${toString cfg.memoryMiB}M"
     "-nodefaults"
     "-nographic"
-    "-serial"
-    "stdio"
+  ]
+  ++ (
+    if useSerialCollector then
+      [
+        "-chardev"
+        "socket,id=serial0,path=${cfg.logging.socketPath},reconnect-ms=250"
+        "-serial"
+        "chardev:serial0"
+      ]
+    else
+      [
+        "-serial"
+        "stdio"
+      ]
+  )
+  ++ [
     "-drive"
     "if=pflash,format=raw,readonly=on,file=${cfg.ovmfCodePath}"
     "-drive"
@@ -675,6 +691,62 @@ in
       };
       description = "Internal exact /nix/store paths of the pinned Polkit helper executables.";
     };
+
+    logging = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Enable dedicated rotating L1 serial console log collection (elysian-subhost-logd).";
+      };
+
+      logDir = lib.mkOption {
+        type = lib.types.str;
+        default = "${cfg.stateDir}/logs";
+        description = "Persistent directory holding rotated L1 boot logs (distinct from vmDir so ZFS rollbacks preserve logs).";
+      };
+
+      socketPath = lib.mkOption {
+        type = lib.types.str;
+        default = "${cfg.runtimeDir}/serial.sock";
+        description = "Unix stream socket under runtimeDir connecting QEMU serial0 to elysian-subhost-logd.";
+      };
+
+      maxBootMiB = lib.mkOption {
+        type = lib.types.int;
+        default = 16;
+        description = "Maximum size in MiB written to any single L1 boot log before draining only.";
+      };
+
+      maxTotalMiB = lib.mkOption {
+        type = lib.types.int;
+        default = 256;
+        description = "Maximum aggregate size in MiB across all retained L1 boot logs.";
+      };
+
+      maxBoots = lib.mkOption {
+        type = lib.types.int;
+        default = 20;
+        description = "Maximum number of rotated L1 boot log files retained.";
+      };
+
+      repeatBurst = lib.mkOption {
+        type = lib.types.int;
+        default = 5;
+        description = "Consecutive identical lines emitted verbatim before repeat suppression begins.";
+      };
+
+      repeatSummarySeconds = lib.mkOption {
+        type = lib.types.int;
+        default = 10;
+        description = "Interval in seconds between periodic repeat-suppression summary lines.";
+      };
+
+      collectorPackage = lib.mkOption {
+        type = lib.types.nullOr lib.types.package;
+        default = null;
+        description = "Package providing elysian-dev-env (used to run elysian-subhost-logd).";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -775,6 +847,30 @@ in
           || (isSafeStoreHelper resetHelperPath && isSafeStoreHelper enrollKeyHelperPath);
         message = "services.elysianSubhostVm Polkit helper paths must be pinned under /nix/store/.";
       }
+      {
+        assertion = !cfg.logging.enable || isSafeStateDir cfg.logging.logDir;
+        message = "services.elysianSubhostVm.logging.logDir violates the M28.6 host/storage denylist.";
+      }
+      {
+        assertion = !cfg.logging.enable || cfg.logging.logDir != cfg.vmDir;
+        message = "services.elysianSubhostVm.logging.logDir must be distinct from vmDir so ZFS CoW rollbacks preserve boot logs.";
+      }
+      {
+        assertion = !cfg.logging.enable || isSafeRunPath cfg.logging.socketPath;
+        message = "services.elysianSubhostVm.logging.socketPath must live under /run/ without traversal.";
+      }
+      {
+        assertion =
+          !cfg.logging.enable
+          || (
+            cfg.logging.maxBootMiB >= 1
+            && cfg.logging.maxTotalMiB >= cfg.logging.maxBootMiB
+            && cfg.logging.maxBoots >= 1
+            && cfg.logging.repeatBurst >= 1
+            && cfg.logging.repeatSummarySeconds >= 1
+          );
+        message = "services.elysianSubhostVm.logging numeric bounds must be positive with maxTotalMiB >= maxBootMiB.";
+      }
     ];
 
     boot.extraModprobeConfig = lib.mkIf (
@@ -812,7 +908,8 @@ in
 
     systemd.tmpfiles.rules = [
       "d ${cfg.runtimeDir} 0750 ${cfg.user} ${cfg.group} -"
-    ];
+    ]
+    ++ lib.optional cfg.logging.enable "d ${cfg.logging.logDir} 0750 ${cfg.user} ${cfg.group} -";
 
     environment.systemPackages =
       sshHelper
@@ -1054,18 +1151,67 @@ in
         };
       };
 
+      elysian-subhost-logd = lib.mkIf useSerialCollector {
+        description = "Rotating L1 serial console log collector for Elysian sub-host VM";
+        requires = [ "systemd-tmpfiles-setup.service" ];
+        after = [ "systemd-tmpfiles-setup.service" ];
+        before = [ "elysian-subhost-vm.service" ];
+        serviceConfig = {
+          Type = "notify";
+          User = cfg.user;
+          Group = cfg.group;
+          RuntimeDirectory = runtimeDirName;
+          RuntimeDirectoryMode = "0750";
+          RuntimeDirectoryPreserve = "yes";
+          ExecStart = lib.escapeShellArgs [
+            (lib.getExe cfg.logging.collectorPackage)
+            "log-collector"
+            "--socket"
+            cfg.logging.socketPath
+            "--log-dir"
+            cfg.logging.logDir
+            "--max-boot-bytes"
+            (toString (cfg.logging.maxBootMiB * 1024 * 1024))
+            "--max-total-bytes"
+            (toString (cfg.logging.maxTotalMiB * 1024 * 1024))
+            "--max-boots"
+            (toString cfg.logging.maxBoots)
+            "--repeat-burst"
+            (toString cfg.logging.repeatBurst)
+            "--repeat-summary-secs"
+            (toString cfg.logging.repeatSummarySeconds)
+          ];
+          Restart = "on-failure";
+          RestartSec = "2s";
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          NoNewPrivileges = true;
+          CapabilityBoundingSet = "";
+          RestrictSUIDSGID = true;
+          RestrictNamespaces = true;
+          ReadWritePaths = [
+            cfg.logging.logDir
+            cfg.runtimeDir
+          ];
+        };
+      };
+
       elysian-subhost-vm = {
         description = "L1 Elysian sub-host lab VM (QEMU/KVM + ZFS CoW + QMP)";
         requires = [
           "elysian-subhost-prepare.service"
         ]
         ++ lib.optional cfg.requireTpm2 "elysian-subhost-swtpm.service"
-        ++ lib.optional (cfg.sharedCacheReadOnlyDir != null) "elysian-subhost-virtiofsd.service";
+        ++ lib.optional (cfg.sharedCacheReadOnlyDir != null) "elysian-subhost-virtiofsd.service"
+        ++ lib.optional useSerialCollector "elysian-subhost-logd.service";
         after = [
           "elysian-subhost-prepare.service"
         ]
         ++ lib.optional cfg.requireTpm2 "elysian-subhost-swtpm.service"
-        ++ lib.optional (cfg.sharedCacheReadOnlyDir != null) "elysian-subhost-virtiofsd.service";
+        ++ lib.optional (cfg.sharedCacheReadOnlyDir != null) "elysian-subhost-virtiofsd.service"
+        ++ lib.optional useSerialCollector "elysian-subhost-logd.service";
         wantedBy = lib.optional cfg.autoStart "multi-user.target";
         environment.TMPDIR = cfg.tmpDir;
         serviceConfig = {
@@ -1101,6 +1247,10 @@ in
             cfg.tmpDir
             cfg.runtimeDir
           ];
+        }
+        // lib.optionalAttrs useSerialCollector {
+          LogRateLimitIntervalSec = "30s";
+          LogRateLimitBurst = 100;
         };
       };
     };
