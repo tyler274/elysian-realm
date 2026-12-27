@@ -129,6 +129,23 @@ class M45DevEnvModuleTests(unittest.TestCase):
         self.assertIn("SYSTEM_ENROLL_HELPER_LINK", main_rs)
         self.assertIn("SYSTEM_RESET_HELPER_LINK", main_rs)
 
+    def test_logging_module_and_logd_wiring(self) -> None:
+        subhost = SUBHOST_MOD.read_text(encoding="utf-8")
+        for token in (
+            "elysian-subhost-logd",
+            "serial.sock",
+            "reconnect-ms=250",
+            "chardev:serial0",
+            "LogRateLimitIntervalSec",
+            "LogRateLimitBurst",
+            "cfg.logging.logDir != cfg.vmDir",
+            "collectorPackage",
+        ):
+            self.assertIn(token, subhost, f"missing logging token {token!r}")
+
+        dev_env = DEV_ENV_MOD.read_text(encoding="utf-8")
+        self.assertIn("logging.collectorPackage = lib.mkDefault cfg.package;", dev_env)
+
     def test_flake_exports_m45_2_outputs(self) -> None:
         text = FLAKE_NIX.read_text(encoding="utf-8")
         for export in (

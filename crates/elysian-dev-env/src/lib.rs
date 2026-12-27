@@ -9,6 +9,7 @@
 
 pub mod commands;
 pub mod latch;
+pub mod log_collector;
 pub mod policy;
 
 #[cfg(kani)]

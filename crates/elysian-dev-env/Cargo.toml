@@ -17,6 +17,9 @@ path = "src/lib.rs"
 name = "elysian-dev-env"
 path = "src/main.rs"
 
+[dependencies]
+anstyle = { version = "1.0.15", default-features = false, features = ["std"] }
+
 [target.'cfg(loom)'.dev-dependencies]
 loom = "0.7"
 

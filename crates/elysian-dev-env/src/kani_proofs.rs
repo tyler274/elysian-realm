@@ -1,6 +1,10 @@
 //! Unconstrained (assume-free) bounded model-checking harnesses for `elysian-dev-env`.
 
 use crate::latch::{M45_FAULT_BIT, M45_MAX_EPOCH, decode_state, encode_state};
+use crate::log_collector::{
+    BootCapTracker, CapDecision, ColorMode, is_safe_sgr_byte, resolve_color_enabled,
+    should_prune_boots, validate_collector_bounds,
+};
 use crate::policy::{
     AskpassMode, M45_MAX_KDF_ROUNDS, M45_MIN_KDF_ROUNDS, M45_MIN_MEMORY_MIB, M45_MIN_UNPRIV_PORT,
     M45_MIN_VCPUS, M45_MIN_VSOCK_CID, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, is_valid_existing_keypair,
@@ -88,4 +92,67 @@ fn kani_idempotent_keypair_requires_both_and_exact_modes() {
             && (priv_mode & 0o777) == M45_PRIVKEY_MODE
             && (pub_mode & 0o777) == M45_PUBKEY_MODE
     );
+}
+
+#[kani::proof]
+fn kani_log_collector_bounds_and_retention() {
+    let max_boot: u64 = kani::any();
+    let max_total: u64 = kani::any();
+    let max_boots: usize = kani::any();
+    let burst: u64 = kani::any();
+    let summary_secs: u64 = kani::any();
+    let ok = validate_collector_bounds(max_boot, max_total, max_boots, burst, summary_secs);
+    if ok {
+        assert!(max_total >= max_boot);
+        assert!(max_boots >= 1 && max_boots <= 1024);
+        assert!(burst >= 1 && burst <= 1000);
+        assert!(summary_secs >= 1 && summary_secs <= 3600);
+    }
+    let count: usize = kani::any();
+    let total: u64 = kani::any();
+    let prune = should_prune_boots(count, total, max_boots, max_total);
+    if count == 0 && max_boots >= 1 {
+        assert!(!prune);
+    }
+}
+
+#[kani::proof]
+fn kani_log_cap_tracker_monotonic_and_absorbing() {
+    let max_boot: u64 = kani::any();
+    let a: u64 = kani::any();
+    let b: u64 = kani::any();
+    let mut tracker = BootCapTracker::new(max_boot);
+    let d1 = tracker.record_bytes(a);
+    assert!(tracker.bytes_written <= max_boot);
+    if d1 == CapDecision::EmitMarkerOnce {
+        assert!(tracker.capped);
+        assert_eq!(tracker.record_bytes(b), CapDecision::DrainOnly);
+    } else {
+        assert_eq!(d1, CapDecision::Write);
+        assert!(!tracker.capped);
+    }
+}
+
+#[kani::proof]
+fn kani_color_mode_and_sgr_byte_policy() {
+    let is_tty: bool = kani::any();
+    let no_color: bool = kani::any();
+    let force: bool = kani::any();
+    assert!(resolve_color_enabled(
+        ColorMode::Always,
+        is_tty,
+        no_color,
+        force
+    ));
+    assert!(!resolve_color_enabled(
+        ColorMode::Never,
+        is_tty,
+        no_color,
+        force
+    ));
+    if no_color {
+        assert!(!resolve_color_enabled(ColorMode::Auto, is_tty, true, force));
+    }
+    let b: u8 = kani::any();
+    assert_eq!(is_safe_sgr_byte(b), (b >= b'0' && b <= b'9') || b == b';');
 }
