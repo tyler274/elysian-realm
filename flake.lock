@@ -39,11 +39,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797989994,
-        "narHash": "sha256-mXwhW90HVqHS1hx5dcUfgIrASh5vDrPCtyYChfexCdU=",
+        "lastModified": 1798358943,
+        "narHash": "sha256-J5vqp1Am+gXuj7S/71WODMAOBVq8CrL9ydigfkX+k7U=",
         "owner": "tyler274",
         "repo": "ElyLD",
-        "rev": "84717e6c2bf09541db43717666d31bba6e23376d",
+        "rev": "2c82024c1b79b58c04b0ac357682acea1ea63f4a",
         "type": "github"
       },
       "original": {
@@ -61,11 +61,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1797988772,
-        "narHash": "sha256-2gVEzHoR8CTtHtMre8ICX46S3ZBfFvkb2JPZdE48FJk=",
+        "lastModified": 1798358219,
+        "narHash": "sha256-mFEUt3dTpI457zzLjpH5KRqE/Tw/Gxfh19nlC3ws6/4=",
         "owner": "tyler274",
         "repo": "ElyMalloc",
-        "rev": "7315f1279d7ea7b92d443da75cb0eae9eed02680",
+        "rev": "90e824b741832540cc36291a8bb3401724bec509",
         "type": "github"
       },
       "original": {
@@ -388,11 +388,11 @@
         "rust-manifest": "rust-manifest_2"
       },
       "locked": {
-        "lastModified": 1798280328,
-        "narHash": "sha256-zSXmSQKH0lVh1ksLs+GGXEhVvP/GhBMIHu8byLH+PwQ=",
+        "lastModified": 1798358768,
+        "narHash": "sha256-VdTZ1871lD6W3mkczrAe1LhUs1b9dGcNG70TE2KEFbg=",
         "owner": "tyler274",
         "repo": "PhiLia093",
-        "rev": "f6bf0239f87b3bfa566e629b47adb2a29d62399f",
+        "rev": "171feb33e4c783d93b360f707454375d6a483a82",
         "type": "github"
       },
       "original": {
