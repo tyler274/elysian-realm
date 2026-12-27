@@ -1,0 +1,19 @@
+[[entry]]
+proof = "formal/verus/w100d_elysian_sys_caps.rs"
+targets = [
+    "crates/elysian-sys/src/cap.rs",
+    "crates/elysian-sys/src/linux74.rs",
+    "crates/elysian-sys/src/native.rs",
+    "crates/elysian-sys/src/latch.rs",
+]
+symbols = [
+    "CAP_RIGHTS_ALL",
+    "IOURING_MAX_ENTRIES",
+    "FUTEX_WAITV_MAX",
+    "LANDLOCK_ABI_V6",
+    "MAX_NVME_P2P_BYTES",
+    "SYS_READY_BIT",
+    "SYS_FAULT_BIT",
+]
+constants = { CAP_RIGHTS_ALL = 31, IOURING_MAX_ENTRIES = 32768, FUTEX_WAITV_MAX = 128, LANDLOCK_ABI_V6 = 6, MAX_NVME_P2P_BYTES = 67108864, SYS_READY_BIT = 1, SYS_FAULT_BIT = 2 }
+binding = "model-bound"
