@@ -1,0 +1,33 @@
+[[entry]]
+proof = "formal/verus/m45_2_dev_env_key_polkit.rs"
+targets = [
+    "crates/elysian-dev-env/src/policy.rs",
+    "crates/elysian-dev-env/src/latch.rs",
+]
+symbols = [
+    "validate_passphrase",
+    "validate_kdf_rounds",
+    "validate_ssh_port",
+    "validate_key_modes",
+    "validate_vm_sizing",
+    "select_askpass_mode",
+    "encode_state",
+    "decode_state",
+    "AtomicDevEnvLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+M45_MIN_PASSPHRASE_LEN = 12
+M45_MAX_PASSPHRASE_LEN = 256
+M45_MIN_KDF_ROUNDS = 100
+M45_MAX_KDF_ROUNDS = 1000
+M45_MIN_UNPRIV_PORT = 1024
+M45_MIN_VCPUS = 2
+M45_MIN_MEMORY_MIB = 4096
+M45_MIN_VSOCK_CID = 3
+M45_PRIVKEY_MODE = 384
+M45_PUBKEY_MODE = 420
+M45_FAULT_BIT = 1
+M45_EPOCH_SHIFT = 1
+M45_MAX_EPOCH = 9223372036854775807
