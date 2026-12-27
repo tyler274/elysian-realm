@@ -1432,6 +1432,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-win-abi"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-win-io-haptics"
 version = "0.1.0-alpha.1"
 dependencies = [
