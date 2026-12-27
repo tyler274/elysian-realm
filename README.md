@@ -45,7 +45,8 @@ for the interactive LiveUSB installer TUI).
 
 ## Companion Book & Papers
 
-- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-28 and 30-53 plus the [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](docs/book/src/benchmarks-w68-73.md) on `main`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
+- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-28, 30-53, and 55 plus the [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](docs/book/src/benchmarks-w68-73.md) on `main`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
+- **Turnkey nested-virt developer environment (`M45`)**: [`docs/guides/nested-dev-environment.md`](docs/guides/nested-dev-environment.md) and [Chapter 55](docs/book/src/ch55-turnkey-nested-dev-environment.md)
 - **Companion arXiv-ready paper drafts (P1–P8)**: [`docs/papers/`](docs/papers/)
 
 ## CLI Overview
@@ -144,7 +145,8 @@ nix run .#elysian-examples-full-stack-e2e -- --results /tmp/w49a-results
 
 ## Migrated Nix Definitions
 
-- `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias)
+- `nix/modules/live-usb.nix`: hybrid UEFI LiveUSB module (`elysian.liveUsb` + `cyrene.liveUsb` alias, opt-in `elysian.liveUsb.nestedDevEnv` install profile)
+- `nix/modules/elysian-dev-env.nix` and `nix/modules/elysian-subhost-vm.nix`: turnkey nested-virt dev environment modules (`M45.2`; quickstart in [`docs/guides/nested-dev-environment.md`](docs/guides/nested-dev-environment.md))
 - `nix/modules/philia093.nix`: portable PhiLia093 Boot-on-ZFS module (default enabled in `elysian-realm`; `elysian.boot.usePhiLia093` / `elysian.boot.philia093` + `cyrene.boot` and legacy `useSprout`/`sprout` aliases)
 - `nix/examples/example-full-stack-desktop.nix`: full-stack bootable NixOS desktop example (`PhiLia093` + `Elysia` + `ElyMalloc` + `ElyLD` + ZFS/KDE)
 - `nix/packages/examples-full-stack-e2e/`: automated QEMU/OVMF Secure Boot + `swtpm` + KVM boot E2E runner
