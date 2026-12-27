@@ -1,0 +1,92 @@
+{
+  "schema": "elysian-pipewire-live-app-baseline/v1",
+  "ticket": "DAB-1841",
+  "milestone": "M42.1",
+  "daemon_crate": "elysian-pipewire-daemon",
+  "nix_module": "nix/modules/elysian-pipewire-live.nix",
+  "synthetic_contracts": {
+    "video_dmabuf_validation": {
+      "status": "pass",
+      "max_width": 7680,
+      "max_height": 4320,
+      "max_planes": 4,
+      "max_bytes": 134217728
+    },
+    "screencast_portal_policy": {
+      "status": "pass",
+      "dmabuf_enabled": true,
+      "memfd_fallback": true
+    },
+    "v4l2_camera_policy": {
+      "status": "pass",
+      "max_fps": 240
+    },
+    "midi2_ump_routing": {
+      "status": "pass",
+      "max_ump_words": 4,
+      "max_groups": 16,
+      "max_routes": 64
+    },
+    "bt_audio_profile_validation": {
+      "status": "pass",
+      "mtu_min_bytes": 64,
+      "mtu_max_bytes": 1024,
+      "max_bitrate_kbps": 990
+    },
+    "low_latency_quantum_policy": {
+      "status": "pass",
+      "min_frames": 32,
+      "max_frames": 64
+    },
+    "atomic_daemon_latch": {
+      "status": "pass",
+      "fault_absorbing": true
+    }
+  },
+  "host_client_probes": {
+    "pw-play": {
+      "status": "present",
+      "path": "/run/current-system/sw/bin/pw-play",
+      "version": "Compiled with libpipewire 1.6.11; Linked with libpipewire 1.6.11",
+      "mode": "read-only-version-probe",
+      "live_socket_playback": "not-run-headless"
+    },
+    "mpv": {
+      "status": "present",
+      "path": "/etc/profiles/per-user/luluco/bin/mpv",
+      "version": "mpv v0.42.0",
+      "audio_outputs": [
+        "pipewire",
+        "pulse",
+        "alsa",
+        "null"
+      ],
+      "mode": "read-only-version-and-ao-probe",
+      "live_socket_playback": "not-run-headless"
+    },
+    "pactl": {
+      "status": "skipped",
+      "reason": "absent on host PATH"
+    },
+    "jack_lsp": {
+      "status": "skipped",
+      "reason": "absent on host PATH"
+    },
+    "ffmpeg": {
+      "status": "skipped",
+      "reason": "absent on host PATH"
+    }
+  },
+  "hardware_probes": {
+    "bluetooth_audio": {
+      "status": "hardware-blocked",
+      "tracker": "DAB-638",
+      "reason": "[hardware-blocked: DAB-638] physical Bluetooth radio not attached to CI/worker host"
+    },
+    "analog_interfaces": {
+      "status": "hardware-blocked",
+      "tracker": "DAB-638",
+      "reason": "[hardware-blocked: DAB-638] physical analog audio interfaces not attached to CI/worker host"
+    }
+  }
+}

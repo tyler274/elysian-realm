@@ -1,0 +1,26 @@
+[package]
+name = "elysian-pipewire-daemon"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room no_std PipeWire/WirePlumber session-manager daemon contracts: DMA-BUF video, ScreenCast portal, V4L2 camera policy, MIDI 2.0 UMP routing, BT A2DP/LE-Audio hooks, and 32-64 sample low-latency scheduling"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-pipewire-graph = { path = "../elysian-pipewire-graph" }
+elysian-pipewire-proto = { path = "../elysian-pipewire-proto" }
+elysian-rt-audio = { path = "../elysian-rt-audio" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

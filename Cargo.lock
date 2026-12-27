@@ -1200,6 +1200,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-pipewire-daemon"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-pipewire-graph",
+ "elysian-pipewire-proto",
+ "elysian-rt-audio",
+ "loom",
+]
+
+[[package]]
 name = "elysian-pipewire-graph"
 version = "0.1.0-alpha.1"
 dependencies = [

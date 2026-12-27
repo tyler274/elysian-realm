@@ -1,0 +1,38 @@
+[[entry]]
+proof = "formal/verus/w100b_pipewire_live.rs"
+targets = [
+    "crates/elysian-pipewire-daemon/src/video_dmabuf.rs",
+    "crates/elysian-pipewire-daemon/src/midi_bt.rs",
+    "crates/elysian-pipewire-daemon/src/session.rs",
+]
+symbols = [
+    "validate_dmabuf_video",
+    "validate_screencast_request",
+    "validate_v4l2_camera_policy",
+    "ump_word_count",
+    "validate_ump_packet",
+    "validate_bt_audio_config",
+    "validate_low_latency_quantum",
+    "pack_daemon_latch",
+    "unpack_daemon_latch",
+    "AtomicDaemonLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_DMABUF_WIDTH = 7680
+MAX_DMABUF_HEIGHT = 4320
+MAX_DMABUF_PLANES = 4
+MAX_DMABUF_BYTES = 134217728
+MAX_V4L2_FPS = 240
+MIDI2_MAX_UMP_WORDS = 4
+MAX_MIDI_GROUPS = 16
+MAX_MIDI_ROUTES = 64
+BT_MIN_MTU_BYTES = 64
+BT_MAX_MTU_BYTES = 1024
+BT_MAX_BITRATE_KBPS = 990
+LOW_LATENCY_MIN_FRAMES = 32
+LOW_LATENCY_MAX_FRAMES = 64
+DAEMON_FAULT_BIT = 0x8000000000000000
+DAEMON_ACTIVE_BIT = 0x4000000000000000
+DAEMON_XRUN_MASK = 0xFFFFFFFF
