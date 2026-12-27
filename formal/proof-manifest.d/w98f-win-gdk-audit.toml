@@ -1,0 +1,43 @@
+[[entry]]
+proof = "formal/verus/w98f_win_gdk_audit.rs"
+targets = [
+    "crates/elysian-win-gdk-audit/src/checks.rs",
+    "crates/elysian-win-gdk-audit/src/latch.rs",
+]
+symbols = [
+    "check_fast_veh_restore_strict",
+    "check_dual_gs_swapgs_isolation",
+    "check_placeholder_quota_and_user_va",
+    "check_directstorage_iommu_and_denylist",
+    "check_case_insensitive_confined_path",
+    "check_dualsense_hidraw_report",
+    "check_mode2_protected_root_denied",
+    "check_zero_gpl_license_hits",
+    "AtomicWinGdkAuditLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+M39_MAX_VEH_NESTED_DEPTH = 16
+M39_VEH_USER_RFLAGS_MASK = 3285
+M39_USER_VA_LIMIT_48 = 140737488355328
+M39_KERNEL_VA_BASE_48 = 18446603336221196288
+M39_TEB_ALIGN = 16
+M39_MAX_PLACEHOLDER_REGIONS = 512
+M39_MAX_WRITE_WATCH_PAGES = 4096
+M39_MAX_PLACEHOLDER_BYTES = 68719476736
+M39_DIRECTSTORAGE_MAX_QUEUE = 256
+M39_DIRECTSTORAGE_DMA_ALIGN = 4096
+M39_DUALSENSE_INPUT_BYTES = 64
+M39_DUALSENSE_OUTPUT_BYTES = 48
+M39_DUALSENSE_MAX_QUEUE = 64
+M39_DUALSENSE_MAX_TRIGGER_MODE = 6
+M39_IOCP_MAX_ENTRIES = 1024
+M39_IOCP_MAX_CONCURRENCY = 256
+M39_SRWLOCK_MAX_SPIN_ITERS = 64
+M39_VRR_MIN_PERIOD_NS = 1000000
+M39_VRR_MAX_PERIOD_NS = 41666667
+M39_HDR10_MAX_NITS = 10000
+M39_FAULT_BIT = 1
+M39_EPOCH_SHIFT = 1
+M39_MAX_EPOCH = 9223372036854775807

@@ -52,7 +52,12 @@ pub fn is_confined_prefix(prefix: &str) -> bool {
     if !prefix.starts_with(ALLOWED_PREFIX_ROOT) || prefix.len() <= ALLOWED_PREFIX_ROOT.len() {
         return false;
     }
-    if prefix.contains("..") || prefix.contains("//") || prefix.contains('\\') {
+    if prefix.contains("..")
+        || prefix.contains("//")
+        || prefix.contains("/./")
+        || prefix.ends_with("/.")
+        || prefix.contains('\\')
+    {
         return false;
     }
     if prefix.bytes().any(|b| b < 0x20 || b == 0x7f) {

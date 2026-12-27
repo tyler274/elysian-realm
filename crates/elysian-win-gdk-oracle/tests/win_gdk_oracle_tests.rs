@@ -62,6 +62,8 @@ fn mode2_confinement_policy_fails_closed() {
     assert!(!is_confined_prefix("/boot/efi"));
     assert!(!is_confined_prefix("/agents/elysian/host/tmp/../escape"));
     assert!(!is_confined_prefix("/agents/elysian/host/tmp//double"));
+    assert!(!is_confined_prefix("/agents/elysian/host/tmp/./dot"));
+    assert!(!is_confined_prefix("/agents/elysian/host/tmp/sub/."));
     assert!(!is_valid_sha256_hex("deadbeef"));
     assert!(!is_valid_sha256_hex(&"A".repeat(64)));
 
