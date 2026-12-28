@@ -1,0 +1,23 @@
+[package]
+name = "elynix-rs-dsl"
+description = "Clean-room typed Rust derivation DSL with ZeroIfd/HasIfd typestate, compile-time PCI/storage denylist, and lowering to elynix-typed-ir and elynix-drv"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+default = []
+nightly-dsl = []
+
+[dependencies]
+elynix-drv = { path = "../elynix-drv" }
+elynix-typed-ir = { path = "../elynix-typed-ir" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints]
+workspace = true
