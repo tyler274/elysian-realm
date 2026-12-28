@@ -3,12 +3,12 @@
 use elysian_journald::Priority;
 use elysian_logind::SessionKind;
 use elysian_systemd_cli::{
-    CliTool, DBUS_ERR_INVALID_ARGS, DBUS_ERR_UNKNOWN_OBJECT, DbusCall, DbusDispatcher, DbusReply,
-    HOSTNAMED_IFACE, HOSTNAMED_PATH, LOGIN1_IFACE, LOGIN1_PATH, RESOLVE1_IFACE, RESOLVE1_PATH,
-    SYSTEMD1_IFACE, SYSTEMD1_PATH, SystemState, TIMEDATE1_IFACE, TIMEDATE1_PATH,
-    VARLINK_ERR_INTERFACE_NOT_FOUND, VARLINK_ERR_INVALID_PARAMETER, VARLINK_HOSTNAME_IFACE,
-    VARLINK_LOGIN_IFACE, VARLINK_RESOLVE_IFACE, VARLINK_USERDB_IFACE, VarlinkCall,
-    VarlinkDispatcher, dispatch,
+    CliTool, DBUS_ERR_ACCESS_DENIED, DBUS_ERR_INVALID_ARGS, DBUS_ERR_UNKNOWN_OBJECT, DbusCall,
+    DbusDispatcher, DbusReply, HOSTNAMED_IFACE, HOSTNAMED_PATH, LOGIN1_IFACE, LOGIN1_PATH,
+    RESOLVE1_IFACE, RESOLVE1_PATH, SYSTEMD1_IFACE, SYSTEMD1_PATH, SystemState, TIMEDATE1_IFACE,
+    TIMEDATE1_PATH, VARLINK_ERR_INTERFACE_NOT_FOUND, VARLINK_ERR_INVALID_PARAMETER,
+    VARLINK_HOSTNAME_IFACE, VARLINK_LOGIN_IFACE, VARLINK_RESOLVE_IFACE, VARLINK_USERDB_IFACE,
+    VarlinkCall, VarlinkDispatcher, dispatch,
 };
 
 #[test]
@@ -120,6 +120,14 @@ fn all_eleven_cli_tools_work_and_escape_json() {
     assert_eq!(
         dispatch(CliTool::Udevadm, &["info", "/sys/../etc"], &mut state).exit_code,
         2
+    );
+    assert_eq!(
+        dispatch(CliTool::Udevadm, &["info", "/sysfoo"], &mut state).exit_code,
+        2
+    );
+    assert_eq!(
+        dispatch(CliTool::Udevadm, &["info", "/dev/null"], &mut state).exit_code,
+        0
     );
 
     // loginctl
@@ -409,5 +417,57 @@ fn dbus_and_varlink_dispatch_cover_all_interfaces() {
             &state,
         )
         .is_none()
+    );
+
+    // Unprivileged D-Bus mutations must return AccessDenied.
+    state.caller_privileged = false;
+    for (path, iface, member, args) in [
+        (
+            SYSTEMD1_PATH,
+            SYSTEMD1_IFACE,
+            "StartUnit",
+            &["net.service"][..],
+        ),
+        (
+            SYSTEMD1_PATH,
+            SYSTEMD1_IFACE,
+            "StopUnit",
+            &["net.service"][..],
+        ),
+        (SYSTEMD1_PATH, SYSTEMD1_IFACE, "Reload", &[][..]),
+        (
+            HOSTNAMED_PATH,
+            HOSTNAMED_IFACE,
+            "SetStaticHostname",
+            &["evil"][..],
+        ),
+        (TIMEDATE1_PATH, TIMEDATE1_IFACE, "SetTimezone", &["UTC"][..]),
+        (RESOLVE1_PATH, RESOLVE1_IFACE, "FlushCaches", &[][..]),
+    ] {
+        let denied = dbus.call(
+            &DbusCall {
+                destination: "org.freedesktop.systemd1",
+                path,
+                interface: iface,
+                member,
+                args,
+            },
+            &mut state,
+        );
+        assert!(
+            matches!(
+                denied,
+                DbusReply::Err {
+                    name: DBUS_ERR_ACCESS_DENIED,
+                    ..
+                }
+            ),
+            "expected AccessDenied for {iface}.{member}, got {denied:?}"
+        );
+    }
+    assert_eq!(state.hostname.static_name, "elysia");
+    assert_eq!(
+        state.dns_cache.get("db.local", state.now_ms),
+        Some("10.0.0.9")
     );
 }

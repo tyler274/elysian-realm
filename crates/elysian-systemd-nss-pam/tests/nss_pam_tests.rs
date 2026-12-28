@@ -60,6 +60,56 @@ fn pure_runtime_validates_fields_and_sessions() {
     assert_eq!(rt.close_pam_session(hid), PAM_SUCCESS);
     assert_eq!(rt.close_pam_session(hid), PAM_SESSION_ERR);
     assert_eq!(rt.destroy_pam_handle(hid), PAM_SUCCESS);
+
+    // Rejected colliding re-UID / re-GID updates must preserve reverse indexes.
+    rt.register_passwd(PasswdRecord {
+        name: "svc-other".to_string(),
+        uid: 61201,
+        gid: 61201,
+        gecos: "Other".to_string(),
+        dir: "/nonexistent".to_string(),
+        shell: "/usr/sbin/nologin".to_string(),
+    })
+    .unwrap();
+    assert!(
+        rt.register_passwd(PasswdRecord {
+            name: "svc-app".to_string(),
+            uid: 61201,
+            gid: 61200,
+            gecos: "Collision".to_string(),
+            dir: "/nonexistent".to_string(),
+            shell: "/usr/sbin/nologin".to_string(),
+        })
+        .is_err()
+    );
+    assert_eq!(
+        rt.passwd_by_uid(61200).map(|r| r.name.as_str()),
+        Some("svc-app")
+    );
+    assert_eq!(
+        rt.passwd_by_uid(61201).map(|r| r.name.as_str()),
+        Some("svc-other")
+    );
+
+    rt.register_group(GroupRecord {
+        name: "other-grp".to_string(),
+        gid: 11,
+        members: Vec::new(),
+    })
+    .unwrap();
+    assert!(
+        rt.register_group(GroupRecord {
+            name: "wheel".to_string(),
+            gid: 11,
+            members: Vec::new(),
+        })
+        .is_err()
+    );
+    assert_eq!(rt.group_by_gid(10).map(|g| g.name.as_str()), Some("wheel"));
+    assert_eq!(
+        rt.group_by_gid(11).map(|g| g.name.as_str()),
+        Some("other-grp")
+    );
 }
 
 #[test]

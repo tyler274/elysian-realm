@@ -245,13 +245,13 @@ impl NssPamRuntime {
         {
             return Err("passwd table full");
         }
-        if let Some(prev) = self.passwd_by_name.get(&rec.name) {
-            self.uid_to_name.remove(&prev.uid);
-        }
         if let Some(other) = self.uid_to_name.get(&rec.uid)
             && other != &rec.name
         {
             return Err("uid already bound");
+        }
+        if let Some(prev) = self.passwd_by_name.get(&rec.name) {
+            self.uid_to_name.remove(&prev.uid);
         }
         self.uid_to_name.insert(rec.uid, rec.name.clone());
         self.passwd_by_name.insert(rec.name.clone(), rec);
@@ -273,13 +273,13 @@ impl NssPamRuntime {
         {
             return Err("group table full");
         }
-        if let Some(prev) = self.group_by_name.get(&rec.name) {
-            self.gid_to_name.remove(&prev.gid);
-        }
         if let Some(other) = self.gid_to_name.get(&rec.gid)
             && other != &rec.name
         {
             return Err("gid already bound");
+        }
+        if let Some(prev) = self.group_by_name.get(&rec.name) {
+            self.gid_to_name.remove(&prev.gid);
         }
         self.gid_to_name.insert(rec.gid, rec.name.clone());
         self.group_by_name.insert(rec.name.clone(), rec);

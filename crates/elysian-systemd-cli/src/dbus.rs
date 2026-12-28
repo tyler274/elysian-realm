@@ -99,6 +99,9 @@ impl DbusDispatcher {
                 }
                 match req.member {
                     "StartUnit" | "StopUnit" | "Reload" => {
+                        if !state.caller_privileged {
+                            return access_denied("privileged caller required");
+                        }
                         if req.member == "Reload" {
                             state.daemon_generation = state.daemon_generation.saturating_add(1);
                             return DbusReply::Ok(state.daemon_generation.to_string());
@@ -155,6 +158,9 @@ impl DbusDispatcher {
                 match req.member {
                     "GetHostname" => DbusReply::Ok(state.hostname.static_name.clone()),
                     "SetStaticHostname" => {
+                        if !state.caller_privileged {
+                            return access_denied("privileged caller required");
+                        }
                         let Some(&name) = req.args.first() else {
                             return invalid_args("missing hostname");
                         };
@@ -175,6 +181,9 @@ impl DbusDispatcher {
                 match req.member {
                     "GetTimezone" => DbusReply::Ok(state.timedate.timezone.clone()),
                     "SetTimezone" => {
+                        if !state.caller_privileged {
+                            return access_denied("privileged caller required");
+                        }
                         let Some(&tz) = req.args.first() else {
                             return invalid_args("missing timezone");
                         };
@@ -205,6 +214,9 @@ impl DbusDispatcher {
                         }
                     }
                     "FlushCaches" => {
+                        if !state.caller_privileged {
+                            return access_denied("privileged caller required");
+                        }
                         state.dns_cache = elysian_sysdaemons::DnsCache::new();
                         DbusReply::Ok("ok".to_string())
                     }
@@ -236,6 +248,13 @@ fn unknown_method() -> DbusReply {
 fn invalid_args(msg: &str) -> DbusReply {
     DbusReply::Err {
         name: DBUS_ERR_INVALID_ARGS,
+        message: msg.to_string(),
+    }
+}
+
+fn access_denied(msg: &str) -> DbusReply {
+    DbusReply::Err {
+        name: DBUS_ERR_ACCESS_DENIED,
         message: msg.to_string(),
     }
 }

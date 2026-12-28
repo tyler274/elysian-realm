@@ -558,7 +558,15 @@ fn dispatch_udevadm(args: &[&str], state: &mut SystemState) -> CliOutput {
         "settle" => CliOutput::ok(String::new()),
         "info" => {
             let target = rest.first().copied().unwrap_or("/sys");
-            if !target.starts_with("/sys") && !target.starts_with("/dev") || target.contains("..") {
+            let in_root = target == "/sys"
+                || target.starts_with("/sys/")
+                || target == "/dev"
+                || target.starts_with("/dev/");
+            if !in_root
+                || target.contains("..")
+                || target.contains('\\')
+                || target.bytes().any(|b| b < 0x20 || b == 0x7f)
+            {
                 return CliOutput::err(EXIT_USAGE, "invalid sysfs/dev path\n");
             }
             CliOutput::ok(format!("P: {target}\n"))
