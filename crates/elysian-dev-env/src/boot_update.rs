@@ -104,6 +104,11 @@ pub struct BootUpdateManifest {
     pub restart: bool,
 }
 
+/// Additional host prefixes denied as boot-artifact sources when running
+/// a root-privileged Polkit copy helper (`#6470`).
+pub const EXTRA_DENIED_BOOT_SOURCE_PREFIXES: [&str; 6] =
+    ["/etc", "/root", "/proc", "/sys", "/dev", "/run"];
+
 /// Validate that a source boot artifact path is absolute, traversal-free,
 /// legacy-free, and outside denied host directories.
 pub fn validate_boot_source_path(path: &str) -> Result<(), BootUpdateError> {
@@ -119,7 +124,11 @@ pub fn validate_boot_source_path(path: &str) -> Result<(), BootUpdateError> {
     if contains_legacy_prefix(path) {
         return Err(BootUpdateError::InvalidSourcePath);
     }
-    if matches_denied_prefix(path) {
+    if matches_denied_prefix(path)
+        || EXTRA_DENIED_BOOT_SOURCE_PREFIXES
+            .iter()
+            .any(|pfx| path == *pfx || path.starts_with(&format!("{pfx}/")))
+    {
         return Err(BootUpdateError::DeniedSourcePath);
     }
     Ok(())
@@ -486,6 +495,20 @@ mod tests {
             validate_boot_source_path("/tmp/bzImage"),
             Err(BootUpdateError::DeniedSourcePath)
         );
+        for secret in [
+            "/etc/shadow",
+            "/root/.ssh/id_ed25519",
+            "/proc/self/environ",
+            "/sys/kernel/notes",
+            "/dev/mem",
+            "/run/secrets/token",
+        ] {
+            assert_eq!(
+                validate_boot_source_path(secret),
+                Err(BootUpdateError::DeniedSourcePath),
+                "must deny {secret}"
+            );
+        }
         assert_eq!(
             validate_boot_source_path("/agents/elysian/../kernel"),
             Err(BootUpdateError::InvalidSourcePath)

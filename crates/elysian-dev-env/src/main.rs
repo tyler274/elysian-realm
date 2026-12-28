@@ -11,7 +11,8 @@ use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 use elysian_dev_env::boot_update::{
-    BootUpdateManifest, build_update_boot_cmd, sha256_hex, validate_boot_source_path,
+    BootUpdateManifest, MAX_BOOT_IMAGE_BYTES, build_update_boot_cmd, sha256_hex,
+    validate_boot_image_size, validate_boot_source_path,
 };
 use elysian_dev_env::commands::{
     ArgvSpec, build_agent_start_cmd, build_enroll_key_cmd, build_keygen_cmd, build_l1_update_cmd,
@@ -534,34 +535,36 @@ fn run(args: &[String]) -> Result<(), String> {
                 kernel.ok_or_else(|| String::from("missing required --kernel PATH"))?;
             let initrd_path =
                 initrd.ok_or_else(|| String::from("missing required --initrd PATH"))?;
-            validate_boot_source_path(&kernel_path)
-                .map_err(|e| format!("invalid --kernel path: {e:?}"))?;
-            validate_boot_source_path(&initrd_path)
-                .map_err(|e| format!("invalid --initrd path: {e:?}"))?;
-            let (kernel_sha256, kernel_bytes) = if dry_run && !Path::new(&kernel_path).exists() {
-                (sha256_hex(b"dry-run-kernel"), 1u64)
-            } else {
-                let data = fs::read(&kernel_path)
-                    .map_err(|e| format!("read kernel '{kernel_path}': {e}"))?;
-                (sha256_hex(&data), data.len() as u64)
-            };
-            let (initrd_sha256, initrd_bytes) = if dry_run && !Path::new(&initrd_path).exists() {
-                (sha256_hex(b"dry-run-initrd"), 1u64)
-            } else {
-                let data = fs::read(&initrd_path)
-                    .map_err(|e| format!("read initrd '{initrd_path}': {e}"))?;
-                (sha256_hex(&data), data.len() as u64)
-            };
-            let (efi_sha256, efi_bytes) = if let Some(ref efi_path) = efi {
-                validate_boot_source_path(efi_path)
-                    .map_err(|e| format!("invalid --efi path: {e:?}"))?;
-                if dry_run && !Path::new(efi_path).exists() {
-                    (Some(sha256_hex(b"dry-run-efi")), Some(1u64))
-                } else {
-                    let data =
-                        fs::read(efi_path).map_err(|e| format!("read efi '{efi_path}': {e}"))?;
-                    (Some(sha256_hex(&data)), Some(data.len() as u64))
+            let read_boot_artifact = |label: &str, path: &str| -> Result<(String, u64), String> {
+                validate_boot_source_path(path)
+                    .map_err(|e| format!("invalid --{label} path: {e:?}"))?;
+                if dry_run && !Path::new(path).exists() {
+                    return Ok((sha256_hex(format!("dry-run-{label}").as_bytes()), 1u64));
                 }
+                let meta = fs::symlink_metadata(path)
+                    .map_err(|e| format!("stat {label} '{path}': {e}"))?;
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(format!(
+                        "{label} '{path}' must be a regular non-symlink file"
+                    ));
+                }
+                let len = meta.len();
+                validate_boot_image_size(len).map_err(|_| {
+                    format!(
+                        "{label} '{path}' size {len} out of bounds (1..={MAX_BOOT_IMAGE_BYTES})"
+                    )
+                })?;
+                let data = fs::read(path).map_err(|e| format!("read {label} '{path}': {e}"))?;
+                if data.len() as u64 != len {
+                    return Err(format!("{label} '{path}' size changed during read"));
+                }
+                Ok((sha256_hex(&data), len))
+            };
+            let (kernel_sha256, kernel_bytes) = read_boot_artifact("kernel", &kernel_path)?;
+            let (initrd_sha256, initrd_bytes) = read_boot_artifact("initrd", &initrd_path)?;
+            let (efi_sha256, efi_bytes) = if let Some(ref efi_path) = efi {
+                let (sha, len) = read_boot_artifact("efi", efi_path)?;
+                (Some(sha), Some(len))
             } else {
                 (None, None)
             };

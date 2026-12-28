@@ -499,25 +499,53 @@ let
       restart=1
       while [ "$#" -gt 0 ]; do
         case "$1" in
-          --kernel) kernel="''${2:-}"; shift 2 ;;
-          --initrd) initrd="''${2:-}"; shift 2 ;;
-          --cmdline) cmdline="''${2:-}"; shift 2 ;;
-          --efi) efi="''${2:-}"; shift 2 ;;
-          --sha256-kernel) sha_kernel="''${2:-}"; shift 2 ;;
-          --sha256-initrd) sha_initrd="''${2:-}"; shift 2 ;;
-          --sha256-efi) sha_efi="''${2:-}"; shift 2 ;;
-          --no-restart) restart=0; shift 1 ;;
+          --kernel|--initrd|--cmdline|--efi|--sha256-kernel|--sha256-initrd|--sha256-efi)
+            if [ "$#" -lt 2 ]; then
+              echo "elysian-subhost-update-boot: missing value for $1" >&2
+              exit 2
+            fi
+            case "$1" in
+              --kernel) kernel="$2" ;;
+              --initrd) initrd="$2" ;;
+              --cmdline) cmdline="$2" ;;
+              --efi) efi="$2" ;;
+              --sha256-kernel) sha_kernel="$2" ;;
+              --sha256-initrd) sha_initrd="$2" ;;
+              --sha256-efi) sha_efi="$2" ;;
+            esac
+            shift 2
+            ;;
+          --no-restart)
+            restart=0
+            shift 1
+            ;;
           *)
-            echo "usage: elysian-subhost-update-boot --kernel PATH --initrd PATH [--cmdline STR] [--efi PATH] [--sha256-kernel HEX] [--sha256-initrd HEX] [--sha256-efi HEX] [--no-restart]" >&2
+            echo "usage: elysian-subhost-update-boot --kernel PATH --sha256-kernel HEX --initrd PATH --sha256-initrd HEX [--cmdline STR] [--efi PATH --sha256-efi HEX] [--no-restart]" >&2
             exit 2
             ;;
         esac
       done
 
-      if [ -z "$kernel" ] || [ -z "$initrd" ]; then
-        echo "elysian-subhost-update-boot: --kernel and --initrd are required" >&2
+      if [ -z "$kernel" ] || [ -z "$initrd" ] || [ -z "$sha_kernel" ] || [ -z "$sha_initrd" ]; then
+        echo "elysian-subhost-update-boot: --kernel, --sha256-kernel, --initrd, and --sha256-initrd are required" >&2
         exit 2
       fi
+      if [ -n "$efi" ] && [ -z "$sha_efi" ]; then
+        echo "elysian-subhost-update-boot: --sha256-efi is required when --efi is provided" >&2
+        exit 2
+      fi
+
+      validate_cmdline() {
+        local c="$1"
+        if [ -z "$c" ] || [ "''${#c}" -gt 4096 ]; then
+          return 1
+        fi
+        case "$c" in
+          *$'\n'*|*$'\r'*) return 1 ;;
+        esac
+        local LC_ALL=C
+        [[ "$c" =~ ^[A-Za-z0-9\ _./:=+,-]+$ ]]
+      }
 
       validate_src() {
         local p="$1"
@@ -529,11 +557,11 @@ let
             ;;
         esac
         case "$p" in
-          *"/../"*|*"/.."|*"/./"*|*"/."|*"//"*|*"\\"*|*,*)
+          *"/../"*|*"/.."|*"/./"*|*"/."|*"//"*|*"\\"*|*,*|*$'\n'*|*$'\r'*)
             echo "elysian-subhost-update-boot: unsafe segment in source path: '$p'" >&2
             exit 1
             ;;
-          /boot|/boot/*|/etc/nixos|/etc/nixos/*|/var/lib/sbctl|/var/lib/sbctl/*|/dev/sdd|/dev/sdd/*|/tmp|/tmp/*|/var/tmp|/var/tmp/*)
+          /boot|/boot/*|/etc|/etc/*|/root|/root/*|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/run|/run/*|/var/lib/sbctl|/var/lib/sbctl/*|/tmp|/tmp/*|/var/tmp|/var/tmp/*)
             echo "elysian-subhost-update-boot: denied source prefix: '$p'" >&2
             exit 1
             ;;
@@ -548,12 +576,33 @@ let
           echo "elysian-subhost-update-boot: refusing non-canonical source path '$p' (resolved='$resolved')" >&2
           exit 1
         fi
+        case "$resolved" in
+          /boot|/boot/*|/etc|/etc/*|/root|/root/*|/proc|/proc/*|/sys|/sys/*|/dev|/dev/*|/run|/run/*|/var/lib/sbctl|/var/lib/sbctl/*|/tmp|/tmp/*|/var/tmp|/var/tmp/*)
+            echo "elysian-subhost-update-boot: denied resolved source prefix: '$resolved'" >&2
+            exit 1
+            ;;
+        esac
+        local sz
+        sz="$(stat -c '%s' -- "$resolved")"
+        if [ "$sz" -eq 0 ] || [ "$sz" -gt 268435456 ]; then
+          echo "elysian-subhost-update-boot: source file size $sz out of bounds (1..=268435456): '$resolved'" >&2
+          exit 1
+        fi
+        if [ -n "''${PKEXEC_UID:-}" ]; then
+          local caller_gid
+          caller_gid="$(id -g "$PKEXEC_UID")"
+          if ! setpriv --reuid="$PKEXEC_UID" --regid="$caller_gid" --init-groups test -r "$resolved"; then
+            echo "elysian-subhost-update-boot: caller uid $PKEXEC_UID cannot read '$resolved'" >&2
+            exit 1
+          fi
+        fi
       }
 
       validate_sha() {
         local label="$1"
         local hex="$2"
-        if [ -n "$hex" ] && ! printf '%s\n' "$hex" | grep -Eq '^[0-9a-f]{64}$'; then
+        local LC_ALL=C
+        if ! [[ "$hex" =~ ^[0-9a-f]{64}$ ]]; then
           echo "elysian-subhost-update-boot: invalid sha256 digest for $label" >&2
           exit 1
         fi
@@ -568,15 +617,9 @@ let
         validate_sha "efi" "$sha_efi"
       fi
 
-      if [ -n "$cmdline" ]; then
-        if [ "''${#cmdline}" -gt 4096 ]; then
-          echo "elysian-subhost-update-boot: cmdline exceeds 4096 bytes" >&2
-          exit 1
-        fi
-        if ! printf '%s' "$cmdline" | grep -Eq '^[A-Za-z0-9 _./:=+,-]+$'; then
-          echo "elysian-subhost-update-boot: unsafe character in cmdline" >&2
-          exit 1
-        fi
+      if [ -n "$cmdline" ] && ! validate_cmdline "$cmdline"; then
+        echo "elysian-subhost-update-boot: unsafe or oversized cmdline" >&2
+        exit 1
       fi
 
       ${lib.optionalString cfg.requireAgentsPool ''
@@ -595,26 +638,56 @@ let
       ''}
 
       active_ds=${lib.escapeShellArg cfg.activeDataset}
+      vm_dir=${lib.escapeShellArg cfg.vmDir}
       boot_dir=${lib.escapeShellArg bootDir}
+      stage_root="$boot_dir/.stage"
       current_dir=${lib.escapeShellArg bootCurrentDir}
       prev_dir="$boot_dir/prev"
+      efi_parent=${lib.escapeShellArg efiDir}
+      efi_top="$efi_parent/EFI"
       efi_dir=${lib.escapeShellArg "${efiDir}/EFI/BOOT"}
       efi_target="$efi_dir/${if isAarch64 then "BOOTAA64.EFI" else "BOOTX64.EFI"}"
 
-      if [ -L "$boot_dir" ] || [ -L "$current_dir" ] || [ -L "$prev_dir" ]; then
-        echo "elysian-subhost-update-boot: refusing symlink under '$boot_dir'" >&2
+      for d in "$vm_dir" "$boot_dir" "$stage_root" "$current_dir" "$prev_dir" "$efi_parent" "$efi_top" "$efi_dir"; do
+        if [ -L "$d" ]; then
+          echo "elysian-subhost-update-boot: refusing symlink directory '$d'" >&2
+          exit 1
+        fi
+        if [ -e "$d" ] && [ ! -d "$d" ]; then
+          echo "elysian-subhost-update-boot: expected directory at '$d'" >&2
+          exit 1
+        fi
+      done
+      resolved_vm="$(realpath -e -- "$vm_dir")"
+      if [ "$resolved_vm" != "$vm_dir" ]; then
+        echo "elysian-subhost-update-boot: refusing non-canonical vmDir '$vm_dir'" >&2
         exit 1
       fi
 
-      install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} "$boot_dir"
+      # Keep vm_dir/boot_dir/stage_root/efi_dir non-writable by the unprivileged VM user.
+      if [ "$(stat -c '%u' -- "$vm_dir")" -ne 0 ]; then
+        echo "elysian-subhost-update-boot: vm_dir must be root-owned" >&2
+        exit 1
+      fi
+      install -d -m 0750 -o root -g ${lib.escapeShellArg cfg.group} "$boot_dir"
+      install -d -m 0700 -o root -g root "$stage_root"
+      if [ "$(stat -c '%u' -- "$boot_dir")" -ne 0 ] || [ "$(stat -c '%u' -- "$stage_root")" -ne 0 ]; then
+        echo "elysian-subhost-update-boot: boot_dir and stage_root must be root-owned" >&2
+        exit 1
+      fi
 
       if zfs list -H "$active_ds" >/dev/null 2>&1; then
         snap_ts="$(date -u +%Y%m%dT%H%M%SZ)"
-        zfs snapshot "$active_ds@pre-update-$snap_ts"
+        snap_id="$(cut -c1-8 /proc/sys/kernel/random/uuid)"
+        zfs snapshot "$active_ds@pre-update-$snap_ts-$snap_id"
       fi
 
-      staging="$(mktemp -d "$boot_dir/.staging.XXXXXX")"
+      staging="$(mktemp -d "$stage_root/slot.XXXXXX")"
+      old_dir=""
       cleanup_staging() {
+        if [ -n "$old_dir" ] && [ -d "$old_dir" ] && [ ! -e "$current_dir" ]; then
+          mv -fT "$old_dir" "$current_dir" || true
+        fi
         if [ -n "$staging" ] && [ -d "$staging" ]; then
           rm -rf -- "$staging"
         fi
@@ -625,11 +698,11 @@ let
       cp --reflink=auto -- "$initrd" "$staging/initrd"
       got_k="$(sha256sum "$staging/kernel" | awk '{print $1}')"
       got_i="$(sha256sum "$staging/initrd" | awk '{print $1}')"
-      if [ -n "$sha_kernel" ] && [ "$got_k" != "$sha_kernel" ]; then
+      if [ "$got_k" != "$sha_kernel" ]; then
         echo "elysian-subhost-update-boot: kernel sha256 mismatch" >&2
         exit 1
       fi
-      if [ -n "$sha_initrd" ] && [ "$got_i" != "$sha_initrd" ]; then
+      if [ "$got_i" != "$sha_initrd" ]; then
         echo "elysian-subhost-update-boot: initrd sha256 mismatch" >&2
         exit 1
       fi
@@ -637,7 +710,12 @@ let
       if [ -n "$cmdline" ]; then
         printf '%s\n' "$cmdline" > "$staging/cmdline"
       elif [ -f "$current_dir/cmdline" ] && [ ! -L "$current_dir/cmdline" ]; then
-        cp -- "$current_dir/cmdline" "$staging/cmdline"
+        existing_cmd="$(head -c 4097 "$current_dir/cmdline")"
+        if ! validate_cmdline "$existing_cmd"; then
+          echo "elysian-subhost-update-boot: existing cmdline failed validation" >&2
+          exit 1
+        fi
+        printf '%s\n' "$existing_cmd" > "$staging/cmdline"
       else
         printf '%s\n' ${lib.escapeShellArg cfg.mutableBootCmdlineSeed} > "$staging/cmdline"
       fi
@@ -647,36 +725,45 @@ let
         printf '%s  initrd\n' "$got_i"
       } > "$staging/manifest.sha256"
 
-      chown -R ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} "$staging"
+      chown -R root:${lib.escapeShellArg cfg.group} "$staging"
       chmod 0750 "$staging"
       chmod 0640 "$staging/kernel" "$staging/initrd" "$staging/cmdline" "$staging/manifest.sha256"
 
       if [ -n "$efi" ]; then
-        if [ -L "$efi_dir" ] || [ -L "$efi_target" ]; then
+        install -d -m 0750 -o root -g ${lib.escapeShellArg cfg.group} "$efi_parent" "$efi_top" "$efi_dir"
+        if [ "$(stat -c '%u' -- "$efi_parent")" -ne 0 ] || [ "$(stat -c '%u' -- "$efi_top")" -ne 0 ] || [ "$(stat -c '%u' -- "$efi_dir")" -ne 0 ]; then
+          echo "elysian-subhost-update-boot: efi directories must be root-owned" >&2
+          exit 1
+        fi
+        if [ -L "$efi_target" ]; then
           echo "elysian-subhost-update-boot: refusing symlink EFI destination" >&2
           exit 1
         fi
-        install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} "$efi_dir"
         cp --reflink=auto -- "$efi" "$staging/boot.efi"
         got_e="$(sha256sum "$staging/boot.efi" | awk '{print $1}')"
-        if [ -n "$sha_efi" ] && [ "$got_e" != "$sha_efi" ]; then
+        if [ "$got_e" != "$sha_efi" ]; then
           echo "elysian-subhost-update-boot: efi sha256 mismatch" >&2
           exit 1
         fi
-        chown ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} "$staging/boot.efi"
+        chown root:${lib.escapeShellArg cfg.group} "$staging/boot.efi"
         chmod 0644 "$staging/boot.efi"
         printf '%s  boot.efi\n' "$got_e" >> "$staging/manifest.sha256"
         mv -fT "$staging/boot.efi" "$efi_target"
       fi
 
-      if [ -d "$prev_dir" ]; then
-        rm -rf -- "$prev_dir"
-      fi
       if [ -d "$current_dir" ]; then
-        mv -fT "$current_dir" "$prev_dir"
+        old_dir="$stage_root/old.$(cut -c1-8 /proc/sys/kernel/random/uuid)"
+        mv -fT "$current_dir" "$old_dir"
       fi
       mv -fT "$staging" "$current_dir"
       staging=""
+      if [ -n "$old_dir" ] && [ -d "$old_dir" ]; then
+        if [ -d "$prev_dir" ]; then
+          rm -rf -- "$prev_dir"
+        fi
+        mv -fT "$old_dir" "$prev_dir"
+        old_dir=""
+      fi
       trap - EXIT
 
       if [ "$restart" -eq 1 ]; then
@@ -840,9 +927,16 @@ let
       fi
       cmdline=${lib.escapeShellArg cfg.mutableBootCmdlineSeed}
       if [ -f "$c" ] && [ ! -L "$c" ]; then
-        cmdline="$(head -c 4096 "$c" | tr -d '\r\n')"
+        cmdline="$(head -c 4097 "$c")"
       fi
-      if [ -z "$cmdline" ] || ! printf '%s' "$cmdline" | grep -Eq '^[A-Za-z0-9 _./:=+,-]+$'; then
+      case "$cmdline" in
+        *$'\n'*|*$'\r'*)
+          echo "elysian-subhost-vm-direct: unsafe newline in mutable cmdline" >&2
+          exit 1
+          ;;
+      esac
+      LC_ALL=C
+      if [ -z "$cmdline" ] || [ "''${#cmdline}" -gt 4096 ] || ! [[ "$cmdline" =~ ^[A-Za-z0-9\ _./:=+,-]+$ ]]; then
         echo "elysian-subhost-vm-direct: unsafe mutable cmdline" >&2
         exit 1
       fi
@@ -1578,10 +1672,11 @@ in
             fi
             zfs clone -o mountpoint=${lib.escapeShellArg cfg.vmDir} "$snap" ${lib.escapeShellArg cfg.activeDataset}
           fi
-          install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+          install -d -m 0750 -o root -g ${lib.escapeShellArg cfg.group} \
             ${lib.escapeShellArg cfg.vmDir} \
+            ${lib.escapeShellArg efiDir}
+          install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
             ${lib.escapeShellArg tpmStateDir} \
-            ${lib.escapeShellArg efiDir} \
             ${lib.escapeShellArg cfg.tmpDir}
           if [ -L ${lib.escapeShellArg diskPath} ]; then
             echo "elysian-subhost-prepare: refusing symlink disk image '${diskPath}'" >&2
@@ -1619,33 +1714,33 @@ in
             chmod 0640 ${lib.escapeShellArg "${seedDir}/authorized_keys"}
           ''}
           ${lib.optionalString (cfg.philia093EfiPath != null) ''
-            install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+            install -d -m 0750 -o root -g ${lib.escapeShellArg cfg.group} \
               ${lib.escapeShellArg "${efiDir}/EFI/BOOT"}
-            install -m 0644 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+            install -m 0644 -o root -g ${lib.escapeShellArg cfg.group} \
               ${lib.escapeShellArg cfg.philia093EfiPath} \
               ${lib.escapeShellArg "${efiDir}/EFI/BOOT/BOOTX64.EFI"}
           ''}
           ${lib.optionalString (cfg.bootMode == "direct-mutable") ''
-            install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+            install -d -m 0750 -o root -g ${lib.escapeShellArg cfg.group} \
               ${lib.escapeShellArg bootDir} \
               ${lib.escapeShellArg bootCurrentDir}
             ${lib.optionalString (cfg.mutableBootKernelSeed != null) ''
               if [ ! -e ${lib.escapeShellArg mutableKernelPath} ] && [ -f ${lib.escapeShellArg cfg.mutableBootKernelSeed} ]; then
-                install -m 0640 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+                install -m 0640 -o root -g ${lib.escapeShellArg cfg.group} \
                   ${lib.escapeShellArg cfg.mutableBootKernelSeed} \
                   ${lib.escapeShellArg mutableKernelPath}
               fi
             ''}
             ${lib.optionalString (cfg.mutableBootInitrdSeed != null) ''
               if [ ! -e ${lib.escapeShellArg mutableInitrdPath} ] && [ -f ${lib.escapeShellArg cfg.mutableBootInitrdSeed} ]; then
-                install -m 0640 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+                install -m 0640 -o root -g ${lib.escapeShellArg cfg.group} \
                   ${lib.escapeShellArg cfg.mutableBootInitrdSeed} \
                   ${lib.escapeShellArg mutableInitrdPath}
               fi
             ''}
             if [ ! -e ${lib.escapeShellArg mutableCmdlinePath} ]; then
               printf '%s\n' ${lib.escapeShellArg cfg.mutableBootCmdlineSeed} > ${lib.escapeShellArg mutableCmdlinePath}
-              chown ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} ${lib.escapeShellArg mutableCmdlinePath}
+              chown root:${lib.escapeShellArg cfg.group} ${lib.escapeShellArg mutableCmdlinePath}
               chmod 0640 ${lib.escapeShellArg mutableCmdlinePath}
             fi
           ''}
