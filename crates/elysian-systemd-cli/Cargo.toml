@@ -1,0 +1,28 @@
+[package]
+name = "elysian-systemd-cli"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room pure-safe CLI suite (systemctl, journalctl, systemd-run, udevadm, loginctl, hostnamectl, timedatectl, resolvectl, systemd-tmpfiles, systemd-sysusers, systemd-analyze), D-Bus object trees, and Varlink endpoints"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-journald = { path = "../elysian-journald" }
+elysian-logind = { path = "../elysian-logind" }
+elysian-sysdaemons = { path = "../elysian-sysdaemons" }
+elysian-systemd-client = { path = "../elysian-systemd-client" }
+elysian-systemd-core = { path = "../elysian-systemd-core" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

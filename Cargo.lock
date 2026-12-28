@@ -1516,6 +1516,18 @@ name = "elysian-sysdaemons"
 version = "0.1.0-alpha.1"
 
 [[package]]
+name = "elysian-systemd-cli"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-journald",
+ "elysian-logind",
+ "elysian-sysdaemons",
+ "elysian-systemd-client",
+ "elysian-systemd-core",
+ "loom",
+]
+
+[[package]]
 name = "elysian-systemd-client"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1525,6 +1537,15 @@ dependencies = [
 [[package]]
 name = "elysian-systemd-core"
 version = "0.1.0-alpha.1"
+
+[[package]]
+name = "elysian-systemd-nss-pam"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-logind",
+ "elysian-sysdaemons",
+ "loom",
+]
 
 [[package]]
 name = "elysian-udevd"
