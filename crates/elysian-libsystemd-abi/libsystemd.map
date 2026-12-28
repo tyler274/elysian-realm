@@ -1,0 +1,43 @@
+LIBSYSTEMD_209 {
+    global:
+        sd_notify;
+        sd_pid_notify;
+        sd_listen_fds;
+        sd_journal_open;
+        sd_journal_close;
+        sd_journal_next;
+        sd_journal_get_data;
+        sd_journal_print_str;
+        sd_pid_get_session;
+        sd_pid_get_unit;
+        sd_session_is_active;
+        sd_seat_can_graphical;
+    local:
+        *;
+};
+
+LIBSYSTEMD_221 {
+    global:
+        sd_bus_open;
+        sd_bus_ref;
+        sd_bus_unref;
+        sd_bus_close;
+        sd_bus_is_open;
+        sd_bus_send_method_call;
+        sd_event_new;
+        sd_event_ref;
+        sd_event_unref;
+        sd_event_exit;
+        sd_event_get_exit_code;
+        sd_event_now;
+} LIBSYSTEMD_209;
+
+LIBSYSTEMD_227 {
+    global:
+        sd_listen_fds_with_names;
+} LIBSYSTEMD_221;
+
+LIBSYSTEMD_236 {
+    global:
+        sd_notify_barrier;
+} LIBSYSTEMD_227;
