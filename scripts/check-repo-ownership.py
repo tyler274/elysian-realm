@@ -39,6 +39,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-agent-guardrails",
         "elysian-agent-sandbox",
         "elysian-ai-copilot",
+        "elysian-antt-bridge",
         "elysian-app-corpus",
         "elysian-app-corpus-oracle",
         "elysian-assurance-gate",
