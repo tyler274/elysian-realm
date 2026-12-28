@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 59 numbered chapters are indexed in SUMMARY.md (ch01..ch58 plus
+        # 60 numbered chapters are indexed in SUMMARY.md (ch01..ch59 plus
         # ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 59)
+        self.assertEqual(len(indexed_chapters), 60)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
@@ -62,6 +62,9 @@ class M12DocsTests(unittest.TestCase):
         self.assertIn("ch56-pure-rust-vmm-parity-and-audit.md", indexed_chapters)
         self.assertIn("ch57-typed-elynix-frontends-and-lsp.md", indexed_chapters)
         self.assertIn("ch58-pure-rust-systemd-stack.md", indexed_chapters)
+        self.assertIn(
+            "ch59-zero-libc-direct-syscalls-and-cross-os-oracles.md", indexed_chapters
+        )
         self.assertLess(
             indexed_chapters.index("ch39-flake-consolidation-and-nfs-rdma.md"),
             indexed_chapters.index("ch40-hotswap-fpga-and-uutils.md"),
@@ -137,6 +140,10 @@ class M12DocsTests(unittest.TestCase):
         self.assertLess(
             indexed_chapters.index("ch57-typed-elynix-frontends-and-lsp.md"),
             indexed_chapters.index("ch58-pure-rust-systemd-stack.md"),
+        )
+        self.assertLess(
+            indexed_chapters.index("ch58-pure-rust-systemd-stack.md"),
+            indexed_chapters.index("ch59-zero-libc-direct-syscalls-and-cross-os-oracles.md"),
         )
         guide = ROOT / "docs" / "guides" / "nested-dev-environment.md"
         self.assertTrue(guide.is_file())
