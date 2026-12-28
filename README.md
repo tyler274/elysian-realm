@@ -47,6 +47,7 @@ for the interactive LiveUSB installer TUI).
 
 - ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-28 and 30-55 plus the [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](docs/book/src/benchmarks-w68-73.md) on `main`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
 - **Turnkey nested-virt developer environment (`M45`)**: [`docs/guides/nested-dev-environment.md`](docs/guides/nested-dev-environment.md) and [Chapter 55](docs/book/src/ch55-turnkey-nested-dev-environment.md)
+- **Pure-Rust VMM parity, control plane, and audit (`M46`)**: [Chapter 56](docs/book/src/ch56-pure-rust-vmm-parity-and-audit.md), [`docs/security/m46-vmm-parity-audit.md`](docs/security/m46-vmm-parity-audit.md), and [`docs/benchmarks/m46-vmm-parity-zen5.md`](docs/benchmarks/m46-vmm-parity-zen5.md)
 - **Companion arXiv-ready paper drafts (P1–P8)**: [`docs/papers/`](docs/papers/)
 
 ## CLI Overview
