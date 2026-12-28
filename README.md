@@ -49,6 +49,7 @@ for the interactive LiveUSB installer TUI).
 - **Turnkey nested-virt developer environment (`M45`)**: [`docs/guides/nested-dev-environment.md`](docs/guides/nested-dev-environment.md) and [Chapter 55](docs/book/src/ch55-turnkey-nested-dev-environment.md)
 - **Pure-Rust VMM parity, control plane, and audit (`M46`)**: [Chapter 56](docs/book/src/ch56-pure-rust-vmm-parity-and-audit.md), [`docs/security/m46-vmm-parity-audit.md`](docs/security/m46-vmm-parity-audit.md), and [`docs/benchmarks/m46-vmm-parity-zen5.md`](docs/benchmarks/m46-vmm-parity-zen5.md)
 - **Typed `elynix` frontends, Zed LSP, and security/eval audit (`M48`)**: [`docs/security/m48-typed-elynix-security-audit.md`](docs/security/m48-typed-elynix-security-audit.md), [`docs/benchmarks/m48-typed-elynix-eval.md`](docs/benchmarks/m48-typed-elynix-eval.md), and [Chapter 57](docs/book/src/ch57-typed-elynix-frontends-and-lsp.md)
+- **Pure-Rust systemd stack, ABI facades, audit, and Zen 5 benchmarks (`M47`)**: [`docs/security/m47-pure-rust-systemd-audit.md`](docs/security/m47-pure-rust-systemd-audit.md), [`docs/benchmarks/m47-rust-systemd-vs-c-systemd.md`](docs/benchmarks/m47-rust-systemd-vs-c-systemd.md), and [Chapter 58](docs/book/src/ch58-pure-rust-systemd-stack.md)
 - **Companion arXiv-ready paper drafts (P1–P8)**: [`docs/papers/`](docs/papers/)
 
 ## CLI Overview

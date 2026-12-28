@@ -121,6 +121,7 @@ members = [
   "crates/elysian-synth",
   "crates/elysian-sys",
   "crates/elysian-sysdaemons",
+  "crates/elysian-systemd-audit",
   "crates/elysian-systemd-cli",
   "crates/elysian-systemd-client",
   "crates/elysian-systemd-core",
