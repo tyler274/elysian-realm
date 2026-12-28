@@ -172,3 +172,25 @@ fn condition_and_assert_evaluation() {
         ConditionOutcome::AssertFailed
     );
 }
+
+#[test]
+fn init_hardening_watchdog_rounding_and_pid_guards() {
+    let sub_ms = parse_notify_payload("WATCHDOG_USEC=500\n").unwrap();
+    let mut tracker = NotifyTracker::new(None, 0);
+    tracker.apply(&sub_ms, 0).unwrap();
+    assert_eq!(tracker.watchdog_interval_ms, Some(1));
+    assert!(tracker.is_watchdog_expired(2));
+
+    let disable = parse_notify_payload("WATCHDOG_USEC=0\n").unwrap();
+    tracker.apply(&disable, 0).unwrap();
+    assert_eq!(tracker.watchdog_interval_ms, None);
+
+    let mut sup = Pid1Supervisor::new();
+    sup.register_service("a.service", "system.slice", RestartConfig::default())
+        .unwrap();
+    sup.register_service("b.service", "system.slice", RestartConfig::default())
+        .unwrap();
+    assert!(sup.record_start("a.service", 0, 100).is_err());
+    assert_eq!(sup.record_start("a.service", 77, 100), Ok(true));
+    assert!(sup.record_start("b.service", 77, 100).is_err());
+}

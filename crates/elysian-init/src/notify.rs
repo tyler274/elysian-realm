@@ -167,7 +167,11 @@ impl NotifyTracker {
             self.status = Some(status.clone());
         }
         if let Some(us) = msg.watchdog_usec {
-            self.watchdog_interval_ms = Some(us / 1_000);
+            self.watchdog_interval_ms = if us == 0 {
+                None
+            } else {
+                Some(us.div_ceil(1_000))
+            };
         }
         if msg.watchdog {
             self.last_watchdog_ms = now_ms;
