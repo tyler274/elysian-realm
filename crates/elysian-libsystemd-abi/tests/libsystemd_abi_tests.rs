@@ -12,7 +12,7 @@ use elysian_libsystemd_abi::ffi::{
     sd_notify_barrier, sd_pid_get_session, sd_pid_get_unit, sd_pid_notify, sd_seat_can_graphical,
     sd_session_is_active,
 };
-use elysian_systemd_client::{SD_CLOCK_MONOTONIC, SeatInfo, SessionInfo};
+use elysian_systemd_client::{JournalPriority, SD_CLOCK_MONOTONIC, SeatInfo, SessionInfo};
 
 #[test]
 fn ffi_notify_and_null_safety() {
@@ -40,8 +40,49 @@ fn ffi_journal_bus_login_event_roundtrip_and_double_unref() {
             sd_journal_get_data(j, c"MESSAGE".as_ptr(), &mut data_ptr, &mut data_len),
             0
         );
+        // Fetch a second field on the same entry and on a second journal handle;
+        // the first immutable Box<[u8]> pointer must stay valid and unchanged.
+        let mut prio_ptr: *const u8 = ptr::null();
+        let mut prio_len: usize = 0;
+        assert_eq!(
+            sd_journal_get_data(j, c"PRIORITY".as_ptr(), &mut prio_ptr, &mut prio_len),
+            0
+        );
+        let mut j2: *mut SdJournalHandle = ptr::null_mut();
+        assert_eq!(sd_journal_open(&mut j2, 0), 0);
+        // `sd_journal_print_str` writes to the first open journal handle, so
+        // seed `j2` directly to verify per-handle cache isolation.
+        {
+            let mut rt = global_runtime().lock().unwrap_or_else(|p| p.into_inner());
+            let j2_client = rt.journals.get_mut(&j2.addr()).expect("j2 open");
+            j2_client
+                .print(JournalPriority::Info, "second-journal")
+                .expect("j2 print");
+        }
+        assert_eq!(sd_journal_next(j2), 1);
+        let mut j2_ptr: *const u8 = ptr::null();
+        let mut j2_len: usize = 0;
+        assert_eq!(
+            sd_journal_get_data(j2, c"MESSAGE".as_ptr(), &mut j2_ptr, &mut j2_len),
+            0
+        );
         let slice = core::slice::from_raw_parts(data_ptr, data_len);
         assert_eq!(slice, b"MESSAGE=hello-journal");
+        assert_eq!(
+            core::slice::from_raw_parts(prio_ptr, prio_len),
+            b"PRIORITY=6"
+        );
+        assert_eq!(
+            core::slice::from_raw_parts(j2_ptr, j2_len),
+            b"MESSAGE=second-journal"
+        );
+        // Advancing `j` clears only `j`'s cache; `j2`'s pointer remains valid.
+        assert_eq!(sd_journal_next(j), 0);
+        assert_eq!(
+            core::slice::from_raw_parts(j2_ptr, j2_len),
+            b"MESSAGE=second-journal"
+        );
+        sd_journal_close(j2);
         sd_journal_close(j);
         // Double-close on stale integer handle ID is safely rejected.
         assert_eq!(sd_journal_next(j), SD_ERR_BADF);

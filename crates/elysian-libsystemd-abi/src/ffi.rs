@@ -82,12 +82,15 @@ unsafe fn write_c_str(dst: *mut c_char, cap: usize, s: &str) -> c_int {
     if bytes.len().saturating_add(1) > cap {
         return SD_ERR_NOBUFS;
     }
+    let Ok(written) = c_int::try_from(bytes.len()) else {
+        return SD_ERR_NOBUFS;
+    };
     // SAFETY: Caller guarantees `dst` is writable for `cap >= bytes.len() + 1` bytes.
     unsafe {
         ptr::copy_nonoverlapping(bytes.as_ptr(), dst.cast::<u8>(), bytes.len());
         *dst.add(bytes.len()) = 0;
     }
-    bytes.len() as c_int
+    written
 }
 
 /// Exports `sd_notify(unset_environment, state)`.
@@ -222,14 +225,21 @@ pub extern "C" fn sd_journal_close(j: *mut SdJournalHandle) {
 }
 
 /// Exports `sd_journal_next(j)`.
+///
+/// Advances the cursor for journal `j` and invalidates pointers previously
+/// returned by [`sd_journal_get_data`] for that same handle `j` (matching
+/// `libsystemd`'s documented cursor lifetime contract).
 #[unsafe(no_mangle)]
 pub extern "C" fn sd_journal_next(j: *mut SdJournalHandle) -> c_int {
     let Some(id) = handle_id(j) else {
         return SD_ERR_INVAL;
     };
-    with_rt(|rt| match rt.journals.get_mut(&id) {
-        Some(journal) => c_int::from(journal.next_entry()),
-        None => SD_ERR_BADF,
+    with_rt(|rt| {
+        rt.journal_data_cache.remove(&id);
+        match rt.journals.get_mut(&id) {
+            Some(journal) => c_int::from(journal.next_entry()),
+            None => SD_ERR_BADF,
+        }
     })
 }
 
@@ -261,9 +271,15 @@ pub unsafe extern "C" fn sd_journal_print_str(priority: c_int, msg: *const c_cha
 
 /// Exports `sd_journal_get_data(j, field, data, length)`.
 ///
+/// Returned bytes are stored as an immutable per-journal `Box<[u8]>` at a
+/// fixed heap address, so pointers remain valid across multiple field lookups
+/// on the same entry and across concurrent calls on other journal handles.
+///
 /// # Safety
-/// `field` must be a valid NUL-terminated string, and `data`/`length` must be
-/// writable pointer slots when non-null.
+/// - `field` must be a valid NUL-terminated string, and `data`/`length` must
+///   be writable pointer slots when non-null.
+/// - Callers must not dereference `*data` after calling [`sd_journal_next`] or
+///   [`sd_journal_close`] on the same handle `j`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sd_journal_get_data(
     j: *mut SdJournalHandle,
@@ -284,20 +300,13 @@ pub unsafe extern "C" fn sd_journal_get_data(
     };
     let mut out_ptr: *const u8 = ptr::null();
     let mut out_len: usize = 0;
-    let rc = with_rt(|rt| {
-        let Some(journal) = rt.journals.get(&id) else {
-            return SD_ERR_BADF;
-        };
-        let Some(val) = journal.get_data(key) else {
-            return SD_ERR_NOENT;
-        };
-        rt.last_journal_data.clear();
-        rt.last_journal_data.extend_from_slice(key.as_bytes());
-        rt.last_journal_data.push(b'=');
-        rt.last_journal_data.extend_from_slice(val.as_bytes());
-        out_ptr = rt.last_journal_data.as_ptr();
-        out_len = rt.last_journal_data.len();
-        0
+    let rc = with_rt(|rt| match rt.get_journal_data(id, key) {
+        Ok((p, l)) => {
+            out_ptr = p;
+            out_len = l;
+            0
+        }
+        Err(e) => e,
     });
     if rc == 0 {
         // SAFETY: `data` and `length` were verified non-null and writable.

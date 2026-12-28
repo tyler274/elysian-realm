@@ -46,8 +46,9 @@ pub struct AbiRuntime {
     pub events: BTreeMap<usize, SdEvent>,
     /// Monotonic non-zero handle allocator.
     pub next_id: usize,
-    /// Last `get_data` string cached for safe `const char*` borrow across one call.
-    pub last_journal_data: Vec<u8>,
+    /// Per-journal immutable `Box<[u8]>` cache keeping `sd_journal_get_data`
+    /// pointers valid until the next `sd_journal_next(j)` or `sd_journal_close(j)`.
+    pub journal_data_cache: BTreeMap<usize, BTreeMap<String, Box<[u8]>>>,
 }
 
 impl Default for AbiRuntime {
@@ -73,7 +74,7 @@ impl AbiRuntime {
             buses: BTreeMap::new(),
             events: BTreeMap::new(),
             next_id: 1,
-            last_journal_data: Vec::new(),
+            journal_data_cache: BTreeMap::new(),
         }
     }
 
@@ -100,11 +101,38 @@ impl AbiRuntime {
 
     /// Closes a `sd_journal` handle ID (idempotent on invalid/closed IDs).
     pub fn close_journal(&mut self, id: usize) -> bool {
+        self.journal_data_cache.remove(&id);
         let removed = self.journals.remove(&id).is_some();
         if removed {
             GLOBAL_LATCH.release_handle();
         }
         removed
+    }
+
+    /// Returns a stable immutable heap slice (`KEY=VAL`) scoped to journal `id`
+    /// until the next `sd_journal_next(id)` or `sd_journal_close(id)`.
+    pub fn get_journal_data(&mut self, id: usize, key: &str) -> Result<(*const u8, usize), i32> {
+        let Some(journal) = self.journals.get(&id) else {
+            return Err(SD_ERR_BADF);
+        };
+        let Some(val) = journal.get_data(key) else {
+            return Err(SD_ERR_NOENT);
+        };
+        let per_j = self.journal_data_cache.entry(id).or_default();
+        if let Some(existing) = per_j.get(key) {
+            return Ok((existing.as_ptr(), existing.len()));
+        }
+        if per_j.len() >= elysian_systemd_client::MAX_JOURNAL_FIELDS {
+            return Err(SD_ERR_NOMEM);
+        }
+        let mut buf = Vec::with_capacity(key.len() + 1 + val.len());
+        buf.extend_from_slice(key.as_bytes());
+        buf.push(b'=');
+        buf.extend_from_slice(val.as_bytes());
+        let slot = per_j
+            .entry(key.to_owned())
+            .or_insert_with(|| buf.into_boxed_slice());
+        Ok((slot.as_ptr(), slot.len()))
     }
 
     /// Opens a new `sd_bus` handle and returns its ID (`>= 1`).
