@@ -1520,6 +1520,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-vmm"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-vmm-faultblk",
+ "elysian-vmm-nvme",
+ "elysian-vmm-seedfat",
+ "elysian-vmm-usernet",
+ "loom",
+]
+
+[[package]]
 name = "elysian-vmm-faultblk"
 version = "0.1.0-alpha.1"
 dependencies = [

@@ -171,6 +171,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-vgsp-ctl",
         "elysian-vhdl",
         "elysian-vk-hw-accel",
+        "elysian-vmm",
         "elysian-vmm-faultblk",
         "elysian-vmm-nvme",
         "elysian-vmm-seedfat",
