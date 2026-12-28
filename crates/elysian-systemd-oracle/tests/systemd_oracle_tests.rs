@@ -56,7 +56,7 @@ LIBSYSTEMD_236 {
 fn real_repo_version_scripts_parse_cleanly() {
     let sd_map = include_str!("../../elysian-libsystemd-abi/libsystemd.map");
     let udev_ver = include_str!("../../elysian-libudev-abi/abi/libudev.ver");
-    assert_eq!(parse_version_script(sd_map).unwrap().len(), 26);
+    assert_eq!(parse_version_script(sd_map).unwrap().len(), 110);
     assert_eq!(parse_version_script(udev_ver).unwrap().len(), 81);
 }
 

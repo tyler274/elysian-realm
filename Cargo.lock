@@ -1146,6 +1146,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-libnss-systemd-abi"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-logind",
+ "elysian-sysdaemons",
+]
+
+[[package]]
 name = "elysian-libpipewire-abi"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1260,6 +1268,14 @@ dependencies = [
  "elysian-cuda-ecosystem",
  "elysian-cuda-ml-libs",
  "loom",
+]
+
+[[package]]
+name = "elysian-pam-systemd-abi"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-logind",
+ "elysian-sysdaemons",
 ]
 
 [[package]]
