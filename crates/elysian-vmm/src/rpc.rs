@@ -2,7 +2,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::Duration;
@@ -19,6 +19,70 @@ pub const RPC_TOKEN_HEX_LEN: usize = RPC_TOKEN_BYTES * 2;
 pub const MAX_RPC_LINE_BYTES: usize = 1024;
 /// Maximum RPC requests handled per single Unix-socket connection.
 pub const MAX_REQUESTS_PER_CONN: usize = 16;
+
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const OPEN_NOFOLLOW_NONBLOCK: i32 = 0o100_000 | 0o4000;
+#[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
+const OPEN_NOFOLLOW_NONBLOCK: i32 = 0o400_000 | 0o4000;
+#[cfg(not(target_os = "linux"))]
+const OPEN_NOFOLLOW_NONBLOCK: i32 = 0;
+
+/// Opens a regular non-symlink file with `O_NOFOLLOW | O_NONBLOCK`, verifies
+/// `(dev, ino)` and regular file type after open, and reads at most `max_bytes`.
+pub(crate) fn read_regular_file_bounded(
+    path: &Path,
+    max_bytes: u64,
+    allowed_modes: Option<&[u32]>,
+) -> Result<String, RpcError> {
+    let meta = fs::symlink_metadata(path).map_err(|_| RpcError::TokenFileInvalid)?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(RpcError::TokenFileInvalid);
+    }
+    let mode = meta.permissions().mode() & 0o777;
+    if let Some(modes) = allowed_modes
+        && !modes.contains(&mode)
+    {
+        return Err(RpcError::InsecureTokenPermissions);
+    }
+    if meta.len() > max_bytes {
+        return Err(RpcError::InvalidToken);
+    }
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(OPEN_NOFOLLOW_NONBLOCK)
+        .open(path)
+        .map_err(|_| RpcError::TokenFileInvalid)?;
+    let fmeta = file.metadata().map_err(|_| RpcError::TokenFileInvalid)?;
+    if !fmeta.file_type().is_file()
+        || fmeta.dev() != meta.dev()
+        || fmeta.ino() != meta.ino()
+        || (fmeta.permissions().mode() & 0o777) != mode
+    {
+        return Err(RpcError::TokenFileInvalid);
+    }
+    if fmeta.len() > max_bytes {
+        return Err(RpcError::InvalidToken);
+    }
+    let mut buf = String::new();
+    let read_len = file
+        .take(max_bytes.saturating_add(1))
+        .read_to_string(&mut buf)
+        .map_err(|_| RpcError::TokenFileInvalid)?;
+    if (read_len as u64) > max_bytes {
+        return Err(RpcError::InvalidToken);
+    }
+    Ok(buf)
+}
+
+/// Loads a seed `authorized_keys` file safely with `O_NOFOLLOW | O_NONBLOCK`,
+/// post-open `(dev, ino)` verification, and `MAX_AUTHORIZED_KEYS_BYTES` size cap.
+pub fn load_seed_authorized_keys(path: &Path) -> Result<String, RpcError> {
+    read_regular_file_bounded(
+        path,
+        elysian_vmm_seedfat::MAX_AUTHORIZED_KEYS_BYTES as u64,
+        None,
+    )
+}
 
 /// Constant-time comparison of two fixed-length 32-byte tokens.
 #[must_use]
@@ -81,38 +145,14 @@ impl RpcAuthPolicy {
     }
 
     /// Reads a hex bearer token from a regular, non-symlink file with strict
-    /// `0600` or `0400` permissions (no group/world access).
+    /// `0600` or `0400` permissions (no group/world access), using
+    /// `O_NOFOLLOW | O_NONBLOCK` and post-open `(dev, ino)` verification.
     pub fn load_from_file(path: &Path) -> Result<Self, RpcError> {
-        let meta = fs::symlink_metadata(path).map_err(|_| RpcError::TokenFileInvalid)?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(RpcError::TokenFileInvalid);
-        }
-        let mode = meta.permissions().mode() & 0o777;
-        if mode != 0o600 && mode != 0o400 {
-            return Err(RpcError::InsecureTokenPermissions);
-        }
-        if meta.len() > (RPC_TOKEN_HEX_LEN as u64) + 16 {
-            return Err(RpcError::InvalidToken);
-        }
-        let file = OpenOptions::new()
-            .read(true)
-            .open(path)
-            .map_err(|_| RpcError::TokenFileInvalid)?;
-        let fmeta = file.metadata().map_err(|_| RpcError::TokenFileInvalid)?;
-        if !fmeta.file_type().is_file()
-            || fmeta.dev() != meta.dev()
-            || fmeta.ino() != meta.ino()
-            || (fmeta.permissions().mode() & 0o777) != mode
-        {
-            return Err(RpcError::TokenFileInvalid);
-        }
-        if fmeta.len() > (RPC_TOKEN_HEX_LEN as u64) + 16 {
-            return Err(RpcError::InvalidToken);
-        }
-        let mut buf = String::new();
-        file.take((RPC_TOKEN_HEX_LEN as u64) + 16)
-            .read_to_string(&mut buf)
-            .map_err(|_| RpcError::TokenFileInvalid)?;
+        let buf = read_regular_file_bounded(
+            path,
+            (RPC_TOKEN_HEX_LEN as u64) + 16,
+            Some(&[0o600, 0o400]),
+        )?;
         let expected = decode_hex_token(&buf)?;
         Ok(Self { expected })
     }
@@ -316,9 +356,11 @@ pub struct RpcServer {
 impl RpcServer {
     /// Binds a Unix stream socket at `path` with strict `0600` permissions.
     ///
-    /// Refuses symlinks and non-socket existing files, and enforces parent
-    /// directory is not world-writable. If `skip_prefix_check` is `false`,
-    /// requires `/run/elysian-subhost/` or `/agents/elysian/vms/`.
+    /// Refuses symlinks and non-socket existing files, and enforces the parent
+    /// directory has no world access bits (`mode & 0o007 == 0`) so no local
+    /// unprivileged user can connect before `chmod 0600` completes.
+    /// If `skip_prefix_check` is `false`, requires `/run/elysian-subhost/` or
+    /// `/agents/elysian/vms/`.
     pub fn bind(
         path: &Path,
         auth: RpcAuthPolicy,
@@ -336,7 +378,7 @@ impl RpcServer {
             if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
                 return Err(RpcError::InvalidSocketPath);
             }
-            if (pmeta.permissions().mode() & 0o002) != 0 {
+            if (pmeta.permissions().mode() & 0o007) != 0 {
                 return Err(RpcError::InvalidSocketPath);
             }
         }
@@ -388,7 +430,9 @@ impl RpcServer {
                 break;
             }
             handled += 1;
-            if vmm.state().snapshot().phase == crate::lifecycle::VmmPhase::Stopped {
+            if vmm.shutdown_requested()
+                || vmm.state().snapshot().phase == crate::lifecycle::VmmPhase::Stopped
+            {
                 break;
             }
         }

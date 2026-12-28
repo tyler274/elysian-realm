@@ -17,6 +17,7 @@ pub struct ElysianVmm {
     seed: Option<SeedDiskImage>,
     usernet: UsernetSwitch,
     state: AtomicVmmState,
+    shutdown_requested: bool,
 }
 
 impl ElysianVmm {
@@ -71,7 +72,15 @@ impl ElysianVmm {
             seed,
             usernet,
             state,
+            shutdown_requested: false,
         })
+    }
+
+    /// Returns `true` once an authenticated `SHUTDOWN` RPC command has been accepted
+    /// (including when the lifecycle phase remains absorbing `Detached`).
+    #[must_use]
+    pub const fn shutdown_requested(&self) -> bool {
+        self.shutdown_requested
     }
 
     /// Returns the validated VMM configuration.
@@ -214,8 +223,12 @@ impl ElysianVmm {
                 RpcResponse::ok("POWER_CUT_ROLLED_BACK")
             }
             RpcCommand::Shutdown => match self.state.shutdown() {
-                Ok(s) => RpcResponse::ok(format!("SHUTTING_DOWN {}", s.epoch)),
+                Ok(s) => {
+                    self.shutdown_requested = true;
+                    RpcResponse::ok(format!("SHUTTING_DOWN {}", s.epoch))
+                }
                 Err(s) if s.phase == VmmPhase::Detached => {
+                    self.shutdown_requested = true;
                     RpcResponse::ok(format!("ALREADY_DETACHED {}", s.epoch))
                 }
                 Err(_) => RpcResponse::err("INVALID_PHASE"),

@@ -1,5 +1,7 @@
 //! Integration tests for `elysian-vmm` (`M46.5`, `DAB-1947`).
 
+#![forbid(unsafe_code)]
+
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
@@ -160,6 +162,7 @@ fn rpc_server_roundtrip_poison_detach_power_cut_and_shutdown() {
 
     assert_eq!(vmm.state().snapshot().phase, VmmPhase::Detached);
     assert!(vmm.state().snapshot().nvme_hot_unplugged);
+    assert!(vmm.shutdown_requested());
     assert_eq!(vmm.nvme_read_mmio32(0x0), MMIO_POISON_32);
 
     drop(server);
@@ -190,6 +193,16 @@ fn rpc_rejects_bad_perms_symlinks_oversized_lines_and_locks_out() {
     std::os::unix::fs::symlink(&token_path, &sock_link).expect("symlink sock");
     let auth = RpcAuthPolicy::load_from_file(&token_path).expect("load token");
     assert!(RpcServer::bind(&sock_link, auth.clone(), true).is_err());
+
+    let world_dir = dir.join("world-readable");
+    fs::create_dir(&world_dir).expect("mkdir world");
+    fs::set_permissions(&world_dir, fs::Permissions::from_mode(0o755)).expect("chmod 0755");
+    assert_eq!(
+        RpcServer::bind(&world_dir.join("race.sock"), auth.clone(), true)
+            .err()
+            .expect("reject 0755 parent"),
+        RpcError::InvalidSocketPath
+    );
 
     let sock_path = dir.join("sec.sock");
     let server = RpcServer::bind(&sock_path, auth, true).expect("bind");
@@ -264,4 +277,18 @@ fn cli_validate_and_print_manifest() {
         .output()
         .expect("run elysian-vmm denied pci");
     assert!(!bad.status.success());
+
+    let bad_seed = Command::new(bin)
+        .args([
+            "--run-rpc",
+            "--auth-token-file",
+            "/run/elysian-subhost/missing.token",
+            "--seed-authorized-keys",
+            "/etc/nixos/authorized_keys",
+        ])
+        .output()
+        .expect("run elysian-vmm denied seed path");
+    assert!(!bad_seed.status.success());
+    assert!(!elysian_vmm::is_safe_abs_path("/ETC/NIXOS/secret.token"));
+    assert!(!elysian_vmm::is_safe_abs_path("/VAR/LIB/SBCTL/key"));
 }

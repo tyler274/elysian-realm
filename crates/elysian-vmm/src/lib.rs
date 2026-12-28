@@ -31,4 +31,5 @@ pub use machine::ElysianVmm;
 pub use rpc::{
     MAX_RPC_LINE_BYTES, RPC_TOKEN_BYTES, RPC_TOKEN_HEX_LEN, RpcAuthPolicy, RpcCommand, RpcError,
     RpcRequest, RpcResponse, RpcServer, constant_time_eq, decode_hex_token,
+    load_seed_authorized_keys,
 };

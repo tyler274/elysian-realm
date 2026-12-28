@@ -157,8 +157,12 @@ impl VmmConfig {
 }
 
 fn has_denied_prefix(path: &str) -> bool {
+    let pb = path.as_bytes();
     DENIED_PATH_PREFIXES.iter().any(|pfx| {
-        path == *pfx || (path.starts_with(pfx) && path.as_bytes().get(pfx.len()) == Some(&b'/'))
+        let xb = pfx.as_bytes();
+        pb.len() >= xb.len()
+            && pb[..xb.len()].eq_ignore_ascii_case(xb)
+            && (pb.len() == xb.len() || pb[xb.len()] == b'/')
     })
 }
 

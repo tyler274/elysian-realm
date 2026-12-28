@@ -1,11 +1,15 @@
 //! CLI entrypoint for the pure-safe `elysian-vmm` backend (`M46.5`, `DAB-1947`).
 
+#![forbid(unsafe_code)]
+
 use std::env;
-use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 
-use elysian_vmm::{ElysianVmm, RpcAuthPolicy, RpcServer, VmmBackend, VmmConfig, render_manifest};
+use elysian_vmm::{
+    ElysianVmm, RpcAuthPolicy, RpcServer, VmmBackend, VmmConfig, is_safe_abs_path,
+    load_seed_authorized_keys, render_manifest,
+};
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -163,19 +167,14 @@ fn main() -> ExitCode {
     };
 
     let seed_raw = if let Some(ref kp) = seed_keys_file {
-        let p = Path::new(kp);
-        let Ok(meta) = fs::symlink_metadata(p) else {
-            eprintln!("elysian-vmm: seed authorized_keys missing");
-            return ExitCode::from(1);
-        };
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            eprintln!("elysian-vmm: seed authorized_keys must be a regular non-symlink file");
+        if !is_safe_abs_path(kp) {
+            eprintln!("elysian-vmm: seed authorized_keys path rejected");
             return ExitCode::from(1);
         }
-        match fs::read_to_string(p) {
+        match load_seed_authorized_keys(Path::new(kp)) {
             Ok(s) => Some(s),
             Err(_) => {
-                eprintln!("elysian-vmm: failed reading seed authorized_keys");
+                eprintln!("elysian-vmm: seed authorized_keys rejected");
                 return ExitCode::from(1);
             }
         }
@@ -204,7 +203,9 @@ fn main() -> ExitCode {
         }
     };
 
-    while vmm.state().snapshot().phase != elysian_vmm::VmmPhase::Stopped {
+    while !vmm.shutdown_requested()
+        && vmm.state().snapshot().phase != elysian_vmm::VmmPhase::Stopped
+    {
         if let Err(err) = server.serve_one(&mut vmm) {
             eprintln!("elysian-vmm: rpc serve error ({})", err.as_code());
             return ExitCode::from(1);
