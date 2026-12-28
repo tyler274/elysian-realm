@@ -1,0 +1,23 @@
+[package]
+name = "elynix-typed-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Clean-room security audit, adversarial regression harness, and Zen 5 benchmark suite for typed elynix frontends (M48.5)"
+
+[dependencies]
+elynix-compat = { path = "../elynix-compat" }
+elynix-dep = { path = "../elynix-dep" }
+elynix-drv = { path = "../elynix-drv" }
+elynix-eval = { path = "../elynix-eval" }
+elynix-hs = { path = "../elynix-hs" }
+elynix-rs-dsl = { path = "../elynix-rs-dsl" }
+elynix-typed-ir = { path = "../elynix-typed-ir" }
+
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
+
+[lints]
+workspace = true

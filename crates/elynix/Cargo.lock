@@ -128,6 +128,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "elynix-typed-audit"
+version = "0.1.0"
+dependencies = [
+ "elynix-compat",
+ "elynix-dep",
+ "elynix-drv",
+ "elynix-eval",
+ "elynix-hs",
+ "elynix-rs-dsl",
+ "elynix-typed-ir",
+ "loom",
+]
+
+[[package]]
 name = "elynix-typed-ir"
 version = "0.1.0"
 dependencies = [

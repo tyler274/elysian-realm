@@ -71,6 +71,7 @@
 - [Chapter 54. Clean-Room Rust vGSP & VFIO-mdev GPU Sharing (`M40`)](ch54-clean-room-rust-vgsp-gpu-sharing.md)
 - [Chapter 55. Turnkey Nested-Virt Developer Environment (`M45`)](ch55-turnkey-nested-dev-environment.md)
 - [Chapter 56. Pure-Rust VMM Parity, Control Plane, and Audit (`M46`)](ch56-pure-rust-vmm-parity-and-audit.md)
+- [Chapter 57. Typed `elynix` Frontends, Dependent Types, and Zed LSP (`M48`)](ch57-typed-elynix-frontends-and-lsp.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 

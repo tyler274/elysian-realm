@@ -391,19 +391,55 @@ pub fn format_lsp_frame(body: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{body}", body.len())
 }
 
+/// Maximum number of header lines permitted in a single LSP frame.
+pub const MAX_LSP_HEADERS: usize = 64;
+/// Maximum byte length of a single LSP header line.
+pub const MAX_LSP_HEADER_LINE_BYTES: usize = 4096;
+
 /// Reads one `Content-Length`-framed LSP message body from `reader`.
 pub fn read_lsp_frame<R: BufRead>(reader: &mut R) -> std::io::Result<Option<String>> {
     let mut content_len: Option<usize> = None;
+    let mut header_count: usize = 0;
     let mut line = String::new();
     loop {
         line.clear();
-        let n = reader.read_line(&mut line)?;
+        let mut raw_line = Vec::new();
+        loop {
+            let chunk = reader.fill_buf()?;
+            if chunk.is_empty() {
+                break;
+            }
+            let pos = chunk.iter().position(|&b| b == b'\n');
+            let take = pos.map_or(chunk.len(), |i| i + 1);
+            if raw_line.len().saturating_add(take) > MAX_LSP_HEADER_LINE_BYTES {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "LSP header line exceeds maximum allowed length",
+                ));
+            }
+            raw_line.extend_from_slice(&chunk[..take]);
+            reader.consume(take);
+            if pos.is_some() {
+                break;
+            }
+        }
+        let n = raw_line.len();
         if n == 0 {
             return Ok(None);
         }
+        line = String::from_utf8(raw_line).map_err(|_| {
+            std::io::Error::new(std::io::ErrorKind::InvalidData, "non-UTF-8 LSP header")
+        })?;
         let trimmed = line.trim_end_matches(['\r', '\n']);
         if trimmed.is_empty() {
             break;
+        }
+        header_count += 1;
+        if header_count > MAX_LSP_HEADERS {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "LSP frame exceeds maximum header count",
+            ));
         }
         if let Some(rest) = trimmed.strip_prefix("Content-Length:") {
             let parsed = rest.trim().parse::<usize>().map_err(|_| {
@@ -570,5 +606,10 @@ fn json_get_raw_id(body: &str) -> Option<String> {
     if end == 0 {
         return None;
     }
-    Some(rest[..end].to_owned())
+    let raw = &rest[..end];
+    let digits = raw.strip_prefix('-').unwrap_or(raw);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(raw.to_owned())
 }

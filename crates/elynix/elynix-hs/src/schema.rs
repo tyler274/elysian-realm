@@ -557,7 +557,9 @@ fn parse_policy(obj: &BTreeMap<String, JVal>) -> Result<PolicyConstraint, HsBrid
         policy.required_caps = *n;
     }
     if let Some(JVal::Num(n)) = obj.get("max_path_bytes") {
-        policy.max_path_bytes = (*n as usize).min(elynix_typed_ir::MAX_PATH_BYTES);
+        policy.max_path_bytes = usize::try_from(*n)
+            .unwrap_or(elynix_typed_ir::MAX_PATH_BYTES)
+            .min(elynix_typed_ir::MAX_PATH_BYTES);
     }
     if let Some(JVal::Bool(b)) = obj.get("require_permissive_license") {
         policy.require_permissive_license = *b;
