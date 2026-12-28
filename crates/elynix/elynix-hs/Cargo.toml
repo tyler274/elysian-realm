@@ -1,0 +1,23 @@
+[package]
+name = "elynix-hs"
+description = "Clean-room optional GHC 9.12+ Haskell bridge and cross-frontend differential .drv hash oracle for elynix-typed-ir"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+elynix-compat = { path = "../elynix-compat" }
+elynix-dep = { path = "../elynix-dep" }
+elynix-drv = { path = "../elynix-drv" }
+elynix-eval = { path = "../elynix-eval" }
+elynix-rs-dsl = { path = "../elynix-rs-dsl" }
+elynix-typed-ir = { path = "../elynix-typed-ir" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints]
+workspace = true
