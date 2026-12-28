@@ -1,0 +1,41 @@
+[[entry]]
+proof = "formal/verus/m47_6_systemd_oracle.rs"
+targets = [
+    "crates/elysian-systemd-oracle/src/elf_oracle.rs",
+    "crates/elysian-systemd-oracle/src/cli_oracle.rs",
+    "crates/elysian-systemd-oracle/src/latch.rs",
+]
+symbols = [
+    "compare_struct_layout",
+    "compare_errno",
+    "compare_cli_outputs",
+    "diff_symbols",
+    "pack_oracle_latch",
+    "unpack_oracle_latch",
+    "AtomicOracleLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_ORACLE_SYMBOLS = 4096
+MAX_CLI_CASES = 256
+ORACLE_FAULT_BIT = 0x8000000000000000
+ORACLE_EPOCH_SHIFT = 32
+ORACLE_EPOCH_MASK = 0x7FFFFFFF
+ORACLE_COUNT_MASK = 0xFFFFFFFF
+
+[[entry]]
+proof = "formal/lean/M47_6SystemdOracle.lean"
+targets = [
+    "crates/elysian-systemd-oracle/src/elf_oracle.rs",
+    "crates/elysian-systemd-oracle/src/cli_oracle.rs",
+]
+symbols = [
+    "compare_struct_layout",
+    "compare_cli_outputs",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_ORACLE_SYMBOLS = 4096
+MAX_CLI_CASES = 256

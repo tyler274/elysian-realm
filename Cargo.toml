@@ -125,6 +125,7 @@ members = [
   "crates/elysian-systemd-client",
   "crates/elysian-systemd-core",
   "crates/elysian-systemd-nss-pam",
+  "crates/elysian-systemd-oracle",
   "crates/elysian-udevd",
   "crates/elysian-uname",
   "crates/elysian-vgsp-audit",

@@ -270,6 +270,17 @@ pub fn dispatch(tool: CliTool, args: &[&str], state: &mut SystemState) -> CliOut
     }
 }
 
+fn require_privileged(state: &SystemState) -> Option<CliOutput> {
+    if !state.caller_privileged {
+        Some(CliOutput::err(
+            EXIT_FAILURE,
+            "access denied: privileged caller required\n",
+        ))
+    } else {
+        None
+    }
+}
+
 fn dispatch_systemctl(args: &[&str], state: &mut SystemState) -> CliOutput {
     let Some((&cmd, rest)) = args.split_first() else {
         return dispatch_list_units(state);
@@ -277,10 +288,16 @@ fn dispatch_systemctl(args: &[&str], state: &mut SystemState) -> CliOutput {
     match cmd {
         "list-units" => dispatch_list_units(state),
         "daemon-reload" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             state.daemon_generation = state.daemon_generation.saturating_add(1);
             CliOutput::ok(String::new())
         }
         "start" | "stop" | "restart" | "reload" | "enable" | "disable" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             let Some(&unit_name) = rest.first() else {
                 return CliOutput::err(EXIT_USAGE, "missing unit name\n");
             };
@@ -490,6 +507,9 @@ fn dispatch_journalctl(args: &[&str], state: &SystemState) -> CliOutput {
 }
 
 fn dispatch_systemd_run(args: &[&str], state: &mut SystemState) -> CliOutput {
+    if let Some(err) = require_privileged(state) {
+        return err;
+    }
     let mut unit_name: Option<String> = None;
     let mut is_scope = false;
     let mut cmd_start = 0usize;
@@ -552,6 +572,9 @@ fn dispatch_udevadm(args: &[&str], state: &mut SystemState) -> CliOutput {
     };
     match cmd {
         "trigger" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             state.push_udev_event("trigger".to_string());
             CliOutput::ok(String::new())
         }
@@ -666,6 +689,9 @@ fn dispatch_hostnamectl(args: &[&str], state: &mut SystemState) -> CliOutput {
             state.hostname.static_name, state.hostname.transient_name
         )),
         "set-hostname" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             let Some(&name) = rest.first() else {
                 return CliOutput::err(EXIT_USAGE, "missing hostname\n");
             };
@@ -703,6 +729,9 @@ fn dispatch_timedatectl(args: &[&str], state: &mut SystemState) -> CliOutput {
             }
         )),
         "set-timezone" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             let Some(&tz) = rest.first() else {
                 return CliOutput::err(EXIT_USAGE, "missing timezone\n");
             };
@@ -713,6 +742,9 @@ fn dispatch_timedatectl(args: &[&str], state: &mut SystemState) -> CliOutput {
             CliOutput::ok(String::new())
         }
         "set-ntp" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             let Some(&val) = rest.first() else {
                 return CliOutput::err(EXIT_USAGE, "missing boolean value\n");
             };
@@ -754,6 +786,9 @@ fn dispatch_resolvectl(args: &[&str], state: &mut SystemState) -> CliOutput {
             }
         }
         "dns" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             let mut servers = Vec::new();
             for &s in rest {
                 if s.is_empty() || s.bytes().any(|b| b <= 0x20 || b == 0x7f) {
@@ -765,6 +800,9 @@ fn dispatch_resolvectl(args: &[&str], state: &mut SystemState) -> CliOutput {
             CliOutput::ok(String::new())
         }
         "flush-caches" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             state.dns_cache = DnsCache::new();
             CliOutput::ok(String::new())
         }
@@ -799,6 +837,9 @@ fn dispatch_sysusers(args: &[&str], state: &mut SystemState) -> CliOutput {
             "--dry-run" => dry_run = true,
             _ => return CliOutput::err(EXIT_USAGE, format!("unknown sysusers flag: {arg}\n")),
         }
+    }
+    if !dry_run && let Some(err) = require_privileged(state) {
+        return err;
     }
     let mut created = 0usize;
     let names = state.sysusers_names.clone();
