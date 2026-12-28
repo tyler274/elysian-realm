@@ -1,0 +1,22 @@
+[package]
+name = "elysian-journald"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room pure-safe structured append-only journal ring with bounded retention and rotation"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "elysian_journald"
+path = "src/lib.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

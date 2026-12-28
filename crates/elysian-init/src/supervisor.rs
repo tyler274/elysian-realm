@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use elysian_systemd_core::MAX_UNITS;
 use elysian_systemd_core::parser::validate_unit_name;
 use elysian_systemd_core::state::{ActiveState, SubState, UnitEvent, transition_active_state};
 
@@ -130,6 +131,9 @@ impl Pid1Supervisor {
         slice: &str,
         restart: RestartConfig,
     ) -> Result<(), InitError> {
+        if !self.units.contains_key(name) && self.units.len() >= MAX_UNITS {
+            return Err(InitError::CapacityExceeded("MAX_UNITS"));
+        }
         validate_unit_name(name).map_err(|_| InitError::InvalidCgroupPath(name.to_string()))?;
         let cgroup_path = build_cgroup_v2_path(slice, name)?;
         let clamped_restart = RestartConfig {
@@ -155,6 +159,18 @@ impl Pid1Supervisor {
     /// Record a service start attempt at monotonic timestamp `now_ms`.
     /// Returns `Ok(false)` when `StartLimitBurst` is exceeded (marks unit `Failed`).
     pub fn record_start(&mut self, name: &str, pid: u32, now_ms: u64) -> Result<bool, InitError> {
+        if pid == 0 {
+            return Err(InitError::InvalidNotifyPayload(
+                "service PID must be nonzero",
+            ));
+        }
+        if let Some(owner) = self.pid_to_unit.get(&pid)
+            && owner != name
+        {
+            return Err(InitError::CapacityExceeded(
+                "PID already tracked by another unit",
+            ));
+        }
         let unit = self
             .units
             .get_mut(name)
@@ -174,6 +190,11 @@ impl Pid1Supervisor {
             return Ok(false);
         }
 
+        if let Some(prev_pid) = unit.main_pid.take()
+            && prev_pid != pid
+        {
+            self.pid_to_unit.remove(&prev_pid);
+        }
         unit.start_timestamps_ms.push_back(now_ms);
         let next = transition_active_state(unit.active_state, UnitEvent::Start)
             .unwrap_or(ActiveState::Activating);

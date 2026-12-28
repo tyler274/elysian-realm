@@ -1101,6 +1101,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-journald"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "elysian-l1-ci-runner"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1157,6 +1161,10 @@ version = "0.1.0"
 dependencies = [
  "loom",
 ]
+
+[[package]]
+name = "elysian-logind"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "elysian-m32-escape-audit"
@@ -1486,6 +1494,10 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "loom",
 ]
+
+[[package]]
+name = "elysian-sysdaemons"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "elysian-systemd-core"
