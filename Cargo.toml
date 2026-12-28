@@ -137,6 +137,7 @@ members = [
 ]
 exclude = [
   "crates/elynix/elynix-dep",
+  "crates/elynix/elynix-hs",
   "crates/elynix/elynix-rs-dsl",
   "crates/elynix/elynix-typed-ir",
   "crates/elysian-degraded-soak",

@@ -1,0 +1,11 @@
+{
+  "fixtures": [
+    {"all_matched":true,"aterm_bytes":149,"aterm_sha256":"c5622932cd18ae0428398426179fd7e0ce8fa8ecac83adc1248a41de70d967f9","drv_name":"/nix/store/aaaa-hello.drv","id":"01-hello-x86_64-elysia","target":"x86_64-elysia"},
+    {"all_matched":true,"aterm_bytes":149,"aterm_sha256":"d337eedef271b93d1e79e2d606e5acaa56392e4b3d96cb6e6ac47a6cae02b0ae","drv_name":"/nix/store/dddd-init.drv","id":"02-init-aarch64-elysia","target":"aarch64-elysia"},
+    {"all_matched":true,"aterm_bytes":159,"aterm_sha256":"0063bf7e345f4f91b99313985d9b6086a99c712fce9026e63ea16422f42d98c5","drv_name":"/nix/store/1111-tool.drv","id":"03-tool-x86_64-linux","target":"x86_64-linux"},
+    {"all_matched":true,"aterm_bytes":99,"aterm_sha256":"daf7e185aa3ed27736aa5f139d5818d4f4c48c8628e3ed2d413bd864c2a1af10","drv_name":"/nix/store/4444-min.drv","id":"04-minimal-elysia","target":"x86_64-elysia"}
+  ],
+  "frontends": ["elynix-lang", "elynix-rs-dsl", "elynix-dep", "elynix-hs"],
+  "mode2_ghc": "toolchain-optional",
+  "oracle_schema": "elynix-drv-oracle/v1"
+}

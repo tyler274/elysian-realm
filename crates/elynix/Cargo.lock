@@ -78,6 +78,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "elynix-hs"
+version = "0.1.0"
+dependencies = [
+ "elynix-compat",
+ "elynix-dep",
+ "elynix-drv",
+ "elynix-eval",
+ "elynix-rs-dsl",
+ "elynix-typed-ir",
+ "loom",
+]
+
+[[package]]
 name = "elynix-lang"
 version = "0.1.0"
 
