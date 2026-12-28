@@ -1,0 +1,18 @@
+[package]
+name = "elynix-typed-ir"
+description = "Clean-room typed module and derivation IR with policy enforcement and canonical deterministic lowering to elynix-drv"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+elynix-drv = { path = "../elynix-drv" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints]
+workspace = true

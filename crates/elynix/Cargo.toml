@@ -11,6 +11,7 @@ members = [
     "elynix-build",
     "elynix-cache",
     "elynix-cli",
+    "elynix-typed-ir",
 ]
 
 [workspace.package]
