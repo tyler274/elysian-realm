@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "milestone": "M47.6",
+  "ticket": "DAB-2006",
+  "oracle_mode": "read_only_host_elf_symbols",
+  "lgpl_source_copied": false,
+  "libraries": {
+    "libsystemd.so.0": {
+      "stock_so": "/run/current-system/sw/lib/libsystemd.so.0",
+      "version_script": "crates/elysian-libsystemd-abi/libsystemd.map",
+      "stock_funcs": 886,
+      "ours_symbols": 26,
+      "matched": 24,
+      "ver_exact": 22,
+      "ver_mismatches": [
+        {
+          "symbol": "sd_notify_barrier",
+          "ours": "LIBSYSTEMD_236",
+          "stock": "LIBSYSTEMD_246"
+        },
+        {
+          "symbol": "sd_pid_notify",
+          "ours": "LIBSYSTEMD_209",
+          "stock": "LIBSYSTEMD_214"
+        }
+      ],
+      "elysia_extra_safe_wrappers": [
+        "sd_bus_send_method_call",
+        "sd_journal_print_str"
+      ],
+      "missing_count": 862
+    },
+    "libudev.so.1": {
+      "stock_so": "/run/current-system/sw/lib/libudev.so.1",
+      "version_script": "crates/elysian-libudev-abi/abi/libudev.ver",
+      "stock_funcs": 92,
+      "ours_symbols": 81,
+      "matched": 81,
+      "ver_exact": 79,
+      "ver_mismatches": [
+        {
+          "symbol": "udev_device_new_from_device_id",
+          "ours": "LIBUDEV_183",
+          "stock": "LIBUDEV_189"
+        },
+        {
+          "symbol": "udev_device_set_sysattr_value",
+          "ours": "LIBUDEV_183",
+          "stock": "LIBUDEV_199"
+        }
+      ],
+      "elysia_extra_safe_wrappers": [],
+      "missing_count": 11,
+      "missing_symbols": [
+        "udev_device_get_current_tags_list_entry",
+        "udev_device_get_usec_since_initialized",
+        "udev_device_new_from_environment",
+        "udev_get_log_priority",
+        "udev_queue_get_kernel_seqnum",
+        "udev_queue_get_seqnum_is_finished",
+        "udev_queue_get_seqnum_sequence_is_finished",
+        "udev_queue_get_udev_seqnum",
+        "udev_set_log_fn",
+        "udev_set_log_priority",
+        "udev_util_encode_string"
+      ]
+    }
+  },
+  "live_boot_parity": {
+    "elysian_init_pid1_stage2": "pending_DAB-3380_M45.19",
+    "wayland_sddm_consumer": "pending_DAB-3380_M45.19",
+    "openssh_use_pam_true": "pending_DAB-3380_M45.19"
+  }
+}

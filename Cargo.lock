@@ -1548,6 +1548,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-systemd-oracle"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-udevd"
 version = "0.1.0-alpha.1"
 dependencies = [

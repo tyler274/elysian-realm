@@ -171,6 +171,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-systemd-client",
         "elysian-systemd-core",
         "elysian-systemd-nss-pam",
+        "elysian-systemd-oracle",
         "elysian-udevd",
         "elysian-uname",
         "elysian-unsafe-audit",

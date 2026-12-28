@@ -471,3 +471,37 @@ fn dbus_and_varlink_dispatch_cover_all_interfaces() {
         Some("10.0.0.9")
     );
 }
+
+#[test]
+fn unprivileged_caller_denied_on_mutating_cli_commands() {
+    let mut state = elysian_systemd_cli::SystemState::new("elysia-test");
+    state.caller_privileged = false;
+    for (tool, args) in [
+        (
+            elysian_systemd_cli::CliTool::Systemctl,
+            &["daemon-reload"][..],
+        ),
+        (elysian_systemd_cli::CliTool::SystemdRun, &["/bin/true"][..]),
+        (elysian_systemd_cli::CliTool::Udevadm, &["trigger"][..]),
+        (
+            elysian_systemd_cli::CliTool::Hostnamectl,
+            &["set-hostname", "evil"][..],
+        ),
+        (
+            elysian_systemd_cli::CliTool::Timedatectl,
+            &["set-timezone", "UTC"][..],
+        ),
+        (
+            elysian_systemd_cli::CliTool::Resolvectl,
+            &["flush-caches"][..],
+        ),
+    ] {
+        let out = elysian_systemd_cli::dispatch(tool, args, &mut state);
+        assert_eq!(
+            out.exit_code,
+            elysian_systemd_cli::cli::EXIT_FAILURE,
+            "tool={tool:?} args={args:?}"
+        );
+        assert!(out.stderr.contains("access denied"));
+    }
+}
