@@ -73,6 +73,7 @@
 - [Chapter 56. Pure-Rust VMM Parity, Control Plane, and Audit (`M46`)](ch56-pure-rust-vmm-parity-and-audit.md)
 - [Chapter 57. Typed `elynix` Frontends, Dependent Types, and Zed LSP (`M48`)](ch57-typed-elynix-frontends-and-lsp.md)
 - [Chapter 58. Pure-Rust Systemd Stack, ABI Facades, and Audit (`M47`)](ch58-pure-rust-systemd-stack.md)
+- [Chapter 59. Zero-`libc` Direct Syscalls and Cross-OS Binary Oracles (`M49`)](ch59-zero-libc-direct-syscalls-and-cross-os-oracles.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 

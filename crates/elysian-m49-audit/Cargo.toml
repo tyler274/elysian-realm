@@ -1,0 +1,30 @@
+[package]
+name = "elysian-m49-audit"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Independent M49 Purple-Team audit harness, zero-GPL/LGPL contamination checker, and Zen 5 benchmark driver for elysian-sys, M49 ABI facades, and elysian-app-corpus-oracle"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-app-corpus-oracle = { path = "../elysian-app-corpus-oracle" }
+elysian-sys = { path = "../elysian-sys" }
+
+[dev-dependencies]
+elysian-libsystemd-abi = { path = "../elysian-libsystemd-abi" }
+elysian-libudev-abi = { path = "../elysian-libudev-abi" }
+elysian-pam-systemd-abi = { path = "../elysian-pam-systemd-abi" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"
