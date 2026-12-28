@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "milestone": "M50.5",
+  "ticket": "DAB-3417",
+  "crate": "crates/elysian-uefi-model",
+  "pure_safe_forbid_unsafe": true,
+  "uefi_spec_target": "2.10+",
+  "architectures": [
+    "x86_64",
+    "aarch64"
+  ],
+  "consumers": [
+    "PhiLia093",
+    "ElyLD-PE",
+    "Elysia"
+  ],
+  "modeled_invariants": {
+    "efi_page_size": 4096,
+    "max_memory_descriptors": 128,
+    "max_db_entries": 64,
+    "num_pcrs": 8,
+    "max_tpm_events": 64,
+    "max_pe_sections": 32,
+    "exit_boot_services_one_way": true,
+    "dbx_overrides_db": true,
+    "sbat_monotonic_non_decreasing": true,
+    "pe_uki_strict_wx": true,
+    "tpm2_sha256_event_log_replay": true,
+    "handover_rejects_runtime_services_overlap": true
+  },
+  "unverified_hardware_boundaries": {
+    "live_ovmf_swtpm_x86_64": "covered_in_PhiLia093_and_Elysia_harnesses",
+    "live_ovmf_swtpm_aarch64": "covered_in_PhiLia093_and_Elysia_harnesses",
+    "physical_motherboard_secure_boot": "hardware_required"
+  }
+}
