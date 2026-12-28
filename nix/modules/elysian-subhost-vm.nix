@@ -188,6 +188,8 @@ let
     runtimeInputs = [
       config.boot.zfs.package
       pkgs.coreutils
+      pkgs.gawk
+      pkgs.gnugrep
       pkgs.systemd
       pkgs.util-linux
     ];
@@ -219,22 +221,162 @@ let
 
       active_ds=${lib.escapeShellArg cfg.activeDataset}
       base_snap=${lib.escapeShellArg "${cfg.baseDataset}@${cfg.baseSnapshot}"}
+      local_snap=${lib.escapeShellArg "${cfg.activeDataset}@${cfg.baseSnapshot}"}
 
       systemctl stop elysian-subhost-vm.service || true
       ${lib.optionalString cfg.requireTpm2 "systemctl stop elysian-subhost-swtpm.service || true"}
       ${lib.optionalString (
         cfg.sharedCacheReadOnlyDir != null
       ) "systemctl stop elysian-subhost-virtiofsd.service || true"}
+      ${lib.optionalString cfg.logging.enable "systemctl stop elysian-subhost-logd.service || true"}
       systemctl stop elysian-subhost-prepare.service || true
 
-      if zfs list -H "$active_ds" >/dev/null 2>&1; then
-        zfs destroy "$active_ds"
-      fi
-      if [ "$refresh_base" -eq 1 ] && zfs list -H -t snapshot "$base_snap" >/dev/null 2>&1; then
-        zfs destroy "$base_snap"
+      need_inplace_refresh=0
+      if [ "$refresh_base" -eq 0 ]; then
+        if zfs list -H "$active_ds" >/dev/null 2>&1; then
+          if zfs list -H -t snapshot "$local_snap" >/dev/null 2>&1; then
+            zfs rollback -r "$local_snap"
+          else
+            destroy_err=""
+            if ! destroy_err="$(zfs destroy "$active_ds" 2>&1)"; then
+              printf '%s\n' "$destroy_err" >&2
+              if printf '%s\n' "$destroy_err" | grep -qi 'dataset is busy'; then
+                echo "elysian-subhost-reset: legacy clone lacks '$local_snap'; retry with --refresh-base" >&2
+              fi
+              exit 1
+            fi
+          fi
+        fi
+      else
+        if zfs list -H "$active_ds" >/dev/null 2>&1; then
+          destroy_err=""
+          if ! destroy_err="$(zfs destroy "$active_ds" 2>&1)"; then
+            if printf '%s\n' "$destroy_err" | grep -qi 'dataset is busy'; then
+              echo "elysian-subhost-reset: '$active_ds' is busy (mount namespace); falling back to in-place refresh" >&2
+              need_inplace_refresh=1
+            else
+              printf '%s\n' "$destroy_err" >&2
+              exit 1
+            fi
+          fi
+        fi
+
+        if [ "$need_inplace_refresh" -eq 0 ]; then
+          if zfs list -H -t snapshot "$base_snap" >/dev/null 2>&1; then
+            zfs destroy "$base_snap"
+          fi
+        else
+          ${lib.optionalString (cfg.baseImagePackage == null) ''
+            echo "elysian-subhost-reset: cannot refresh '$active_ds' in place without baseImagePackage" >&2
+            exit 1
+          ''}
+          ${lib.optionalString (cfg.baseImagePackage != null) ''
+            active_mnt="$(zfs get -H -o value mountpoint "$active_ds")"
+            case "$active_mnt" in
+              ${if cfg.requireAgentsPool then "/agents/?*" else "/?*"}) ;;
+              *)
+                echo "elysian-subhost-reset: refusing unexpected active mountpoint '$active_mnt'" >&2
+                exit 1
+                ;;
+            esac
+            case "$active_mnt" in
+              *"/../"*|*"/.."|*"/./"*|*"/."|*"//"*)
+                echo "elysian-subhost-reset: refusing traversal in active mountpoint '$active_mnt'" >&2
+                exit 1
+                ;;
+            esac
+            if [ -L "$active_mnt" ]; then
+              echo "elysian-subhost-reset: refusing symlink active mountpoint '$active_mnt'" >&2
+              exit 1
+            fi
+            mounted_src="$(findmnt -n -o SOURCE --mountpoint "$active_mnt" 2>/dev/null || true)"
+            if [ "$mounted_src" != "$active_ds" ]; then
+              zfs mount "$active_ds" || true
+              mounted_src="$(findmnt -n -o SOURCE --mountpoint "$active_mnt" 2>/dev/null || true)"
+            fi
+            if [ "$mounted_src" != "$active_ds" ]; then
+              echo "elysian-subhost-reset: refusing unverified mountpoint '$active_mnt' (source='$mounted_src', expected='$active_ds')" >&2
+              exit 1
+            fi
+            if [ ! -d "$active_mnt" ]; then
+              echo "elysian-subhost-reset: active mountpoint '$active_mnt' is not a directory" >&2
+              exit 1
+            fi
+            resolved_mnt="$(realpath -e -- "$active_mnt")"
+            if [ "$resolved_mnt" != "$active_mnt" ]; then
+              echo "elysian-subhost-reset: refusing non-canonical or symlink-parent mountpoint '$active_mnt' (resolved='$resolved_mnt')" >&2
+              exit 1
+            fi
+
+            src_img=${lib.escapeShellArg "${cfg.baseImagePackage}/${cfg.diskImageName}"}
+            if [ ! -f "$src_img" ]; then
+              echo "elysian-subhost-reset: baseImagePackage missing '$src_img'" >&2
+              exit 1
+            fi
+            dst_img="$active_mnt/${cfg.diskImageName}"
+            dst_vars="$active_mnt/OVMF_VARS.fd"
+            dst_tpm="$active_mnt/tpm"
+            if [ -L "$dst_img" ] || [ -L "$dst_vars" ] || [ -L "$dst_tpm" ]; then
+              echo "elysian-subhost-reset: refusing symlink target under '$active_mnt'" >&2
+              exit 1
+            fi
+            if { [ -e "$dst_img" ] && [ ! -f "$dst_img" ]; } || { [ -e "$dst_vars" ] && [ ! -f "$dst_vars" ]; }; then
+              echo "elysian-subhost-reset: refusing non-regular file target under '$active_mnt'" >&2
+              exit 1
+            fi
+
+            tmp_img=""
+            tmp_vars=""
+            cleanup_tmp() {
+              if [ -n "$tmp_img" ]; then
+                rm -f "$tmp_img"
+              fi
+              if [ -n "$tmp_vars" ]; then
+                rm -f "$tmp_vars"
+              fi
+            }
+            trap cleanup_tmp EXIT
+
+            tmp_img="$(mktemp "$active_mnt/.${cfg.diskImageName}.tmp.XXXXXX")"
+            src_sha="$(sha256sum "$src_img" | awk '{print $1}')"
+            cp --reflink=auto "$src_img" "$tmp_img"
+            dst_sha="$(sha256sum "$tmp_img" | awk '{print $1}')"
+            if [ "$src_sha" != "$dst_sha" ]; then
+              echo "elysian-subhost-reset: sha256 mismatch refreshing base image" >&2
+              exit 1
+            fi
+            chown ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} "$tmp_img"
+            chmod 0640 "$tmp_img"
+            mv -fT "$tmp_img" "$dst_img"
+            tmp_img=""
+
+            tmp_vars="$(mktemp "$active_mnt/.OVMF_VARS.fd.tmp.XXXXXX")"
+            install -m 0640 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+              ${lib.escapeShellArg cfg.ovmfVarsTemplatePath} \
+              "$tmp_vars"
+            mv -fT "$tmp_vars" "$dst_vars"
+            tmp_vars=""
+            trap - EXIT
+
+            if [ -e "$dst_tpm" ] && [ ! -d "$dst_tpm" ]; then
+              echo "elysian-subhost-reset: refusing non-directory TPM path '$dst_tpm'" >&2
+              exit 1
+            fi
+            if [ -d "$dst_tpm" ]; then
+              rm -rf -- "$dst_tpm"
+            fi
+            install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} "$dst_tpm"
+
+            if zfs list -H -t snapshot "$local_snap" >/dev/null 2>&1; then
+              zfs destroy "$local_snap"
+            fi
+            zfs snapshot -o org.elysian:image-path=${lib.escapeShellArg "${cfg.baseImagePackage}"} "$local_snap"
+          ''}
+        fi
       fi
 
       systemctl start elysian-subhost-prepare.service
+      ${lib.optionalString useSerialCollector "systemctl start elysian-subhost-logd.service"}
       systemctl start elysian-subhost-vm.service
     '';
   };
@@ -1084,6 +1226,11 @@ in
               ${lib.escapeShellArg cfg.philia093EfiPath} \
               ${lib.escapeShellArg "${efiDir}/EFI/BOOT/BOOTX64.EFI"}
           ''}
+          local_snap=${lib.escapeShellArg "${cfg.activeDataset}@${cfg.baseSnapshot}"}
+          if zfs list -H ${lib.escapeShellArg cfg.activeDataset} >/dev/null 2>&1 \
+            && ! zfs list -H -t snapshot "$local_snap" >/dev/null 2>&1; then
+            zfs snapshot "$local_snap"
+          fi
         '';
       };
 
