@@ -58,6 +58,15 @@ name = "elynix-compat"
 version = "0.1.0"
 
 [[package]]
+name = "elynix-dep"
+version = "0.1.0"
+dependencies = [
+ "elynix-drv",
+ "elynix-typed-ir",
+ "loom",
+]
+
+[[package]]
 name = "elynix-drv"
 version = "0.1.0"
 
