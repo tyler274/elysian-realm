@@ -16,6 +16,7 @@ members = [
     "elynix-dep",
     "elynix-hs",
     "elynix-typed-audit",
+    "elynix-rattle",
 ]
 
 [workspace.package]
