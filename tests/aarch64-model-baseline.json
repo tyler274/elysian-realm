@@ -1,0 +1,28 @@
+{
+  "schema": "elysian-aarch64-model-baseline/v1",
+  "ticket": "DAB-3416",
+  "milestone": "M50.4",
+  "exception_levels": ["EL0", "EL1", "EL2", "EL3"],
+  "granules_bytes": [4096, 16384, 65536],
+  "pa_bits_range": [32, 52],
+  "tsz_range": [16, 39],
+  "gicv3": {
+    "sgi_max": 15,
+    "ppi_range": [16, 31],
+    "spi_range": [32, 1019],
+    "spurious_intid": 1023,
+    "max_pe_count": 256
+  },
+  "security": {
+    "mte_tag_bits": 4,
+    "mte_max_tag": 15,
+    "mte_granule_bytes": 16,
+    "bti_landing_pads": ["bti c", "bti j", "bti jc"]
+  },
+  "rattle_backend": {
+    "abi": "IsBuiltFromAArch64",
+    "aapcs64_sp_align": 16,
+    "sve_vl_bytes_range": [16, 256],
+    "max_rattle_insns": 65536
+  }
+}
