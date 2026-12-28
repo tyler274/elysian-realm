@@ -1,0 +1,19 @@
+ELYSIA_NSS_PAM_1 {
+  global:
+    _nss_systemd_getpwnam_r;
+    _nss_systemd_getpwuid_r;
+    _nss_systemd_getgrnam_r;
+    _nss_systemd_getgrgid_r;
+    _nss_systemd_initgroups_dyn;
+    pam_sm_open_session;
+    pam_sm_close_session;
+    pam_sm_setcred;
+    pam_sm_acct_mgmt;
+    elysian_nss_register_passwd;
+    elysian_nss_register_group;
+    elysian_pam_create_handle;
+    elysian_pam_destroy_handle;
+    elysian_pam_getenv;
+  local:
+    *;
+};
