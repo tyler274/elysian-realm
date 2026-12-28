@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "milestone": "M50.3",
+  "ticket": "DAB-3415",
+  "crate": "elysian-x86-model-oracle",
+  "mode1_formal_model": {
+    "x86_run_config_confinement": "verified_unit_verus_lean",
+    "pat_msr_decode_and_effective_matrix": "verified_unit_kani_verus_lean",
+    "pci_bar_alignment_and_m28_6_denylist": "verified_unit_kani_verus_lean",
+    "mmio_width_alignment_memtype_safety": "verified_unit",
+    "dma_iommu_domain_state_machine": "verified_unit",
+    "amd_svm_vmcb_and_npt_transitions": "verified_unit_verus_lean",
+    "cr3_paging_switch_pcid_wx": "verified_unit_kani_verus_lean",
+    "atomic_oracle_latch_absorbing_fault": "verified_loom_kani_verus_lean_miri"
+  },
+  "mode2_live_execution": {
+    "default_opt_in": false,
+    "x86_run_binary_present_on_host": false,
+    "elysia_kernel_boot_oracle_live": "pending_x86_run_integration",
+    "elysia_svm_nested_boot_live": "pending_x86_run_integration",
+    "gpu_silicon_validation": "hardware-blocked: DAB-638"
+  }
+}

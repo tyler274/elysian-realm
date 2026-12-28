@@ -149,6 +149,7 @@ members = [
   "crates/elysian-win-gdk-audit",
   "crates/elysian-win-gdk-oracle",
   "crates/elysian-win-io-haptics",
+  "crates/elysian-x86-model-oracle",
   "crates/elysian-zed-fpga",
   "crates/elysian-zfs-delegate",
   "crates/elysian-zluda-oracle",

@@ -1745,6 +1745,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-x86-model-oracle"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-zed-fpga"
 version = "0.1.0-alpha.1"
 dependencies = [
