@@ -197,6 +197,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-win-gdk-audit",
         "elysian-win-gdk-oracle",
         "elysian-win-io-haptics",
+        "elysian-x86-model-oracle",
         "elysian-zed-fpga",
         "elysian-zfs-delegate",
         "elysian-zluda-oracle",

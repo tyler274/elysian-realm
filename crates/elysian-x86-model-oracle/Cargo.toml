@@ -1,0 +1,21 @@
+[package]
+name = "elysian-x86-model-oracle"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Formal x86-64 machine model (x86-model) MMIO/PAT/DMA extension and Elysia kernel boot/SVM oracle: confined x86-run config validation, PAT/MTRR/BAR/DMA state machine, AMD SVM VMCB/NPT and CR3 paging-switch invariants"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"
