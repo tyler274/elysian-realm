@@ -64,7 +64,7 @@ fn runner_opt_in_and_confinement() {
     let argv = build_x86_run_argv(&cfg).unwrap();
     assert_eq!(argv[0], "--box");
     assert_eq!(argv[1], cfg.box_dir);
-    assert!(argv.contains(&"--".to_string()));
+    assert!(argv.iter().any(|i| i == "--"));
 
     for bad in [
         "",
