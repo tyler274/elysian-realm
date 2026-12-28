@@ -1516,6 +1516,25 @@ name = "elysian-sysdaemons"
 version = "0.1.0-alpha.1"
 
 [[package]]
+name = "elysian-systemd-audit"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-init",
+ "elysian-journald",
+ "elysian-libsystemd-abi",
+ "elysian-libudev-abi",
+ "elysian-logind",
+ "elysian-sysdaemons",
+ "elysian-systemd-cli",
+ "elysian-systemd-client",
+ "elysian-systemd-core",
+ "elysian-systemd-nss-pam",
+ "elysian-systemd-oracle",
+ "elysian-udevd",
+ "loom",
+]
+
+[[package]]
 name = "elysian-systemd-cli"
 version = "0.1.0-alpha.1"
 dependencies = [

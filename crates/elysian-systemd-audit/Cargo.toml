@@ -1,0 +1,30 @@
+[package]
+name = "elysian-systemd-audit"
+version = "0.1.0-alpha.1"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Independent Purple-Team audit harness, LGPL-2.1 provenance verifier, and Zen 5 benchmark driver for the M47 pure-Rust systemd stack"
+repository = "https://github.com/tyler274/elysian-realm"
+
+[dependencies]
+elysian-init = { path = "../elysian-init" }
+elysian-journald = { path = "../elysian-journald" }
+elysian-libsystemd-abi = { path = "../elysian-libsystemd-abi" }
+elysian-libudev-abi = { path = "../elysian-libudev-abi" }
+elysian-logind = { path = "../elysian-logind" }
+elysian-sysdaemons = { path = "../elysian-sysdaemons" }
+elysian-systemd-cli = { path = "../elysian-systemd-cli" }
+elysian-systemd-client = { path = "../elysian-systemd-client" }
+elysian-systemd-core = { path = "../elysian-systemd-core" }
+elysian-systemd-nss-pam = { path = "../elysian-systemd-nss-pam" }
+elysian-systemd-oracle = { path = "../elysian-systemd-oracle" }
+elysian-udevd = { path = "../elysian-udevd" }
+
+[dev-dependencies]
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
