@@ -8,6 +8,7 @@ members = [
   "crates/elygit-tap-harness",
   "crates/elygit-transport",
   "crates/elysian-acp-agent",
+  "crates/elysian-aarch64-model",
   "crates/elysian-agent-guardrails",
   "crates/elysian-agent-sandbox",
   "crates/elysian-ai-copilot",

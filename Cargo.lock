@@ -671,6 +671,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-aarch64-model"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-acp-agent"
 version = "0.1.0"
 dependencies = [
