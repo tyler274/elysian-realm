@@ -1,0 +1,25 @@
+[package]
+name = "elysian-vmm-parity"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe VMM parity models (rutabaga_gfx GPU, xHCI USB, SMM pflash tamper resistance), 4-point M46 audit evaluator, and release benchmarks composable with elysian-vmm"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-vmm = { path = "../elysian-vmm" }
+elysian-vmm-nvme = { path = "../elysian-vmm-nvme" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

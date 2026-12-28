@@ -1546,6 +1546,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-vmm-parity"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-vmm",
+ "elysian-vmm-nvme",
+ "loom",
+]
+
+[[package]]
 name = "elysian-vmm-seedfat"
 version = "0.1.0-alpha.1"
 dependencies = [

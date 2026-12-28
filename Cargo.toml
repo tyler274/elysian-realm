@@ -124,6 +124,7 @@ members = [
   "crates/elysian-vmm",
   "crates/elysian-vmm-faultblk",
   "crates/elysian-vmm-nvme",
+  "crates/elysian-vmm-parity",
   "crates/elysian-vmm-seedfat",
   "crates/elysian-vmm-usernet",
   "crates/elysian-win-abi",
