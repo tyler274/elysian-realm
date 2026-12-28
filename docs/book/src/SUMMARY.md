@@ -74,6 +74,7 @@
 - [Chapter 57. Typed `elynix` Frontends, Dependent Types, and Zed LSP (`M48`)](ch57-typed-elynix-frontends-and-lsp.md)
 - [Chapter 58. Pure-Rust Systemd Stack, ABI Facades, and Audit (`M47`)](ch58-pure-rust-systemd-stack.md)
 - [Chapter 59. Zero-`libc` Direct Syscalls and Cross-OS Binary Oracles (`M49`)](ch59-zero-libc-direct-syscalls-and-cross-os-oracles.md)
+- [Chapter 60. Rattle, AnTT, and Formal Machine Models (`M50`)](ch60-rattle-antt-and-formal-machine-models.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
