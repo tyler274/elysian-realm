@@ -9,7 +9,8 @@ repository = "https://github.com/tyler274/elysian-realm"
 readme = "README.md"
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
 
 [lints.clippy]
