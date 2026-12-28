@@ -29,8 +29,8 @@ pub use latch::{
     unpack_dep_epoch,
 };
 pub use lsp::{
-    DefinitionResponse, HoverResponse, IncrementalWorkspace, fnv1a_64, format_lsp_frame,
-    read_lsp_frame,
+    DefinitionResponse, HoverResponse, IncrementalWorkspace, MAX_LSP_HEADER_LINE_BYTES,
+    MAX_LSP_HEADERS, fnv1a_64, format_lsp_frame, read_lsp_frame,
 };
 pub use nbe::{Closure, NbeError, Neutral, Term, Val, apply, conv, eval, format_val, quote};
 pub use qtt::{

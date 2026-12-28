@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 57 numbered chapters are indexed in SUMMARY.md (ch01..ch56 plus
+        # 58 numbered chapters are indexed in SUMMARY.md (ch01..ch57 plus
         # ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 57)
+        self.assertEqual(len(indexed_chapters), 58)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
@@ -60,6 +60,7 @@ class M12DocsTests(unittest.TestCase):
         self.assertIn("ch54-clean-room-rust-vgsp-gpu-sharing.md", indexed_chapters)
         self.assertIn("ch55-turnkey-nested-dev-environment.md", indexed_chapters)
         self.assertIn("ch56-pure-rust-vmm-parity-and-audit.md", indexed_chapters)
+        self.assertIn("ch57-typed-elynix-frontends-and-lsp.md", indexed_chapters)
         self.assertLess(
             indexed_chapters.index("ch39-flake-consolidation-and-nfs-rdma.md"),
             indexed_chapters.index("ch40-hotswap-fpga-and-uutils.md"),
@@ -128,6 +129,10 @@ class M12DocsTests(unittest.TestCase):
             indexed_chapters.index("ch55-turnkey-nested-dev-environment.md"),
             indexed_chapters.index("ch56-pure-rust-vmm-parity-and-audit.md"),
         )
+        self.assertLess(
+            indexed_chapters.index("ch56-pure-rust-vmm-parity-and-audit.md"),
+            indexed_chapters.index("ch57-typed-elynix-frontends-and-lsp.md"),
+        )
         guide = ROOT / "docs" / "guides" / "nested-dev-environment.md"
         self.assertTrue(guide.is_file())
         guide_text = guide.read_text(encoding="utf-8")
@@ -143,6 +148,7 @@ class M12DocsTests(unittest.TestCase):
             self.assertIn(token, guide_text, token)
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m46-vmm-parity-zen5.md").is_file())
         self.assertTrue((ROOT / "docs" / "security" / "m46-vmm-parity-audit.md").is_file())
+        self.assertTrue((ROOT / "docs" / "benchmarks" / "m48-typed-elynix-eval.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m40-vgsp-gpu-sharing.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m39-elyos-win-dx12-vs-linux.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m38-pipewire-dropin-vs-upstream.md").is_file())

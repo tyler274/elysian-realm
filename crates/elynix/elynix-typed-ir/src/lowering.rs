@@ -59,7 +59,9 @@ pub fn validate_store_path(
             return Err(LoweringError::InvalidPath(path.to_owned()));
         }
     }
-    let first = path.split('/').find(|s| !s.is_empty()).unwrap_or("");
+    let Some(first) = path.split('/').find(|s| !s.is_empty()) else {
+        return Err(LoweringError::InvalidPath(path.to_owned()));
+    };
     if first.eq_ignore_ascii_case("boot")
         || first.eq_ignore_ascii_case("dev")
         || first.eq_ignore_ascii_case("etc")
@@ -113,6 +115,9 @@ pub fn lower_drv(drv: &TypedDrv, policy: &PolicyConstraint) -> Result<Derivation
     }
     if drv.outputs.len() > MAX_OUTPUTS {
         return Err(LoweringError::TooManyEntries("outputs"));
+    }
+    if drv.args.len() > 128 {
+        return Err(LoweringError::TooManyEntries("args"));
     }
     if drv.inputs.len() > MAX_INPUT_REFS {
         return Err(LoweringError::TooManyEntries("inputs"));

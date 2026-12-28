@@ -15,6 +15,7 @@ members = [
     "elynix-typed-ir",
     "elynix-dep",
     "elynix-hs",
+    "elynix-typed-audit",
 ]
 
 [workspace.package]
