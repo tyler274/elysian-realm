@@ -13,6 +13,7 @@ members = [
     "elynix-cli",
     "elynix-rs-dsl",
     "elynix-typed-ir",
+    "elynix-dep",
 ]
 
 [workspace.package]

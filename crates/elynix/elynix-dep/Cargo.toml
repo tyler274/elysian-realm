@@ -1,0 +1,19 @@
+[package]
+name = "elynix-dep"
+description = "Clean-room Haskell-syntax dependent-type configuration frontend with QTT, row-polymorphic records, bounded NbE, elynix-typed-ir lowering, and incremental LSP server"
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+elynix-drv = { path = "../elynix-drv" }
+elynix-typed-ir = { path = "../elynix-typed-ir" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints]
+workspace = true
