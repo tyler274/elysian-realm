@@ -1156,6 +1156,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-libsystemd-abi"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-systemd-client",
+ "loom",
+]
+
+[[package]]
 name = "elysian-libudev-abi"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1506,6 +1514,13 @@ dependencies = [
 [[package]]
 name = "elysian-sysdaemons"
 version = "0.1.0-alpha.1"
+
+[[package]]
+name = "elysian-systemd-client"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
 
 [[package]]
 name = "elysian-systemd-core"
