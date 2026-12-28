@@ -273,14 +273,14 @@ let
           ${lib.optionalString (cfg.baseImagePackage != null) ''
             active_mnt="$(zfs get -H -o value mountpoint "$active_ds")"
             case "$active_mnt" in
-              ${if cfg.requireAgentsPool then "/agents/*" else "/*"}) ;;
+              ${if cfg.requireAgentsPool then "/agents/?*" else "/?*"}) ;;
               *)
                 echo "elysian-subhost-reset: refusing unexpected active mountpoint '$active_mnt'" >&2
                 exit 1
                 ;;
             esac
             case "$active_mnt" in
-              *"/../"*|*"/.."|*"/./"*|*"//"*)
+              *"/../"*|*"/.."|*"/./"*|*"/."|*"//"*)
                 echo "elysian-subhost-reset: refusing traversal in active mountpoint '$active_mnt'" >&2
                 exit 1
                 ;;
@@ -302,6 +302,11 @@ let
               echo "elysian-subhost-reset: active mountpoint '$active_mnt' is not a directory" >&2
               exit 1
             fi
+            resolved_mnt="$(realpath -e -- "$active_mnt")"
+            if [ "$resolved_mnt" != "$active_mnt" ]; then
+              echo "elysian-subhost-reset: refusing non-canonical or symlink-parent mountpoint '$active_mnt' (resolved='$resolved_mnt')" >&2
+              exit 1
+            fi
 
             src_img=${lib.escapeShellArg "${cfg.baseImagePackage}/${cfg.diskImageName}"}
             if [ ! -f "$src_img" ]; then
@@ -313,6 +318,10 @@ let
             dst_tpm="$active_mnt/tpm"
             if [ -L "$dst_img" ] || [ -L "$dst_vars" ] || [ -L "$dst_tpm" ]; then
               echo "elysian-subhost-reset: refusing symlink target under '$active_mnt'" >&2
+              exit 1
+            fi
+            if { [ -e "$dst_img" ] && [ ! -f "$dst_img" ]; } || { [ -e "$dst_vars" ] && [ ! -f "$dst_vars" ]; }; then
+              echo "elysian-subhost-reset: refusing non-regular file target under '$active_mnt'" >&2
               exit 1
             fi
 
@@ -338,14 +347,14 @@ let
             fi
             chown ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} "$tmp_img"
             chmod 0640 "$tmp_img"
-            mv -f "$tmp_img" "$dst_img"
+            mv -fT "$tmp_img" "$dst_img"
             tmp_img=""
 
             tmp_vars="$(mktemp "$active_mnt/.OVMF_VARS.fd.tmp.XXXXXX")"
             install -m 0640 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
               ${lib.escapeShellArg cfg.ovmfVarsTemplatePath} \
               "$tmp_vars"
-            mv -f "$tmp_vars" "$dst_vars"
+            mv -fT "$tmp_vars" "$dst_vars"
             tmp_vars=""
             trap - EXIT
 

@@ -46,10 +46,10 @@ case "$src" in
     ;;
 esac
 """
-        mnt_case = "/agents/*"
+        mnt_case = "/agents/?*"
     else:
         agents_probe = ""
-        mnt_case = "/*"
+        mnt_case = "/?*"
 
     stop_logd = "systemctl stop elysian-subhost-logd.service || true" if with_logd else ""
     start_logd = "systemctl start elysian-subhost-logd.service" if with_logd else ""
@@ -65,7 +65,7 @@ case "$active_mnt" in
     ;;
 esac
 case "$active_mnt" in
-  *"/../"*|*"/.."|*"/./"*|*"//"*)
+  *"/../"*|*"/.."|*"/./"*|*"/."|*"//"*)
     echo "elysian-subhost-reset: refusing traversal in active mountpoint '$active_mnt'" >&2
     exit 1
     ;;
@@ -87,6 +87,11 @@ if [ ! -d "$active_mnt" ]; then
   echo "elysian-subhost-reset: active mountpoint '$active_mnt' is not a directory" >&2
   exit 1
 fi
+resolved_mnt="$(realpath -e -- "$active_mnt")"
+if [ "$resolved_mnt" != "$active_mnt" ]; then
+  echo "elysian-subhost-reset: refusing non-canonical or symlink-parent mountpoint '$active_mnt' (resolved='$resolved_mnt')" >&2
+  exit 1
+fi
 
 src_img='{src_img}'
 if [ ! -f "$src_img" ]; then
@@ -98,6 +103,10 @@ dst_vars="$active_mnt/OVMF_VARS.fd"
 dst_tpm="$active_mnt/tpm"
 if [ -L "$dst_img" ] || [ -L "$dst_vars" ] || [ -L "$dst_tpm" ]; then
   echo "elysian-subhost-reset: refusing symlink target under '$active_mnt'" >&2
+  exit 1
+fi
+if {{ [ -e "$dst_img" ] && [ ! -f "$dst_img" ]; }} || {{ [ -e "$dst_vars" ] && [ ! -f "$dst_vars" ]; }}; then
+  echo "elysian-subhost-reset: refusing non-regular file target under '$active_mnt'" >&2
   exit 1
 fi
 
@@ -123,12 +132,12 @@ if [ "$src_sha" != "$dst_sha" ]; then
 fi
 chown '{uid_name}:{gid_name}' "$tmp_img"
 chmod 0640 "$tmp_img"
-mv -f "$tmp_img" "$dst_img"
+mv -fT "$tmp_img" "$dst_img"
 tmp_img=""
 
 tmp_vars="$(mktemp "$active_mnt/.OVMF_VARS.fd.tmp.XXXXXX")"
 install -m 0640 -o '{uid_name}' -g '{gid_name}' '{ovmf_vars}' "$tmp_vars"
-mv -f "$tmp_vars" "$dst_vars"
+mv -fT "$tmp_vars" "$dst_vars"
 tmp_vars=""
 trap - EXIT
 
@@ -235,6 +244,12 @@ class SubhostResetRollbackTests(unittest.TestCase):
         self.assertIn("sha256sum", text)
         self.assertIn("chmod 0640", text)
         self.assertIn("refusing symlink target under", text)
+        self.assertIn("refusing non-regular file target under", text)
+        self.assertIn("refusing non-canonical or symlink-parent mountpoint", text)
+        self.assertIn("mv -fT", text)
+        self.assertIn("/agents/?*", text)
+        self.assertIn('*"/."', text)
+        self.assertIn('realpath -e -- "$active_mnt"', text)
         self.assertIn("refusing unexpected active mountpoint", text)
         self.assertIn("refusing traversal in active mountpoint", text)
         self.assertIn("cannot refresh", text)
@@ -287,6 +302,16 @@ class SubhostResetRollbackTests(unittest.TestCase):
         if setup_symlink == "disk":
             (mnt_dir / "l1-root.raw").unlink()
             (mnt_dir / "l1-root.raw").symlink_to(src_dir / "victim")
+        elif setup_symlink == "disk-dir":
+            (mnt_dir / "l1-root.raw").unlink()
+            (mnt_dir / "l1-root.raw").mkdir()
+        elif setup_symlink == "parent-link":
+            real_parent = td / "real-parent"
+            real_sub = real_parent / "sub"
+            shutil.copytree(mnt_dir, real_sub)
+            link_parent = td / "mnt-link"
+            link_parent.symlink_to(real_parent)
+            mnt_dir = link_parent / "sub"
 
         reported_mnt = active_mnt_override if active_mnt_override is not None else str(mnt_dir)
         script = td / "elysian-subhost-reset"
@@ -460,6 +485,39 @@ exec "{real_install}" "${{out[@]}}"
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("without baseImagePackage", res.stderr)
         self.assertEqual((mnt_dir / "l1-root.raw").read_bytes(), b"old-disk-bytes")
+
+    def test_refresh_base_busy_refuses_directory_target_and_trailing_dot_and_parent_symlink(
+        self,
+    ) -> None:
+        res_dir, calls_dir, _, _ = self._run_mocked(
+            ["--refresh-base"],
+            has_local_snap=True,
+            destroy_active_busy=True,
+            setup_symlink="disk-dir",
+        )
+        self.assertNotEqual(res_dir.returncode, 0)
+        self.assertIn("refusing non-regular file target", res_dir.stderr)
+        self.assertFalse(any(c.startswith("zfs snapshot ") for c in calls_dir))
+
+        res_dot, calls_dot, _, _ = self._run_mocked(
+            ["--refresh-base"],
+            has_local_snap=True,
+            destroy_active_busy=True,
+            active_mnt_override="/agents/elysian/.",
+        )
+        self.assertNotEqual(res_dot.returncode, 0)
+        self.assertIn("refusing traversal in active mountpoint", res_dot.stderr)
+        self.assertFalse(any(c.startswith("zfs snapshot ") for c in calls_dot))
+
+        res_par, calls_par, _, _ = self._run_mocked(
+            ["--refresh-base"],
+            has_local_snap=True,
+            destroy_active_busy=True,
+            setup_symlink="parent-link",
+        )
+        self.assertNotEqual(res_par.returncode, 0)
+        self.assertIn("refusing non-canonical or symlink-parent mountpoint", res_par.stderr)
+        self.assertFalse(any(c.startswith("zfs snapshot ") for c in calls_par))
 
 
 if __name__ == "__main__":
