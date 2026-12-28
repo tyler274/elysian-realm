@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "milestone": "M47.6",
-  "ticket": "DAB-2006",
+  "milestone": "M49.2",
+  "ticket": "DAB-3409",
   "oracle_mode": "read_only_host_elf_symbols",
   "lgpl_source_copied": false,
   "libraries": {
@@ -9,26 +9,16 @@
       "stock_so": "/run/current-system/sw/lib/libsystemd.so.0",
       "version_script": "crates/elysian-libsystemd-abi/libsystemd.map",
       "stock_funcs": 886,
-      "ours_symbols": 26,
-      "matched": 24,
-      "ver_exact": 22,
-      "ver_mismatches": [
-        {
-          "symbol": "sd_notify_barrier",
-          "ours": "LIBSYSTEMD_236",
-          "stock": "LIBSYSTEMD_246"
-        },
-        {
-          "symbol": "sd_pid_notify",
-          "ours": "LIBSYSTEMD_209",
-          "stock": "LIBSYSTEMD_214"
-        }
-      ],
+      "ours_symbols": 110,
+      "matched": 108,
+      "ver_exact": 108,
+      "ver_mismatches": [],
       "elysia_extra_safe_wrappers": [
         "sd_bus_send_method_call",
         "sd_journal_print_str"
       ],
-      "missing_count": 862
+      "missing_count": 778,
+      "notes": "String-returning sd_pid_get_*/sd_session_get_*/sd_uid_get_* use caller-supplied (ret_buf, buf_len) buffers; sd_{bus,journal,event}_get_fd return -EOPNOTSUPP until live kernel fd wiring."
     },
     "libudev.so.1": {
       "stock_so": "/run/current-system/sw/lib/libudev.so.1",
@@ -63,6 +53,37 @@
         "udev_set_log_fn",
         "udev_set_log_priority",
         "udev_util_encode_string"
+      ]
+    },
+    "libnss_systemd.so.2": {
+      "stock_so": "/run/current-system/sw/lib/libnss_systemd.so.2",
+      "soname": "libnss_systemd.so.2",
+      "version_script": "crates/elysian-libnss-systemd-abi/libnss_systemd.map",
+      "stock_funcs": 21,
+      "ours_symbols": 13,
+      "matched": 13,
+      "missing_count": 8,
+      "missing_symbols": [
+        "_nss_systemd_endsgent",
+        "_nss_systemd_endspent",
+        "_nss_systemd_getsgent_r",
+        "_nss_systemd_getsgnam_r",
+        "_nss_systemd_getspent_r",
+        "_nss_systemd_getspnam_r",
+        "_nss_systemd_setsgent",
+        "_nss_systemd_setspent"
+      ]
+    },
+    "pam_systemd.so": {
+      "stock_so": "/run/current-system/sw/lib/security/pam_systemd.so",
+      "soname": "pam_systemd.so",
+      "version_script": "crates/elysian-pam-systemd-abi/pam_systemd.map",
+      "stock_funcs": 2,
+      "ours_symbols": 4,
+      "matched": 2,
+      "extra_pam_hooks": [
+        "pam_sm_acct_mgmt",
+        "pam_sm_setcred"
       ]
     }
   },

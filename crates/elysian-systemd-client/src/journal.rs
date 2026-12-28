@@ -156,12 +156,81 @@ impl JournalClient {
         }
     }
 
+    /// Moves the read cursor backward by one entry (`sd_journal_previous`).
+    pub fn previous_entry(&mut self) -> bool {
+        if self.entries.is_empty() {
+            return false;
+        }
+        match self.cursor {
+            Some(i) if i > 0 => {
+                self.cursor = Some(i - 1);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Advances the read cursor by up to `skip` entries (`sd_journal_next_skip`).
+    pub fn next_skip(&mut self, skip: u64) -> usize {
+        let mut moved = 0usize;
+        for _ in 0..skip {
+            if self.next_entry() {
+                moved += 1;
+            } else {
+                break;
+            }
+        }
+        moved
+    }
+
+    /// Moves the read cursor backward by up to `skip` entries (`sd_journal_previous_skip`).
+    pub fn previous_skip(&mut self, skip: u64) -> usize {
+        let mut moved = 0usize;
+        for _ in 0..skip {
+            if self.previous_entry() {
+                moved += 1;
+            } else {
+                break;
+            }
+        }
+        moved
+    }
+
+    /// Moves the read cursor before the oldest entry (`sd_journal_seek_head`).
+    pub fn seek_head(&mut self) {
+        self.cursor = None;
+    }
+
+    /// Moves the read cursor to the newest entry (`sd_journal_seek_tail`).
+    pub fn seek_tail(&mut self) {
+        self.cursor = self.entries.len().checked_sub(1);
+    }
+
     /// Reads `field` from the entry at the current cursor (`sd_journal_get_data`).
     #[must_use]
     pub fn get_data(&self, field: &str) -> Option<&str> {
         let idx = self.cursor?;
         let entry = self.entries.get(idx)?;
         entry.fields.get(field).map(String::as_str)
+    }
+
+    /// Returns the `index`-th `(key, value)` pair at the current cursor.
+    #[must_use]
+    pub fn current_field_at(&self, index: usize) -> Option<(&str, &str)> {
+        let idx = self.cursor?;
+        let entry = self.entries.get(idx)?;
+        entry
+            .fields
+            .iter()
+            .nth(index)
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+    }
+
+    /// Returns the sequence cursor of the current entry, if positioned.
+    #[must_use]
+    pub fn current_seq(&self) -> Option<u64> {
+        let idx = self.cursor?;
+        self.entries.get(idx).map(|e| e.seq)
     }
 
     /// Returns the number of retained entries.

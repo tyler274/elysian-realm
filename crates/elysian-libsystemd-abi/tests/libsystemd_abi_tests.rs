@@ -150,3 +150,192 @@ fn ffi_journal_bus_login_event_roundtrip_and_double_unref() {
         assert_eq!(sd_event_exit(ev, 1), SD_ERR_BADF);
     }
 }
+
+#[test]
+fn ffi_consumer_id128_bus_event_journal_and_login() {
+    use elysian_libsystemd_abi::core::{
+        SD_ERR_NOENT, SD_ERR_OPNOTSUPP, SD_EVENT_EXITING, SD_EVENT_ONESHOT,
+    };
+    use elysian_libsystemd_abi::ffi::{
+        SdBusError, SdEventSourceHandle, sd_bus_close_unref, sd_bus_default, sd_bus_default_system,
+        sd_bus_default_user, sd_bus_error_free, sd_bus_error_get_errno, sd_bus_error_has_name,
+        sd_bus_error_is_set, sd_bus_error_set_errno, sd_bus_flush, sd_bus_flush_close_unref,
+        sd_bus_get_fd, sd_bus_get_unique_name, sd_bus_release_name, sd_bus_request_name,
+        sd_event_default, sd_event_get_fd, sd_event_get_state, sd_event_loop, sd_event_prepare,
+        sd_event_run, sd_event_source_get_enabled, sd_event_source_get_priority,
+        sd_event_source_ref, sd_event_source_set_enabled, sd_event_source_set_priority,
+        sd_event_source_unref, sd_id128_from_string, sd_id128_randomize, sd_id128_string_equal,
+        sd_id128_to_string, sd_id128_to_uuid_string, sd_journal_add_match,
+        sd_journal_enumerate_available_data, sd_journal_enumerate_data, sd_journal_flush_matches,
+        sd_journal_get_data_threshold, sd_journal_get_fd, sd_journal_get_realtime_usec,
+        sd_journal_next_skip, sd_journal_previous, sd_journal_restart_data, sd_journal_seek_head,
+        sd_journal_seek_tail, sd_journal_set_data_threshold, sd_journal_test_cursor,
+        sd_pid_get_cgroup, sd_pid_get_owner_uid, sd_pid_get_slice, sd_seat_can_multi_session,
+        sd_seat_can_tty, sd_session_get_class, sd_session_get_leader, sd_session_get_seat,
+        sd_session_get_state, sd_session_get_type, sd_session_get_uid, sd_session_is_remote,
+        sd_uid_get_state, sd_uid_is_on_seat,
+    };
+    use elysian_libsystemd_abi::id128::{SdId128, derive_app_specific_id128};
+
+    // SAFETY: All pointers reference valid stack variables or static C string literals.
+    unsafe {
+        // sd_id128 roundtrip + equality + HMAC-SHA256 derivation
+        let mut id = SdId128::default();
+        assert_eq!(sd_id128_randomize(&mut id), 0);
+        assert_eq!(id.bytes[6] & 0xf0, 0x40);
+        assert_eq!(id.bytes[8] & 0xc0, 0x80);
+        let mut hex = [0 as c_char; 33];
+        let mut uuid = [0 as c_char; 37];
+        assert!(!sd_id128_to_string(id, hex.as_mut_ptr()).is_null());
+        assert!(!sd_id128_to_uuid_string(id, uuid.as_mut_ptr()).is_null());
+        assert_eq!(sd_id128_string_equal(hex.as_ptr(), uuid.as_ptr()), 1);
+        let mut parsed = SdId128::default();
+        assert_eq!(sd_id128_from_string(uuid.as_ptr(), &mut parsed), 0);
+        assert_eq!(parsed, id);
+        let app = derive_app_specific_id128(id, parsed);
+        assert_ne!(app, id);
+        assert_eq!(app.bytes[6] & 0xf0, 0x40);
+
+        // sd_bus default / unique name / owned name / error helpers
+        let mut b: *mut SdBusHandle = ptr::null_mut();
+        let mut bs: *mut SdBusHandle = ptr::null_mut();
+        let mut bu: *mut SdBusHandle = ptr::null_mut();
+        assert_eq!(sd_bus_default(&mut b), 0);
+        assert_eq!(sd_bus_default_system(&mut bs), 0);
+        assert_eq!(sd_bus_default_user(&mut bu), 0);
+        assert_eq!(sd_bus_get_fd(b), SD_ERR_OPNOTSUPP);
+        let mut uname: *const c_char = ptr::null();
+        assert_eq!(sd_bus_get_unique_name(b, &mut uname), 0);
+        assert!(!uname.is_null());
+        assert_eq!(sd_bus_request_name(b, c"org.elysian.Test".as_ptr(), 0), 0);
+        assert_eq!(sd_bus_release_name(b, c"org.elysian.Test".as_ptr()), 0);
+        assert_eq!(
+            sd_bus_release_name(b, c"org.elysian.Test".as_ptr()),
+            SD_ERR_NOENT
+        );
+        assert_eq!(sd_bus_flush(b), 0);
+        let mut err = SdBusError {
+            name: ptr::null(),
+            message: ptr::null(),
+            need_free: 0,
+        };
+        assert_eq!(sd_bus_error_is_set(&err), 0);
+        assert_eq!(sd_bus_error_set_errno(&mut err, 22), -22);
+        assert_eq!(sd_bus_error_is_set(&err), 1);
+        assert_eq!(sd_bus_error_get_errno(&err), 22);
+        assert_eq!(
+            sd_bus_error_has_name(&err, c"org.freedesktop.DBus.Error.InvalidArgs".as_ptr()),
+            1
+        );
+        sd_bus_error_free(&mut err);
+        assert_eq!(sd_bus_error_is_set(&err), 0);
+        sd_bus_close_unref(bu);
+        sd_bus_flush_close_unref(bs);
+        sd_bus_flush_close_unref(b);
+
+        // sd_event default + state machine + source handles
+        let mut ev: *mut SdEventHandle = ptr::null_mut();
+        assert_eq!(sd_event_default(&mut ev), 0);
+        assert_eq!(sd_event_get_fd(ev), SD_ERR_OPNOTSUPP);
+        assert_eq!(sd_event_prepare(ev), 0);
+        assert_eq!(sd_event_run(ev, 0), 1);
+        assert_eq!(sd_event_exit(ev, 7), 0);
+        assert_eq!(sd_event_get_state(ev), SD_EVENT_EXITING);
+        assert_eq!(sd_event_loop(ev), 7);
+        let src_id = {
+            let mut rt = global_runtime().lock().expect("lock");
+            rt.create_event_source().expect("create source")
+        };
+        let src: *mut SdEventSourceHandle = ptr::without_provenance_mut(src_id);
+        assert_eq!(sd_event_source_ref(src), src);
+        assert_eq!(sd_event_source_set_enabled(src, SD_EVENT_ONESHOT), 0);
+        let mut en = 0;
+        assert_eq!(sd_event_source_get_enabled(src, &mut en), 0);
+        assert_eq!(en, SD_EVENT_ONESHOT);
+        assert_eq!(sd_event_source_set_priority(src, -5), 0);
+        let mut prio = 0i64;
+        assert_eq!(sd_event_source_get_priority(src, &mut prio), 0);
+        assert_eq!(prio, -5);
+        sd_event_source_unref(src);
+        sd_event_source_unref(src);
+        sd_event_unref(ev);
+
+        // sd_journal extended navigation, matches, enumeration, threshold
+        let mut j: *mut SdJournalHandle = ptr::null_mut();
+        assert_eq!(sd_journal_open(&mut j, 0), 0);
+        assert_eq!(sd_journal_get_fd(j), SD_ERR_OPNOTSUPP);
+        assert_eq!(sd_journal_set_data_threshold(j, 4), 0);
+        let mut th = 0usize;
+        assert_eq!(sd_journal_get_data_threshold(j, &mut th), 0);
+        assert_eq!(th, 4);
+        assert_eq!(sd_journal_add_match(j, c"PRIORITY=6".as_ptr(), 0), 0);
+        assert_eq!(
+            sd_journal_add_match(j, c"bad_key=1".as_ptr(), 0),
+            SD_ERR_INVAL
+        );
+        sd_journal_flush_matches(j);
+        {
+            let mut rt = global_runtime().lock().expect("lock");
+            let jc = rt.journals.get_mut(&j.addr()).expect("journal");
+            jc.print(JournalPriority::Info, "alpha-msg").expect("p1");
+            jc.print(JournalPriority::Info, "beta-msg").expect("p2");
+        }
+        assert_eq!(sd_journal_next_skip(j, 2), 2);
+        assert_eq!(sd_journal_previous(j), 1);
+        assert_eq!(sd_journal_seek_tail(j), 0);
+        let mut seq = 0u64;
+        assert_eq!(sd_journal_get_realtime_usec(j, &mut seq), 0);
+        let seq_c = std::ffi::CString::new(seq.to_string()).expect("cstr");
+        assert_eq!(sd_journal_test_cursor(j, seq_c.as_ptr()), 1);
+        sd_journal_restart_data(j);
+        let mut dp: *const u8 = ptr::null();
+        let mut dl: usize = 0;
+        assert_eq!(sd_journal_enumerate_data(j, &mut dp, &mut dl), 1);
+        assert!(dl <= "MESSAGE=".len() + 4);
+        sd_journal_restart_data(j);
+        assert_eq!(sd_journal_enumerate_available_data(j, &mut dp, &mut dl), 1);
+        assert_eq!(sd_journal_seek_head(j), 0);
+        sd_journal_close(j);
+
+        // sd_login expanded queries
+        {
+            let mut rt = global_runtime().lock().expect("lock");
+            rt.login
+                .register_session(SessionInfo {
+                    id: "c9".to_owned(),
+                    uid: 1009,
+                    pid: 9001,
+                    unit: "session-c9.scope".to_owned(),
+                    slice: "user-1009.slice".to_owned(),
+                    active: true,
+                })
+                .expect("session");
+            rt.login
+                .register_seat(SeatInfo {
+                    id: "seat9".to_owned(),
+                    can_graphical: true,
+                })
+                .expect("seat");
+        }
+        let mut uid = 0u32;
+        let mut leader = 0;
+        let mut buf = [0 as c_char; 64];
+        assert_eq!(sd_pid_get_owner_uid(9001, &mut uid), 0);
+        assert_eq!(uid, 1009);
+        assert_eq!(sd_session_get_uid(c"c9".as_ptr(), &mut uid), 0);
+        assert_eq!(uid, 1009);
+        assert_eq!(sd_session_get_leader(c"c9".as_ptr(), &mut leader), 0);
+        assert_eq!(leader, 9001);
+        assert_eq!(sd_session_is_remote(c"c9".as_ptr()), 0);
+        assert!(sd_pid_get_slice(9001, buf.as_mut_ptr(), buf.len()) > 0);
+        assert!(sd_pid_get_cgroup(9001, buf.as_mut_ptr(), buf.len()) > 0);
+        assert!(sd_session_get_seat(c"c9".as_ptr(), buf.as_mut_ptr(), buf.len()) > 0);
+        assert!(sd_session_get_type(c"c9".as_ptr(), buf.as_mut_ptr(), buf.len()) > 0);
+        assert!(sd_session_get_class(c"c9".as_ptr(), buf.as_mut_ptr(), buf.len()) > 0);
+        assert!(sd_session_get_state(c"c9".as_ptr(), buf.as_mut_ptr(), buf.len()) > 0);
+        assert!(sd_uid_get_state(1009, buf.as_mut_ptr(), buf.len()) > 0);
+        assert_eq!(sd_seat_can_multi_session(c"seat9".as_ptr()), 1);
+        assert_eq!(sd_seat_can_tty(c"seat9".as_ptr()), 1);
+        assert_eq!(sd_uid_is_on_seat(1009, 1, c"seat9".as_ptr()), 1);
+    }
+}

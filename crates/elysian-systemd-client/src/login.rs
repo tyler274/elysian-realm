@@ -116,4 +116,26 @@ impl LoginSnapshot {
     pub fn get_sessions(&self) -> Vec<&str> {
         self.sessions.keys().map(String::as_str).collect()
     }
+
+    /// Returns metadata for `session`, if registered.
+    #[must_use]
+    pub fn session_info(&self, session: &str) -> Option<&SessionInfo> {
+        self.sessions.get(session)
+    }
+
+    /// Returns metadata for `seat`, if registered.
+    #[must_use]
+    pub fn seat_info(&self, seat: &str) -> Option<&SeatInfo> {
+        self.seats.get(seat)
+    }
+
+    /// Returns whether `uid` owns any registered session.
+    #[must_use]
+    pub fn uid_has_session(&self, uid: u32) -> Option<bool> {
+        let any = self.sessions.values().any(|s| s.uid == uid);
+        if !any {
+            return None;
+        }
+        Some(self.sessions.values().any(|s| s.uid == uid && s.active))
+    }
 }
