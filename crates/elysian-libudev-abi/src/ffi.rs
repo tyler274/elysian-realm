@@ -9,7 +9,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 #[cfg(not(all(test, loom)))]
 use crate::core::GLOBAL_LATCH;
-use crate::core::{MAX_CSTR_BYTES, UdevAbiRuntime, global_runtime};
+use crate::core::{MAX_CSTR_BYTES, UdevAbiRuntime, encode_udev_string, global_runtime};
 
 /// Opaque `struct udev` handle.
 #[repr(C)]
@@ -55,6 +55,7 @@ pub struct UdevListEntryHandle {
 
 thread_local! {
     static USERDATA: RefCell<BTreeMap<usize, *mut c_void>> = const { RefCell::new(BTreeMap::new()) };
+    static LOG_FN: RefCell<BTreeMap<usize, *const c_void>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 fn read_cstr_checked(ptr: *const c_char) -> Option<String> {
@@ -174,8 +175,50 @@ pub extern "C" fn udev_unref(udev: *mut UdevHandle) -> *mut UdevHandle {
         USERDATA.with(|m| {
             m.borrow_mut().remove(&id);
         });
+        LOG_FN.with(|m| {
+            m.borrow_mut().remove(&id);
+        });
     }
     core::ptr::null_mut()
+}
+
+/// Returns the configured syslog priority (`0..=7`) for `udev`.
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_get_log_priority(udev: *mut UdevHandle) -> c_int {
+    if udev.is_null() {
+        return crate::core::DEFAULT_LOG_PRIORITY;
+    }
+    with_rt_int(|rt| rt.ctx_get_log_priority(udev.addr()))
+}
+
+/// Sets the syslog priority (`0..=7`) for `udev`.
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_set_log_priority(udev: *mut UdevHandle, priority: c_int) {
+    if udev.is_null() {
+        return;
+    }
+    let _ = with_rt_int(|rt| {
+        rt.ctx_set_log_priority(udev.addr(), priority);
+        0
+    });
+}
+
+/// Registers an opaque C log callback pointer for `udev` without invoking varargs.
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_set_log_fn(udev: *mut UdevHandle, log_fn: *const c_void) {
+    if udev.is_null() {
+        return;
+    }
+    let id = udev.addr();
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        LOG_FN.with(|m| {
+            if log_fn.is_null() {
+                m.borrow_mut().remove(&id);
+            } else {
+                m.borrow_mut().insert(id, log_fn);
+            }
+        });
+    }));
 }
 
 /// Retrieves thread-local userdata associated with `udev` (preserving full pointer provenance).
@@ -350,6 +393,26 @@ pub extern "C" fn udev_device_new_from_device_id(
         return core::ptr::null_mut();
     };
     with_rt_ptr(|rt| rt.device_new_from_device_id(udev.addr(), &id_s).ok())
+}
+
+/// Creates a `udev_device` from the context environment snapshot or process env.
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_device_new_from_environment(udev: *mut UdevHandle) -> *mut UdevDeviceHandle {
+    if udev.is_null() {
+        return core::ptr::null_mut();
+    }
+    with_rt_ptr(|rt| rt.device_new_from_environment(udev.addr()).ok())
+}
+
+/// Returns elapsed microseconds since device initialization (`0` if unset).
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_device_get_usec_since_initialized(
+    udev_device: *mut UdevDeviceHandle,
+) -> u64 {
+    if udev_device.is_null() {
+        return 0;
+    }
+    with_rt_u64(|rt| rt.device_get_usec_since_initialized(udev_device.addr()))
 }
 
 /// Returns the parent `udev_device`, if registered.
@@ -611,6 +674,14 @@ pub extern "C" fn udev_device_has_current_tag(
     tag: *const c_char,
 ) -> c_int {
     udev_device_has_tag(udev_device, tag)
+}
+
+/// Returns the current tags list entry head for `udev_device` (`LIBUDEV_247`).
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_device_get_current_tags_list_entry(
+    udev_device: *mut UdevDeviceHandle,
+) -> *mut UdevListEntryHandle {
+    udev_device_get_tags_list_entry(udev_device)
 }
 
 /// Creates a new `udev_enumerate` handle.
@@ -1164,4 +1235,78 @@ pub extern "C" fn udev_queue_get_queued_list_entry(
         }))
         .unwrap_or(None),
     )
+}
+
+/// Returns the latest kernel event sequence number tracked by `udev_queue`.
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_queue_get_kernel_seqnum(udev_queue: *mut UdevQueueHandle) -> u64 {
+    if udev_queue.is_null() {
+        return 0;
+    }
+    with_rt_u64(|rt| rt.queue_get_kernel_seqnum(udev_queue.addr()))
+}
+
+/// Returns the latest processed udev event sequence number tracked by `udev_queue`.
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_queue_get_udev_seqnum(udev_queue: *mut UdevQueueHandle) -> u64 {
+    if udev_queue.is_null() {
+        return 0;
+    }
+    with_rt_u64(|rt| rt.queue_get_udev_seqnum(udev_queue.addr()))
+}
+
+/// Returns `1` if `seqnum` has finished processing (`seqnum <= udev_seqnum`).
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_queue_get_seqnum_is_finished(
+    udev_queue: *mut UdevQueueHandle,
+    seqnum: u64,
+) -> c_int {
+    if udev_queue.is_null() {
+        return 0;
+    }
+    with_rt_int(|rt| rt.queue_seqnum_is_finished(udev_queue.addr(), seqnum))
+}
+
+/// Returns `1` if all sequence numbers in `[start, end]` have finished processing.
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_queue_get_seqnum_sequence_is_finished(
+    udev_queue: *mut UdevQueueHandle,
+    start: u64,
+    end: u64,
+) -> c_int {
+    if udev_queue.is_null() {
+        return 0;
+    }
+    with_rt_int(|rt| rt.queue_seqnum_sequence_is_finished(udev_queue.addr(), start, end))
+}
+
+/// Encodes unsafe characters in `str` as `\xNN` into caller buffer `str_enc` (`len` bytes).
+///
+/// Returns `0` on success, or `-1` on null pointers, zero length, invalid UTF-8, or overflow.
+#[unsafe(no_mangle)]
+pub extern "C" fn udev_util_encode_string(
+    str_ptr: *const c_char,
+    str_enc: *mut c_char,
+    len: usize,
+) -> c_int {
+    if str_ptr.is_null() || str_enc.is_null() || len == 0 {
+        return -1;
+    }
+    let Some(input) = read_cstr_checked(str_ptr) else {
+        return -1;
+    };
+    let encoded = catch_unwind(AssertUnwindSafe(|| encode_udev_string(&input)));
+    let Ok(encoded) = encoded else {
+        return -1;
+    };
+    let bytes = encoded.as_bytes();
+    if bytes.len() >= len {
+        return -1;
+    }
+    // SAFETY: `str_enc` is non-null, `len > bytes.len()`, and the C caller guarantees
+    // `str_enc` points to at least `len` writable bytes for the duration of this call.
+    let dst = unsafe { core::slice::from_raw_parts_mut(str_enc.cast::<u8>(), len) };
+    dst[..bytes.len()].copy_from_slice(bytes);
+    dst[bytes.len()] = 0;
+    0
 }

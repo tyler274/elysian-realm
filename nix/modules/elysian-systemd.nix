@@ -32,6 +32,8 @@ let
     && !(lib.hasPrefix "/proc/" low)
     && low != "/sys"
     && !(lib.hasPrefix "/sys/" low)
+    && low != "/rpool"
+    && !(lib.hasPrefix "/rpool/" low)
     && !(lib.hasPrefix "/var/lib/sbctl" low);
 in
 {

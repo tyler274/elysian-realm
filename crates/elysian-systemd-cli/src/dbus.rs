@@ -92,6 +92,22 @@ impl DbusDispatcher {
                 message: "malformed D-Bus routing identifier".to_string(),
             };
         }
+        let expected_dest = match req.path {
+            SYSTEMD1_PATH => Some("org.freedesktop.systemd1"),
+            LOGIN1_PATH => Some("org.freedesktop.login1"),
+            HOSTNAMED_PATH => Some("org.freedesktop.hostname1"),
+            TIMEDATE1_PATH => Some("org.freedesktop.timedate1"),
+            RESOLVE1_PATH => Some("org.freedesktop.resolve1"),
+            _ => None,
+        };
+        if let Some(owner) = expected_dest
+            && req.destination != owner
+        {
+            return DbusReply::Err {
+                name: DBUS_ERR_INVALID_ARGS,
+                message: "destination does not match object path owner".to_string(),
+            };
+        }
         match req.path {
             SYSTEMD1_PATH => {
                 if req.interface != SYSTEMD1_IFACE {

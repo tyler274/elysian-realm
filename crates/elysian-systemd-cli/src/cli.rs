@@ -10,6 +10,7 @@ use elysian_sysdaemons::{
 };
 use elysian_systemd_core::{MAX_UNITS, UnitKind};
 
+use crate::latch::AtomicCliState;
 use crate::validate_args;
 
 /// Standard exit code for successful execution.
@@ -159,6 +160,8 @@ pub struct SystemState {
     pub tmpfiles_config: String,
     /// Optional `sysusers` account list for `systemd-sysusers`.
     pub sysusers_names: Vec<String>,
+    /// Lock-free request/epoch/fault latch enforced on every CLI dispatch.
+    pub latch: AtomicCliState,
     /// Monotonic transient unit counter.
     next_transient_id: u64,
 }
@@ -195,6 +198,7 @@ impl SystemState {
             boot_ms: 1_200,
             tmpfiles_config: String::new(),
             sysusers_names: Vec::new(),
+            latch: AtomicCliState::new(),
             next_transient_id: 1,
         }
     }
@@ -252,22 +256,28 @@ pub fn json_escape(s: &str) -> String {
 
 /// Dispatch one CLI invocation against `state`.
 pub fn dispatch(tool: CliTool, args: &[&str], state: &mut SystemState) -> CliOutput {
-    if let Err(err) = validate_args(args) {
-        return CliOutput::err(EXIT_USAGE, format!("{err}\n"));
+    if !state.latch.try_enter() {
+        return CliOutput::err(EXIT_FAILURE, "dispatcher latch faulted or saturated\n");
     }
-    match tool {
-        CliTool::Systemctl => dispatch_systemctl(args, state),
-        CliTool::Journalctl => dispatch_journalctl(args, state),
-        CliTool::SystemdRun => dispatch_systemd_run(args, state),
-        CliTool::Udevadm => dispatch_udevadm(args, state),
-        CliTool::Loginctl => dispatch_loginctl(args, state),
-        CliTool::Hostnamectl => dispatch_hostnamectl(args, state),
-        CliTool::Timedatectl => dispatch_timedatectl(args, state),
-        CliTool::Resolvectl => dispatch_resolvectl(args, state),
-        CliTool::Tmpfiles => dispatch_tmpfiles(args, state),
-        CliTool::Sysusers => dispatch_sysusers(args, state),
-        CliTool::Analyze => dispatch_analyze(args, state),
-    }
+    let out = if let Err(err) = validate_args(args) {
+        CliOutput::err(EXIT_USAGE, format!("{err}\n"))
+    } else {
+        match tool {
+            CliTool::Systemctl => dispatch_systemctl(args, state),
+            CliTool::Journalctl => dispatch_journalctl(args, state),
+            CliTool::SystemdRun => dispatch_systemd_run(args, state),
+            CliTool::Udevadm => dispatch_udevadm(args, state),
+            CliTool::Loginctl => dispatch_loginctl(args, state),
+            CliTool::Hostnamectl => dispatch_hostnamectl(args, state),
+            CliTool::Timedatectl => dispatch_timedatectl(args, state),
+            CliTool::Resolvectl => dispatch_resolvectl(args, state),
+            CliTool::Tmpfiles => dispatch_tmpfiles(args, state),
+            CliTool::Sysusers => dispatch_sysusers(args, state),
+            CliTool::Analyze => dispatch_analyze(args, state),
+        }
+    };
+    state.latch.leave();
+    out
 }
 
 fn require_privileged(state: &SystemState) -> Option<CliOutput> {
@@ -596,6 +606,9 @@ fn dispatch_udevadm(args: &[&str], state: &mut SystemState) -> CliOutput {
         }
         "monitor" => CliOutput::ok(format!("events={}\n", state.udev_events.len())),
         "control" => {
+            if let Some(err) = require_privileged(state) {
+                return err;
+            }
             if rest.is_empty() {
                 return CliOutput::err(EXIT_USAGE, "missing udevadm control option\n");
             }

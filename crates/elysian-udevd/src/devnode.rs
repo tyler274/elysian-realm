@@ -169,6 +169,7 @@ impl DevnodePlan {
         let mut seen = BTreeSet::new();
         seen.insert(link_rel.as_str());
         let mut cur = target_rel.as_str();
+        let mut terminated = false;
         for _ in 0..crate::sysfs::MAX_SYMLINK_DEPTH {
             if !seen.insert(cur) {
                 return Err(UdevError::SymlinkCycle);
@@ -176,8 +177,12 @@ impl DevnodePlan {
             if let Some(next) = self.symlinks.get(cur) {
                 cur = next.target_rel.as_str();
             } else {
+                terminated = true;
                 break;
             }
+        }
+        if !terminated {
+            return Err(UdevError::SymlinkCycle);
         }
         self.symlinks.insert(
             link_rel.clone(),

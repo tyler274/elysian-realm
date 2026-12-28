@@ -210,6 +210,7 @@ pub struct NssPamRuntime {
     logind: LogindManager,
     pam_handles: BTreeMap<usize, PamHandleState>,
     next_handle_id: usize,
+    latch: AtomicNssPamState,
 }
 
 impl NssPamRuntime {
@@ -226,7 +227,14 @@ impl NssPamRuntime {
             logind,
             pam_handles: BTreeMap::new(),
             next_handle_id: 1,
+            latch: AtomicNssPamState::new(),
         }
+    }
+
+    /// Borrow the lock-free session/fault latch backing this runtime.
+    #[must_use]
+    pub fn latch(&self) -> &AtomicNssPamState {
+        &self.latch
     }
 
     /// Insert or replace a validated `passwd` account record.
@@ -356,22 +364,29 @@ impl NssPamRuntime {
         };
         if let Some(sid) = state.session_id {
             let _ = self.logind.terminate_session(sid, state.uid, true);
+            self.latch.close_one();
         }
         PAM_SUCCESS
     }
 
     /// Open a `logind` session for handle `id` and populate `XDG_RUNTIME_DIR` + `XDG_SESSION_ID`.
     pub fn open_pam_session(&mut self, id: usize) -> i32 {
+        if !self.latch.try_open() {
+            return PAM_SESSION_ERR;
+        }
         let Some(handle) = self.pam_handles.get_mut(&id) else {
+            self.latch.close_one();
             return PAM_SESSION_ERR;
         };
         if handle.session_id.is_some() {
+            self.latch.close_one();
             return PAM_SESSION_ERR;
         }
         let Ok(sid) = self
             .logind
             .open_session(handle.uid, "seat0", SessionKind::Tty)
         else {
+            self.latch.close_one();
             return PAM_SESSION_ERR;
         };
         handle.session_id = Some(sid);
@@ -394,6 +409,7 @@ impl NssPamRuntime {
             return PAM_SESSION_ERR;
         };
         handle.env.clear();
+        self.latch.close_one();
         if self.logind.terminate_session(sid, handle.uid, true).is_ok() {
             PAM_SUCCESS
         } else {
