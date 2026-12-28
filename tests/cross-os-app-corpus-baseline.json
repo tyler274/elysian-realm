@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "milestone": "M49.4",
+  "ticket": "DAB-3411",
+  "crate": "elysian-app-corpus-oracle",
+  "copyrighted_binaries_committed": false,
+  "lgpl_or_gpl_source_copied": false,
+  "mode1_ci_deterministic": {
+    "linux_elf64": {
+      "uutils": "synthetic_parser_wx_verified",
+      "git": "synthetic_parser_wx_verified",
+      "rustc": "synthetic_parser_wx_verified",
+      "pipewire_m38_client": "synthetic_parser_wx_verified",
+      "systemd_m47_client": "synthetic_parser_wx_verified"
+    },
+    "windows_pe64": {
+      "dx12_directstorage_veh": "synthetic_parser_wx_verified",
+      "wine_proton_prefix": "synthetic_parser_wx_verified",
+      "aagl_launcher_prefix": "case_insensitive_fs_required_opt_in_external",
+      "larp_more_better_hook": "opt_in_blackbox_external_only"
+    },
+    "macos_macho": {
+      "dyld4_darwin_ipc": "synthetic_parser_wx_verified",
+      "metal_over_vulkan": "gap_documented_air_lowering_stub_only"
+    }
+  },
+  "mode2_external_release_runner": {
+    "default_opt_in": false,
+    "live_l1_l2_sandbox_execution": "pending_DAB-3380_M45.19",
+    "external_aagl_antitamper_live": "opt_in_user_supplied_only",
+    "external_larp_more_better_live": "opt_in_user_supplied_only",
+    "external_macho_corpus_live": "pending_M44.1_DAB-1843",
+    "gpu_silicon_validation": "hardware-blocked: DAB-638"
+  }
+}
