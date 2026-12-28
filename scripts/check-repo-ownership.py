@@ -146,6 +146,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-pw-cli",
         "elysian-pw-pulse",
         "elysian-pytorch-cuda-conformance",
+        "elysian-rattle-target",
         "elysian-recovery-ctl",
         "elysian-release-guard",
         "elysian-relibc",

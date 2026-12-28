@@ -1410,6 +1410,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-rattle-target"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-aarch64-model",
+ "elysian-antt-bridge",
+ "elysian-uefi-model",
+ "elysian-x86-model-oracle",
+ "loom",
+]
+
+[[package]]
 name = "elysian-realm"
 version = "0.1.0-alpha.2"
 dependencies = [
