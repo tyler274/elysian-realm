@@ -1,0 +1,25 @@
+[package]
+name = "elysian-init"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room pure-safe PID 1 supervisor, NOTIFY_SOCKET, LISTEN_FDS, cgroup v2 placement, and early boot mount planner"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "elysian_init"
+path = "src/lib.rs"
+
+[dependencies]
+elysian-systemd-core = { path = "../elysian-systemd-core" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

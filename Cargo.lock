@@ -1083,6 +1083,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-init"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-systemd-core",
+]
+
+[[package]]
 name = "elysian-install-gui"
 version = "0.1.0"
 
@@ -1479,6 +1486,10 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "loom",
 ]
+
+[[package]]
+name = "elysian-systemd-core"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "elysian-uname"
