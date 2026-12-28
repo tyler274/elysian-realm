@@ -1,0 +1,21 @@
+[package]
+name = "elysian-app-corpus-oracle"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Cross-OS binary corpus and automated L1/L2 app integration oracle: deterministic ELF64/PE64/Mach-O parsers with W^X checks and opt-in confined external release runner policy"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"
