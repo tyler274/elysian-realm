@@ -1616,6 +1616,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-uefi-model"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-uname"
 version = "0.1.0-alpha.1"
 dependencies = [
