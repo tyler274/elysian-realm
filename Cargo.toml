@@ -133,6 +133,7 @@ members = [
   "crates/elysian-zpool-compat",
 ]
 exclude = [
+  "crates/elynix/elynix-typed-ir",
   "crates/elysian-degraded-soak",
   "crates/elysian-hw-formal",
   "crates/elysian-pnr-sta-audit",

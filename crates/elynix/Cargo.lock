@@ -97,6 +97,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elynix-typed-ir"
+version = "0.1.0"
+dependencies = [
+ "elynix-drv",
+ "loom",
+]
+
+[[package]]
 name = "generator"
 version = "0.8.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
