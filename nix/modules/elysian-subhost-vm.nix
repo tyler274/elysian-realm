@@ -161,6 +161,11 @@ let
   seedDir = "${cfg.runtimeDir}/seed";
   tpmStateDir = "${cfg.vmDir}/tpm";
   efiDir = "${cfg.vmDir}/efi";
+  bootDir = "${cfg.vmDir}/boot";
+  bootCurrentDir = "${bootDir}/current";
+  mutableKernelPath = "${bootCurrentDir}/kernel";
+  mutableInitrdPath = "${bootCurrentDir}/initrd";
+  mutableCmdlinePath = "${bootCurrentDir}/cmdline";
   varsFile = "${cfg.vmDir}/OVMF_VARS.fd";
   diskPath = "${cfg.vmDir}/${cfg.diskImageName}";
   runtimeDirName = lib.removePrefix "/run/" cfg.runtimeDir;
@@ -472,6 +477,217 @@ let
 
   enrollKeyHelperPath = "${enrollKeyHelper}/bin/elysian-subhost-enroll-key";
 
+  updateBootHelper = pkgs.writeShellApplication {
+    name = "elysian-subhost-update-boot";
+    runtimeInputs = [
+      config.boot.zfs.package
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.systemd
+      pkgs.util-linux
+    ];
+    text = ''
+      set -euo pipefail
+      kernel=""
+      initrd=""
+      cmdline=""
+      efi=""
+      sha_kernel=""
+      sha_initrd=""
+      sha_efi=""
+      restart=1
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --kernel) kernel="''${2:-}"; shift 2 ;;
+          --initrd) initrd="''${2:-}"; shift 2 ;;
+          --cmdline) cmdline="''${2:-}"; shift 2 ;;
+          --efi) efi="''${2:-}"; shift 2 ;;
+          --sha256-kernel) sha_kernel="''${2:-}"; shift 2 ;;
+          --sha256-initrd) sha_initrd="''${2:-}"; shift 2 ;;
+          --sha256-efi) sha_efi="''${2:-}"; shift 2 ;;
+          --no-restart) restart=0; shift 1 ;;
+          *)
+            echo "usage: elysian-subhost-update-boot --kernel PATH --initrd PATH [--cmdline STR] [--efi PATH] [--sha256-kernel HEX] [--sha256-initrd HEX] [--sha256-efi HEX] [--no-restart]" >&2
+            exit 2
+            ;;
+        esac
+      done
+
+      if [ -z "$kernel" ] || [ -z "$initrd" ]; then
+        echo "elysian-subhost-update-boot: --kernel and --initrd are required" >&2
+        exit 2
+      fi
+
+      validate_src() {
+        local p="$1"
+        case "$p" in
+          /*) ;;
+          *)
+            echo "elysian-subhost-update-boot: source path must be absolute: '$p'" >&2
+            exit 1
+            ;;
+        esac
+        case "$p" in
+          *"/../"*|*"/.."|*"/./"*|*"/."|*"//"*|*"\\"*|*,*)
+            echo "elysian-subhost-update-boot: unsafe segment in source path: '$p'" >&2
+            exit 1
+            ;;
+          /boot|/boot/*|/etc/nixos|/etc/nixos/*|/var/lib/sbctl|/var/lib/sbctl/*|/dev/sdd|/dev/sdd/*|/tmp|/tmp/*|/var/tmp|/var/tmp/*)
+            echo "elysian-subhost-update-boot: denied source prefix: '$p'" >&2
+            exit 1
+            ;;
+        esac
+        if [ -L "$p" ] || [ ! -f "$p" ]; then
+          echo "elysian-subhost-update-boot: source must be a regular non-symlink file: '$p'" >&2
+          exit 1
+        fi
+        local resolved
+        resolved="$(realpath -e -- "$p")"
+        if [ "$resolved" != "$p" ]; then
+          echo "elysian-subhost-update-boot: refusing non-canonical source path '$p' (resolved='$resolved')" >&2
+          exit 1
+        fi
+      }
+
+      validate_sha() {
+        local label="$1"
+        local hex="$2"
+        if [ -n "$hex" ] && ! printf '%s\n' "$hex" | grep -Eq '^[0-9a-f]{64}$'; then
+          echo "elysian-subhost-update-boot: invalid sha256 digest for $label" >&2
+          exit 1
+        fi
+      }
+
+      validate_src "$kernel"
+      validate_src "$initrd"
+      validate_sha "kernel" "$sha_kernel"
+      validate_sha "initrd" "$sha_initrd"
+      if [ -n "$efi" ]; then
+        validate_src "$efi"
+        validate_sha "efi" "$sha_efi"
+      fi
+
+      if [ -n "$cmdline" ]; then
+        if [ "''${#cmdline}" -gt 4096 ]; then
+          echo "elysian-subhost-update-boot: cmdline exceeds 4096 bytes" >&2
+          exit 1
+        fi
+        if ! printf '%s' "$cmdline" | grep -Eq '^[A-Za-z0-9 _./:=+,-]+$'; then
+          echo "elysian-subhost-update-boot: unsafe character in cmdline" >&2
+          exit 1
+        fi
+      fi
+
+      ${lib.optionalString cfg.requireAgentsPool ''
+        probe=${lib.escapeShellArg cfg.vmDir}
+        while [ ! -e "$probe" ] && [ "$probe" != "/" ]; do
+          probe="$(dirname "$probe")"
+        done
+        src="$(findmnt -n -o SOURCE --target "$probe" || true)"
+        case "$src" in
+          agents/*) ;;
+          *)
+            echo "elysian-subhost-update-boot: refusing unmounted agents path (probe='$probe', source='$src')" >&2
+            exit 1
+            ;;
+        esac
+      ''}
+
+      active_ds=${lib.escapeShellArg cfg.activeDataset}
+      boot_dir=${lib.escapeShellArg bootDir}
+      current_dir=${lib.escapeShellArg bootCurrentDir}
+      prev_dir="$boot_dir/prev"
+      efi_dir=${lib.escapeShellArg "${efiDir}/EFI/BOOT"}
+      efi_target="$efi_dir/${if isAarch64 then "BOOTAA64.EFI" else "BOOTX64.EFI"}"
+
+      if [ -L "$boot_dir" ] || [ -L "$current_dir" ] || [ -L "$prev_dir" ]; then
+        echo "elysian-subhost-update-boot: refusing symlink under '$boot_dir'" >&2
+        exit 1
+      fi
+
+      install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} "$boot_dir"
+
+      if zfs list -H "$active_ds" >/dev/null 2>&1; then
+        snap_ts="$(date -u +%Y%m%dT%H%M%SZ)"
+        zfs snapshot "$active_ds@pre-update-$snap_ts"
+      fi
+
+      staging="$(mktemp -d "$boot_dir/.staging.XXXXXX")"
+      cleanup_staging() {
+        if [ -n "$staging" ] && [ -d "$staging" ]; then
+          rm -rf -- "$staging"
+        fi
+      }
+      trap cleanup_staging EXIT
+
+      cp --reflink=auto -- "$kernel" "$staging/kernel"
+      cp --reflink=auto -- "$initrd" "$staging/initrd"
+      got_k="$(sha256sum "$staging/kernel" | awk '{print $1}')"
+      got_i="$(sha256sum "$staging/initrd" | awk '{print $1}')"
+      if [ -n "$sha_kernel" ] && [ "$got_k" != "$sha_kernel" ]; then
+        echo "elysian-subhost-update-boot: kernel sha256 mismatch" >&2
+        exit 1
+      fi
+      if [ -n "$sha_initrd" ] && [ "$got_i" != "$sha_initrd" ]; then
+        echo "elysian-subhost-update-boot: initrd sha256 mismatch" >&2
+        exit 1
+      fi
+
+      if [ -n "$cmdline" ]; then
+        printf '%s\n' "$cmdline" > "$staging/cmdline"
+      elif [ -f "$current_dir/cmdline" ] && [ ! -L "$current_dir/cmdline" ]; then
+        cp -- "$current_dir/cmdline" "$staging/cmdline"
+      else
+        printf '%s\n' ${lib.escapeShellArg cfg.mutableBootCmdlineSeed} > "$staging/cmdline"
+      fi
+
+      {
+        printf '%s  kernel\n' "$got_k"
+        printf '%s  initrd\n' "$got_i"
+      } > "$staging/manifest.sha256"
+
+      chown -R ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} "$staging"
+      chmod 0750 "$staging"
+      chmod 0640 "$staging/kernel" "$staging/initrd" "$staging/cmdline" "$staging/manifest.sha256"
+
+      if [ -n "$efi" ]; then
+        if [ -L "$efi_dir" ] || [ -L "$efi_target" ]; then
+          echo "elysian-subhost-update-boot: refusing symlink EFI destination" >&2
+          exit 1
+        fi
+        install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} "$efi_dir"
+        cp --reflink=auto -- "$efi" "$staging/boot.efi"
+        got_e="$(sha256sum "$staging/boot.efi" | awk '{print $1}')"
+        if [ -n "$sha_efi" ] && [ "$got_e" != "$sha_efi" ]; then
+          echo "elysian-subhost-update-boot: efi sha256 mismatch" >&2
+          exit 1
+        fi
+        chown ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} "$staging/boot.efi"
+        chmod 0644 "$staging/boot.efi"
+        printf '%s  boot.efi\n' "$got_e" >> "$staging/manifest.sha256"
+        mv -fT "$staging/boot.efi" "$efi_target"
+      fi
+
+      if [ -d "$prev_dir" ]; then
+        rm -rf -- "$prev_dir"
+      fi
+      if [ -d "$current_dir" ]; then
+        mv -fT "$current_dir" "$prev_dir"
+      fi
+      mv -fT "$staging" "$current_dir"
+      staging=""
+      trap - EXIT
+
+      if [ "$restart" -eq 1 ]; then
+        systemctl restart elysian-subhost-vm.service
+      fi
+      echo "elysian-subhost-update-boot: updated $current_dir (kernel=$got_k initrd=$got_i)"
+    '';
+  };
+
+  updateBootHelperPath = "${updateBootHelper}/bin/elysian-subhost-update-boot";
+
   polkitActionXml = pkgs.writeTextDir "share/polkit-1/actions/moe.dabney.elysian.subhost.policy" ''
     <?xml version="1.0" encoding="UTF-8"?>
     <!DOCTYPE policyconfig PUBLIC
@@ -499,6 +715,16 @@ let
           <allow_active>auth_admin</allow_active>
         </defaults>
         <annotate key="org.freedesktop.policykit.exec.path">${lib.escapeXML enrollKeyHelperPath}</annotate>
+      </action>
+      <action id="moe.dabney.elysian.subhost.update-boot">
+        <description>Atomically update the decoupled Elysian L1 mutable boot slot</description>
+        <message>Authentication is required to update the Elysian L1 boot slot.</message>
+        <defaults>
+          <allow_any>auth_admin</allow_any>
+          <allow_inactive>auth_admin</allow_inactive>
+          <allow_active>auth_admin</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">${lib.escapeXML updateBootHelperPath}</annotate>
       </action>
     </policyconfig>
   '';
@@ -544,7 +770,12 @@ let
     "-drive"
     "file=${diskPath},format=raw,if=none,id=l1nvme,cache=none,aio=native"
     "-device"
-    "nvme,serial=elysian-subhost-l1,drive=l1nvme"
+    (
+      if cfg.bootMode == "uefi-philia093" then
+        "nvme,serial=elysian-subhost-l1,drive=l1nvme,bootindex=1"
+      else
+        "nvme,serial=elysian-subhost-l1,drive=l1nvme"
+    )
     "-qmp"
     "unix:${qmpSocket},server=on,wait=off"
     "-device"
@@ -580,7 +811,7 @@ let
     "-device"
     "vhost-user-fs-pci,chardev=chrcache,tag=elysian-cache"
   ]
-  ++ lib.optionals (cfg.philia093EfiPath != null) [
+  ++ lib.optionals (cfg.philia093EfiPath != null && cfg.bootMode != "uefi-philia093") [
     "-drive"
     "id=philiaesp,if=none,format=raw,readonly=on,file=fat:ro:${efiDir}"
     "-device"
@@ -591,6 +822,34 @@ let
     "vfio-pci,host=${bdf}"
   ]) (lib.optionals cfg.hardwarePassthrough.enable cfg.hardwarePassthrough.vfioBdfs)
   ++ cfg.extraQemuArgs;
+
+  directMutableLauncher = pkgs.writeShellApplication {
+    name = "elysian-subhost-vm-direct";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnugrep
+    ];
+    text = ''
+      set -euo pipefail
+      k=${lib.escapeShellArg mutableKernelPath}
+      i=${lib.escapeShellArg mutableInitrdPath}
+      c=${lib.escapeShellArg mutableCmdlinePath}
+      if [ -L "$k" ] || [ ! -f "$k" ] || [ -L "$i" ] || [ ! -f "$i" ]; then
+        echo "elysian-subhost-vm-direct: missing or unsafe mutable boot slot under '${bootCurrentDir}'" >&2
+        exit 1
+      fi
+      cmdline=${lib.escapeShellArg cfg.mutableBootCmdlineSeed}
+      if [ -f "$c" ] && [ ! -L "$c" ]; then
+        cmdline="$(head -c 4096 "$c" | tr -d '\r\n')"
+      fi
+      if [ -z "$cmdline" ] || ! printf '%s' "$cmdline" | grep -Eq '^[A-Za-z0-9 _./:=+,-]+$'; then
+        echo "elysian-subhost-vm-direct: unsafe mutable cmdline" >&2
+        exit 1
+      fi
+      exec ${lib.escapeShellArg qemuBin} ${lib.escapeShellArgs qemuArgs} \
+        -kernel "$k" -initrd "$i" -append "$cmdline"
+    '';
+  };
 
   useElysianVmm = cfg.backend == "elysian-vmm";
   elysianVmmBin =
@@ -881,6 +1140,34 @@ in
       description = "Runtime path to a regular 0600/0400 hex bearer token file for elysian-vmm RPC authentication.";
     };
 
+    bootMode = lib.mkOption {
+      type = lib.types.enum [
+        "direct-mutable"
+        "uefi-philia093"
+        "legacy-extra-args"
+      ];
+      default = "legacy-extra-args";
+      description = "L1 boot strategy: legacy-extra-args (backwards compatible), direct-mutable (ZFS-backed mutable boot/current slot), or uefi-philia093 (OVMF + writable PhiLia093 ESP on l1-root.raw).";
+    };
+
+    mutableBootKernelSeed = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional one-time seed kernel path copied into <vmDir>/boot/current/kernel only if absent.";
+    };
+
+    mutableBootInitrdSeed = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional one-time seed initrd path copied into <vmDir>/boot/current/initrd only if absent.";
+    };
+
+    mutableBootCmdlineSeed = lib.mkOption {
+      type = lib.types.str;
+      default = "console=ttyS0,115200 root=/dev/nvme0n1p2";
+      description = "Default kernel command line seeded once into <vmDir>/boot/current/cmdline when absent.";
+    };
+
     polkitHelpers = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       internal = true;
@@ -888,6 +1175,7 @@ in
       default = {
         reset = resetHelperPath;
         enrollKey = enrollKeyHelperPath;
+        updateBoot = updateBootHelperPath;
       };
       description = "Internal exact /nix/store paths of the pinned Polkit helper executables.";
     };
@@ -1044,8 +1332,31 @@ in
       {
         assertion =
           !cfg.enablePolkitDelegation
-          || (isSafeStoreHelper resetHelperPath && isSafeStoreHelper enrollKeyHelperPath);
+          || (
+            isSafeStoreHelper resetHelperPath
+            && isSafeStoreHelper enrollKeyHelperPath
+            && isSafeStoreHelper updateBootHelperPath
+          );
         message = "services.elysianSubhostVm Polkit helper paths must be pinned under /nix/store/.";
+      }
+      {
+        assertion =
+          cfg.mutableBootKernelSeed == null
+          || (isSafeAbsPath cfg.mutableBootKernelSeed && !(matchesDeniedPrefix cfg.mutableBootKernelSeed));
+        message = "services.elysianSubhostVm.mutableBootKernelSeed must be a safe absolute path outside denied host prefixes.";
+      }
+      {
+        assertion =
+          cfg.mutableBootInitrdSeed == null
+          || (isSafeAbsPath cfg.mutableBootInitrdSeed && !(matchesDeniedPrefix cfg.mutableBootInitrdSeed));
+        message = "services.elysianSubhostVm.mutableBootInitrdSeed must be a safe absolute path outside denied host prefixes.";
+      }
+      {
+        assertion =
+          cfg.mutableBootCmdlineSeed != ""
+          && builtins.stringLength cfg.mutableBootCmdlineSeed <= 4096
+          && builtins.match "[A-Za-z0-9 _./:=+,-]+" cfg.mutableBootCmdlineSeed != null;
+        message = "services.elysianSubhostVm.mutableBootCmdlineSeed must be printable ASCII without shell metacharacters.";
       }
       {
         assertion = !cfg.logging.enable || isSafeStateDir cfg.logging.logDir;
@@ -1127,7 +1438,8 @@ in
         var allowedUsers = ${devUsersJson};
         var allowedActions = [
           "moe.dabney.elysian.subhost.manage",
-          "moe.dabney.elysian.subhost.enroll-key"
+          "moe.dabney.elysian.subhost.enroll-key",
+          "moe.dabney.elysian.subhost.update-boot"
         ];
         if (allowedActions.indexOf(action.id) !== -1 &&
             subject.active &&
@@ -1148,6 +1460,7 @@ in
       ++ [
         resetHelper
         enrollKeyHelper
+        updateBootHelper
         l1UpdateHelper
       ]
       ++ lib.optional cfg.enablePolkitDelegation polkitActionXml;
@@ -1312,6 +1625,30 @@ in
               ${lib.escapeShellArg cfg.philia093EfiPath} \
               ${lib.escapeShellArg "${efiDir}/EFI/BOOT/BOOTX64.EFI"}
           ''}
+          ${lib.optionalString (cfg.bootMode == "direct-mutable") ''
+            install -d -m 0750 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+              ${lib.escapeShellArg bootDir} \
+              ${lib.escapeShellArg bootCurrentDir}
+            ${lib.optionalString (cfg.mutableBootKernelSeed != null) ''
+              if [ ! -e ${lib.escapeShellArg mutableKernelPath} ] && [ -f ${lib.escapeShellArg cfg.mutableBootKernelSeed} ]; then
+                install -m 0640 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+                  ${lib.escapeShellArg cfg.mutableBootKernelSeed} \
+                  ${lib.escapeShellArg mutableKernelPath}
+              fi
+            ''}
+            ${lib.optionalString (cfg.mutableBootInitrdSeed != null) ''
+              if [ ! -e ${lib.escapeShellArg mutableInitrdPath} ] && [ -f ${lib.escapeShellArg cfg.mutableBootInitrdSeed} ]; then
+                install -m 0640 -o ${lib.escapeShellArg cfg.user} -g ${lib.escapeShellArg cfg.group} \
+                  ${lib.escapeShellArg cfg.mutableBootInitrdSeed} \
+                  ${lib.escapeShellArg mutableInitrdPath}
+              fi
+            ''}
+            if [ ! -e ${lib.escapeShellArg mutableCmdlinePath} ]; then
+              printf '%s\n' ${lib.escapeShellArg cfg.mutableBootCmdlineSeed} > ${lib.escapeShellArg mutableCmdlinePath}
+              chown ${lib.escapeShellArg "${cfg.user}:${cfg.group}"} ${lib.escapeShellArg mutableCmdlinePath}
+              chmod 0640 ${lib.escapeShellArg mutableCmdlinePath}
+            fi
+          ''}
           local_snap=${lib.escapeShellArg "${cfg.activeDataset}@${cfg.baseSnapshot}"}
           if zfs list -H ${lib.escapeShellArg cfg.activeDataset} >/dev/null 2>&1 \
             && ! zfs list -H -t snapshot "$local_snap" >/dev/null 2>&1; then
@@ -1461,9 +1798,13 @@ in
           RuntimeDirectory = runtimeDirName;
           RuntimeDirectoryMode = "0750";
           RuntimeDirectoryPreserve = "yes";
-          ExecStart = lib.escapeShellArgs (
-            if useElysianVmm then [ elysianVmmBin ] ++ elysianVmmArgs else [ qemuBin ] ++ qemuArgs
-          );
+          ExecStart =
+            if useElysianVmm then
+              lib.escapeShellArgs ([ elysianVmmBin ] ++ elysianVmmArgs)
+            else if cfg.bootMode == "direct-mutable" then
+              "${directMutableLauncher}/bin/elysian-subhost-vm-direct"
+            else
+              lib.escapeShellArgs ([ qemuBin ] ++ qemuArgs);
           Restart = "no";
           TimeoutStopSec = "30s";
           ProtectSystem = "strict";

@@ -10,6 +10,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
+use elysian_dev_env::boot_update::{
+    BootUpdateManifest, build_update_boot_cmd, sha256_hex, validate_boot_source_path,
+};
 use elysian_dev_env::commands::{
     ArgvSpec, build_agent_start_cmd, build_enroll_key_cmd, build_keygen_cmd, build_l1_update_cmd,
     build_l2_chaos_cmd, build_reset_cmd, build_ssh_add_cmd, build_ssh_cmd, default_kdf_rounds,
@@ -24,7 +27,8 @@ use elysian_dev_env::log_collector::{
 use elysian_dev_env::policy::{
     ChaosScenario, DEFAULT_DEV_KEY_NAME, DEFAULT_RUNTIME_DIR, DEFAULT_SSH_PORT, DEFAULT_SSH_USER,
     DEFAULT_STATE_DIR, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_ENROLL_KEY,
-    POLKIT_ACTION_SUBHOST_MANAGE, PolicyError, SYSTEM_ENROLL_HELPER_LINK, SYSTEM_RESET_HELPER_LINK,
+    POLKIT_ACTION_SUBHOST_MANAGE, POLKIT_ACTION_UPDATE_BOOT, PolicyError,
+    SYSTEM_ENROLL_HELPER_LINK, SYSTEM_RESET_HELPER_LINK, SYSTEM_UPDATE_BOOT_HELPER_LINK,
     default_agent_socket_path, is_valid_existing_keypair, select_askpass_mode,
     select_polkit_helper_path, validate_agent_socket_path, validate_dev_key_path,
     validate_ed25519_public_key, validate_state_dir,
@@ -146,6 +150,7 @@ fn usage() {
            logs [--log-dir DIR] [--tail N] [--all] [--follow|-f] [--boot SPEC] [--grep SUBSTR] [--color auto|always|never] [--raw-ansi] [--json] [--path]\n\
            log-collector [--socket PATH] [--log-dir DIR] [--max-boot-bytes N] [--max-total-bytes N] [--max-boots N] [--repeat-burst N] [--repeat-summary-secs N]\n\
            l1-update [--flake REF] [--dry-run]\n\
+           update-l1 --kernel PATH --initrd PATH [--cmdline STR] [--efi PATH] [--helper PATH] [--no-restart] [--dry-run]\n\
            l2-chaos [--scenario NAME] [--target DIR] [--dry-run]"
     );
 }
@@ -502,6 +507,92 @@ fn run(args: &[String]) -> Result<(), String> {
                 i += 1;
             }
             run_logs_query(&query)
+        }
+        "update-l1" => {
+            let mut kernel: Option<String> = None;
+            let mut initrd: Option<String> = None;
+            let mut cmdline: Option<String> = None;
+            let mut efi: Option<String> = None;
+            let mut helper_arg: Option<String> = None;
+            let mut restart = true;
+            let mut dry_run = false;
+            let mut i = 0;
+            while i < rest.len() {
+                match rest[i].as_str() {
+                    "--kernel" => kernel = Some(next_arg(rest, &mut i, "--kernel")?),
+                    "--initrd" => initrd = Some(next_arg(rest, &mut i, "--initrd")?),
+                    "--cmdline" => cmdline = Some(next_arg(rest, &mut i, "--cmdline")?),
+                    "--efi" => efi = Some(next_arg(rest, &mut i, "--efi")?),
+                    "--helper" => helper_arg = Some(next_arg(rest, &mut i, "--helper")?),
+                    "--no-restart" => restart = false,
+                    "--dry-run" => dry_run = true,
+                    other => return Err(format!("unknown flag: {other}")),
+                }
+                i += 1;
+            }
+            let kernel_path =
+                kernel.ok_or_else(|| String::from("missing required --kernel PATH"))?;
+            let initrd_path =
+                initrd.ok_or_else(|| String::from("missing required --initrd PATH"))?;
+            validate_boot_source_path(&kernel_path)
+                .map_err(|e| format!("invalid --kernel path: {e:?}"))?;
+            validate_boot_source_path(&initrd_path)
+                .map_err(|e| format!("invalid --initrd path: {e:?}"))?;
+            let (kernel_sha256, kernel_bytes) = if dry_run && !Path::new(&kernel_path).exists() {
+                (sha256_hex(b"dry-run-kernel"), 1u64)
+            } else {
+                let data = fs::read(&kernel_path)
+                    .map_err(|e| format!("read kernel '{kernel_path}': {e}"))?;
+                (sha256_hex(&data), data.len() as u64)
+            };
+            let (initrd_sha256, initrd_bytes) = if dry_run && !Path::new(&initrd_path).exists() {
+                (sha256_hex(b"dry-run-initrd"), 1u64)
+            } else {
+                let data = fs::read(&initrd_path)
+                    .map_err(|e| format!("read initrd '{initrd_path}': {e}"))?;
+                (sha256_hex(&data), data.len() as u64)
+            };
+            let (efi_sha256, efi_bytes) = if let Some(ref efi_path) = efi {
+                validate_boot_source_path(efi_path)
+                    .map_err(|e| format!("invalid --efi path: {e:?}"))?;
+                if dry_run && !Path::new(efi_path).exists() {
+                    (Some(sha256_hex(b"dry-run-efi")), Some(1u64))
+                } else {
+                    let data =
+                        fs::read(efi_path).map_err(|e| format!("read efi '{efi_path}': {e}"))?;
+                    (Some(sha256_hex(&data)), Some(data.len() as u64))
+                }
+            } else {
+                (None, None)
+            };
+            let helper = resolve_polkit_helper(
+                POLKIT_ACTION_UPDATE_BOOT,
+                helper_arg.as_deref(),
+                "ELYSIAN_SUBHOST_UPDATE_BOOT_HELPER",
+                option_env!("ELYSIAN_SUBHOST_UPDATE_BOOT_HELPER"),
+                SYSTEM_UPDATE_BOOT_HELPER_LINK,
+            )?
+            .ok_or_else(|| {
+                String::from(
+                    "unable to resolve elysian-subhost-update-boot helper (pass --helper /nix/store/.../elysian-subhost-update-boot)",
+                )
+            })?;
+            let manifest = BootUpdateManifest {
+                kernel_path,
+                kernel_sha256,
+                kernel_bytes,
+                initrd_path,
+                initrd_sha256,
+                initrd_bytes,
+                cmdline,
+                efi_path: efi,
+                efi_sha256,
+                efi_bytes,
+                restart,
+            };
+            let spec = build_update_boot_cmd(&helper, &manifest)
+                .map_err(|e| format!("boot update validation failed: {e:?}"))?;
+            exec_spec(&spec, dry_run)
         }
         "l1-update" => {
             let mut flake = String::from("path:.#subhost-l1");

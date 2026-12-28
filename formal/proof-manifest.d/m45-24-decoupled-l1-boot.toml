@@ -1,0 +1,34 @@
+[[entry]]
+proof = "formal/verus/m45_24_decoupled_l1_boot.rs"
+targets = [
+    "crates/elysian-dev-env/src/boot_update.rs",
+]
+symbols = [
+    "validate_boot_image_size",
+    "is_safe_cmdline_byte",
+    "pack_boot_slot",
+    "unpack_boot_slot",
+    "AtomicBootSlotLatch",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_CMDLINE_BYTES = 4096
+SHA256_HEX_LEN = 64
+MAX_BOOT_IMAGE_BYTES = 268435456
+MAX_BOOT_GENERATIONS = 64
+BOOT_SLOT_FAULT_BIT = 0x8000000000000000
+BOOT_SLOT_GEN_MASK = 0x7FFFFFFFFFFFFFFF
+
+[[entry]]
+proof = "formal/lean/M45_24DecoupledL1Boot.lean"
+targets = [
+    "crates/elysian-dev-env/src/boot_update.rs",
+    "formal/verus/m45_24_decoupled_l1_boot.rs",
+]
+symbols = [
+    "validate_boot_image_size",
+    "validate_boot_cmdline",
+    "AtomicBootSlotLatch",
+]
+binding = "model-bound"

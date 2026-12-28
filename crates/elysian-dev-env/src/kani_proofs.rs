@@ -156,3 +156,30 @@ fn kani_color_mode_and_sgr_byte_policy() {
     let b: u8 = kani::any();
     assert_eq!(is_safe_sgr_byte(b), (b >= b'0' && b <= b'9') || b == b';');
 }
+
+#[kani::proof]
+fn kani_boot_slot_latch_bounded_and_absorbing() {
+    let faulted: bool = kani::any();
+    let generation: u64 = kani::any();
+    let word = crate::boot_update::pack_boot_slot(faulted, generation);
+    let (f2, g2) = crate::boot_update::unpack_boot_slot(word);
+    assert_eq!(f2, faulted);
+    assert!(g2 <= crate::boot_update::MAX_BOOT_GENERATIONS);
+    let latched = word | crate::boot_update::BOOT_SLOT_FAULT_BIT;
+    assert!(crate::boot_update::unpack_boot_slot(latched).0);
+}
+
+#[kani::proof]
+fn kani_boot_image_and_cmdline_guards() {
+    let bytes: u64 = kani::any();
+    let ok = crate::boot_update::validate_boot_image_size(bytes).is_ok();
+    assert_eq!(
+        ok,
+        bytes > 0 && bytes <= crate::boot_update::MAX_BOOT_IMAGE_BYTES
+    );
+    let b: u8 = kani::any();
+    let safe = crate::boot_update::is_safe_cmdline_byte(b);
+    if matches!(b, b';' | b'|' | b'&' | b'$' | b'`' | b'\n' | b'\r' | b'\\') {
+        assert!(!safe);
+    }
+}
