@@ -1,0 +1,28 @@
+[package]
+name = "elysian-libudev-abi"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room version-scripted libudev.so.1 C-ABI facade wrapping elysian-udevd with strict-provenance handles, null checks, catch_unwind, and minimal audited unsafe"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "elysian_libudev_abi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+elysian-udevd = { path = "../elysian-udevd" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

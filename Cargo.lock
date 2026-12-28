@@ -1156,6 +1156,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-libudev-abi"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-udevd",
+ "loom",
+]
+
+[[package]]
 name = "elysian-llm-router"
 version = "0.1.0"
 dependencies = [
@@ -1502,6 +1510,13 @@ version = "0.1.0-alpha.1"
 [[package]]
 name = "elysian-systemd-core"
 version = "0.1.0-alpha.1"
+
+[[package]]
+name = "elysian-udevd"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
 
 [[package]]
 name = "elysian-uname"
