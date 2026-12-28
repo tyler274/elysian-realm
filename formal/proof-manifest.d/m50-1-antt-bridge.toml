@@ -1,0 +1,53 @@
+[[entry]]
+proof = "formal/verus/m50_1_antt_bridge.rs"
+targets = [
+    "crates/elysian-antt-bridge/src/lib.rs",
+    "crates/elysian-antt-bridge/src/cache.rs",
+    "crates/elysian-antt-bridge/src/project.rs",
+    "crates/elysian-antt-bridge/src/verifier.rs",
+    "crates/elysian-antt-bridge/src/lsp.rs",
+    "crates/elysian-antt-bridge/src/latch.rs",
+]
+symbols = [
+    "AtomicAnttLatch",
+    "validate_cache_config",
+    "verify_show_policy",
+    "decode_lsp_frame",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_CACHE_PATH_BYTES = 512
+MAX_CACHE_BYTES = 17179869184
+MAX_CONCURRENT_JOBS = 64
+MAX_PROJECT_BYTES = 65536
+MAX_MODULES = 256
+MAX_MODULE_DEPS = 32
+MAX_SHOW_BYTES = 131072
+MAX_SHOW_LINES = 2048
+MAX_AXIOMS = 64
+MAX_EXTENSIONS = 64
+MAX_LSP_BODY_BYTES = 524288
+MAX_LSP_HEADERS = 32
+MAX_LSP_HEADER_LINE_BYTES = 1024
+
+[[entry]]
+proof = "formal/lean/M50_1AnttBridge.lean"
+targets = [
+    "crates/elysian-antt-bridge/src/cache.rs",
+    "crates/elysian-antt-bridge/src/project.rs",
+    "crates/elysian-antt-bridge/src/lsp.rs",
+    "crates/elysian-antt-bridge/src/latch.rs",
+]
+symbols = [
+    "AtomicAnttLatch",
+    "validate_cache_config",
+]
+binding = "model-bound"
+
+[entry.constants]
+MAX_CACHE_PATH_BYTES = 512
+MAX_CONCURRENT_JOBS = 64
+MAX_MODULES = 256
+MAX_LSP_HEADERS = 32
+MAX_LSP_BODY_BYTES = 524288

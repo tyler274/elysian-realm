@@ -12,6 +12,7 @@ members = [
   "crates/elysian-agent-guardrails",
   "crates/elysian-agent-sandbox",
   "crates/elysian-ai-copilot",
+  "crates/elysian-antt-bridge",
   "crates/elysian-app-corpus",
   "crates/elysian-app-corpus-oracle",
   "crates/elysian-assurance-gate",
