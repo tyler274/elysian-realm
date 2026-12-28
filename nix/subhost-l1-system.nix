@@ -289,8 +289,8 @@ in
   '';
 
   # Unprivileged dev user with password login disabled (SSH public-key only).
-  # Use "*" instead of "!" so OpenSSH with UsePAM = false accepts pubkey login
-  # while keeping crypt() password authentication permanently impossible.
+  # hashedPassword = "*" keeps crypt() password authentication permanently
+  # impossible while permitting ED25519 public-key login under UsePAM = true.
   users.users.elysian = {
     isNormalUser = true;
     extraGroups = [
@@ -314,34 +314,7 @@ in
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
       PermitRootLogin = "prohibit-password";
-      # Keep PAM disabled until run-wrappers.mount / setuid unix_chkpwd works
-      # on Elysia; otherwise pam_unix.so returns PAM_AUTHINFO_UNAVAIL (9) and
-      # rejects already-verified ED25519 public keys.
-      UsePAM = false;
     };
-  };
-
-  # Temporary systemd-262+ compatibility for Elysia until /proc/self/mountinfo
-  # and pure-Rust systemd (M47) land (Refs DAB-1920):
-  # - KVM guests receive wall-clock time via KVM clock; timesyncd's
-  #   Before=sysinit.target + Restart=always + mount-namespace directives
-  #   otherwise loop forever on 226/NAMESPACE without hitting StartLimitBurst.
-  # - Relax PrivateMounts/ProtectHostname on systemd-udevd and bound restart
-  #   bursts on udevd/journald so sysinit.target always reaches multi-user.target.
-  services.timesyncd.enable = lib.mkDefault false;
-  systemd.services.systemd-udevd = {
-    unitConfig = {
-      StartLimitIntervalSec = 60;
-      StartLimitBurst = 3;
-    };
-    serviceConfig = {
-      PrivateMounts = lib.mkForce false;
-      ProtectHostname = lib.mkForce false;
-    };
-  };
-  systemd.services.systemd-journald.unitConfig = {
-    StartLimitIntervalSec = 60;
-    StartLimitBurst = 2;
   };
 
   # Fail-closed runtime seed loader: mounts read-only virtiofs tag `elysian-seed`
