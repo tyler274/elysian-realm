@@ -173,6 +173,29 @@ class M45DevEnvModuleTests(unittest.TestCase):
             self.assertNotRegex(content, r"\bunsafe\s*\{", f"unsafe block in {path}")
             self.assertNotIn("kani::assume", content, f"kani::assume in {path}")
 
+    def test_decoupled_selfboot_l1_options_and_helper(self) -> None:
+        subhost = SUBHOST_MOD.read_text(encoding="utf-8")
+        for token in (
+            "bootMode",
+            "direct-mutable",
+            "uefi-philia093",
+            "legacy-extra-args",
+            "elysian-subhost-update-boot",
+            "moe.dabney.elysian.subhost.update-boot",
+            "updateBoot = updateBootHelperPath;",
+            "@pre-update-",
+            "bootindex=1",
+        ):
+            self.assertIn(token, subhost, f"missing M45.24 token {token!r}")
+
+        dev_env = DEV_ENV_MOD.read_text(encoding="utf-8")
+        self.assertIn("bootMode = lib.mkDefault cfg.bootMode;", dev_env)
+        self.assertIn("ELYSIAN_SUBHOST_UPDATE_BOOT_HELPER", dev_env)
+
+        main_rs = (CRATE_DIR / "src" / "main.rs").read_text(encoding="utf-8")
+        self.assertIn('"update-l1"', main_rs)
+        self.assertIn("SYSTEM_UPDATE_BOOT_HELPER_LINK", main_rs)
+
 
 if __name__ == "__main__":
     unittest.main()

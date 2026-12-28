@@ -56,6 +56,16 @@ in
       description = "Memory allocation in MiB passed through to services.elysianSubhostVm.";
     };
 
+    bootMode = lib.mkOption {
+      type = lib.types.enum [
+        "direct-mutable"
+        "uefi-philia093"
+        "legacy-extra-args"
+      ];
+      default = "legacy-extra-args";
+      description = "L1 boot strategy passed through to services.elysianSubhostVm.bootMode.";
+    };
+
     enableDesktopAskpass = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -85,6 +95,7 @@ in
       authorizedKeysFile = lib.mkDefault "${cfg.stateDir}/authorized_keys";
       vcpus = lib.mkDefault cfg.vcpus;
       memoryMiB = lib.mkDefault cfg.memoryMiB;
+      bootMode = lib.mkDefault cfg.bootMode;
       enablePolkitDelegation = lib.mkDefault true;
       logging.collectorPackage = lib.mkDefault cfg.package;
     };
@@ -101,6 +112,7 @@ in
     environment.sessionVariables = {
       ELYSIAN_SUBHOST_ENROLL_HELPER = config.services.elysianSubhostVm.polkitHelpers.enrollKey;
       ELYSIAN_SUBHOST_RESET_HELPER = config.services.elysianSubhostVm.polkitHelpers.reset;
+      ELYSIAN_SUBHOST_UPDATE_BOOT_HELPER = config.services.elysianSubhostVm.polkitHelpers.updateBoot;
     };
 
     environment.systemPackages =

@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod boot_update;
 pub mod commands;
 pub mod latch;
 pub mod log_collector;
