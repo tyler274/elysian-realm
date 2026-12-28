@@ -1,0 +1,27 @@
+[package]
+name = "elysian-vmm"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Pure-safe Cloud Hypervisor VMM integration composing elysian-vmm-{nvme,faultblk,seedfat,usernet} with authenticated Unix-socket RPC controls"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[dependencies]
+elysian-vmm-faultblk = { path = "../elysian-vmm-faultblk" }
+elysian-vmm-nvme = { path = "../elysian-vmm-nvme" }
+elysian-vmm-seedfat = { path = "../elysian-vmm-seedfat" }
+elysian-vmm-usernet = { path = "../elysian-vmm-usernet" }
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"

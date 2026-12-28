@@ -591,6 +591,37 @@ let
     "vfio-pci,host=${bdf}"
   ]) (lib.optionals cfg.hardwarePassthrough.enable cfg.hardwarePassthrough.vfioBdfs)
   ++ cfg.extraQemuArgs;
+
+  useElysianVmm = cfg.backend == "elysian-vmm";
+  elysianVmmBin =
+    if cfg.elysianVmmPackage != null then "${cfg.elysianVmmPackage}/bin/elysian-vmm" else "";
+  elysianVmmArgs = [
+    "--run-rpc"
+    "--backend"
+    cfg.backend
+    "--memory-mib"
+    (toString cfg.memoryMiB)
+    "--vcpus"
+    (toString cfg.vcpus)
+    "--vsock-cid"
+    (toString cfg.vsockCid)
+    "--ssh-port"
+    (if cfg.sshForwardPort == null then "none" else toString cfg.sshForwardPort)
+    "--rpc-socket"
+    cfg.rpcSocketPath
+  ]
+  ++ lib.optionals (cfg.rpcAuthTokenFile != null) [
+    "--auth-token-file"
+    cfg.rpcAuthTokenFile
+  ]
+  ++ lib.optionals hasSeed [
+    "--seed-authorized-keys"
+    "${seedDir}/authorized_keys"
+  ]
+  ++ lib.concatMap (id: [
+    "--pci-id"
+    id
+  ]) cfg.hardwarePassthrough.pciIds;
 in
 {
   options.services.elysianSubhostVm = {
@@ -823,6 +854,33 @@ in
       description = "Additional QEMU command-line arguments appended after the hardened defaults.";
     };
 
+    backend = lib.mkOption {
+      type = lib.types.enum [
+        "qemu"
+        "elysian-vmm"
+      ];
+      default = "qemu";
+      description = "Hypervisor backend: opt-in QEMU fallback or pure-Rust elysian-vmm backend (DAB-1947).";
+    };
+
+    elysianVmmPackage = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = null;
+      description = "Package providing the pure-Rust elysian-vmm binary when backend = \"elysian-vmm\".";
+    };
+
+    rpcSocketPath = lib.mkOption {
+      type = lib.types.str;
+      default = "${cfg.runtimeDir}/vmm-rpc.sock";
+      description = "Authenticated 0600 Unix domain socket path for elysian-vmm control RPC triggers.";
+    };
+
+    rpcAuthTokenFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Runtime path to a regular 0600/0400 hex bearer token file for elysian-vmm RPC authentication.";
+    };
+
     polkitHelpers = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       internal = true;
@@ -1016,6 +1074,34 @@ in
             && cfg.logging.repeatSummarySeconds >= 1
           );
         message = "services.elysianSubhostVm.logging numeric bounds must be positive with maxTotalMiB >= maxBootMiB.";
+      }
+      {
+        assertion = !useElysianVmm || cfg.elysianVmmPackage != null;
+        message = "services.elysianSubhostVm.elysianVmmPackage must be set when backend = \"elysian-vmm\".";
+      }
+      {
+        assertion =
+          !useElysianVmm
+          || (
+            isSafeAbsPath cfg.rpcSocketPath
+            && !(matchesDeniedPrefix cfg.rpcSocketPath)
+            && builtins.stringLength cfg.rpcSocketPath <= 108
+            && (
+              lib.hasPrefix "/run/elysian-subhost/" cfg.rpcSocketPath
+              || lib.hasPrefix "/agents/elysian/vms/" cfg.rpcSocketPath
+            )
+          );
+        message = "services.elysianSubhostVm.rpcSocketPath must be <= 108 bytes under /run/elysian-subhost/ or /agents/elysian/vms/ without traversal.";
+      }
+      {
+        assertion = !useElysianVmm || cfg.rpcAuthTokenFile != null;
+        message = "services.elysianSubhostVm.rpcAuthTokenFile must be set when backend = \"elysian-vmm\".";
+      }
+      {
+        assertion =
+          cfg.rpcAuthTokenFile == null
+          || (isSafeAbsPath cfg.rpcAuthTokenFile && !(matchesDeniedPrefix cfg.rpcAuthTokenFile));
+        message = "services.elysianSubhostVm.rpcAuthTokenFile must be a safe runtime path outside denied prefixes and /nix/store.";
       }
     ];
 
@@ -1350,7 +1436,11 @@ in
       };
 
       elysian-subhost-vm = {
-        description = "L1 Elysian sub-host lab VM (QEMU/KVM + ZFS CoW + QMP)";
+        description =
+          if useElysianVmm then
+            "L1 Elysian sub-host lab VM (pure-Rust elysian-vmm + authenticated RPC)"
+          else
+            "L1 Elysian sub-host lab VM (QEMU/KVM + ZFS CoW + QMP)";
         requires = [
           "elysian-subhost-prepare.service"
         ]
@@ -1371,7 +1461,9 @@ in
           RuntimeDirectory = runtimeDirName;
           RuntimeDirectoryMode = "0750";
           RuntimeDirectoryPreserve = "yes";
-          ExecStart = lib.escapeShellArgs ([ qemuBin ] ++ qemuArgs);
+          ExecStart = lib.escapeShellArgs (
+            if useElysianVmm then [ elysianVmmBin ] ++ elysianVmmArgs else [ qemuBin ] ++ qemuArgs
+          );
           Restart = "no";
           TimeoutStopSec = "30s";
           ProtectSystem = "strict";

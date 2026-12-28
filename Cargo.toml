@@ -119,6 +119,7 @@ members = [
   "crates/elysian-vgsp-audit",
   "crates/elysian-vgsp-ctl",
   "crates/elysian-vhdl",
+  "crates/elysian-vmm",
   "crates/elysian-vmm-faultblk",
   "crates/elysian-vmm-nvme",
   "crates/elysian-vmm-seedfat",
