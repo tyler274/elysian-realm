@@ -269,7 +269,11 @@ pub fn scan_sysfs_tree(root: &Path, subsystem_hint: &str) -> Result<ColdplugEnum
             let uevent_path = dir.join("uevent");
             if let Ok(content) = fs::read_to_string(uevent_path) {
                 let capped = if content.len() > MAX_SYSATTR_BYTES {
-                    &content[..MAX_SYSATTR_BYTES]
+                    let mut end = MAX_SYSATTR_BYTES;
+                    while end > 0 && !content.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    &content[..end]
                 } else {
                     &content
                 };

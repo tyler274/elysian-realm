@@ -65,16 +65,41 @@ impl fmt::Display for SysDaemonError {
 
 impl std::error::Error for SysDaemonError {}
 
-/// Validate a safe absolute path (no `..`, no `\`, no control bytes).
+/// Validate a safe absolute path (no `..`, `//`, `/./`, trailing `/.`, `\`,
+/// control bytes, or protected system roots).
 #[must_use]
 pub fn is_safe_abs_path(path: &str) -> bool {
-    if !path.starts_with('/') || path.len() > 4_096 {
+    if path == "/" || !path.starts_with('/') || path.len() > 4_096 {
         return false;
     }
     if path.bytes().any(|b| b < 0x20 || b == 0x7f) || path.contains('\\') {
         return false;
     }
-    !path.split('/').any(|seg| seg == "..")
+    if path.contains("//") || path.contains("/./") || path.ends_with("/.") {
+        return false;
+    }
+    if path.split('/').any(|seg| seg == "..") {
+        return false;
+    }
+    let low = path.to_ascii_lowercase();
+    for denied in [
+        "/boot",
+        "/dev",
+        "/etc",
+        "/proc",
+        "/sys",
+        "/rpool",
+        "/var/lib/sbctl",
+    ] {
+        if low == denied
+            || low
+                .strip_prefix(denied)
+                .is_some_and(|rest| rest.starts_with('/'))
+        {
+            return false;
+        }
+    }
+    true
 }
 
 /// Supported `tmpfiles` rule actions.
@@ -144,6 +169,15 @@ pub fn parse_tmpfiles(text: &str) -> Result<Vec<TmpfileRule>, SysDaemonError> {
             return Err(SysDaemonError::UnsafePath);
         }
         let mode = parts.get(2).copied().unwrap_or("-").to_string();
+        if mode != "-" {
+            let parsed = u32::from_str_radix(&mode, 8)
+                .map_err(|_| SysDaemonError::SyntaxError("invalid octal tmpfiles mode"))?;
+            if parsed > 0o0777 {
+                return Err(SysDaemonError::SyntaxError(
+                    "tmpfiles mode must not include special bits",
+                ));
+            }
+        }
         let user = parts.get(3).copied().unwrap_or("-").to_string();
         let group = parts.get(4).copied().unwrap_or("-").to_string();
         let argument = parts.get(6).map(|s| (*s).to_string());

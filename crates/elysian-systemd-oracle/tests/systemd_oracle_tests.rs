@@ -57,7 +57,26 @@ fn real_repo_version_scripts_parse_cleanly() {
     let sd_map = include_str!("../../elysian-libsystemd-abi/libsystemd.map");
     let udev_ver = include_str!("../../elysian-libudev-abi/abi/libudev.ver");
     assert_eq!(parse_version_script(sd_map).unwrap().len(), 110);
-    assert_eq!(parse_version_script(udev_ver).unwrap().len(), 81);
+    let parsed_udev = parse_version_script(udev_ver).unwrap();
+    assert_eq!(parsed_udev.len(), 92);
+    assert_eq!(
+        parsed_udev
+            .get("udev_device_new_from_device_id")
+            .map(String::as_str),
+        Some("LIBUDEV_189")
+    );
+    assert_eq!(
+        parsed_udev
+            .get("udev_device_set_sysattr_value")
+            .map(String::as_str),
+        Some("LIBUDEV_199")
+    );
+    assert_eq!(
+        parsed_udev
+            .get("udev_device_get_current_tags_list_entry")
+            .map(String::as_str),
+        Some("LIBUDEV_247")
+    );
 }
 
 #[test]

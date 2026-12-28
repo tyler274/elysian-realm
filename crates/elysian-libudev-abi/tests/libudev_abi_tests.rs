@@ -267,6 +267,104 @@ fn libudev_ffi_full_lifecycle_and_null_guards() {
 }
 
 #[test]
+fn libudev_ffi_m49_1_full_parity_exports() {
+    let ctx = ffi::udev_new();
+    assert!(!ctx.is_null());
+
+    // Log priority and opaque log_fn callback registration.
+    assert_eq!(ffi::udev_get_log_priority(ctx), 3);
+    ffi::udev_set_log_priority(ctx, 6);
+    assert_eq!(ffi::udev_get_log_priority(ctx), 6);
+    ffi::udev_set_log_priority(ctx, 99);
+    assert_eq!(ffi::udev_get_log_priority(ctx), 7);
+    ffi::udev_set_log_fn(ctx, core::ptr::null());
+    let dummy_fn = core::ptr::without_provenance(0x10);
+    ffi::udev_set_log_fn(ctx, dummy_fn);
+    ffi::udev_set_log_fn(ctx, core::ptr::null());
+
+    // Environment device, current tags list entry, and usec_since_initialized.
+    {
+        let mut rt = global_runtime().lock().unwrap();
+        let mut env_dev = SysfsDevice::new("/devices/virtual/tty/tty0", "tty").unwrap();
+        env_dev.initialized = true;
+        env_dev.tags.push("seat".to_string());
+        rt.set_env_device(ctx.addr(), Some(env_dev)).unwrap();
+        rt.set_queue_seqnums(ctx.addr(), 120, 100).unwrap();
+    }
+    let env_h = ffi::udev_device_new_from_environment(ctx);
+    assert!(!env_h.is_null());
+    let ctags = ffi::udev_device_get_current_tags_list_entry(env_h);
+    assert!(!ctags.is_null());
+    assert_eq!(
+        read_out(ffi::udev_list_entry_get_name(ctags)).as_deref(),
+        Some("seat")
+    );
+    {
+        let mut rt = global_runtime().lock().unwrap();
+        rt.set_device_usec_since_initialized(env_h.addr(), 42_000)
+            .unwrap();
+    }
+    assert_eq!(ffi::udev_device_get_usec_since_initialized(env_h), 42_000);
+    assert_eq!(
+        ffi::udev_device_get_usec_since_initialized(core::ptr::null_mut()),
+        0
+    );
+    ffi::udev_device_unref(env_h);
+
+    // Queue seqnum queries.
+    let q = ffi::udev_queue_new(ctx);
+    assert!(!q.is_null());
+    assert_eq!(ffi::udev_queue_get_kernel_seqnum(q), 120);
+    assert_eq!(ffi::udev_queue_get_udev_seqnum(q), 100);
+    assert_eq!(ffi::udev_queue_get_seqnum_is_finished(q, 100), 1);
+    assert_eq!(ffi::udev_queue_get_seqnum_is_finished(q, 101), 0);
+    assert_eq!(
+        ffi::udev_queue_get_seqnum_sequence_is_finished(q, 10, 100),
+        1
+    );
+    assert_eq!(
+        ffi::udev_queue_get_seqnum_sequence_is_finished(q, 10, 101),
+        0
+    );
+    assert_eq!(
+        ffi::udev_queue_get_seqnum_sequence_is_finished(q, 50, 10),
+        0
+    );
+    ffi::udev_queue_unref(q);
+
+    // udev_util_encode_string escaping, truncation refusal, and NULL guards.
+    let raw = CString::new("a/b c").unwrap();
+    let mut buf = [0u8; 32];
+    assert_eq!(
+        ffi::udev_util_encode_string(
+            raw.as_ptr(),
+            buf.as_mut_ptr().cast::<core::ffi::c_char>(),
+            buf.len()
+        ),
+        0
+    );
+    assert_eq!(
+        read_out(buf.as_ptr().cast::<core::ffi::c_char>()).as_deref(),
+        Some("a\\x2fb\\x20c")
+    );
+    let mut tiny = [0u8; 4];
+    assert_eq!(
+        ffi::udev_util_encode_string(
+            raw.as_ptr(),
+            tiny.as_mut_ptr().cast::<core::ffi::c_char>(),
+            tiny.len()
+        ),
+        -1
+    );
+    assert_eq!(
+        ffi::udev_util_encode_string(core::ptr::null(), buf.as_mut_ptr().cast(), buf.len()),
+        -1
+    );
+
+    ffi::udev_unref(ctx);
+}
+
+#[test]
 fn libudev_ffi_rejects_invalid_utf8_and_oversized_strings() {
     let ctx = ffi::udev_new();
     let bad_utf8: [u8; 3] = [0xff, 0xfe, 0x00];

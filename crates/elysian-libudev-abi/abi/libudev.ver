@@ -3,6 +3,9 @@ LIBUDEV_183 {
     udev_new;
     udev_ref;
     udev_unref;
+    udev_get_log_priority;
+    udev_set_log_priority;
+    udev_set_log_fn;
     udev_get_userdata;
     udev_set_userdata;
 
@@ -17,7 +20,7 @@ LIBUDEV_183 {
     udev_device_new_from_syspath;
     udev_device_new_from_devnum;
     udev_device_new_from_subsystem_sysname;
-    udev_device_new_from_device_id;
+    udev_device_new_from_environment;
     udev_device_get_parent;
     udev_device_get_parent_with_subsystem_devtype;
     udev_device_get_devpath;
@@ -28,6 +31,7 @@ LIBUDEV_183 {
     udev_device_get_sysnum;
     udev_device_get_devnode;
     udev_device_get_is_initialized;
+    udev_device_get_usec_since_initialized;
     udev_device_get_devlinks_list_entry;
     udev_device_get_properties_list_entry;
     udev_device_get_tags_list_entry;
@@ -38,7 +42,6 @@ LIBUDEV_183 {
     udev_device_get_action;
     udev_device_get_seqnum;
     udev_device_get_sysattr_value;
-    udev_device_set_sysattr_value;
     udev_device_has_tag;
 
     udev_enumerate_new;
@@ -76,12 +79,23 @@ LIBUDEV_183 {
     udev_queue_ref;
     udev_queue_unref;
     udev_queue_get_udev;
+    udev_queue_get_kernel_seqnum;
+    udev_queue_get_udev_seqnum;
     udev_queue_get_udev_is_active;
     udev_queue_get_queue_is_empty;
+    udev_queue_get_seqnum_is_finished;
+    udev_queue_get_seqnum_sequence_is_finished;
     udev_queue_get_queued_list_entry;
+
+    udev_util_encode_string;
   local:
     *;
 };
+
+LIBUDEV_189 {
+  global:
+    udev_device_new_from_device_id;
+} LIBUDEV_183;
 
 LIBUDEV_196 {
   global:
@@ -89,15 +103,21 @@ LIBUDEV_196 {
     udev_hwdb_ref;
     udev_hwdb_unref;
     udev_hwdb_get_properties_list_entry;
-} LIBUDEV_183;
+} LIBUDEV_189;
+
+LIBUDEV_199 {
+  global:
+    udev_device_set_sysattr_value;
+} LIBUDEV_196;
 
 LIBUDEV_215 {
   global:
     udev_queue_get_fd;
     udev_queue_flush;
-} LIBUDEV_196;
+} LIBUDEV_199;
 
 LIBUDEV_247 {
   global:
     udev_device_has_current_tag;
+    udev_device_get_current_tags_list_entry;
 } LIBUDEV_215;

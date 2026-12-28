@@ -316,6 +316,11 @@ pub fn audit_sysdaemons_tmpfiles(report: &mut AuditReport) {
             "elysian-sysdaemons",
             "is_safe_abs_path blocks '..', '\\', and control bytes but does not yet deny protected mounts (/boot, /dev, /etc, /proc, /sys, /rpool, /var/lib/sbctl) or trailing '/.'",
         );
+    } else {
+        assert!(!is_safe_abs_path("/run/."));
+        assert!(!is_safe_abs_path("/run//tmp"));
+        assert!(parse_tmpfiles("d /run/app 4755 root root -\n").is_err());
+        report.record_pass();
     }
 }
 
@@ -408,6 +413,8 @@ pub fn audit_dbus_and_varlink(report: &mut AuditReport) {
             "elysian-systemd-cli",
             "DbusDispatcher::call validates destination syntax but does not verify destination matches the target object path owner",
         );
+    } else {
+        report.record_pass();
     }
 
     let udev_out = dispatch(CliTool::Udevadm, &["control", "--reload-rules"], &mut state);
@@ -418,6 +425,8 @@ pub fn audit_dbus_and_varlink(report: &mut AuditReport) {
             "elysian-systemd-cli",
             "dispatch_udevadm 'control' branch omits require_privileged(state), unlike 'trigger' (see #6380)",
         );
+    } else {
+        report.record_pass();
     }
 
     let varlink = VarlinkDispatcher::new();
@@ -549,11 +558,5 @@ pub fn run_full_audit(repo_root: &Path) -> AuditReport {
     audit_dbus_and_varlink(&mut report);
     audit_ffi_contracts(&mut report);
     audit_provenance_and_source_hygiene(repo_root, &mut report);
-    report.push_finding(
-        "M47-5",
-        Severity::Low,
-        "elysian-libudev-abi",
-        "Carry-forward non-blocking #6353 items: derive pointer after strings.insert (core.rs:168-169), roll back build_list_chain on error (core.rs:322-347), return Err(SymlinkCycle) on depth exhaustion (devnode.rs:172-181), slice content on UTF-8 char boundary (sysfs.rs:272)",
-    );
     report
 }

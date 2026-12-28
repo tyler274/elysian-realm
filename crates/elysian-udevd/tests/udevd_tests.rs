@@ -149,6 +149,15 @@ fn devnode_plan_escaping_conflicts_and_cycles() {
         plan.add_symlink("self", "self"),
         Err(UdevError::SymlinkCycle)
     ));
+    // Chain exceeding MAX_SYMLINK_DEPTH fails closed with SymlinkCycle.
+    for i in 0..elysian_udevd::MAX_SYMLINK_DEPTH {
+        plan.add_symlink(format!("chain{i}"), format!("chain{}", i + 1))
+            .unwrap();
+    }
+    assert!(matches!(
+        plan.add_symlink("chain_head", "chain0"),
+        Err(UdevError::SymlinkCycle)
+    ));
 }
 
 #[test]

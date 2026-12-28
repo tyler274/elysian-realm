@@ -54,11 +54,13 @@ fn full_m47_purple_team_audit_passes_with_zero_blockers() {
             .iter()
             .all(|f| matches!(f.severity, Severity::Info | Severity::Low))
     );
-    assert!(report.findings.iter().any(|f| f.id == "M47-1"));
-    assert!(report.findings.iter().any(|f| f.id == "M47-4"));
-    assert!(report.findings.iter().any(|f| f.id == "M47-5"));
-    assert!(report.findings.iter().any(|f| f.id == "M47-6"));
-    assert!(report.findings.iter().any(|f| f.id == "M47-7"));
+    // M47-1, M47-2, M47-4, M47-5, M47-6, and M47-7 were remediated in DAB-3408 (M49.1).
+    for closed in ["M47-1", "M47-2", "M47-4", "M47-5", "M47-6", "M47-7"] {
+        assert!(
+            !report.findings.iter().any(|f| f.id == closed),
+            "expected finding {closed} to be closed"
+        );
+    }
 }
 
 #[test]

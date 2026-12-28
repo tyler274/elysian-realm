@@ -165,19 +165,43 @@ impl CStringArena {
         let Ok(cs) = CString::new(val) else {
             return core::ptr::null();
         };
-        let ptr = cs.as_ptr();
-        self.strings.insert(val.to_string(), cs);
-        ptr
+        let entry = self.strings.entry(val.to_string()).or_insert(cs);
+        entry.as_ptr()
     }
+}
+
+/// Default libudev log priority (`LOG_ERR = 3`).
+pub const DEFAULT_LOG_PRIORITY: i32 = 3;
+
+/// Encodes unsafe characters in `input` as `\xNN` matching `udev_util_encode_string`.
+///
+/// Safe ASCII characters (`A-Z`, `a-z`, `0-9`, `#+-.:=@_`) pass through verbatim.
+pub fn encode_udev_string(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for &b in input.as_bytes() {
+        let safe = b.is_ascii_alphanumeric()
+            || matches!(b, b'#' | b'+' | b'-' | b'.' | b':' | b'=' | b'@' | b'_');
+        if safe {
+            out.push(b as char);
+        } else {
+            use core::fmt::Write;
+            let _ = write!(&mut out, "\\x{b:02x}");
+        }
+    }
+    out
 }
 
 #[derive(Clone, Debug)]
 struct ContextRecord {
     refcount: u32,
     devices: BTreeMap<String, SysfsDevice>,
+    env_device: Option<SysfsDevice>,
     hwdb: HwdbStore,
     hub: UdevMonitorHub,
     queued_events: usize,
+    kernel_seqnum: u64,
+    udev_seqnum: u64,
+    log_priority: i32,
     active: bool,
 }
 
@@ -188,6 +212,7 @@ struct DeviceRecord {
     device: SysfsDevice,
     action: Option<UeventAction>,
     seqnum: u64,
+    usec_since_init: u64,
     arena: CStringArena,
     devlinks_head: Option<usize>,
     props_head: Option<usize>,
@@ -327,9 +352,27 @@ impl UdevAbiRuntime {
         let mut owned = Vec::with_capacity(pairs.len());
         let mut next: Option<usize> = None;
         for (k, v) in pairs.into_iter().rev() {
-            let name = CString::new(k).map_err(|_| UdevAbiError::InvalidArgument)?;
-            let value = CString::new(v).map_err(|_| UdevAbiError::InvalidArgument)?;
-            let id = self.alloc_id()?;
+            let name = match CString::new(k) {
+                Ok(cs) => cs,
+                Err(_) => {
+                    self.release_entries(owned);
+                    return Err(UdevAbiError::InvalidArgument);
+                }
+            };
+            let value = match CString::new(v) {
+                Ok(cs) => cs,
+                Err(_) => {
+                    self.release_entries(owned);
+                    return Err(UdevAbiError::InvalidArgument);
+                }
+            };
+            let id = match self.alloc_id() {
+                Ok(id) => id,
+                Err(err) => {
+                    self.release_entries(owned);
+                    return Err(err);
+                }
+            };
             self.list_entries.insert(
                 id,
                 ListEntryRecord {
@@ -361,13 +404,62 @@ impl UdevAbiRuntime {
             ContextRecord {
                 refcount: 1,
                 devices: BTreeMap::new(),
+                env_device: None,
                 hwdb: HwdbStore::new(),
                 hub: UdevMonitorHub::new(),
                 queued_events: 0,
+                kernel_seqnum: 0,
+                udev_seqnum: 0,
+                log_priority: DEFAULT_LOG_PRIORITY,
                 active: true,
             },
         );
         Ok(id)
+    }
+
+    /// Returns the configured syslog priority (`0..=7`) for `ctx_id`.
+    pub fn ctx_get_log_priority(&self, ctx_id: usize) -> i32 {
+        self.contexts
+            .get(&ctx_id)
+            .map(|c| c.log_priority)
+            .unwrap_or(DEFAULT_LOG_PRIORITY)
+    }
+
+    /// Sets the syslog priority (`0..=7`) for `ctx_id`, clamping out-of-range values.
+    pub fn ctx_set_log_priority(&mut self, ctx_id: usize, priority: i32) {
+        if let Some(ctx) = self.contexts.get_mut(&ctx_id) {
+            ctx.log_priority = priority.clamp(0, 7);
+        }
+    }
+
+    /// Registers an explicit synthetic environment device for `udev_device_new_from_environment`.
+    pub fn set_env_device(
+        &mut self,
+        ctx_id: usize,
+        dev: Option<SysfsDevice>,
+    ) -> Result<(), UdevAbiError> {
+        let ctx = self
+            .contexts
+            .get_mut(&ctx_id)
+            .ok_or(UdevAbiError::InvalidHandle)?;
+        ctx.env_device = dev;
+        Ok(())
+    }
+
+    /// Updates `(kernel_seqnum, udev_seqnum)` reported by `udev_queue_*`.
+    pub fn set_queue_seqnums(
+        &mut self,
+        ctx_id: usize,
+        kernel_seqnum: u64,
+        udev_seqnum: u64,
+    ) -> Result<(), UdevAbiError> {
+        let ctx = self
+            .contexts
+            .get_mut(&ctx_id)
+            .ok_or(UdevAbiError::InvalidHandle)?;
+        ctx.kernel_seqnum = kernel_seqnum;
+        ctx.udev_seqnum = udev_seqnum;
+        Ok(())
     }
 
     /// Increments a `udev` context refcount.
@@ -453,6 +545,7 @@ impl UdevAbiRuntime {
                 device: dev,
                 action,
                 seqnum,
+                usec_since_init: 0,
                 arena: CStringArena::default(),
                 devlinks_head: None,
                 props_head: None,
@@ -462,6 +555,59 @@ impl UdevAbiRuntime {
             },
         );
         Ok(id)
+    }
+
+    /// Creates a `udev_device` from the context's environment device snapshot
+    /// or process `DEVPATH`/`SUBSYSTEM` environment variables when present.
+    pub fn device_new_from_environment(&mut self, ctx_id: usize) -> Result<usize, UdevAbiError> {
+        let ctx = self
+            .contexts
+            .get(&ctx_id)
+            .ok_or(UdevAbiError::InvalidHandle)?;
+        if let Some(dev) = ctx.env_device.clone() {
+            return self.alloc_device_record(ctx_id, dev, Some(UeventAction::Add), 0);
+        }
+        let devpath = std::env::var("DEVPATH").map_err(|_| UdevAbiError::NotFound)?;
+        let subsystem = std::env::var("SUBSYSTEM").map_err(|_| UdevAbiError::NotFound)?;
+        let mut dev = SysfsDevice::new(devpath, subsystem)
+            .map_err(|e| UdevAbiError::Backend(e.to_string()))?;
+        if let Ok(dt) = std::env::var("DEVTYPE") {
+            dev.devtype = Some(dt);
+        }
+        if let Ok(dn) = std::env::var("DEVNAME") {
+            dev.devnode = Some(dn);
+        }
+        let action = std::env::var("ACTION")
+            .ok()
+            .and_then(|a| UeventAction::parse(&a).ok());
+        let seqnum = std::env::var("SEQNUM")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or(0);
+        dev.initialized = true;
+        self.alloc_device_record(ctx_id, dev, action, seqnum)
+    }
+
+    /// Returns elapsed microseconds since device initialization (`0` if unset).
+    pub fn device_get_usec_since_initialized(&self, dev_id: usize) -> u64 {
+        self.devices
+            .get(&dev_id)
+            .map(|d| d.usec_since_init)
+            .unwrap_or(0)
+    }
+
+    /// Sets the deterministic `usec_since_initialized` value for `dev_id`.
+    pub fn set_device_usec_since_initialized(
+        &mut self,
+        dev_id: usize,
+        usec: u64,
+    ) -> Result<(), UdevAbiError> {
+        let rec = self
+            .devices
+            .get_mut(&dev_id)
+            .ok_or(UdevAbiError::InvalidHandle)?;
+        rec.usec_since_init = usec;
+        Ok(())
     }
 
     /// Creates a `udev_device` handle from a validated `/sys/...` path.
@@ -1379,9 +1525,56 @@ impl UdevAbiRuntime {
         Ok(())
     }
 
-    /// Returns the queued list-entry head (currently `None` when settled).
+    /// Returns the list entry head of currently queued events.
     pub fn queue_get_queued_list_entry(&self, queue_id: usize) -> Option<usize> {
         self.queues.get(&queue_id).and_then(|q| q.list_head)
+    }
+
+    /// Returns the latest kernel event sequence number tracked by `queue_id`.
+    pub fn queue_get_kernel_seqnum(&self, queue_id: usize) -> u64 {
+        let Some(q) = self.queues.get(&queue_id) else {
+            return 0;
+        };
+        self.contexts
+            .get(&q.ctx_id)
+            .map(|c| c.kernel_seqnum)
+            .unwrap_or(0)
+    }
+
+    /// Returns the latest processed udev event sequence number tracked by `queue_id`.
+    pub fn queue_get_udev_seqnum(&self, queue_id: usize) -> u64 {
+        let Some(q) = self.queues.get(&queue_id) else {
+            return 0;
+        };
+        self.contexts
+            .get(&q.ctx_id)
+            .map(|c| c.udev_seqnum)
+            .unwrap_or(0)
+    }
+
+    /// Returns `1` if `seqnum` has finished processing (`seqnum <= udev_seqnum`).
+    pub fn queue_seqnum_is_finished(&self, queue_id: usize, seqnum: u64) -> i32 {
+        let Some(q) = self.queues.get(&queue_id) else {
+            return 0;
+        };
+        self.contexts
+            .get(&q.ctx_id)
+            .map(|c| i32::from(seqnum <= c.udev_seqnum))
+            .unwrap_or(0)
+    }
+
+    /// Returns `1` if every sequence number in `[start, end]` has finished processing.
+    pub fn queue_seqnum_sequence_is_finished(&self, queue_id: usize, start: u64, end: u64) -> i32 {
+        if start > end {
+            return 0;
+        }
+        let Some(q) = self.queues.get(&queue_id) else {
+            return 0;
+        };
+        self.contexts
+            .get(&q.ctx_id)
+            .map(|c| i32::from(end <= c.udev_seqnum))
+            .unwrap_or(0)
     }
 }
 

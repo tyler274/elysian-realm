@@ -421,32 +421,53 @@ fn dbus_and_varlink_dispatch_cover_all_interfaces() {
 
     // Unprivileged D-Bus mutations must return AccessDenied.
     state.caller_privileged = false;
-    for (path, iface, member, args) in [
+    for (dest, path, iface, member, args) in [
         (
+            "org.freedesktop.systemd1",
             SYSTEMD1_PATH,
             SYSTEMD1_IFACE,
             "StartUnit",
             &["net.service"][..],
         ),
         (
+            "org.freedesktop.systemd1",
             SYSTEMD1_PATH,
             SYSTEMD1_IFACE,
             "StopUnit",
             &["net.service"][..],
         ),
-        (SYSTEMD1_PATH, SYSTEMD1_IFACE, "Reload", &[][..]),
         (
+            "org.freedesktop.systemd1",
+            SYSTEMD1_PATH,
+            SYSTEMD1_IFACE,
+            "Reload",
+            &[][..],
+        ),
+        (
+            "org.freedesktop.hostname1",
             HOSTNAMED_PATH,
             HOSTNAMED_IFACE,
             "SetStaticHostname",
             &["evil"][..],
         ),
-        (TIMEDATE1_PATH, TIMEDATE1_IFACE, "SetTimezone", &["UTC"][..]),
-        (RESOLVE1_PATH, RESOLVE1_IFACE, "FlushCaches", &[][..]),
+        (
+            "org.freedesktop.timedate1",
+            TIMEDATE1_PATH,
+            TIMEDATE1_IFACE,
+            "SetTimezone",
+            &["UTC"][..],
+        ),
+        (
+            "org.freedesktop.resolve1",
+            RESOLVE1_PATH,
+            RESOLVE1_IFACE,
+            "FlushCaches",
+            &[][..],
+        ),
     ] {
         let denied = dbus.call(
             &DbusCall {
-                destination: "org.freedesktop.systemd1",
+                destination: dest,
                 path,
                 interface: iface,
                 member,
