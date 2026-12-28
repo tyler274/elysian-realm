@@ -111,6 +111,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "elynix-rattle"
+version = "0.1.0"
+dependencies = [
+ "elynix-drv",
+ "elynix-typed-ir",
+ "elysian-antt-bridge",
+ "loom",
+]
+
+[[package]]
 name = "elynix-rs-dsl"
 version = "0.1.0"
 dependencies = [
@@ -148,6 +158,10 @@ dependencies = [
  "elynix-drv",
  "loom",
 ]
+
+[[package]]
+name = "elysian-antt-bridge"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "generator"
