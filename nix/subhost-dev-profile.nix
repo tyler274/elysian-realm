@@ -39,11 +39,13 @@ in
       rustfmt
       clippy
       git
+      gh
       python3
       jq
     ]
     ++ lib.optional (pkgs ? lean4) pkgs.lean4
     ++ lib.optional (pkgs ? z3) pkgs.z3
+    ++ lib.optional (pkgs ? cvc5) pkgs.cvc5
     ++ lib.optional (pkgs ? jaq) pkgs.jaq
     ++ lib.optional hasElyld pkgs.elyld
     ++ lib.optional hasElyldLd pkgs.elyld-ld
@@ -52,9 +54,11 @@ in
     ];
 
   systemd.tmpfiles.rules = [
-    "d /agents/elysian/host/work 0750 root users -"
-    "d /agents/elysian/host/tmp 0750 root users -"
-    "d /agents/elysian/host/cache/target 0750 root users -"
-    "d /agents/elysian/vms 0750 root users -"
+    "d /agents/elysian/host 0770 elysian users -"
+    "d /agents/elysian/host/work 0770 elysian users -"
+    "d /agents/elysian/host/tmp 0770 elysian users -"
+    "d /agents/elysian/host/cache 0770 elysian users -"
+    "d /agents/elysian/host/cache/target 0770 elysian users -"
+    "d /agents/elysian/vms 0770 elysian users -"
   ];
 }

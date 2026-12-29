@@ -511,6 +511,10 @@ in
 
   # Narrow NOPASSWD rules for the passwordless (`hashedPassword = "*"`) L1
   # maintenance user; no blanket ALL grant is permitted.
+  # Disable sudo use_pty so non-PTY SSH maintenance (`sudo -n ...`) works cleanly.
+  security.sudo.extraConfig = ''
+    Defaults !use_pty
+  '';
   security.sudo.extraRules = [
     {
       users = [ "elysian" ];
@@ -749,7 +753,7 @@ in
             exit 0
           fi
           if ! mountpoint -q /boot; then
-            mount -t vfat /dev/disk/by-label/ESP /boot
+            mount -t vfat -o rw,fmask=0077,dmask=0077 /dev/disk/by-label/ESP /boot
           fi
           mountpoint -q /boot || { echo "elysian-l1-self-update: /boot is not mounted" >&2; exit 1; }
           mkdir -p /boot/EFI/elysia
