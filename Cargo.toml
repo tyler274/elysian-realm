@@ -37,6 +37,7 @@ members = [
   "crates/elysian-cutover-gate",
   "crates/elysian-cutover-preflight",
   "crates/elysian-dev-env",
+  "crates/elysian-dev-qa",
   "crates/elysian-dogfood-harness",
   "crates/elysian-dogfood-telemetry",
   "crates/elysian-dx12-runtime",
