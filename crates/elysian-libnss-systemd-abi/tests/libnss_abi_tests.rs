@@ -102,3 +102,24 @@ fn nss_split_exports_and_guard_roundtrip() {
         assert_eq!(grp.gr_gid, 61201);
     }
 }
+
+#[test]
+fn nss_initgroups_bounds_and_version_map_parity() {
+    use elysian_libnss_systemd_abi::iter::initgroups_write_cap;
+    assert_eq!(initgroups_write_cap(-1, 8, 0), None);
+    assert_eq!(initgroups_write_cap(9, 8, 0), None);
+    assert_eq!(initgroups_write_cap(2, 8, 0), Some(8));
+    assert_eq!(initgroups_write_cap(2, 8, 5), Some(5));
+    assert_eq!(initgroups_write_cap(2, 8, 12), Some(8));
+
+    let map = include_str!("../libnss_systemd.map");
+    let ffi = include_str!("../src/ffi.rs");
+    for sym in map.lines().filter_map(|l| {
+        let t = l.trim();
+        t.starts_with("_nss_systemd_")
+            .then(|| t.trim_end_matches(';'))
+    }) {
+        let needle = format!("fn {sym}(");
+        assert!(ffi.contains(&needle), "missing export {sym} in src/ffi.rs");
+    }
+}

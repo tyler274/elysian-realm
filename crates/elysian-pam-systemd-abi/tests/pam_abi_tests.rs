@@ -26,3 +26,40 @@ fn pam_split_exports_and_null_safety() {
         PAM_IGNORE
     );
 }
+
+#[test]
+fn pam_arg_validation_and_version_map_parity() {
+    use elysian_pam_systemd_abi::{PamHandle, validate_pam_session_args};
+    let fake_h: *mut PamHandle = ptr::without_provenance_mut(1);
+    assert!(!validate_pam_session_args(false, 0, true));
+    assert!(!validate_pam_session_args(true, -1, false));
+    assert!(!validate_pam_session_args(true, 1, true));
+    assert!(validate_pam_session_args(true, 0, true));
+    assert!(validate_pam_session_args(true, 2, false));
+    assert_eq!(
+        pam_sm_open_session(fake_h, 0, -1, ptr::null()),
+        PAM_SESSION_ERR
+    );
+    assert_eq!(
+        pam_sm_open_session(fake_h, 0, 1, ptr::null()),
+        PAM_SESSION_ERR
+    );
+    assert_eq!(
+        pam_sm_close_session(fake_h, 0, -1, ptr::null()),
+        PAM_SESSION_ERR
+    );
+    assert_eq!(
+        pam_sm_close_session(fake_h, 0, 1, ptr::null()),
+        PAM_SESSION_ERR
+    );
+
+    let map = include_str!("../pam_systemd.map");
+    let lib = include_str!("../src/lib.rs");
+    for sym in map.lines().filter_map(|l| {
+        let t = l.trim();
+        t.starts_with("pam_sm_").then(|| t.trim_end_matches(';'))
+    }) {
+        let needle = format!("fn {sym}(");
+        assert!(lib.contains(&needle), "missing export {sym} in src/lib.rs");
+    }
+}

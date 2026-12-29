@@ -44,3 +44,18 @@ fn kani_bus_error_errno_mapping_total_and_nul_terminated() {
         95
     );
 }
+
+#[kani::proof]
+fn kani_normalize_bus_error_errno_preserves_zero_and_negates_pos() {
+    let err: i32 = kani::any();
+    let out = crate::core::normalize_bus_error_errno(err);
+    if err == 0 {
+        assert_eq!(out, 0);
+    } else if err > 0 {
+        assert_eq!(out, -err);
+        assert!(out < 0);
+    } else {
+        assert_eq!(out, err);
+        assert!(out < 0);
+    }
+}
