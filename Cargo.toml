@@ -90,6 +90,7 @@ members = [
   "crates/elysian-m38-audit",
   "crates/elysian-m49-audit",
   "crates/elysian-m50-audit",
+  "crates/elysian-m51-audit",
   "crates/elysian-multihop-vfio",
   "crates/elysian-nested-overhead-bench",
   "crates/elysian-nested-virt-oracle",

@@ -1278,6 +1278,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-m51-audit"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-riscv64-model",
+ "elysian-simpipe-oracle",
+ "loom",
+]
+
+[[package]]
 name = "elysian-multihop-vfio"
 version = "0.1.0-alpha.1"
 dependencies = [
