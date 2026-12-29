@@ -14,6 +14,44 @@
 let
   cfg = config.services.elysianDevEnv;
   formalToolchain = import ../formal-toolchain/toolchain.nix pkgs;
+  profilePresets = {
+    workstation = {
+      vcpus = 8;
+      memoryMiB = 32768;
+      bootMode = "legacy-extra-args";
+      extraModprobeConfig = "";
+      extraKernelParams = [ ];
+      powerProfilesEnable = false;
+      thermaldEnable = false;
+      idlePolicy = "performance";
+      virtBackend = "kvm-host";
+    };
+    laptop-thinkpad-p16 = {
+      vcpus = 4;
+      memoryMiB = 16384;
+      bootMode = "uefi-philia093";
+      # Intel VMX nested virtualization for ThinkPad P16 Gen 2.
+      extraModprobeConfig = "options kvm_intel nested=1\n";
+      extraKernelParams = [ "kvm-intel.nested=1" ];
+      powerProfilesEnable = true;
+      thermaldEnable = true;
+      idlePolicy = "balanced-battery";
+      virtBackend = "intel-vmx";
+    };
+    tablet-surface-pro11 = {
+      vcpus = 4;
+      memoryMiB = 12288;
+      bootMode = "uefi-philia093";
+      # ARMv8.4 NV2 nested virtualization for Snapdragon X Elite (X1E80100, denali-oled).
+      extraModprobeConfig = "";
+      extraKernelParams = [ "kvm-arm.mode=nested" ];
+      powerProfilesEnable = true;
+      thermaldEnable = false;
+      idlePolicy = "balanced-battery";
+      virtBackend = "arm-nv2";
+    };
+  };
+  activePreset = profilePresets.${cfg.hardwareProfile};
   askpassBin =
     if cfg.enableDesktopAskpass && cfg.desktopAskpassPackage != null then
       lib.getExe cfg.desktopAskpassPackage
@@ -25,6 +63,16 @@ in
 
   options.services.elysianDevEnv = {
     enable = lib.mkEnableOption "turnkey Elysian developer environment with L1 sub-host VM and Polkit-aware SSH agent";
+
+    hardwareProfile = lib.mkOption {
+      type = lib.types.enum [
+        "workstation"
+        "laptop-thinkpad-p16"
+        "tablet-surface-pro11"
+      ];
+      default = "workstation";
+      description = "Hardware preset tuning L1 vCPUs, memory, boot mode, virtualization parameters, and idle power settings.";
+    };
 
     package = lib.mkOption {
       type = lib.types.nullOr lib.types.package;
@@ -46,14 +94,14 @@ in
 
     vcpus = lib.mkOption {
       type = lib.types.int;
-      default = 8;
-      description = "vCPU count passed through to services.elysianSubhostVm.";
+      default = activePreset.vcpus;
+      description = "vCPU count passed through to services.elysianSubhostVm (defaults from hardwareProfile).";
     };
 
     memoryMiB = lib.mkOption {
       type = lib.types.int;
-      default = 32768;
-      description = "Memory allocation in MiB passed through to services.elysianSubhostVm.";
+      default = activePreset.memoryMiB;
+      description = "Memory allocation in MiB passed through to services.elysianSubhostVm (defaults from hardwareProfile).";
     };
 
     bootMode = lib.mkOption {
@@ -62,8 +110,8 @@ in
         "uefi-philia093"
         "legacy-extra-args"
       ];
-      default = "legacy-extra-args";
-      description = "L1 boot strategy passed through to services.elysianSubhostVm.bootMode.";
+      default = activePreset.bootMode;
+      description = "L1 boot strategy passed through to services.elysianSubhostVm.bootMode (defaults from hardwareProfile).";
     };
 
     enableDesktopAskpass = lib.mkOption {
@@ -96,14 +144,28 @@ in
       vcpus = lib.mkDefault cfg.vcpus;
       memoryMiB = lib.mkDefault cfg.memoryMiB;
       bootMode = lib.mkDefault cfg.bootMode;
+      autoStart = lib.mkDefault false;
       enablePolkitDelegation = lib.mkDefault true;
       logging.collectorPackage = lib.mkDefault cfg.package;
     };
+
+    boot.extraModprobeConfig = lib.mkIf (activePreset.extraModprobeConfig != "") (
+      lib.mkAfter activePreset.extraModprobeConfig
+    );
+    boot.kernelParams = lib.mkIf (activePreset.extraKernelParams != [ ]) activePreset.extraKernelParams;
+
+    services.power-profiles-daemon.enable = lib.mkIf activePreset.powerProfilesEnable (
+      lib.mkDefault true
+    );
+    services.thermald.enable = lib.mkIf activePreset.thermaldEnable (lib.mkDefault true);
 
     programs.ssh.startAgent = lib.mkDefault true;
 
     environment.variables = {
       SSH_ASKPASS_REQUIRE = lib.mkDefault "prefer";
+      ELYSIAN_DEV_ENV_PROFILE = lib.mkDefault cfg.hardwareProfile;
+      ELYSIAN_DEV_ENV_IDLE_POLICY = lib.mkDefault activePreset.idlePolicy;
+      ELYSIAN_DEV_ENV_VIRT_BACKEND = lib.mkDefault activePreset.virtBackend;
     }
     // lib.optionalAttrs (askpassBin != null) {
       SSH_ASKPASS = lib.mkDefault askpassBin;
