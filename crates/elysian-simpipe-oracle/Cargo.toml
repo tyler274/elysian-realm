@@ -1,0 +1,26 @@
+[package]
+name = "elysian-simpipe-oracle"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room confined black-box simpipe oracle harness (Mode 1 offline CI validator + Mode 2 opt-in external subprocess runner) with differential riscv_hwprobe/RVV parity against elysian-riscv64-model"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+elysian-riscv64-model = { path = "../elysian-riscv64-model" }
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"

@@ -1519,6 +1519,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-simpipe-oracle"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-riscv64-model",
+ "loom",
+]
+
+[[package]]
 name = "elysian-skydive-overlay"
 version = "0.1.0"
 dependencies = [
