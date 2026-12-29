@@ -1,0 +1,34 @@
+[[entry]]
+proof = "formal/verus/m54_2_pipewire_live.rs"
+targets = [
+    "crates/elysian-pipewire-daemon/src/transport.rs",
+    "crates/elysian-pipewire-daemon/src/session.rs",
+]
+symbols = [
+    "MAX_DAEMON_CLIENTS",
+    "MAX_CLIENT_RING_CAPACITY",
+    "MAX_SOCKET_PATH_BYTES",
+    "LOW_LATENCY_MIN_FRAMES",
+    "LOW_LATENCY_MAX_FRAMES",
+    "validate_socket_path",
+    "is_valid_socket_name",
+    "PipeWireTransport",
+]
+constants = { MAX_DAEMON_CLIENTS = 64, MAX_CLIENT_RING_CAPACITY = 4096, MAX_SOCKET_PATH_BYTES = 107, LOW_LATENCY_MIN_FRAMES = 32, LOW_LATENCY_MAX_FRAMES = 64 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/lean/M54_2PipewireLive.lean"
+targets = [
+    "crates/elysian-pipewire-daemon/src/transport.rs",
+    "crates/elysian-pipewire-daemon/src/session.rs",
+]
+symbols = [
+    "MAX_DAEMON_CLIENTS",
+    "MAX_CLIENT_RING_CAPACITY",
+    "MAX_SOCKET_PATH_BYTES",
+    "LOW_LATENCY_MIN_FRAMES",
+    "LOW_LATENCY_MAX_FRAMES",
+]
+constants = { MAX_DAEMON_CLIENTS = 64, MAX_CLIENT_RING_CAPACITY = 4096, MAX_SOCKET_PATH_BYTES = 107, LOW_LATENCY_MIN_FRAMES = 32, LOW_LATENCY_MAX_FRAMES = 64 }
+binding = "model-bound"

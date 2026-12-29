@@ -60,3 +60,24 @@ fn kani_dmabuf_video_bounded() {
         assert_eq!(desc.fd_count, desc.planes);
     }
 }
+
+#[kani::proof]
+fn kani_socket_name_validation_bounded() {
+    let b0: u8 = kani::any();
+    let b1: u8 = kani::any();
+    if crate::transport::is_valid_socket_name_bytes(&[b0, b1]) {
+        assert!(b0 != b'.' && b0 != b'-' && b0 != b'/' && b1 != b'/');
+        assert!(b0.is_ascii_alphanumeric() || b0 == b'_');
+        assert!(b1.is_ascii_alphanumeric() || b1 == b'.' || b1 == b'_' || b1 == b'-');
+    }
+    assert!(!crate::transport::is_valid_socket_name_bytes(&[]));
+}
+
+#[kani::proof]
+fn kani_control_frame_bounds() {
+    let len: usize = kani::any();
+    if len <= 15 {
+        let buf = [0u8; 15];
+        assert!(crate::transport::validate_control_frame(&buf[..len]).is_err());
+    }
+}

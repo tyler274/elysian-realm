@@ -11,6 +11,7 @@ extern crate alloc;
 
 pub mod midi_bt;
 pub mod session;
+pub mod transport;
 pub mod video_dmabuf;
 
 #[cfg(kani)]
@@ -28,6 +29,11 @@ pub use session::{
     AtomicDaemonLatch, DAEMON_ACTIVE_BIT, DAEMON_FAULT_BIT, DAEMON_XRUN_MASK,
     DEFAULT_LOW_LATENCY_RATE_HZ, DaemonSession, LOW_LATENCY_MAX_FRAMES, LOW_LATENCY_MIN_FRAMES,
     WirePlumberRule, pack_daemon_latch, unpack_daemon_latch, validate_low_latency_quantum,
+};
+pub use transport::{
+    ClientId, ClientState, ClientStats, DEFAULT_RUNTIME_DIR, MAX_CLIENT_RING_CAPACITY,
+    MAX_DAEMON_CLIENTS, MAX_SOCKET_PATH_BYTES, PW_MANAGER_SOCKET_NAME, PW_SOCKET_NAME,
+    PipeWireTransport, is_valid_socket_name, validate_control_frame, validate_socket_path,
 };
 pub use video_dmabuf::{
     DmaBufFormat, DmaBufVideoDesc, MAX_DMABUF_BYTES, MAX_DMABUF_HEIGHT, MAX_DMABUF_PLANES,
@@ -52,6 +58,14 @@ pub enum DaemonError {
     InvalidQuantum,
     /// Graph compilation or session-manager registration failed.
     GraphError,
+    /// Socket runtime directory or basename failed security/length validation.
+    InvalidSocketPath,
+    /// Simultaneous client limit reached.
+    ClientLimitReached,
+    /// Referenced client ID was not found or already disconnected.
+    UnknownClient,
+    /// Operation rejected because client already disconnected.
+    ClientDisconnected,
     /// Arithmetic overflow while computing buffer byte sizes.
     Overflow,
 }
