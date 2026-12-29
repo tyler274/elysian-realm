@@ -45,6 +45,22 @@ fn spsc_ring_wraparound_and_bounds() {
     }
     assert_eq!(ring_available_read(5, 2, 4), 3);
     assert_eq!(ring_available_write(5, 2, 4), 1);
+
+    // Block push/pop partial fill, partial drain, and clear.
+    assert_eq!(ring.push_block(&[10, 20, 30, 40, 50, 60]), 4);
+    assert_eq!(ring.len(), 4);
+    let mut half = [0i32; 2];
+    assert_eq!(ring.pop_block(&mut half), 2);
+    assert_eq!(half, [10, 20]);
+    let mut tail = [0i32; 4];
+    assert_eq!(ring.pop_block(&mut tail), 2);
+    assert_eq!(&tail[..2], &[30, 40]);
+    assert!(ring.is_empty());
+
+    assert_eq!(ring.push_block(&[7, 8, 9]), 3);
+    ring.clear();
+    assert!(ring.is_empty());
+    assert_eq!(ring.pop(), Err(AudioError::BufferEmpty));
 }
 
 #[test]

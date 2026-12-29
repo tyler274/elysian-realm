@@ -111,4 +111,36 @@ impl SpscAudioRing {
         self.tail.store(tail.wrapping_add(1), Ordering::Release);
         Ok(sample)
     }
+
+    /// Pushes as many samples as fit without blocking and returns the count written.
+    pub fn push_block(&self, samples: &[i32]) -> usize {
+        let mut written = 0usize;
+        for &s in samples {
+            if self.push(s).is_err() {
+                break;
+            }
+            written += 1;
+        }
+        written
+    }
+
+    /// Pops up to `out.len()` samples without blocking and returns the count read.
+    pub fn pop_block(&self, out: &mut [i32]) -> usize {
+        let mut read = 0usize;
+        for slot in out.iter_mut() {
+            match self.pop() {
+                Ok(s) => {
+                    *slot = s;
+                    read += 1;
+                }
+                Err(_) => break,
+            }
+        }
+        read
+    }
+
+    /// Drains all currently queued samples without blocking.
+    pub fn clear(&self) {
+        while self.pop().is_ok() {}
+    }
 }

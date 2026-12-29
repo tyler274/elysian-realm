@@ -1,0 +1,147 @@
+"""Contract and evaluation tests for M54.2 (DAB-3461) live PipeWire/JACK module."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import unittest
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PW_MOD = REPO_ROOT / "nix" / "modules" / "elysian-pipewire-live.nix"
+VERUS_PROOF = REPO_ROOT / "formal" / "verus" / "m54_2_pipewire_live.rs"
+LEAN_PROOF = REPO_ROOT / "formal" / "lean" / "M54_2PipewireLive.lean"
+PROOF_MANIFEST = REPO_ROOT / "formal" / "proof-manifest.d" / "m54-2-pipewire-live.toml"
+
+
+def eval_module_json(expr_body: str) -> dict:
+    """Evaluate a pure Nix expression against elysian-pipewire-live.nix using flake nixpkgs."""
+    nix_expr = f"""
+let
+  flake = builtins.getFlake (toString {str(REPO_ROOT)});
+  lib = flake.inputs.nixpkgs.lib;
+  eval = cfg: lib.evalModules {{
+    modules = [
+      {str(PW_MOD)}
+      ({{ options = {{
+            assertions = lib.mkOption {{ type = lib.types.listOf (lib.types.attrsOf lib.types.unspecified); default = []; }};
+            environment.variables = lib.mkOption {{ type = lib.types.attrsOf lib.types.str; default = {{}}; }};
+            systemd.tmpfiles.rules = lib.mkOption {{ type = lib.types.listOf lib.types.str; default = []; }};
+          }};
+       }})
+      cfg
+    ];
+  }};
+in {expr_body}
+"""
+    proc = subprocess.run(
+        ["nix", "eval", "--impure", "--json", "--expr", nix_expr],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"nix eval failed:\n{proc.stderr}")
+    return json.loads(proc.stdout)
+
+
+class M54PipewireLiveModuleTests(unittest.TestCase):
+    """Parser, formatting, and NixOS module evaluation checks for M54.2."""
+
+    def test_required_files_exist(self) -> None:
+        for path in (PW_MOD, VERUS_PROOF, LEAN_PROOF, PROOF_MANIFEST):
+            self.assertTrue(path.exists(), f"missing deliverable: {path}")
+
+    def test_nix_parse_and_format(self) -> None:
+        parse = subprocess.run(
+            ["nix-instantiate", "--parse", str(PW_MOD)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(parse.returncode, 0, f"nix parse failed: {parse.stderr}")
+        fmt = subprocess.run(
+            ["nixfmt", "--check", str(PW_MOD)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(fmt.returncode, 0, f"nixfmt check failed: {fmt.stderr}")
+
+    def test_default_disabled_is_side_effect_free(self) -> None:
+        data = eval_module_json(
+            """
+            let c = (eval { }).config; in {
+              enable = c.elysian.pipewireLive.enable;
+              env = c.environment.variables;
+              tmpfiles = c.systemd.tmpfiles.rules;
+              assertions = map (a: a.assertion) c.assertions;
+            }
+            """
+        )
+        self.assertFalse(data["enable"])
+        self.assertEqual(data["env"], {})
+        self.assertEqual(data["tmpfiles"], [])
+        self.assertEqual(data["assertions"], [])
+
+    def test_enabled_valid_configuration(self) -> None:
+        data = eval_module_json(
+            """
+            let c = (eval {
+              elysian.pipewireLive = {
+                enable = true;
+                runtimeDir = "/run/elysian-pipewire";
+                socketName = "pipewire-0";
+                sampleRateHz = 96000;
+                quantumFrames = 64;
+                ringCapacityFrames = 1024;
+                maxClients = 32;
+                enableJackCompat = true;
+                enableZeroCopyRing = true;
+              };
+            }).config; in {
+              env = c.environment.variables;
+              tmpfiles = c.systemd.tmpfiles.rules;
+              failed = map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
+            }
+            """
+        )
+        self.assertEqual(data["failed"], [])
+        self.assertEqual(data["tmpfiles"], ["d /run/elysian-pipewire 0750 root audio -"])
+        env = data["env"]
+        self.assertEqual(env["ELYSIAN_PW_SOCKET_NAME"], "pipewire-0")
+        self.assertEqual(env["ELYSIAN_PW_SOCKET_PATH"], "/run/elysian-pipewire/pipewire-0")
+        self.assertEqual(env["ELYSIAN_PW_SAMPLE_RATE_HZ"], "96000")
+        self.assertEqual(env["ELYSIAN_PW_QUANTUM_FRAMES"], "64")
+        self.assertEqual(env["ELYSIAN_PW_RING_CAPACITY_FRAMES"], "1024")
+        self.assertEqual(env["ELYSIAN_PW_MAX_CLIENTS"], "32")
+        self.assertEqual(env["ELYSIAN_PW_JACK_COMPAT"], "1")
+        self.assertEqual(env["ELYSIAN_PW_ZERO_COPY_RING"], "1")
+
+    def test_rejected_invalid_configurations(self) -> None:
+        cases = eval_module_json(
+            """
+            let
+              failedFor = opts:
+                let c = (eval { elysian.pipewireLive = opts // { enable = true; }; }).config;
+                in builtins.length (builtins.filter (a: !a.assertion) c.assertions);
+            in {
+              badDirRel = failedFor { runtimeDir = "run/pw"; };
+              badDirEtc = failedFor { runtimeDir = "/ETC/pw"; };
+              badDirSlash = failedFor { runtimeDir = "/run/pw/"; };
+              badSocketDot = failedFor { socketName = ".pipewire-0"; };
+              badSocketDash = failedFor { socketName = "-pipewire-0"; };
+              badSocketSlash = failedFor { socketName = "sub/pipewire-0"; };
+              sunPathOverflow = failedFor {
+                runtimeDir = "/run/" + builtins.concatStringsSep "" (builtins.genList (_: "a") 95);
+                socketName = "pipewire-0";
+              };
+            }
+            """
+        )
+        for name, count in cases.items():
+            self.assertGreaterEqual(count, 1, f"expected assertion failure for {name}")
+
+
+if __name__ == "__main__":
+    unittest.main()

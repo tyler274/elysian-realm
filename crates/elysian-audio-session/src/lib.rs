@@ -253,6 +253,30 @@ impl AudioSessionPolicy {
         self.streams.iter().copied().find(|s| s.id == id)
     }
 
+    /// Number of currently registered (active or corked) streams.
+    #[must_use]
+    pub fn stream_count(&self) -> usize {
+        self.streams.len()
+    }
+
+    /// Computes the effective graph quantum from active pinned streams, falling back to `default_quantum`.
+    pub fn effective_quantum(&self, default_quantum: u32) -> Result<u32, SessionError> {
+        if !is_valid_pinned_quantum(default_quantum) {
+            return Err(SessionError::InvalidQuantum);
+        }
+        let mut best = default_quantum;
+        for s in &self.streams {
+            if !s.corked
+                && let Some(q) = s.pinned_quantum
+                && is_valid_pinned_quantum(q)
+                && q < best
+            {
+                best = q;
+            }
+        }
+        Ok(best)
+    }
+
     /// Returns the highest-priority online non-`Off` endpoint ID.
     #[must_use]
     pub fn best_endpoint_id(&self) -> Option<u32> {
@@ -410,6 +434,11 @@ mod tests {
         // Detaching USB DAC cleanly falls back to HDA.
         assert_eq!(p.detach_endpoint(2).unwrap(), Some(1));
         assert_eq!(p.stream(100).unwrap().endpoint_id, 1);
+
+        // Effective quantum respects uncorked pinned DAW stream and ignores corked Voicebox.
+        assert_eq!(p.stream_count(), 3);
+        assert_eq!(p.effective_quantum(256), Ok(64));
+        assert_eq!(p.effective_quantum(300), Err(SessionError::InvalidQuantum));
     }
 
     #[cfg(not(all(test, loom)))]
