@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+use core::mem::{align_of, offset_of, size_of};
 use std::collections::BTreeMap;
 #[cfg(not(all(test, loom)))]
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,8 +22,56 @@ pub const JACK_PORT_IS_INPUT: u32 = 1;
 pub const JACK_PORT_IS_OUTPUT: u32 = 2;
 /// JACK port flag bit: physical hardware port.
 pub const JACK_PORT_IS_PHYSICAL: u32 = 4;
+/// JACK port flag bit: terminal port.
+pub const JACK_PORT_IS_TERMINAL: u32 = 8;
 /// JACK port flag bit: MIDI media type marker (internal ABI mapping).
 pub const JACK_PORT_TYPE_MIDI: u32 = 16;
+/// Default sample rate in Hz reported by the JACK ABI runtime.
+pub const JACK_DEFAULT_SAMPLE_RATE: u32 = 48_000;
+/// Minimum valid JACK sample rate in Hz.
+pub const JACK_MIN_SAMPLE_RATE: u32 = 8_000;
+/// Maximum valid JACK sample rate in Hz.
+pub const JACK_MAX_SAMPLE_RATE: u32 = 384_000;
+/// Default cycle buffer size in frames.
+pub const JACK_DEFAULT_BUFFER_SIZE: u32 = 256;
+/// Minimum valid cycle buffer size in frames.
+pub const JACK_MIN_BUFFER_SIZE: u32 = 16;
+/// Maximum valid cycle buffer size in frames.
+pub const JACK_MAX_BUFFER_SIZE: u32 = 8_192;
+
+/// `#[repr(C)]` mirror of `jack_midi_event_t` (`libjack.so.0`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct JackMidiEvent {
+    /// Sample offset within the current process cycle.
+    pub time: u32,
+    /// Size of the MIDI payload in bytes.
+    pub size: usize,
+    /// Pointer to raw MIDI payload bytes (opaque).
+    pub buffer: usize,
+}
+
+const _: () = {
+    assert!(size_of::<JackMidiEvent>() == 8 + 2 * size_of::<usize>());
+    assert!(align_of::<JackMidiEvent>() == align_of::<usize>());
+    assert!(offset_of!(JackMidiEvent, time) == 0);
+    assert!(offset_of!(JackMidiEvent, size) == size_of::<usize>());
+    assert!(offset_of!(JackMidiEvent, buffer) == 2 * size_of::<usize>());
+};
+
+/// Validates a JACK cycle buffer size (power-of-two in `[16, 8192]`).
+#[inline]
+#[must_use]
+pub const fn validate_buffer_size(nframes: u32) -> bool {
+    nframes >= JACK_MIN_BUFFER_SIZE && nframes <= JACK_MAX_BUFFER_SIZE && nframes.is_power_of_two()
+}
+
+/// Validates a JACK sample rate in `[8000, 384000]` Hz.
+#[inline]
+#[must_use]
+pub const fn validate_sample_rate(hz: u32) -> bool {
+    hz >= JACK_MIN_SAMPLE_RATE && hz <= JACK_MAX_SAMPLE_RATE
+}
 /// Low-bit marker in [`AtomicJackAbiLatch`] denoting an absorbing fault.
 pub const JACK_ABI_FAULT_BIT: u64 = 1;
 /// Bit shift separating the monotonic epoch from [`JACK_ABI_FAULT_BIT`].
@@ -134,15 +183,35 @@ impl AtomicJackAbiLatch {
 }
 
 /// Safe in-process runtime state backing `libjack.so.0` C-ABI exports.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct JackAbiRuntime {
     graph: JackGraph,
     active_clients: BTreeMap<u32, bool>,
     callbacks_bound: BTreeMap<u32, usize>,
     port_flags: BTreeMap<u32, u32>,
+    port_owners: BTreeMap<u32, u32>,
     midi_counts: BTreeMap<u32, u32>,
+    sample_rate: u32,
+    buffer_size: u32,
     transport_state: u8,
     seq_name: u32,
+}
+
+impl Default for JackAbiRuntime {
+    fn default() -> Self {
+        Self {
+            graph: JackGraph::new(),
+            active_clients: BTreeMap::new(),
+            callbacks_bound: BTreeMap::new(),
+            port_flags: BTreeMap::new(),
+            port_owners: BTreeMap::new(),
+            midi_counts: BTreeMap::new(),
+            sample_rate: JACK_DEFAULT_SAMPLE_RATE,
+            buffer_size: JACK_DEFAULT_BUFFER_SIZE,
+            transport_state: TRANSPORT_STOPPED,
+            seq_name: 0,
+        }
+    }
 }
 
 impl JackAbiRuntime {
@@ -165,12 +234,22 @@ impl JackAbiRuntime {
         Ok(cid.0)
     }
 
-    /// Closes an active client handle.
+    /// Closes an active client handle and removes its owned port metadata.
     pub fn client_close(&mut self, client_id: u32) -> Result<(), JackError> {
         self.active_clients
             .remove(&client_id)
             .ok_or(JackError::NotFound)?;
         self.callbacks_bound.remove(&client_id);
+        let owned: Vec<u32> = self
+            .port_owners
+            .iter()
+            .filter_map(|(&pid, &owner)| (owner == client_id).then_some(pid))
+            .collect();
+        for pid in owned {
+            self.port_owners.remove(&pid);
+            self.port_flags.remove(&pid);
+            self.midi_counts.remove(&pid);
+        }
         Ok(())
     }
 
@@ -197,6 +276,7 @@ impl JackAbiRuntime {
             .graph
             .register_port(ClientId(client_id), &pname, kind, dir)?;
         self.port_flags.insert(pid.0, flags);
+        self.port_owners.insert(pid.0, client_id);
         if kind == PortKind::Midi {
             self.midi_counts.insert(pid.0, 0);
         }
@@ -207,6 +287,42 @@ impl JackAbiRuntime {
     #[must_use]
     pub fn port_flags(&self, port_id: u32) -> Option<u32> {
         self.port_flags.get(&port_id).copied()
+    }
+
+    /// Returns whether `port_id` belongs to `client_id`.
+    #[must_use]
+    pub fn port_is_mine(&self, client_id: u32, port_id: u32) -> bool {
+        self.port_owners.get(&port_id).copied() == Some(client_id)
+    }
+
+    /// Returns the configured sample rate in Hz.
+    #[must_use]
+    pub const fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// Updates the sample rate if within [`JACK_MIN_SAMPLE_RATE`]`..=`[`JACK_MAX_SAMPLE_RATE`].
+    pub fn set_sample_rate(&mut self, hz: u32) -> Result<(), JackError> {
+        if !validate_sample_rate(hz) {
+            return Err(JackError::InvalidConnection);
+        }
+        self.sample_rate = hz;
+        Ok(())
+    }
+
+    /// Returns the configured cycle buffer size in frames.
+    #[must_use]
+    pub const fn buffer_size(&self) -> u32 {
+        self.buffer_size
+    }
+
+    /// Updates the cycle buffer size if it is a power of two within `[16, 8192]`.
+    pub fn set_buffer_size(&mut self, nframes: u32) -> Result<(), JackError> {
+        if !validate_buffer_size(nframes) {
+            return Err(JackError::InvalidConnection);
+        }
+        self.buffer_size = nframes;
+        Ok(())
     }
 
     /// Connects two compatible ports (`Output -> Input`).

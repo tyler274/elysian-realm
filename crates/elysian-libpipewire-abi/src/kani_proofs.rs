@@ -47,3 +47,56 @@ fn kani_spa_layout_and_caps() {
     assert!(ABI_PROP_MAX_ENTRIES > 0);
     assert!(ABI_PROP_MAX_BYTES > 0);
 }
+
+#[kani::proof]
+fn kani_validate_ring_spec_checked() {
+    let total_bytes: usize = kani::any();
+    let slot_count: usize = kani::any();
+    let slot_bytes: usize = kani::any();
+    if crate::core::validate_ring_spec(total_bytes, slot_count, slot_bytes).is_ok() {
+        assert!(slot_count >= 1);
+        assert!(slot_count <= crate::core::MAX_STREAM_BUFFERS);
+        assert!(slot_bytes >= 1);
+        assert!(total_bytes >= 1);
+        assert!(total_bytes <= crate::core::PW_MAX_MMAP_BYTES);
+        assert!(slot_count.checked_mul(slot_bytes).unwrap() <= total_bytes);
+    }
+}
+
+#[kani::proof]
+fn kani_validate_spa_data_span_bounded() {
+    let map_len: usize = kani::any();
+    let mapoffset: u32 = kani::any();
+    let maxsize: u32 = kani::any();
+    let chunk = crate::core::SpaChunk {
+        offset: kani::any(),
+        size: kani::any(),
+        stride: kani::any(),
+        flags: kani::any(),
+    };
+    if crate::core::validate_spa_data_span(map_len, mapoffset, maxsize, &chunk).is_ok() {
+        assert!(map_len <= crate::core::PW_MAX_MMAP_BYTES);
+        assert!(chunk.stride >= 0);
+        assert!((mapoffset as usize) + (maxsize as usize) <= map_len);
+        assert!((chunk.offset as usize) + (chunk.size as usize) <= (maxsize as usize));
+    }
+}
+
+#[kani::proof]
+fn kani_extended_spa_struct_layouts() {
+    assert_eq!(size_of::<crate::core::SpaFraction>(), 8);
+    assert_eq!(size_of::<crate::core::SpaRectangle>(), 8);
+    assert_eq!(size_of::<crate::core::SpaChunk>(), 16);
+    assert_eq!(
+        size_of::<crate::core::SpaData>(),
+        24 + 2 * size_of::<usize>()
+    );
+    assert_eq!(
+        size_of::<crate::core::SpaBuffer>(),
+        8 + 2 * size_of::<usize>()
+    );
+    assert_eq!(
+        size_of::<crate::core::PwBuffer>(),
+        2 * size_of::<usize>() + 16
+    );
+}
