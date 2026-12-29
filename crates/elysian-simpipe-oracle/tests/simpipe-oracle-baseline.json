@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "budgets": [
+    {
+      "preset": "teaching-5stage",
+      "arch": "riscv64gc",
+      "max_cycles": 200000,
+      "min_ipc_milli": 500,
+      "max_l1d_misses": 2048,
+      "max_l1i_misses": 1024,
+      "max_branch_mispredicts": 4096,
+      "max_coherence_invalidations": 0
+    },
+    {
+      "preset": "teaching-5stage",
+      "arch": "riscv64gcv",
+      "max_cycles": 180000,
+      "min_ipc_milli": 550,
+      "max_l1d_misses": 2048,
+      "max_l1i_misses": 1024,
+      "max_branch_mispredicts": 4096,
+      "max_coherence_invalidations": 0
+    },
+    {
+      "preset": "teaching-5stage",
+      "arch": "x86-64",
+      "max_cycles": 220000,
+      "min_ipc_milli": 450,
+      "max_l1d_misses": 2048,
+      "max_l1i_misses": 1024,
+      "max_branch_mispredicts": 4096,
+      "max_coherence_invalidations": 0
+    },
+    {
+      "preset": "edge-dual",
+      "arch": "riscv64gc",
+      "max_cycles": 150000,
+      "min_ipc_milli": 800,
+      "max_l1d_misses": 1536,
+      "max_l1i_misses": 768,
+      "max_branch_mispredicts": 2048,
+      "max_coherence_invalidations": 512
+    },
+    {
+      "preset": "edge-dual",
+      "arch": "riscv64gcv",
+      "max_cycles": 120000,
+      "min_ipc_milli": 900,
+      "max_l1d_misses": 1536,
+      "max_l1i_misses": 768,
+      "max_branch_mispredicts": 2048,
+      "max_coherence_invalidations": 512
+    },
+    {
+      "preset": "edge-dual",
+      "arch": "x86-64",
+      "max_cycles": 160000,
+      "min_ipc_milli": 750,
+      "max_l1d_misses": 1536,
+      "max_l1i_misses": 768,
+      "max_branch_mispredicts": 2048,
+      "max_coherence_invalidations": 512
+    },
+    {
+      "preset": "mobile-octa",
+      "arch": "riscv64gc",
+      "max_cycles": 100000,
+      "min_ipc_milli": 1200,
+      "max_l1d_misses": 1024,
+      "max_l1i_misses": 512,
+      "max_branch_mispredicts": 1024,
+      "max_coherence_invalidations": 2048
+    },
+    {
+      "preset": "mobile-octa",
+      "arch": "riscv64gcv",
+      "max_cycles": 80000,
+      "min_ipc_milli": 1400,
+      "max_l1d_misses": 1024,
+      "max_l1i_misses": 512,
+      "max_branch_mispredicts": 1024,
+      "max_coherence_invalidations": 2048
+    },
+    {
+      "preset": "mobile-octa",
+      "arch": "x86-64",
+      "max_cycles": 110000,
+      "min_ipc_milli": 1100,
+      "max_l1d_misses": 1024,
+      "max_l1i_misses": 512,
+      "max_branch_mispredicts": 1024,
+      "max_coherence_invalidations": 2048
+    },
+    {
+      "preset": "server-16c-mesh",
+      "arch": "riscv64gc",
+      "max_cycles": 75000,
+      "min_ipc_milli": 1500,
+      "max_l1d_misses": 768,
+      "max_l1i_misses": 384,
+      "max_branch_mispredicts": 768,
+      "max_coherence_invalidations": 4096
+    },
+    {
+      "preset": "server-16c-mesh",
+      "arch": "riscv64gcv",
+      "max_cycles": 60000,
+      "min_ipc_milli": 1750,
+      "max_l1d_misses": 768,
+      "max_l1i_misses": 384,
+      "max_branch_mispredicts": 768,
+      "max_coherence_invalidations": 4096
+    },
+    {
+      "preset": "server-16c-mesh",
+      "arch": "x86-64",
+      "max_cycles": 85000,
+      "min_ipc_milli": 1400,
+      "max_l1d_misses": 768,
+      "max_l1i_misses": 384,
+      "max_branch_mispredicts": 768,
+      "max_coherence_invalidations": 4096
+    }
+  ]
+}

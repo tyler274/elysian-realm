@@ -119,6 +119,7 @@ members = [
   "crates/elysian-sass-lifter",
   "crates/elysian-sass-opt",
   "crates/elysian-sim",
+  "crates/elysian-simpipe-oracle",
   "crates/elysian-skydive-overlay",
   "crates/elysian-sovereign-ssh",
   "crates/elysian-sta",
