@@ -35,7 +35,7 @@ class TestM531L1DevToolchain(unittest.TestCase):
 
     def test_non_pty_sudo_and_esp_mount_opts(self) -> None:
         self.assertIn("security.sudo.extraConfig", self.sys)
-        self.assertIn("Defaults !use_pty", self.sys)
+        self.assertIn("Defaults:elysian !use_pty", self.sys)
         self.assertEqual(
             self.sys.count(
                 "mount -t vfat -o rw,fmask=0077,dmask=0077 /dev/disk/by-label/ESP /boot"
