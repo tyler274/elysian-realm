@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 61 numbered chapters are indexed in SUMMARY.md (ch01..ch60 plus
+        # 62 numbered chapters are indexed in SUMMARY.md (ch01..ch61 plus
         # ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 61)
+        self.assertEqual(len(indexed_chapters), 62)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)
@@ -67,6 +67,9 @@ class M12DocsTests(unittest.TestCase):
         )
         self.assertIn(
             "ch60-rattle-antt-and-formal-machine-models.md", indexed_chapters
+        )
+        self.assertIn(
+            "ch61-riscv64-parity-and-simpipe-oracle.md", indexed_chapters
         )
         self.assertLess(
             indexed_chapters.index("ch39-flake-consolidation-and-nfs-rdma.md"),
@@ -152,6 +155,10 @@ class M12DocsTests(unittest.TestCase):
             indexed_chapters.index("ch59-zero-libc-direct-syscalls-and-cross-os-oracles.md"),
             indexed_chapters.index("ch60-rattle-antt-and-formal-machine-models.md"),
         )
+        self.assertLess(
+            indexed_chapters.index("ch60-rattle-antt-and-formal-machine-models.md"),
+            indexed_chapters.index("ch61-riscv64-parity-and-simpipe-oracle.md"),
+        )
         guide = ROOT / "docs" / "guides" / "nested-dev-environment.md"
         self.assertTrue(guide.is_file())
         guide_text = guide.read_text(encoding="utf-8")
@@ -166,6 +173,8 @@ class M12DocsTests(unittest.TestCase):
         ):
             self.assertIn(token, guide_text, token)
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m46-vmm-parity-zen5.md").is_file())
+        self.assertTrue((ROOT / "docs" / "security" / "m51-riscv64-and-simpipe-oracle-audit.md").is_file())
+        self.assertTrue((ROOT / "docs" / "benchmarks" / "m51-riscv64-simpipe-and-qemu.md").is_file())
         self.assertTrue((ROOT / "docs" / "security" / "m46-vmm-parity-audit.md").is_file())
         self.assertTrue((ROOT / "docs" / "benchmarks" / "m48-typed-elynix-eval.md").is_file())
         self.assertTrue((ROOT / "docs" / "security" / "m47-pure-rust-systemd-audit.md").is_file())
