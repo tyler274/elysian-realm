@@ -1,0 +1,54 @@
+[[entry]]
+proof = "formal/verus/m51_4_riscv64_model.rs"
+targets = [
+    "crates/elysian-riscv64-model/src/isa.rs",
+    "crates/elysian-riscv64-model/src/rvv.rs",
+    "crates/elysian-riscv64-model/src/mmu.rs",
+    "crates/elysian-riscv64-model/src/pmp.rs",
+    "crates/elysian-riscv64-model/src/trap.rs",
+    "crates/elysian-riscv64-model/src/sbi.rs",
+    "crates/elysian-riscv64-model/src/hwprobe.rs",
+    "crates/elysian-riscv64-model/src/latch.rs",
+]
+symbols = [
+    "RV64_NUM_GPRS",
+    "SP_ALIGN_LP64",
+    "MAX_EXEC_STEPS",
+    "RVV_MIN_VLEN_BITS",
+    "RVV_MAX_VLEN_BITS",
+    "RVV_MAX_ELEN_BITS",
+    "MAX_PPN_BITS",
+    "MAX_PA_BITS",
+    "MAX_PMP_ENTRIES",
+    "MAX_SBI_HARTS",
+    "MAX_HWPROBE_PAIRS",
+    "EXC_ECALL_M",
+    "RISCV64_READY_BIT",
+    "RISCV64_FAULT_BIT",
+]
+constants = { RV64_NUM_GPRS = 32, SP_ALIGN_LP64 = 16, MAX_EXEC_STEPS = 65536, RVV_MIN_VLEN_BITS = 128, RVV_MAX_VLEN_BITS = 65536, RVV_MAX_ELEN_BITS = 64, MAX_PPN_BITS = 44, MAX_PA_BITS = 56, MAX_PMP_ENTRIES = 64, MAX_SBI_HARTS = 64, MAX_HWPROBE_PAIRS = 64, EXC_ECALL_M = 11, RISCV64_READY_BIT = 1, RISCV64_FAULT_BIT = 2 }
+binding = "model-bound"
+
+[[entry]]
+proof = "formal/lean/M51_4Riscv64Model.lean"
+targets = [
+    "crates/elysian-riscv64-model/src/isa.rs",
+    "crates/elysian-riscv64-model/src/rvv.rs",
+    "crates/elysian-riscv64-model/src/mmu.rs",
+    "crates/elysian-riscv64-model/src/pmp.rs",
+    "crates/elysian-riscv64-model/src/trap.rs",
+    "crates/elysian-riscv64-model/src/sbi.rs",
+    "crates/elysian-riscv64-model/src/hwprobe.rs",
+]
+symbols = [
+    "RV64_NUM_GPRS",
+    "MAX_PPN_BITS",
+    "MAX_PA_BITS",
+    "MAX_PMP_ENTRIES",
+    "MAX_SBI_HARTS",
+    "MAX_HWPROBE_PAIRS",
+    "RVV_MIN_VLEN_BITS",
+    "RVV_MAX_VLEN_BITS",
+    "EXC_ECALL_M",
+]
+binding = "model-bound"

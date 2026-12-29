@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "architecture": "riscv64",
+  "extensions": ["I", "M", "A", "F", "D", "C", "V", "Zba", "Zbb", "Zbs", "Zicboz"],
+  "paging_modes": ["Bare", "Sv39", "Sv48", "Sv57"],
+  "pmp_max_entries": 64,
+  "rvv": {
+    "min_vlen_bits": 128,
+    "max_vlen_bits": 65536,
+    "max_elen_bits": 64,
+    "num_regs": 32
+  },
+  "sbi_spec_version": "2.0",
+  "hwprobe_keys": [0, 1, 2, 3, 4, 5, 6]
+}
