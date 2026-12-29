@@ -453,6 +453,40 @@ mod tests {
             build_l1_update_cmd("path:.#x;rm -rf /", false),
             Err(PolicyError::InvalidFlakeRef)
         );
+        for bad in [
+            "path:.#>out",
+            "path:.#<in",
+            "path:.#(id)",
+            "path:.#'x'",
+            "path:.#\"x\"",
+            "path:.#a\\b",
+            "-L",
+            "path:.#a*b",
+            "path:.#a?b",
+            "path:.#{a,b}",
+            "path:.#~",
+        ] {
+            assert_eq!(
+                build_l1_update_cmd(bad, false),
+                Err(PolicyError::InvalidFlakeRef),
+                "expected reject for flake ref {bad}"
+            );
+            assert_eq!(
+                build_remote_l1_update_cmd(
+                    2222,
+                    "elysian",
+                    "/home/dev/.ssh/elysian_dev_ed25519",
+                    None,
+                    None,
+                    None,
+                    bad,
+                    false,
+                    false,
+                ),
+                Err(PolicyError::InvalidFlakeRef),
+                "expected remote reject for flake ref {bad}"
+            );
+        }
         let chaos = build_l2_chaos_cmd(
             ChaosScenario::PowerLoss,
             "/agents/elysian/vms/subhost-l1/chaos",

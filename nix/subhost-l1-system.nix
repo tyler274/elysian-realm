@@ -46,6 +46,7 @@ let
         import os
         import shutil
         import sys
+        import tomllib
 
 
         def toml_quote(value: str) -> str:
@@ -100,6 +101,20 @@ let
             elysia_prev = os.path.join(esp, "EFI", "elysia", "elysia-x86_64-prev.efi")
             toml_path = os.path.join(esp, "EFI", "philia093", "philia093.toml")
             prev_options: list[str] = []
+            if os.path.isfile(toml_path) and not os.path.islink(toml_path):
+                try:
+                    with open(toml_path, "rb") as prev_fh:
+                        prev_doc = tomllib.load(prev_fh)
+                    raw_opts = (
+                        prev_doc.get("actions", {})
+                        .get("boot-elysia", {})
+                        .get("chainload", {})
+                        .get("options")
+                    )
+                    if isinstance(raw_opts, list) and all(isinstance(x, str) for x in raw_opts):
+                        prev_options = list(raw_opts)
+                except (OSError, ValueError):
+                    prev_options = []
             if os.path.isfile(elysia_cur) and not os.path.islink(elysia_cur):
                 atomic_copy(elysia_cur, elysia_prev)
             has_prev = os.path.isfile(elysia_prev) and not os.path.islink(elysia_prev)
@@ -695,10 +710,10 @@ in
             mv -fT "$tmp_prev" "$prev"
             tmp_prev=""
           fi
-          src_sha="$(sha256sum "$kernel_efi" | awk '{print $1}')"
+          read -r src_sha _ < <(sha256sum -- "$kernel_efi")
           tmp_new="$dst.tmp.$$"
           cp -f -- "$kernel_efi" "$tmp_new"
-          dst_sha="$(sha256sum "$tmp_new" | awk '{print $1}')"
+          read -r dst_sha _ < <(sha256sum -- "$tmp_new")
           if [ "$src_sha" != "$dst_sha" ]; then
             echo "elysian-l1-self-update: sha256 mismatch installing kernel EFI" >&2
             exit 1
@@ -709,12 +724,10 @@ in
           sync
           echo "ELYSIAN_L1_KERNEL_UPDATED sha256=$dst_sha"
         else
-          case "$flake_ref" in
-            *[[:space:]\;\&\|\$\`\(\)\<\>]*|"")
-              echo "elysian-l1-self-update: invalid flake ref" >&2
-              exit 2
-              ;;
-          esac
+          if [[ ! "$flake_ref" =~ ^[A-Za-z0-9._:/#@+=,][A-Za-z0-9._:/#@+=,-]{0,255}$ ]]; then
+            echo "elysian-l1-self-update: invalid flake ref" >&2
+            exit 2
+          fi
           if [ "$dry_run" -eq 1 ]; then
             nixos-rebuild dry-activate --flake "$flake_ref" --show-trace
             exit 0

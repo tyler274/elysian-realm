@@ -6,7 +6,7 @@
 use std::env;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
@@ -27,14 +27,14 @@ use elysian_dev_env::log_collector::{
     run_logs_query,
 };
 use elysian_dev_env::policy::{
-    ChaosScenario, DEFAULT_DEV_KEY_NAME, DEFAULT_RUNTIME_DIR, DEFAULT_SSH_PORT, DEFAULT_SSH_USER,
-    DEFAULT_STATE_DIR, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_ENROLL_KEY,
-    POLKIT_ACTION_SUBHOST_MANAGE, POLKIT_ACTION_UPDATE_BOOT, PolicyError,
-    SYSTEM_ENROLL_HELPER_LINK, SYSTEM_RESET_HELPER_LINK, SYSTEM_UPDATE_BOOT_HELPER_LINK,
-    default_agent_socket_path, default_control_path, default_known_hosts_path,
-    is_valid_existing_keypair, select_askpass_mode, select_polkit_helper_path,
-    validate_agent_socket_path, validate_control_dir_perms, validate_dev_key_path,
-    validate_ed25519_public_key, validate_state_dir,
+    ChaosScenario, DEFAULT_DEV_KEY_NAME, DEFAULT_DEV_KNOWN_HOSTS_NAME, DEFAULT_RUNTIME_DIR,
+    DEFAULT_SSH_CONTROL_PATTERN_NAME, DEFAULT_SSH_PORT, DEFAULT_SSH_USER, DEFAULT_STATE_DIR,
+    M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_ENROLL_KEY, POLKIT_ACTION_SUBHOST_MANAGE,
+    POLKIT_ACTION_UPDATE_BOOT, PolicyError, SYSTEM_ENROLL_HELPER_LINK, SYSTEM_RESET_HELPER_LINK,
+    SYSTEM_UPDATE_BOOT_HELPER_LINK, default_agent_socket_path, is_valid_existing_keypair,
+    select_askpass_mode, select_polkit_helper_path, validate_agent_socket_path,
+    validate_control_dir_perms, validate_dev_key_path, validate_ed25519_public_key,
+    validate_runtime_dir, validate_state_dir,
 };
 
 fn resolve_polkit_helper(
@@ -137,26 +137,36 @@ fn enroll_public_key_polkit(
 }
 
 fn resolve_mux_paths() -> (Option<String>, Option<String>) {
-    let xdg = env::var("XDG_RUNTIME_DIR").ok();
-    let uid = current_uid();
-    let dir_ok = xdg.as_deref().is_some_and(|dir| {
-        fs::symlink_metadata(dir)
-            .map(|m| {
-                m.file_type().is_dir()
-                    && validate_control_dir_perms(
-                        m.permissions().mode(),
-                        m.file_type().is_symlink(),
-                    )
-            })
-            .unwrap_or(false)
-    });
-    if !dir_ok {
+    let (Some(raw_dir), Some(uid)) = (env::var("XDG_RUNTIME_DIR").ok(), current_uid()) else {
+        return (None, None);
+    };
+    let dir = raw_dir.trim_end_matches('/');
+    if validate_runtime_dir(dir).is_err() {
         return (None, None);
     }
-    (
-        default_control_path(xdg.as_deref(), uid),
-        default_known_hosts_path(xdg.as_deref(), uid),
-    )
+    let Ok(meta) = fs::symlink_metadata(dir) else {
+        return (None, None);
+    };
+    let ft = meta.file_type();
+    if !ft.is_dir()
+        || !validate_control_dir_perms(meta.permissions().mode(), ft.is_symlink())
+        || meta.uid() != uid
+    {
+        return (None, None);
+    }
+    let cp = format!("{dir}/{DEFAULT_SSH_CONTROL_PATTERN_NAME}");
+    let kh = format!("{dir}/{DEFAULT_DEV_KNOWN_HOSTS_NAME}");
+    let cp_opt = if validate_agent_socket_path(&cp).is_ok() {
+        Some(cp)
+    } else {
+        None
+    };
+    let kh_opt = if elysian_dev_env::policy::is_safe_known_hosts_path(&kh) {
+        Some(kh)
+    } else {
+        None
+    };
+    (cp_opt, kh_opt)
 }
 
 fn is_inside_l1() -> bool {

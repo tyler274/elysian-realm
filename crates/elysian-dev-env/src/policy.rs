@@ -579,18 +579,19 @@ pub const fn validate_vm_sizing(
     Ok(())
 }
 
-/// Validates an L1 self-update flake reference string.
+/// Validates an L1 self-update flake reference string using a strict safe ASCII allowlist.
 pub fn validate_flake_ref(flake_ref: &str) -> Result<(), PolicyError> {
-    if flake_ref.is_empty()
-        || flake_ref.len() > 256
-        || !has_no_control_bytes(flake_ref.as_bytes())
-        || flake_ref.contains(' ')
-        || flake_ref.contains('\t')
-        || flake_ref.contains(';')
-        || flake_ref.contains('|')
-        || flake_ref.contains('&')
-        || flake_ref.contains('`')
-        || flake_ref.contains('$')
+    let bytes = flake_ref.as_bytes();
+    if bytes.is_empty()
+        || bytes.len() > 256
+        || bytes[0] == b'-'
+        || !bytes.iter().all(|&b| {
+            b.is_ascii_alphanumeric()
+                || matches!(
+                    b,
+                    b'.' | b'_' | b':' | b'/' | b'#' | b'@' | b'+' | b'=' | b',' | b'-'
+                )
+        })
     {
         return Err(PolicyError::InvalidFlakeRef);
     }
