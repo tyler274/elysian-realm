@@ -220,6 +220,8 @@ in
 
   # subhost-dev-profile.nix declares `enableGuiIde ? false` as a module arg.
   _module.args.enableGuiIde = lib.mkDefault false;
+  # Default extra root disk space for make-disk-image.nix (evalModules ignores `?`).
+  _module.args.additionalSpace = lib.mkDefault "16384M";
 
   networking.hostName = "elysian-subhost-l1";
   # Synthetic deterministic hostId required by NixOS ZFS tooling (not a host ID).
