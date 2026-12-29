@@ -46,7 +46,10 @@ class TestM525L1SelfUpdate(unittest.TestCase):
         body = fn_match.group("body")
         self.assertIn("pkgs.util-linux", body)
         self.assertIn("if ! mountpoint -q /boot; then", body)
-        self.assertIn("mount -t vfat /dev/disk/by-label/ESP /boot", body)
+        self.assertIn(
+            "mount -t vfat -o rw,fmask=0077,dmask=0077 /dev/disk/by-label/ESP /boot",
+            body,
+        )
         self.assertIn("elysian-l1-self-update: /boot is not mounted", body)
         guard_pos = body.index("mountpoint -q /boot ||")
         mkdir_pos = body.index("mkdir -p /boot/EFI/elysia")
