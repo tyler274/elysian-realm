@@ -29,7 +29,8 @@ pub const ALLOWLISTED_BIN_NAMES: &[&str] = &[
     "elysian-dev-qa-probe",
 ];
 /// Denied host path prefixes that Mode 2 probes must never reference.
-pub const DENIED_PATH_PREFIXES: &[&str] = &["/etc/nixos", "/boot", "/home/luluco/code", "/root"];
+pub const DENIED_PATH_PREFIXES: &[&str] =
+    &["/etc/nixos", "/boot", "/root", "/var/lib/sbctl", "/rpool"];
 /// Minimum unprivileged SSH/QEMU forwarding port.
 pub const MIN_PORT: u16 = 1024;
 /// Minimum allowed timeout in seconds.
@@ -199,6 +200,13 @@ pub fn run_live_probe(
         return Err(DevQaError::DisallowedBinaryPath);
     }
 
+    if let Some(id_path) = cfg.identity_file {
+        let id_meta = fs::symlink_metadata(id_path).map_err(|_| DevQaError::DeniedPath)?;
+        if id_meta.file_type().is_symlink() || !id_meta.is_file() {
+            return Err(DevQaError::DeniedPath);
+        }
+    }
+
     let mut cmd = Command::new(bin_path);
     cmd.env_clear()
         .stdin(Stdio::null())
@@ -219,7 +227,8 @@ pub fn run_live_probe(
         if let Some(id_path) = cfg.identity_file {
             cmd.arg("-i").arg(id_path);
         }
-        cmd.arg(&dest)
+        cmd.arg("--")
+            .arg(&dest)
             .arg("elysian-dev-qa-probe")
             .arg("--suite")
             .arg(spec.suite_arg);
@@ -230,33 +239,52 @@ pub fn run_live_probe(
     let mut child = cmd.spawn().map_err(|_| DevQaError::SubprocessFailed)?;
     let stdout = child.stdout.take().ok_or(DevQaError::SubprocessFailed)?;
     let stderr = child.stderr.take().ok_or(DevQaError::SubprocessFailed)?;
+    let cap = cfg.max_output_bytes;
+
+    // Drain stdout and stderr concurrently to avoid deadlocking on full OS pipes.
+    let out_handle = thread::spawn(move || read_bounded(stdout, cap));
+    let err_handle = thread::spawn(move || read_bounded(stderr, cap));
 
     let effective_timeout = cfg
         .timeout_secs
         .min(spec.timeout_secs.max(MIN_TIMEOUT_SECS));
     let deadline = Instant::now() + Duration::from_secs(effective_timeout);
 
-    let status = loop {
+    let wait_res = loop {
         match child.try_wait() {
-            Ok(Some(st)) => break st,
+            Ok(Some(st)) => break Ok(st),
             Ok(None) => {
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(DevQaError::SubprocessTimeout);
+                    break Err(DevQaError::SubprocessTimeout);
                 }
                 thread::sleep(Duration::from_millis(10));
             }
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(DevQaError::SubprocessFailed);
+                break Err(DevQaError::SubprocessFailed);
             }
         }
     };
 
-    let _err_bytes = read_bounded(stderr, cfg.max_output_bytes)?;
-    let out_bytes = read_bounded(stdout, cfg.max_output_bytes)?;
+    let err_res = err_handle
+        .join()
+        .unwrap_or(Err(DevQaError::SubprocessFailed));
+    let out_res = out_handle
+        .join()
+        .unwrap_or(Err(DevQaError::SubprocessFailed));
+
+    // Surface pipe overflow ahead of child exit/SIGPIPE so callers see OutputTooLarge.
+    if matches!(err_res, Err(DevQaError::OutputTooLarge))
+        || matches!(out_res, Err(DevQaError::OutputTooLarge))
+    {
+        return Err(DevQaError::OutputTooLarge);
+    }
+    let status = wait_res?;
+    let _err_bytes = err_res?;
+    let out_bytes = out_res?;
     if !status.success() {
         return Err(DevQaError::SubprocessFailed);
     }
