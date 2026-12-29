@@ -171,6 +171,18 @@ fn sv39_sv48_sv57_mmu_rules() {
         Err(ModelError::InvalidPte)
     );
 
+    // Reserved high bits (54..=63) fail closed in baseline Sv*.
+    let res_b54 = SvPte::new(PTE_V | PTE_R | PTE_A | (0x10u64 << 10) | (1u64 << 54));
+    assert_eq!(
+        translate_sv_leaf(ctx, 0, res_b54, PageSize::Size4K, MemAccess::Read),
+        Err(ModelError::InvalidPte)
+    );
+    let res_b63 = SvPte::new(PTE_V | PTE_R | PTE_A | (0x10u64 << 10) | (1u64 << 63));
+    assert_eq!(
+        translate_sv_leaf(ctx, 0, res_b63, PageSize::Size4K, MemAccess::Read),
+        Err(ModelError::InvalidPte)
+    );
+
     // W && !R is reserved/invalid.
     let w_only = SvPte::new(PTE_V | PTE_W | PTE_A | PTE_D | (0x10u64 << 10));
     assert_eq!(

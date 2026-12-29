@@ -32,8 +32,9 @@ pub const PTE_D: u64 = 1 << 7;
 
 /// Mask of the 44-bit PPN field in `satp` and `Sv*` PTEs.
 const PPN_MASK: u64 = (1u64 << MAX_PPN_BITS) - 1;
-/// Mask of reserved high bits (`bits 61..=63`) in RV64 `Sv*` PTEs.
-const PTE_RESERVED_HIGH_MASK: u64 = 0b0001_1100_0000_0000 << 48;
+/// Mask of reserved high bits (`bits 54..=63`) in baseline RV64 `Sv*` PTEs
+/// (without `Svpbmt`/`Svnapot`).
+const PTE_RESERVED_HIGH_MASK: u64 = 0xffc0_0000_0000_0000;
 
 /// RV64 `satp.MODE` paging modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
