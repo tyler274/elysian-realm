@@ -391,17 +391,40 @@ let
   sshHelper = lib.optional (cfg.sshForwardPort != null) (
     pkgs.writeShellApplication {
       name = "elysian-subhost-ssh";
-      runtimeInputs = [ pkgs.openssh ];
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.openssh
+      ];
       text = ''
         key_path="''${ELYSIAN_DEV_KEY:-$HOME/.ssh/elysian_dev_ed25519}"
-        exec ssh -p ${toString cfg.sshForwardPort} -i "$key_path" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new elysian@127.0.0.1 "$@"
+        rt_dir="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+        my_uid="$(id -u)"
+        ssh_opts=(-p ${toString cfg.sshForwardPort} -i "$key_path" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new)
+        case "$rt_dir" in
+          /run/*)
+            case "$rt_dir" in
+              *..*) ;;
+              *)
+                if [ -d "$rt_dir" ] && [ ! -L "$rt_dir" ] \
+                  && [ "$(stat -c '%a' "$rt_dir" 2>/dev/null || echo "")" = "700" ] \
+                  && [ "$(stat -c '%u' "$rt_dir" 2>/dev/null || echo "")" = "$my_uid" ]; then
+                  ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60s -o "ControlPath=$rt_dir/elysian-dev-cm-%C" -o "UserKnownHostsFile=$rt_dir/elysian_dev_known_hosts")
+                fi
+                ;;
+            esac
+            ;;
+        esac
+        exec ssh "''${ssh_opts[@]}" elysian@127.0.0.1 "$@"
       '';
     }
   );
 
   l1UpdateHelper = pkgs.writeShellApplication {
     name = "elysian-subhost-l1-update";
-    runtimeInputs = [ pkgs.openssh ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.openssh
+    ];
     text = ''
       flake_ref="''${1:-path:.#subhost-l1}"
       mode="''${2:-switch}"
@@ -412,9 +435,34 @@ let
           exit 2
           ;;
       esac
+      if [[ ! "$flake_ref" =~ ^[A-Za-z0-9._:/#@+=,][A-Za-z0-9._:/#@+=,-]{0,255}$ ]]; then
+        echo "elysian-subhost-l1-update: invalid flake ref" >&2
+        exit 2
+      fi
       ${lib.optionalString (cfg.sshForwardPort != null) ''
-        exec ssh -p ${toString cfg.sshForwardPort} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new elysian@127.0.0.1 \
-          nixos-rebuild "$mode" --flake "$flake_ref"
+        rt_dir="''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+        my_uid="$(id -u)"
+        ssh_opts=(-p ${toString cfg.sshForwardPort} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new)
+        case "$rt_dir" in
+          /run/*)
+            case "$rt_dir" in
+              *..*) ;;
+              *)
+                if [ -d "$rt_dir" ] && [ ! -L "$rt_dir" ] \
+                  && [ "$(stat -c '%a' "$rt_dir" 2>/dev/null || echo "")" = "700" ] \
+                  && [ "$(stat -c '%u' "$rt_dir" 2>/dev/null || echo "")" = "$my_uid" ]; then
+                  ssh_opts+=(-o ControlMaster=auto -o ControlPersist=60s -o "ControlPath=$rt_dir/elysian-dev-cm-%C" -o "UserKnownHostsFile=$rt_dir/elysian_dev_known_hosts")
+                fi
+                ;;
+            esac
+            ;;
+        esac
+        update_args=(--flake "$flake_ref")
+        if [ "$mode" = "dry-activate" ]; then
+          update_args+=(--dry-run)
+        fi
+        exec ssh "''${ssh_opts[@]}" elysian@127.0.0.1 \
+          elysian-l1-self-update "''${update_args[@]}"
       ''}
       ${lib.optionalString (cfg.sshForwardPort == null) ''
         echo "elysian-subhost-l1-update: sshForwardPort is null; enable SSH forwarding to update L1 remotely" >&2

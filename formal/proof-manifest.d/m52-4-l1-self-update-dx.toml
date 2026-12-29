@@ -1,0 +1,27 @@
+[[entry]]
+proof = "formal/verus/m52_4_l1_self_update_dx.rs"
+targets = [
+    "crates/elysian-dev-env/src/policy.rs",
+]
+symbols = [
+    "validate_control_dir_perms",
+]
+binding = "model-bound"
+
+[entry.constants]
+SSH_CONTROL_PERSIST_SECS = 60
+M52_CONTROL_DIR_MODE = 0o700
+
+[[entry]]
+proof = "formal/lean/M52_4L1SelfUpdateDx.lean"
+targets = [
+    "crates/elysian-dev-env/src/policy.rs",
+]
+symbols = [
+    "validate_control_dir_perms",
+]
+binding = "model-bound"
+
+[entry.constants]
+SSH_CONTROL_PERSIST_SECS = 60
+M52_CONTROL_DIR_MODE = 0o700

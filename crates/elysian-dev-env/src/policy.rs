@@ -43,6 +43,14 @@ pub const SYSTEM_UPDATE_BOOT_HELPER_LINK: &str =
     "/run/current-system/sw/bin/elysian-subhost-update-boot";
 /// Dedicated writable SSH agent socket filename under `$XDG_RUNTIME_DIR`.
 pub const DEFAULT_DEV_AGENT_SOCK_NAME: &str = "elysian-dev-ssh-agent.sock";
+/// Default SSH `ControlPersist` lifetime in seconds for multiplexed L1 sessions.
+pub const SSH_CONTROL_PERSIST_SECS: u32 = 60;
+/// OpenSSH `ControlPath` filename pattern under `$XDG_RUNTIME_DIR`.
+pub const DEFAULT_SSH_CONTROL_PATTERN_NAME: &str = "elysian-dev-cm-%C";
+/// Dedicated L1 host-key file pruned automatically on `reset --refresh-base`.
+pub const DEFAULT_DEV_KNOWN_HOSTS_NAME: &str = "elysian_dev_known_hosts";
+/// Required directory mode (`0700`) for SSH `ControlPath` runtime directories.
+pub const M52_CONTROL_DIR_MODE: u32 = 0o700;
 /// Default key filename placed inside `~/.ssh/`.
 pub const DEFAULT_DEV_KEY_NAME: &str = "elysian_dev_ed25519";
 /// Default SSH forwarding port on loopback.
@@ -339,6 +347,57 @@ pub fn default_agent_socket_path(
     None
 }
 
+/// Validates that an SSH `ControlPath` runtime directory is not a symlink and has mode `0700`.
+#[must_use]
+pub const fn validate_control_dir_perms(mode: u32, is_symlink: bool) -> bool {
+    !is_symlink && (mode & 0o777) == M52_CONTROL_DIR_MODE
+}
+
+/// Validates a dedicated `known_hosts` path under `/run/`.
+pub fn is_safe_known_hosts_path(path: &str) -> bool {
+    path.starts_with("/run/")
+        && !path.ends_with('/')
+        && !has_unsafe_path_tokens(path)
+        && !contains_legacy_prefix(path)
+        && (path.ends_with("/elysian_dev_known_hosts") || path.ends_with("/known_hosts"))
+}
+
+/// Computes the default multiplexed SSH `ControlPath` under `$XDG_RUNTIME_DIR`.
+pub fn default_control_path(xdg_runtime_dir: Option<&str>, uid: Option<u32>) -> Option<String> {
+    if let Some(dir) = xdg_runtime_dir {
+        let trimmed = dir.trim_end_matches('/');
+        let candidate = format!("{trimmed}/{DEFAULT_SSH_CONTROL_PATTERN_NAME}");
+        if validate_agent_socket_path(&candidate).is_ok() {
+            return Some(candidate);
+        }
+    }
+    if let Some(id) = uid {
+        let candidate = format!("/run/user/{id}/{DEFAULT_SSH_CONTROL_PATTERN_NAME}");
+        if validate_agent_socket_path(&candidate).is_ok() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Computes the default dedicated `elysian_dev_known_hosts` path under `$XDG_RUNTIME_DIR`.
+pub fn default_known_hosts_path(xdg_runtime_dir: Option<&str>, uid: Option<u32>) -> Option<String> {
+    if let Some(dir) = xdg_runtime_dir {
+        let trimmed = dir.trim_end_matches('/');
+        let candidate = format!("{trimmed}/{DEFAULT_DEV_KNOWN_HOSTS_NAME}");
+        if is_safe_known_hosts_path(&candidate) {
+            return Some(candidate);
+        }
+    }
+    if let Some(id) = uid {
+        let candidate = format!("/run/user/{id}/{DEFAULT_DEV_KNOWN_HOSTS_NAME}");
+        if is_safe_known_hosts_path(&candidate) {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
 /// Returns `true` when an existing keypair is complete and satisfies `0600`/`0644`.
 pub const fn is_valid_existing_keypair(
     priv_exists: bool,
@@ -520,18 +579,19 @@ pub const fn validate_vm_sizing(
     Ok(())
 }
 
-/// Validates an L1 self-update flake reference string.
+/// Validates an L1 self-update flake reference string using a strict safe ASCII allowlist.
 pub fn validate_flake_ref(flake_ref: &str) -> Result<(), PolicyError> {
-    if flake_ref.is_empty()
-        || flake_ref.len() > 256
-        || !has_no_control_bytes(flake_ref.as_bytes())
-        || flake_ref.contains(' ')
-        || flake_ref.contains('\t')
-        || flake_ref.contains(';')
-        || flake_ref.contains('|')
-        || flake_ref.contains('&')
-        || flake_ref.contains('`')
-        || flake_ref.contains('$')
+    let bytes = flake_ref.as_bytes();
+    if bytes.is_empty()
+        || bytes.len() > 256
+        || bytes[0] == b'-'
+        || !bytes.iter().all(|&b| {
+            b.is_ascii_alphanumeric()
+                || matches!(
+                    b,
+                    b'.' | b'_' | b':' | b'/' | b'#' | b'@' | b'+' | b'=' | b',' | b'-'
+                )
+        })
     {
         return Err(PolicyError::InvalidFlakeRef);
     }
