@@ -36,18 +36,31 @@ fn handle_id(pamh: *mut PamHandle) -> Option<usize> {
     if id == 0 { None } else { Some(id) }
 }
 
+/// Validates PAM session entry-point handle and argument vector preconditions.
+#[must_use]
+pub const fn validate_pam_session_args(
+    pamh_nonzero: bool,
+    argc: c_int,
+    argv_is_null: bool,
+) -> bool {
+    pamh_nonzero && argc >= 0 && (argc == 0 || !argv_is_null)
+}
+
 /// Exports `pam_sm_open_session`.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn pam_sm_open_session(
     pamh: *mut PamHandle,
     _flags: c_int,
-    _argc: c_int,
-    _argv: *const *const c_char,
+    argc: c_int,
+    argv: *const *const c_char,
 ) -> c_int {
     let Some(id) = handle_id(pamh) else {
         return PAM_SESSION_ERR;
     };
+    if !validate_pam_session_args(true, argc, argv.is_null()) {
+        return PAM_SESSION_ERR;
+    }
     with_rt(PAM_SESSION_ERR, |rt| rt.open_pam_session(id))
 }
 
@@ -57,12 +70,15 @@ pub extern "C" fn pam_sm_open_session(
 pub extern "C" fn pam_sm_close_session(
     pamh: *mut PamHandle,
     _flags: c_int,
-    _argc: c_int,
-    _argv: *const *const c_char,
+    argc: c_int,
+    argv: *const *const c_char,
 ) -> c_int {
     let Some(id) = handle_id(pamh) else {
         return PAM_SESSION_ERR;
     };
+    if !validate_pam_session_args(true, argc, argv.is_null()) {
+        return PAM_SESSION_ERR;
+    }
     with_rt(PAM_SESSION_ERR, |rt| rt.close_pam_session(id))
 }
 

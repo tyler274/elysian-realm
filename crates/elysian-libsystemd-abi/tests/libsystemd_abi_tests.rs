@@ -339,3 +339,82 @@ fn ffi_consumer_id128_bus_event_journal_and_login() {
         assert_eq!(sd_uid_is_on_seat(1009, 1, c"seat9".as_ptr()), 1);
     }
 }
+
+#[test]
+fn abi_null_error_closed_bus_and_version_map_parity() {
+    use elysian_libsystemd_abi::core::{SD_ERR_BADF, SD_ERR_INVAL};
+    use elysian_libsystemd_abi::ffi::{
+        SdBusError, sd_bus_close, sd_bus_error_is_set, sd_bus_error_set_const,
+        sd_bus_error_set_errno, sd_bus_open, sd_bus_release_name, sd_bus_request_name,
+        sd_bus_unref, sd_id128_get_boot, sd_id128_get_boot_app_specific, sd_id128_get_invocation,
+        sd_id128_get_machine, sd_id128_get_machine_app_specific, sd_id128_randomize,
+    };
+    use elysian_libsystemd_abi::id128::SdId128;
+
+    // SAFETY: Testing NULL out-parameter rejection and valid stack structs/literals.
+    unsafe {
+        let zero = SdId128::default();
+        assert_eq!(sd_id128_randomize(ptr::null_mut()), SD_ERR_INVAL);
+        assert_eq!(sd_id128_get_machine(ptr::null_mut()), SD_ERR_INVAL);
+        assert_eq!(sd_id128_get_boot(ptr::null_mut()), SD_ERR_INVAL);
+        assert_eq!(sd_id128_get_invocation(ptr::null_mut()), SD_ERR_INVAL);
+        assert_eq!(
+            sd_id128_get_machine_app_specific(zero, ptr::null_mut()),
+            SD_ERR_INVAL
+        );
+        assert_eq!(
+            sd_id128_get_boot_app_specific(zero, ptr::null_mut()),
+            SD_ERR_INVAL
+        );
+
+        let mut err = SdBusError {
+            name: ptr::null(),
+            message: ptr::null(),
+            need_free: 0,
+        };
+        assert_eq!(sd_bus_error_set_errno(&mut err, 0), 0);
+        assert_eq!(sd_bus_error_is_set(&err), 0);
+        assert_eq!(
+            sd_bus_error_set_const(
+                ptr::null_mut(),
+                c"org.freedesktop.DBus.Error.InvalidArgs".as_ptr(),
+                ptr::null(),
+            ),
+            -22
+        );
+        assert_eq!(
+            sd_bus_error_set_const(&mut err, ptr::null(), ptr::null()),
+            0
+        );
+
+        let mut b: *mut SdBusHandle = ptr::null_mut();
+        assert_eq!(sd_bus_open(&mut b), 0);
+        assert_eq!(
+            sd_bus_request_name(b, c"org.elysian.CloseTest".as_ptr(), 0),
+            0
+        );
+        sd_bus_close(b);
+        assert_eq!(
+            sd_bus_release_name(b, c"org.elysian.CloseTest".as_ptr()),
+            SD_ERR_BADF
+        );
+        sd_bus_unref(b);
+    }
+
+    let map = include_str!("../libsystemd.map");
+    let ffi = include_str!("../src/ffi.rs");
+    let exported: std::collections::BTreeSet<&str> = ffi
+        .lines()
+        .filter_map(|l| {
+            let t = l.trim();
+            let rest = t.split_once("extern \"C\" fn ")?.1;
+            rest.split_once('(').map(|(name, _)| name.trim())
+        })
+        .collect();
+    for sym in map.lines().filter_map(|l| {
+        let t = l.trim();
+        t.starts_with("sd_").then(|| t.trim_end_matches(';'))
+    }) {
+        assert!(exported.contains(sym), "missing export {sym} in src/ffi.rs");
+    }
+}

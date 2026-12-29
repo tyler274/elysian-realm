@@ -14,7 +14,7 @@ use elysian_systemd_client::{
 use crate::core::{
     AbiRuntime, SD_ERR_BADF, SD_ERR_FAULT, SD_ERR_INVAL, SD_ERR_NOBUFS, SD_ERR_NOENT,
     SD_ERR_OPNOTSUPP, SD_EVENT_OFF, SD_EVENT_ON, SD_EVENT_ONESHOT, bus_error_name_for_errno,
-    bus_error_name_to_errno, client_err_to_errno, global_runtime,
+    bus_error_name_to_errno, client_err_to_errno, global_runtime, normalize_bus_error_errno,
 };
 use crate::id128::{
     SD_ID128_STRING_MAX, SD_ID128_UUID_STRING_MAX, SdId128, derive_app_specific_id128,
@@ -57,6 +57,15 @@ pub struct SdBusError {
     /// Non-zero if fields were heap-allocated by libc (always `0` here).
     pub need_free: c_int,
 }
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(core::mem::size_of::<SdBusError>() == 24);
+    assert!(core::mem::align_of::<SdBusError>() == 8);
+    assert!(core::mem::offset_of!(SdBusError, name) == 0);
+    assert!(core::mem::offset_of!(SdBusError, message) == 8);
+    assert!(core::mem::offset_of!(SdBusError, need_free) == 16);
+};
 
 fn with_rt<F: FnOnce(&mut AbiRuntime) -> c_int>(f: F) -> c_int {
     catch_unwind(AssertUnwindSafe(|| match global_runtime().lock() {
@@ -292,17 +301,18 @@ pub unsafe extern "C" fn sd_id128_string_equal(a: *const c_char, b: *const c_cha
     c_int::from(id128_string_equal(sa, sb))
 }
 
+fn fetch_id128(ret_null: bool, f: impl FnOnce() -> Result<SdId128, i32>) -> Result<SdId128, i32> {
+    if ret_null { Err(SD_ERR_INVAL) } else { f() }
+}
+
 /// Exports `sd_id128_randomize(ret)`.
 ///
 /// # Safety
 /// `ret` must be `NULL` or writable for `SdId128`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sd_id128_randomize(ret: *mut SdId128) -> c_int {
-    match random_id128() {
-        // SAFETY: Forwarded with caller `ret` precondition.
-        Ok(id) => unsafe { write_out(ret, id) },
-        Err(e) => e,
-    }
+    // SAFETY: `write_out` checks null; caller guarantees writable `ret`.
+    fetch_id128(ret.is_null(), random_id128).map_or_else(|e| e, |id| unsafe { write_out(ret, id) })
 }
 
 /// Exports `sd_id128_get_machine(ret)`.
@@ -311,11 +321,9 @@ pub unsafe extern "C" fn sd_id128_randomize(ret: *mut SdId128) -> c_int {
 /// `ret` must be `NULL` or writable for `SdId128`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sd_id128_get_machine(ret: *mut SdId128) -> c_int {
-    match read_machine_id() {
-        // SAFETY: Forwarded with caller `ret` precondition.
-        Ok(id) => unsafe { write_out(ret, id) },
-        Err(e) => e,
-    }
+    // SAFETY: `write_out` checks null; caller guarantees writable `ret`.
+    fetch_id128(ret.is_null(), read_machine_id)
+        .map_or_else(|e| e, |id| unsafe { write_out(ret, id) })
 }
 
 /// Exports `sd_id128_get_boot(ret)`.
@@ -324,11 +332,8 @@ pub unsafe extern "C" fn sd_id128_get_machine(ret: *mut SdId128) -> c_int {
 /// `ret` must be `NULL` or writable for `SdId128`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sd_id128_get_boot(ret: *mut SdId128) -> c_int {
-    match read_boot_id() {
-        // SAFETY: Forwarded with caller `ret` precondition.
-        Ok(id) => unsafe { write_out(ret, id) },
-        Err(e) => e,
-    }
+    // SAFETY: `write_out` checks null; caller guarantees writable `ret`.
+    fetch_id128(ret.is_null(), read_boot_id).map_or_else(|e| e, |id| unsafe { write_out(ret, id) })
 }
 
 /// Exports `sd_id128_get_invocation(ret)` (`LIBSYSTEMD_232`).
@@ -337,11 +342,9 @@ pub unsafe extern "C" fn sd_id128_get_boot(ret: *mut SdId128) -> c_int {
 /// `ret` must be `NULL` or writable for `SdId128`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sd_id128_get_invocation(ret: *mut SdId128) -> c_int {
-    match read_invocation_id() {
-        // SAFETY: Forwarded with caller `ret` precondition.
-        Ok(id) => unsafe { write_out(ret, id) },
-        Err(e) => e,
-    }
+    // SAFETY: `write_out` checks null; caller guarantees writable `ret`.
+    fetch_id128(ret.is_null(), read_invocation_id)
+        .map_or_else(|e| e, |id| unsafe { write_out(ret, id) })
 }
 
 /// Exports `sd_id128_get_machine_app_specific(app_id, ret)` (`LIBSYSTEMD_233`).
@@ -353,11 +356,14 @@ pub unsafe extern "C" fn sd_id128_get_machine_app_specific(
     app_id: SdId128,
     ret: *mut SdId128,
 ) -> c_int {
-    match read_machine_id() {
-        // SAFETY: Forwarded with caller `ret` precondition.
-        Ok(base) => unsafe { write_out(ret, derive_app_specific_id128(base, app_id)) },
-        Err(e) => e,
-    }
+    fetch_id128(ret.is_null(), || {
+        read_machine_id().map(|b| derive_app_specific_id128(b, app_id))
+    })
+    .map_or_else(
+        |e| e,
+        // SAFETY: `write_out` checks null; caller guarantees writable `ret`.
+        |id| unsafe { write_out(ret, id) },
+    )
 }
 
 /// Exports `sd_id128_get_boot_app_specific(app_id, ret)` (`LIBSYSTEMD_240`).
@@ -369,11 +375,14 @@ pub unsafe extern "C" fn sd_id128_get_boot_app_specific(
     app_id: SdId128,
     ret: *mut SdId128,
 ) -> c_int {
-    match read_boot_id() {
-        // SAFETY: Forwarded with caller `ret` precondition.
-        Ok(base) => unsafe { write_out(ret, derive_app_specific_id128(base, app_id)) },
-        Err(e) => e,
-    }
+    fetch_id128(ret.is_null(), || {
+        read_boot_id().map(|b| derive_app_specific_id128(b, app_id))
+    })
+    .map_or_else(
+        |e| e,
+        // SAFETY: `write_out` checks null; caller guarantees writable `ret`.
+        |id| unsafe { write_out(ret, id) },
+    )
 }
 
 // ===========================================================================
@@ -1305,7 +1314,10 @@ pub unsafe extern "C" fn sd_bus_error_get_errno(e: *const SdBusError) -> c_int {
 /// `e` must be `NULL` or a valid writable `SdBusError`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sd_bus_error_set_errno(e: *mut SdBusError, error: c_int) -> c_int {
-    let neg = if error > 0 { -error } else { error };
+    let neg = normalize_bus_error_errno(error);
+    if neg == 0 {
+        return 0;
+    }
     if !e.is_null() {
         let name = bus_error_name_for_errno(neg);
         // SAFETY: Caller guarantees `e` is writable for `SdBusError`.
@@ -1318,6 +1330,17 @@ pub unsafe extern "C" fn sd_bus_error_set_errno(e: *mut SdBusError, error: c_int
         }
     }
     neg
+}
+
+fn resolve_bus_error_const(name_null: bool, name: Result<&str, c_int>) -> c_int {
+    if name_null {
+        return 0;
+    }
+    let Ok(err_name) = name else {
+        return SD_ERR_INVAL;
+    };
+    let errno = bus_error_name_to_errno(err_name);
+    if errno > 0 { -errno } else { SD_ERR_INVAL }
 }
 
 /// Exports `sd_bus_error_set_const(e, name, message)`.
@@ -1340,9 +1363,10 @@ pub unsafe extern "C" fn sd_bus_error_set_const(
             };
         }
     }
-    // SAFETY: Forwarded with caller `e` contract.
-    let errno = unsafe { sd_bus_error_get_errno(e) };
-    if errno > 0 { -errno } else { SD_ERR_INVAL }
+    // SAFETY: Caller guarantees `name` is readable through NUL within `MAX_BUS_NAME_LEN`.
+    resolve_bus_error_const(name.is_null(), unsafe {
+        read_c_str_bounded(name, MAX_BUS_NAME_LEN)
+    })
 }
 
 /// Exports `sd_bus_error_free(e)`.

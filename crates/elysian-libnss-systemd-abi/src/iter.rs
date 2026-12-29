@@ -35,3 +35,17 @@ pub fn set_blocked(blocked: bool) {
 pub fn is_blocked() -> bool {
     NSS_BLOCKED.with(Cell::get)
 }
+
+/// Validates `_nss_systemd_initgroups_dyn` cursor/capacity bounds and computes
+/// the effective write ceiling (`limit` caps when positive and smaller than `size`).
+#[must_use]
+pub const fn initgroups_write_cap(start: isize, size: isize, limit: isize) -> Option<isize> {
+    if start < 0 || size < start {
+        return None;
+    }
+    if limit > 0 && limit < size {
+        Some(limit)
+    } else {
+        Some(size)
+    }
+}

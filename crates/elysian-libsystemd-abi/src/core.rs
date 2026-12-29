@@ -74,6 +74,13 @@ pub const fn client_err_to_errno(err: ClientError) -> i32 {
     }
 }
 
+/// Normalizes a POSIX errno passed to `sd_bus_error_set_errno` into negative form
+/// (`0` remains `0`, positive values negate, negative values stay negative).
+#[must_use]
+pub const fn normalize_bus_error_errno(error: i32) -> i32 {
+    if error > 0 { -error } else { error }
+}
+
 /// Static NUL-terminated D-Bus error name for a Linux errno value.
 #[must_use]
 pub const fn bus_error_name_for_errno(errno: i32) -> &'static [u8] {
@@ -458,6 +465,12 @@ impl AbiRuntime {
     pub fn release_bus_name(&mut self, id: usize, name: &str) -> Result<(), i32> {
         if !is_valid_bus_name(name) || name.starts_with(':') {
             return Err(SD_ERR_INVAL);
+        }
+        let Some(bus) = self.buses.get(&id) else {
+            return Err(SD_ERR_BADF);
+        };
+        if !bus.is_open() {
+            return Err(SD_ERR_BADF);
         }
         let Some(ext) = self.bus_ext.get_mut(&id) else {
             return Err(SD_ERR_BADF);

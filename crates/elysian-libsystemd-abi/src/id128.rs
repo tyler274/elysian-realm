@@ -5,13 +5,19 @@
 
 use crate::core::{SD_ERR_IO, SD_ERR_NOENT};
 
-/// 128-bit systemd identifier matching C `sd_id128_t`.
-#[repr(C)]
+/// 128-bit systemd identifier matching C `sd_id128_t` (`size = 16`, `align = 8`).
+#[repr(C, align(8))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SdId128 {
     /// Raw 16 identifier bytes in network order.
     pub bytes: [u8; 16],
 }
+
+const _: () = {
+    assert!(core::mem::size_of::<SdId128>() == 16);
+    assert!(core::mem::align_of::<SdId128>() == 8);
+    assert!(core::mem::offset_of!(SdId128, bytes) == 0);
+};
 
 /// Buffer size required for `sd_id128_to_string` (`32` hex digits + NUL).
 pub const SD_ID128_STRING_MAX: usize = 33;
@@ -246,6 +252,23 @@ pub fn random_id128() -> Result<SdId128, i32> {
     Ok(tag_uuid_v4(buf))
 }
 
+/// Maximum bytes read when parsing `/etc/machine-id` or `/proc/sys/kernel/random/boot_id`.
+pub const MAX_ID128_FILE_BYTES: u64 = 64;
+
+#[cfg(not(miri))]
+fn read_id128_file(path: &str) -> Result<SdId128, i32> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|_| SD_ERR_NOENT)?;
+    let mut buf = Vec::with_capacity(65);
+    file.take(MAX_ID128_FILE_BYTES + 1)
+        .read_to_end(&mut buf)
+        .map_err(|_| SD_ERR_IO)?;
+    if buf.len() as u64 > MAX_ID128_FILE_BYTES {
+        return Err(SD_ERR_IO);
+    }
+    parse_id128_bytes(&buf).ok_or(SD_ERR_IO)
+}
+
 /// Reads `/etc/machine-id` and parses it into an [`SdId128`].
 pub fn read_machine_id() -> Result<SdId128, i32> {
     #[cfg(miri)]
@@ -254,8 +277,7 @@ pub fn read_machine_id() -> Result<SdId128, i32> {
     }
     #[cfg(not(miri))]
     {
-        let text = std::fs::read_to_string("/etc/machine-id").map_err(|_| SD_ERR_NOENT)?;
-        parse_id128(&text).ok_or(SD_ERR_IO)
+        read_id128_file("/etc/machine-id")
     }
 }
 
@@ -267,9 +289,7 @@ pub fn read_boot_id() -> Result<SdId128, i32> {
     }
     #[cfg(not(miri))]
     {
-        let text =
-            std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map_err(|_| SD_ERR_NOENT)?;
-        parse_id128(&text).ok_or(SD_ERR_IO)
+        read_id128_file("/proc/sys/kernel/random/boot_id")
     }
 }
 

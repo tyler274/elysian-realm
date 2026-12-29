@@ -9,7 +9,7 @@ use crate::core::{
     NSS_STATUS_SUCCESS, NSS_STATUS_TRYAGAIN, NSS_STATUS_UNAVAIL, NssPamRuntime, PasswdRecord,
     global_runtime,
 };
-use crate::iter::{enum_state, is_blocked, set_blocked};
+use crate::iter::{enum_state, initgroups_write_cap, is_blocked, set_blocked};
 
 /// glibc-compatible `struct passwd` layout.
 #[repr(C)]
@@ -30,6 +30,19 @@ pub struct Passwd {
     pub pw_shell: *mut c_char,
 }
 
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(core::mem::size_of::<Passwd>() == 48);
+    assert!(core::mem::align_of::<Passwd>() == 8);
+    assert!(core::mem::offset_of!(Passwd, pw_name) == 0);
+    assert!(core::mem::offset_of!(Passwd, pw_passwd) == 8);
+    assert!(core::mem::offset_of!(Passwd, pw_uid) == 16);
+    assert!(core::mem::offset_of!(Passwd, pw_gid) == 20);
+    assert!(core::mem::offset_of!(Passwd, pw_gecos) == 24);
+    assert!(core::mem::offset_of!(Passwd, pw_dir) == 32);
+    assert!(core::mem::offset_of!(Passwd, pw_shell) == 40);
+};
+
 /// glibc-compatible `struct group` layout.
 #[repr(C)]
 pub struct Group {
@@ -42,6 +55,16 @@ pub struct Group {
     /// `NULL`-terminated array of member name pointers (`gr_mem`).
     pub gr_mem: *mut *mut c_char,
 }
+
+#[cfg(target_pointer_width = "64")]
+const _: () = {
+    assert!(core::mem::size_of::<Group>() == 32);
+    assert!(core::mem::align_of::<Group>() == 8);
+    assert!(core::mem::offset_of!(Group, gr_name) == 0);
+    assert!(core::mem::offset_of!(Group, gr_passwd) == 8);
+    assert!(core::mem::offset_of!(Group, gr_gid) == 16);
+    assert!(core::mem::offset_of!(Group, gr_mem) == 24);
+};
 
 fn with_rt<F: FnOnce(&mut NssPamRuntime) -> c_int>(fail: c_int, f: F) -> c_int {
     catch_unwind(AssertUnwindSafe(|| match global_runtime().lock() {
@@ -382,14 +405,11 @@ pub unsafe extern "C" fn _nss_systemd_initgroups_dyn(
             let cur_start = *start;
             let cur_size = *size;
             let buf = *groupsp;
-            if cur_start < 0 || cur_size < cur_start || buf.is_null() {
+            let Some(cap) =
+                initgroups_write_cap(cur_start, cur_size, limit).filter(|_| !buf.is_null())
+            else {
                 set_errno(errnop, ERRNO_INVAL);
                 return NSS_STATUS_UNAVAIL;
-            }
-            let cap = if limit > 0 && limit < cur_size {
-                limit
-            } else {
-                cur_size
             };
             let mut idx = cur_start;
             for gid in extra {
