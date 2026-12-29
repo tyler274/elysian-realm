@@ -189,7 +189,7 @@ if [ "$refresh_base" -eq 0 ]; then
       zfs rollback -r "$local_snap"
     else
       destroy_err=""
-      if ! destroy_err="$(zfs destroy "$active_ds" 2>&1)"; then
+      if ! destroy_err="$(zfs destroy -r "$active_ds" 2>&1)"; then
         printf '%s\\n' "$destroy_err" >&2
         if printf '%s\\n' "$destroy_err" | grep -qi 'dataset is busy'; then
           echo "elysian-subhost-reset: legacy clone lacks '$local_snap'; retry with --refresh-base" >&2
@@ -201,7 +201,7 @@ if [ "$refresh_base" -eq 0 ]; then
 else
   if zfs list -H "$active_ds" >/dev/null 2>&1; then
     destroy_err=""
-    if ! destroy_err="$(zfs destroy "$active_ds" 2>&1)"; then
+    if ! destroy_err="$(zfs destroy -r "$active_ds" 2>&1)"; then
       if printf '%s\\n' "$destroy_err" | grep -qi 'dataset is busy'; then
         echo "elysian-subhost-reset: '$active_ds' is busy (mount namespace); falling back to in-place refresh" >&2
         need_inplace_refresh=1
@@ -239,6 +239,9 @@ class SubhostResetRollbackTests(unittest.TestCase):
         self.assertIn("systemctl stop elysian-subhost-logd.service || true", text)
         self.assertIn("systemctl start elysian-subhost-logd.service", text)
         self.assertIn('zfs rollback -r "$local_snap"', text)
+        self.assertEqual(text.count('zfs destroy -r "$active_ds"'), 2)
+        self.assertNotIn('zfs destroy "$active_ds"', text)
+        self.assertNotIn("zfs destroy -R", text)
         self.assertIn('zfs snapshot "$local_snap"', text)
         self.assertIn("dataset is busy", text)
         self.assertIn("sha256sum", text)
@@ -354,7 +357,7 @@ case "$1" in
     exit 0
     ;;
   destroy)
-    if [ "${{2:-}}" = "agents/elysian/vms/subhost-l1" ] && [ "{busy_flag}" = "1" ]; then
+    if [ "${{2:-}}" = "-r" ] && [ "${{3:-}}" = "agents/elysian/vms/subhost-l1" ] && [ "{busy_flag}" = "1" ]; then
       echo "cannot destroy 'agents/elysian/vms/subhost-l1': dataset is busy" >&2
       exit 1
     fi
@@ -418,7 +421,8 @@ exec "{real_install}" "${{out[@]}}"
     def test_normal_reset_legacy_clone_falls_back_to_destroy(self) -> None:
         res, calls, _, _ = self._run_mocked([], has_local_snap=False, destroy_active_busy=False)
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("zfs destroy agents/elysian/vms/subhost-l1", calls)
+        self.assertIn("zfs destroy -r agents/elysian/vms/subhost-l1", calls)
+        self.assertFalse(any(c.startswith("zfs destroy -R ") for c in calls))
         self.assertNotIn("zfs rollback -r agents/elysian/vms/subhost-l1@golden", calls)
 
     def test_refresh_base_prefers_clone_recreate_when_not_busy(self) -> None:
@@ -426,7 +430,8 @@ exec "{real_install}" "${{out[@]}}"
             ["--refresh-base"], has_local_snap=True, destroy_active_busy=False
         )
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("zfs destroy agents/elysian/vms/subhost-l1", calls)
+        self.assertIn("zfs destroy -r agents/elysian/vms/subhost-l1", calls)
+        self.assertFalse(any(c.startswith("zfs destroy -R ") for c in calls))
         self.assertIn("zfs destroy agents/elysian/vms/base@golden", calls)
         self.assertEqual((mnt_dir / "l1-root.raw").read_bytes(), b"old-disk-bytes")
 
@@ -436,6 +441,8 @@ exec "{real_install}" "${{out[@]}}"
         )
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("falling back to in-place refresh", res.stderr)
+        self.assertIn("zfs destroy -r agents/elysian/vms/subhost-l1", calls)
+        self.assertFalse(any(c.startswith("zfs destroy -R ") for c in calls))
         self.assertEqual((mnt_dir / "l1-root.raw").read_bytes(), b"new-golden-disk-bytes")
         mode = stat.S_IMODE((mnt_dir / "l1-root.raw").stat().st_mode)
         self.assertEqual(mode, 0o640)
