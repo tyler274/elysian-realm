@@ -746,6 +746,16 @@ in
           case "$kernel_efi" in
             *..*) echo "elysian-l1-self-update: traversal rejected in --kernel-efi" >&2; exit 1 ;;
           esac
+          efi_size=$(stat -c%s -- "$kernel_efi")
+          if [ "$efi_size" -lt 1048576 ]; then
+            echo "elysian-l1-self-update: --kernel-efi too small ($efi_size bytes < 1 MiB)" >&2
+            exit 1
+          fi
+          efi_magic=$(od -An -tx1 -N2 -- "$kernel_efi" | tr -d ' \n')
+          if [ "$efi_magic" != "4d5a" ]; then
+            echo "elysian-l1-self-update: --kernel-efi missing MZ PE magic (got $efi_magic)" >&2
+            exit 1
+          fi
           dst="/boot/EFI/elysia/elysia-x86_64.efi"
           prev="/boot/EFI/elysia/elysia-x86_64-prev.efi"
           if [ "$dry_run" -eq 1 ]; then
@@ -810,6 +820,9 @@ in
     "nix-command"
     "flakes"
   ];
+  # Temporary L1 setting until full Linux namespaces support sandboxed builds
+  # on Elysia (tracked in DAB-3469).
+  nix.settings.sandbox = false;
 
   system.build.subhostL1Image = import (modulesPath + "/../lib/make-disk-image.nix") {
     inherit pkgs lib config;
