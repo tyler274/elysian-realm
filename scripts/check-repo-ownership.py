@@ -152,6 +152,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-release-guard",
         "elysian-relibc",
         "elysian-relibc-verify",
+        "elysian-riscv64-model",
         "elysian-rt-audio",
         "elysian-rtm-fuzz",
         "elysian-sandbox-policy",

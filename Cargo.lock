@@ -1454,6 +1454,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-riscv64-model"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-rt-audio"
 version = "0.1.0-alpha.1"
 dependencies = [

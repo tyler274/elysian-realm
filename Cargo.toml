@@ -110,6 +110,7 @@ members = [
   "crates/elysian-pytorch-cuda-conformance",
   "crates/elysian-rattle-target",
   "crates/elysian-relibc",
+  "crates/elysian-riscv64-model",
   "crates/elysian-rt-audio",
   "crates/elysian-sass-audit",
   "crates/elysian-sass-decode",
