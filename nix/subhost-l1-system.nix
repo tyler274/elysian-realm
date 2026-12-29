@@ -513,7 +513,7 @@ in
   # maintenance user; no blanket ALL grant is permitted.
   # Disable sudo use_pty so non-PTY SSH maintenance (`sudo -n ...`) works cleanly.
   security.sudo.extraConfig = ''
-    Defaults !use_pty
+    Defaults:elysian !use_pty
   '';
   security.sudo.extraRules = [
     {

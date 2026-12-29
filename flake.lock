@@ -166,11 +166,11 @@
         "rust-manifest": "rust-manifest"
       },
       "locked": {
-        "lastModified": 1798536252,
-        "narHash": "sha256-0wAjwHwVZDBQPZG32X5q6rmuksLEM4hJ7n0OF/bphO0=",
+        "lastModified": 1798549156,
+        "narHash": "sha256-emAQoLr7PnbsWyr5GyMoYISrIO6OARO8AOhe7tOBWMA=",
         "owner": "tyler274",
         "repo": "Elysia",
-        "rev": "3886926a2e3f00008518411729384c6164843e74",
+        "rev": "215d5ba83c4fd733f13dce5faa70e87106ff3d73",
         "type": "github"
       },
       "original": {
