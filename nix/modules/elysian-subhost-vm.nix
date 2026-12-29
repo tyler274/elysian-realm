@@ -243,7 +243,7 @@ let
             zfs rollback -r "$local_snap"
           else
             destroy_err=""
-            if ! destroy_err="$(zfs destroy "$active_ds" 2>&1)"; then
+            if ! destroy_err="$(zfs destroy -r "$active_ds" 2>&1)"; then
               printf '%s\n' "$destroy_err" >&2
               if printf '%s\n' "$destroy_err" | grep -qi 'dataset is busy'; then
                 echo "elysian-subhost-reset: legacy clone lacks '$local_snap'; retry with --refresh-base" >&2
@@ -255,7 +255,7 @@ let
       else
         if zfs list -H "$active_ds" >/dev/null 2>&1; then
           destroy_err=""
-          if ! destroy_err="$(zfs destroy "$active_ds" 2>&1)"; then
+          if ! destroy_err="$(zfs destroy -r "$active_ds" 2>&1)"; then
             if printf '%s\n' "$destroy_err" | grep -qi 'dataset is busy'; then
               echo "elysian-subhost-reset: '$active_ds' is busy (mount namespace); falling back to in-place refresh" >&2
               need_inplace_refresh=1
