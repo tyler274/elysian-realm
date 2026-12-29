@@ -196,6 +196,99 @@ class M45DevEnvModuleTests(unittest.TestCase):
         self.assertIn('"update-l1"', main_rs)
         self.assertIn("SYSTEM_UPDATE_BOOT_HELPER_LINK", main_rs)
 
+    def test_hardware_profile_presets_and_eval(self) -> None:
+        import json
+
+        dev_env = DEV_ENV_MOD.read_text(encoding="utf-8")
+        for token in (
+            "hardwareProfile",
+            "workstation",
+            "laptop-thinkpad-p16",
+            "tablet-surface-pro11",
+            "options kvm_intel nested=1",
+            "kvm-intel.nested=1",
+            "kvm-arm.mode=nested",
+            "ELYSIAN_DEV_ENV_IDLE_POLICY",
+            "ELYSIAN_DEV_ENV_VIRT_BACKEND",
+            "balanced-battery",
+        ):
+            self.assertIn(token, dev_env, f"missing M57.1 token {token!r}")
+
+        def eval_profile(system: str, profile: str) -> dict:
+            expr = f"""
+            let
+              flake = builtins.getFlake "path:{REPO_ROOT}";
+              sys = flake.inputs.nixpkgs.lib.nixosSystem {{
+                system = "{system}";
+                modules = [
+                  flake.nixosModules.elysianDevEnv
+                  {{
+                    networking.hostName = "profile-test";
+                    system.stateVersion = "25.11";
+                    services.elysianDevEnv = {{
+                      enable = true;
+                      hardwareProfile = "{profile}";
+                      devUsers = [ "dev" ];
+                    }};
+                  }}
+                ];
+              }};
+              c = sys.config;
+            in {{
+              vcpus = c.services.elysianSubhostVm.vcpus;
+              memoryMiB = c.services.elysianSubhostVm.memoryMiB;
+              bootMode = c.services.elysianSubhostVm.bootMode;
+              autoStart = c.services.elysianSubhostVm.autoStart;
+              modprobe = c.boot.extraModprobeConfig;
+              kernelParams = c.boot.kernelParams;
+              powerProfiles = c.services.power-profiles-daemon.enable;
+              thermald = c.services.thermald.enable;
+              virtBackend = c.environment.variables.ELYSIAN_DEV_ENV_VIRT_BACKEND;
+              idlePolicy = c.environment.variables.ELYSIAN_DEV_ENV_IDLE_POLICY;
+              polkit = c.services.elysianSubhostVm.enablePolkitDelegation;
+            }}
+            """
+            proc = subprocess.run(
+                ["nix", "eval", "--no-write-lock-file", "--impure", "--json", "--expr", expr],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"nix eval failed for {profile}: {proc.stderr}")
+            return json.loads(proc.stdout)
+
+        ws = eval_profile("x86_64-linux", "workstation")
+        self.assertEqual(ws["vcpus"], 8)
+        self.assertEqual(ws["memoryMiB"], 32768)
+        self.assertEqual(ws["bootMode"], "legacy-extra-args")
+        self.assertEqual(ws["autoStart"], False)
+        self.assertEqual(ws["polkit"], True)
+        self.assertEqual(ws["idlePolicy"], "performance")
+        self.assertEqual(ws["virtBackend"], "kvm-host")
+
+        lp = eval_profile("x86_64-linux", "laptop-thinkpad-p16")
+        self.assertEqual(lp["vcpus"], 4)
+        self.assertEqual(lp["memoryMiB"], 16384)
+        self.assertEqual(lp["bootMode"], "uefi-philia093")
+        self.assertEqual(lp["autoStart"], False)
+        self.assertIn("options kvm_intel nested=1", lp["modprobe"])
+        self.assertIn("kvm-intel.nested=1", lp["kernelParams"])
+        self.assertEqual(lp["powerProfiles"], True)
+        self.assertEqual(lp["thermald"], True)
+        self.assertEqual(lp["idlePolicy"], "balanced-battery")
+        self.assertEqual(lp["virtBackend"], "intel-vmx")
+
+        tb = eval_profile("aarch64-linux", "tablet-surface-pro11")
+        self.assertEqual(tb["vcpus"], 4)
+        self.assertEqual(tb["memoryMiB"], 12288)
+        self.assertEqual(tb["bootMode"], "uefi-philia093")
+        self.assertEqual(tb["autoStart"], False)
+        self.assertIn("kvm-arm.mode=nested", tb["kernelParams"])
+        self.assertEqual(tb["powerProfiles"], True)
+        self.assertEqual(tb["thermald"], False)
+        self.assertEqual(tb["idlePolicy"], "balanced-battery")
+        self.assertEqual(tb["virtBackend"], "arm-nv2")
+
 
 if __name__ == "__main__":
     unittest.main()
