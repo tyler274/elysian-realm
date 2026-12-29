@@ -13,6 +13,7 @@
   inputs,
   elyosToolchainOverlay,
   elysianUnamePkg ? null,
+  additionalSpace ? "16384M",
   modulesPath,
   ...
 }:
@@ -95,9 +96,17 @@ let
             for d in dirs:
                 os.makedirs(d, exist_ok=True)
 
+            elysia_cur = os.path.join(esp, "EFI", "elysia", "elysia-x86_64.efi")
+            elysia_prev = os.path.join(esp, "EFI", "elysia", "elysia-x86_64-prev.efi")
+            toml_path = os.path.join(esp, "EFI", "philia093", "philia093.toml")
+            prev_options: list[str] = []
+            if os.path.isfile(elysia_cur) and not os.path.islink(elysia_cur):
+                atomic_copy(elysia_cur, elysia_prev)
+            has_prev = os.path.isfile(elysia_prev) and not os.path.islink(elysia_prev)
+
             atomic_copy("${philiaEfiPath}", os.path.join(esp, "EFI", "BOOT", "BOOTX64.EFI"))
             atomic_copy("${philiaEfiPath}", os.path.join(esp, "EFI", "philia093", "philia093-x86_64.efi"))
-            atomic_copy("${elysiaEfiPath}", os.path.join(esp, "EFI", "elysia", "elysia-x86_64.efi"))
+            atomic_copy("${elysiaEfiPath}", elysia_cur)
             atomic_copy(kernel_src, os.path.join(esp, "EFI", "nixos", "linux-6.18.efi"))
             atomic_copy(initrd_src, os.path.join(esp, "EFI", "nixos", "initrd-6.18"))
 
@@ -111,24 +120,42 @@ let
                 "console=ttyS0,115200n8",
                 "elysia.uefi=philia093-l1",
             ]
-            philia_toml = "\n".join(
+            if not prev_options:
+                prev_options = list(elysia_options)
+            lines = [
+                "version = 1",
+                "",
+                "[options]",
+                'menu-style = "basic"',
+                "menu-timeout = 3",
+                'default-entry = "elysia"',
+                "",
+                "[actions.boot-elysia.chainload]",
+                'path = "\\\\EFI\\\\elysia\\\\elysia-x86_64.efi"',
+                f"options = {toml_string_list(elysia_options)}",
+                "",
+                "[entries.elysia]",
+                'title = "Elysia (Default)"',
+                'sort-key = "00-elysia"',
+                'actions = ["boot-elysia"]',
+                "",
+            ]
+            if has_prev:
+                lines.extend(
+                    [
+                        "[actions.boot-elysia-prev.chainload]",
+                        'path = "\\\\EFI\\\\elysia\\\\elysia-x86_64-prev.efi"',
+                        f"options = {toml_string_list(prev_options)}",
+                        "",
+                        "[entries.elysia-prev]",
+                        'title = "Elysia (Previous)"',
+                        'sort-key = "05-elysia-prev"',
+                        'actions = ["boot-elysia-prev"]',
+                        "",
+                    ]
+                )
+            lines.extend(
                 [
-                    "version = 1",
-                    "",
-                    "[options]",
-                    'menu-style = "basic"',
-                    "menu-timeout = 3",
-                    'default-entry = "elysia"',
-                    "",
-                    "[actions.boot-elysia.chainload]",
-                    'path = "\\\\EFI\\\\elysia\\\\elysia-x86_64.efi"',
-                    f"options = {toml_string_list(elysia_options)}",
-                    "",
-                    "[entries.elysia]",
-                    'title = "Elysia (Default)"',
-                    'sort-key = "00-elysia"',
-                    'actions = ["boot-elysia"]',
-                    "",
                     "[actions.boot-linux-fallback.chainload]",
                     'path = "\\\\EFI\\\\nixos\\\\linux-6.18.efi"',
                     'linux-initrd = "\\\\EFI\\\\nixos\\\\initrd-6.18"',
@@ -141,8 +168,7 @@ let
                     "",
                 ]
             )
-            toml_path = os.path.join(esp, "EFI", "philia093", "philia093.toml")
-            atomic_write(toml_path, philia_toml)
+            atomic_write(toml_path, "\n".join(lines))
 
 
         if __name__ == "__main__":
@@ -184,6 +210,8 @@ in
   # Synthetic deterministic hostId required by NixOS ZFS tooling (not a host ID).
   networking.hostId = "e1a51a01";
   networking.useDHCP = lib.mkDefault true;
+  # Fallback DNS for QEMU SLIRP user-mode networking when DHCP omits nameservers.
+  networking.nameservers = lib.mkDefault [ "10.0.2.3" ];
 
   fileSystems."/" = {
     device = "/dev/disk/by-label/nixos";
@@ -446,6 +474,7 @@ in
   # Loopback-only AF_VSOCK -> TCP:127.0.0.1:22 SSH bridge.
   systemd.services.elysian-l1-vsock-ssh = {
     description = "Forward AF_VSOCK port 2222 to loopback OpenSSH";
+    unitConfig.ConditionPathExists = "/dev/vsock";
     wantedBy = [ "multi-user.target" ];
     after = [
       "sshd.service"
@@ -598,6 +627,106 @@ in
     vulkan-tools
     openssh
     socat
+    (pkgs.writeShellApplication {
+      name = "elysian-l1-self-update";
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.nixos-rebuild
+        pkgs.systemd
+      ];
+      text = ''
+        set -euo pipefail
+        mode="flake"
+        flake_ref="path:.#subhost-l1"
+        kernel_efi=""
+        dry_run=0
+        do_reboot=0
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --flake)
+              shift
+              [ "$#" -gt 0 ] || { echo "elysian-l1-self-update: missing --flake value" >&2; exit 2; }
+              mode="flake"
+              flake_ref="$1"
+              ;;
+            --kernel-efi)
+              shift
+              [ "$#" -gt 0 ] || { echo "elysian-l1-self-update: missing --kernel-efi value" >&2; exit 2; }
+              mode="kernel"
+              kernel_efi="$1"
+              ;;
+            --dry-run) dry_run=1 ;;
+            --reboot) do_reboot=1 ;;
+            *)
+              echo "usage: elysian-l1-self-update [--flake REF | --kernel-efi PATH] [--dry-run] [--reboot]" >&2
+              exit 2
+              ;;
+          esac
+          shift
+        done
+
+        if [ "$mode" = "kernel" ]; then
+          if [ -z "$kernel_efi" ] || [ ! -f "$kernel_efi" ] || [ -L "$kernel_efi" ]; then
+            echo "elysian-l1-self-update: --kernel-efi must be a regular non-symlink file" >&2
+            exit 1
+          fi
+          case "$kernel_efi" in
+            *..*) echo "elysian-l1-self-update: traversal rejected in --kernel-efi" >&2; exit 1 ;;
+          esac
+          dst="/boot/EFI/elysia/elysia-x86_64.efi"
+          prev="/boot/EFI/elysia/elysia-x86_64-prev.efi"
+          if [ "$dry_run" -eq 1 ]; then
+            echo "dry-run: install $kernel_efi -> $dst (backup -> $prev)"
+            exit 0
+          fi
+          mkdir -p /boot/EFI/elysia
+          tmp_prev=""
+          tmp_new=""
+          rollback() {
+            rc=$?
+            [ -n "$tmp_prev" ] && rm -f -- "$tmp_prev" || true
+            [ -n "$tmp_new" ] && rm -f -- "$tmp_new" || true
+            exit "$rc"
+          }
+          trap rollback EXIT
+          if [ -f "$dst" ] && [ ! -L "$dst" ]; then
+            tmp_prev="$prev.tmp.$$"
+            cp -f -- "$dst" "$tmp_prev"
+            mv -fT "$tmp_prev" "$prev"
+            tmp_prev=""
+          fi
+          src_sha="$(sha256sum "$kernel_efi" | awk '{print $1}')"
+          tmp_new="$dst.tmp.$$"
+          cp -f -- "$kernel_efi" "$tmp_new"
+          dst_sha="$(sha256sum "$tmp_new" | awk '{print $1}')"
+          if [ "$src_sha" != "$dst_sha" ]; then
+            echo "elysian-l1-self-update: sha256 mismatch installing kernel EFI" >&2
+            exit 1
+          fi
+          mv -fT "$tmp_new" "$dst"
+          tmp_new=""
+          trap - EXIT
+          sync
+          echo "ELYSIAN_L1_KERNEL_UPDATED sha256=$dst_sha"
+        else
+          case "$flake_ref" in
+            *[[:space:]\;\&\|\$\`\(\)\<\>]*|"")
+              echo "elysian-l1-self-update: invalid flake ref" >&2
+              exit 2
+              ;;
+          esac
+          if [ "$dry_run" -eq 1 ]; then
+            nixos-rebuild dry-activate --flake "$flake_ref" --show-trace
+            exit 0
+          fi
+          nixos-rebuild switch --flake "$flake_ref"
+        fi
+
+        if [ "$do_reboot" -eq 1 ] && [ "$dry_run" -eq 0 ]; then
+          systemctl reboot
+        fi
+      '';
+    })
   ];
 
   # Keep the image lean for fast golden cloning and CI smoke boots.
@@ -615,7 +744,7 @@ in
     partitionTableType = "efi";
     label = "nixos";
     diskSize = "auto";
-    additionalSpace = "1024M";
+    inherit additionalSpace;
     bootSize = "256M";
     installBootLoader = true;
     touchEFIVars = false;

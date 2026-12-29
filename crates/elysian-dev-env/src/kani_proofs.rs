@@ -183,3 +183,12 @@ fn kani_boot_image_and_cmdline_guards() {
         assert!(!safe);
     }
 }
+
+#[kani::proof]
+fn kani_control_dir_perms_rejects_symlink_and_open_modes() {
+    let mode: u32 = kani::any();
+    let is_symlink: bool = kani::any();
+    let ok = crate::policy::validate_control_dir_perms(mode, is_symlink);
+    assert_eq!(ok, !is_symlink && (mode & 0o777) == 0o700);
+    assert!(crate::policy::SSH_CONTROL_PERSIST_SECS == 60);
+}

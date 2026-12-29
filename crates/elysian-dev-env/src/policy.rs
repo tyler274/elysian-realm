@@ -43,6 +43,14 @@ pub const SYSTEM_UPDATE_BOOT_HELPER_LINK: &str =
     "/run/current-system/sw/bin/elysian-subhost-update-boot";
 /// Dedicated writable SSH agent socket filename under `$XDG_RUNTIME_DIR`.
 pub const DEFAULT_DEV_AGENT_SOCK_NAME: &str = "elysian-dev-ssh-agent.sock";
+/// Default SSH `ControlPersist` lifetime in seconds for multiplexed L1 sessions.
+pub const SSH_CONTROL_PERSIST_SECS: u32 = 60;
+/// OpenSSH `ControlPath` filename pattern under `$XDG_RUNTIME_DIR`.
+pub const DEFAULT_SSH_CONTROL_PATTERN_NAME: &str = "elysian-dev-cm-%C";
+/// Dedicated L1 host-key file pruned automatically on `reset --refresh-base`.
+pub const DEFAULT_DEV_KNOWN_HOSTS_NAME: &str = "elysian_dev_known_hosts";
+/// Required directory mode (`0700`) for SSH `ControlPath` runtime directories.
+pub const M52_CONTROL_DIR_MODE: u32 = 0o700;
 /// Default key filename placed inside `~/.ssh/`.
 pub const DEFAULT_DEV_KEY_NAME: &str = "elysian_dev_ed25519";
 /// Default SSH forwarding port on loopback.
@@ -333,6 +341,57 @@ pub fn default_agent_socket_path(
     if let Some(id) = uid {
         let candidate = format!("/run/user/{id}/{DEFAULT_DEV_AGENT_SOCK_NAME}");
         if validate_agent_socket_path(&candidate).is_ok() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Validates that an SSH `ControlPath` runtime directory is not a symlink and has mode `0700`.
+#[must_use]
+pub const fn validate_control_dir_perms(mode: u32, is_symlink: bool) -> bool {
+    !is_symlink && (mode & 0o777) == M52_CONTROL_DIR_MODE
+}
+
+/// Validates a dedicated `known_hosts` path under `/run/`.
+pub fn is_safe_known_hosts_path(path: &str) -> bool {
+    path.starts_with("/run/")
+        && !path.ends_with('/')
+        && !has_unsafe_path_tokens(path)
+        && !contains_legacy_prefix(path)
+        && (path.ends_with("/elysian_dev_known_hosts") || path.ends_with("/known_hosts"))
+}
+
+/// Computes the default multiplexed SSH `ControlPath` under `$XDG_RUNTIME_DIR`.
+pub fn default_control_path(xdg_runtime_dir: Option<&str>, uid: Option<u32>) -> Option<String> {
+    if let Some(dir) = xdg_runtime_dir {
+        let trimmed = dir.trim_end_matches('/');
+        let candidate = format!("{trimmed}/{DEFAULT_SSH_CONTROL_PATTERN_NAME}");
+        if validate_agent_socket_path(&candidate).is_ok() {
+            return Some(candidate);
+        }
+    }
+    if let Some(id) = uid {
+        let candidate = format!("/run/user/{id}/{DEFAULT_SSH_CONTROL_PATTERN_NAME}");
+        if validate_agent_socket_path(&candidate).is_ok() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Computes the default dedicated `elysian_dev_known_hosts` path under `$XDG_RUNTIME_DIR`.
+pub fn default_known_hosts_path(xdg_runtime_dir: Option<&str>, uid: Option<u32>) -> Option<String> {
+    if let Some(dir) = xdg_runtime_dir {
+        let trimmed = dir.trim_end_matches('/');
+        let candidate = format!("{trimmed}/{DEFAULT_DEV_KNOWN_HOSTS_NAME}");
+        if is_safe_known_hosts_path(&candidate) {
+            return Some(candidate);
+        }
+    }
+    if let Some(id) = uid {
+        let candidate = format!("/run/user/{id}/{DEFAULT_DEV_KNOWN_HOSTS_NAME}");
+        if is_safe_known_hosts_path(&candidate) {
             return Some(candidate);
         }
     }

@@ -15,9 +15,10 @@ use elysian_dev_env::boot_update::{
     validate_boot_image_size, validate_boot_source_path,
 };
 use elysian_dev_env::commands::{
-    ArgvSpec, build_agent_start_cmd, build_enroll_key_cmd, build_keygen_cmd, build_l1_update_cmd,
-    build_l2_chaos_cmd, build_reset_cmd, build_ssh_add_cmd, build_ssh_cmd, default_kdf_rounds,
-    validate_status_paths,
+    ArgvSpec, build_agent_start_cmd, build_enroll_key_cmd, build_keygen_cmd,
+    build_l1_update_cmd_with_reboot, build_l2_chaos_cmd, build_prune_known_hosts_cmd,
+    build_remote_l1_update_cmd, build_reset_cmd, build_ssh_add_cmd, build_ssh_cmd_with_mux,
+    build_ssh_health_probe_cmd, default_kdf_rounds, validate_status_paths,
 };
 use elysian_dev_env::log_collector::{
     CollectorConfig, ColorMode, DEFAULT_LOG_DIR, DEFAULT_LOG_SOCKET, LogsQuery,
@@ -30,8 +31,9 @@ use elysian_dev_env::policy::{
     DEFAULT_STATE_DIR, M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_ENROLL_KEY,
     POLKIT_ACTION_SUBHOST_MANAGE, POLKIT_ACTION_UPDATE_BOOT, PolicyError,
     SYSTEM_ENROLL_HELPER_LINK, SYSTEM_RESET_HELPER_LINK, SYSTEM_UPDATE_BOOT_HELPER_LINK,
-    default_agent_socket_path, is_valid_existing_keypair, select_askpass_mode,
-    select_polkit_helper_path, validate_agent_socket_path, validate_dev_key_path,
+    default_agent_socket_path, default_control_path, default_known_hosts_path,
+    is_valid_existing_keypair, select_askpass_mode, select_polkit_helper_path,
+    validate_agent_socket_path, validate_control_dir_perms, validate_dev_key_path,
     validate_ed25519_public_key, validate_state_dir,
 };
 
@@ -134,6 +136,35 @@ fn enroll_public_key_polkit(
     }
 }
 
+fn resolve_mux_paths() -> (Option<String>, Option<String>) {
+    let xdg = env::var("XDG_RUNTIME_DIR").ok();
+    let uid = current_uid();
+    let dir_ok = xdg.as_deref().is_some_and(|dir| {
+        fs::symlink_metadata(dir)
+            .map(|m| {
+                m.file_type().is_dir()
+                    && validate_control_dir_perms(
+                        m.permissions().mode(),
+                        m.file_type().is_symlink(),
+                    )
+            })
+            .unwrap_or(false)
+    });
+    if !dir_ok {
+        return (None, None);
+    }
+    (
+        default_control_path(xdg.as_deref(), uid),
+        default_known_hosts_path(xdg.as_deref(), uid),
+    )
+}
+
+fn is_inside_l1() -> bool {
+    fs::read_to_string("/etc/hostname")
+        .map(|s| s.trim() == "elysian-subhost-l1")
+        .unwrap_or(false)
+}
+
 fn default_key_path() -> String {
     let home = env::var("HOME").unwrap_or_else(|_| String::from("/nonexistent"));
     format!("{home}/.ssh/{DEFAULT_DEV_KEY_NAME}")
@@ -147,10 +178,10 @@ fn usage() {
            keygen [--key-path PATH] [--comment TEXT] [--rounds N] [--dry-run]\n\
            ssh [--port PORT] [--user USER] [--key-path PATH] [--agent-sock SOCK] [--dry-run] [--] [COMMAND...]\n\
            reset [--helper PATH] [--refresh-base] [--dry-run]\n\
-           status [--state-dir DIR] [--runtime-dir DIR]\n\
+           status [--state-dir DIR] [--runtime-dir DIR] [--port PORT] [--user USER] [--key-path PATH]\n\
            logs [--log-dir DIR] [--tail N] [--all] [--follow|-f] [--boot SPEC] [--grep SUBSTR] [--color auto|always|never] [--raw-ansi] [--json] [--path]\n\
            log-collector [--socket PATH] [--log-dir DIR] [--max-boot-bytes N] [--max-total-bytes N] [--max-boots N] [--repeat-burst N] [--repeat-summary-secs N]\n\
-           l1-update [--flake REF] [--dry-run]\n\
+           l1-update [--flake REF] [--dry-run] [--reboot] [--local] [--port PORT] [--user USER] [--key-path PATH]\n\
            update-l1 --kernel PATH --initrd PATH [--cmdline STR] [--efi PATH] [--helper PATH] [--no-restart] [--dry-run]\n\
            l2-chaos [--scenario NAME] [--target DIR] [--dry-run]"
     );
@@ -362,8 +393,17 @@ fn run(args: &[String]) -> Result<(), String> {
                 i += 1;
             }
             let agent_sock = resolve_agent_sock(agent_sock_arg)?;
-            let spec = build_ssh_cmd(port, &user, &key_path, agent_sock.as_deref(), &extra)
-                .map_err(policy_err)?;
+            let (control_path, known_hosts) = resolve_mux_paths();
+            let spec = build_ssh_cmd_with_mux(
+                port,
+                &user,
+                &key_path,
+                agent_sock.as_deref(),
+                control_path.as_deref(),
+                known_hosts.as_deref(),
+                &extra,
+            )
+            .map_err(policy_err)?;
             exec_spec(&spec, dry_run)
         }
         "reset" => {
@@ -394,16 +434,38 @@ fn run(args: &[String]) -> Result<(), String> {
             })?;
             let spec = build_reset_cmd(POLKIT_ACTION_SUBHOST_MANAGE, &helper_path, refresh_base)
                 .map_err(policy_err)?;
-            exec_spec(&spec, dry_run)
+            exec_spec(&spec, dry_run)?;
+            if refresh_base {
+                let (_cp, known_hosts) = resolve_mux_paths();
+                if let Some(ref kh) = known_hosts
+                    && let Ok(meta) = fs::symlink_metadata(kh)
+                    && meta.file_type().is_file()
+                    && !meta.file_type().is_symlink()
+                {
+                    let prune =
+                        build_prune_known_hosts_cmd(DEFAULT_SSH_PORT, kh).map_err(policy_err)?;
+                    let _ = exec_spec(&prune, dry_run);
+                }
+            }
+            Ok(())
         }
         "status" => {
             let mut state_dir = String::from(DEFAULT_STATE_DIR);
             let mut runtime_dir = String::from(DEFAULT_RUNTIME_DIR);
+            let mut port = DEFAULT_SSH_PORT;
+            let mut user = String::from(DEFAULT_SSH_USER);
+            let mut key_path = default_key_path();
             let mut i = 0;
             while i < rest.len() {
                 match rest[i].as_str() {
                     "--state-dir" => state_dir = next_arg(rest, &mut i, "--state-dir")?,
                     "--runtime-dir" => runtime_dir = next_arg(rest, &mut i, "--runtime-dir")?,
+                    "--port" => {
+                        let raw = next_arg(rest, &mut i, "--port")?;
+                        port = raw.parse().map_err(|_| format!("invalid port: {raw}"))?;
+                    }
+                    "--user" => user = next_arg(rest, &mut i, "--user")?,
+                    "--key-path" => key_path = next_arg(rest, &mut i, "--key-path")?,
                     other => return Err(format!("unknown flag: {other}")),
                 }
                 i += 1;
@@ -414,9 +476,31 @@ fn run(args: &[String]) -> Result<(), String> {
             let seed_exists = Path::new(&runtime_dir)
                 .join("seed/authorized_keys")
                 .exists();
+            let (cp, kh) = resolve_mux_paths();
+            let agent_sock = resolve_agent_sock(None).ok().flatten();
+            let ssh_ok = build_ssh_health_probe_cmd(
+                port,
+                &user,
+                &key_path,
+                agent_sock.as_deref(),
+                cp.as_deref(),
+                kh.as_deref(),
+            )
+            .ok()
+            .is_some_and(|spec| {
+                let mut cmd = Command::new(&spec.program);
+                cmd.args(&spec.args)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null());
+                for (k, v) in &spec.env {
+                    cmd.env(k, v);
+                }
+                cmd.status().is_ok_and(|s| s.success())
+            });
             println!(
                 "state_dir={state_dir} exists={state_exists}\n\
-                 runtime_dir={runtime_dir} qmp_sock={qmp_exists} seed_keys={seed_exists}"
+                 runtime_dir={runtime_dir} qmp_sock={qmp_exists} seed_keys={seed_exists}\n\
+                 ssh_port={port} ssh_ok={ssh_ok}"
             );
             Ok(())
         }
@@ -600,16 +684,46 @@ fn run(args: &[String]) -> Result<(), String> {
         "l1-update" => {
             let mut flake = String::from("path:.#subhost-l1");
             let mut dry_run = false;
+            let mut reboot = false;
+            let mut force_local = false;
+            let mut port = DEFAULT_SSH_PORT;
+            let mut user = String::from(DEFAULT_SSH_USER);
+            let mut key_path = default_key_path();
             let mut i = 0;
             while i < rest.len() {
                 match rest[i].as_str() {
                     "--flake" => flake = next_arg(rest, &mut i, "--flake")?,
                     "--dry-run" => dry_run = true,
+                    "--reboot" => reboot = true,
+                    "--local" => force_local = true,
+                    "--port" => {
+                        let raw = next_arg(rest, &mut i, "--port")?;
+                        port = raw.parse().map_err(|_| format!("invalid port: {raw}"))?;
+                    }
+                    "--user" => user = next_arg(rest, &mut i, "--user")?,
+                    "--key-path" => key_path = next_arg(rest, &mut i, "--key-path")?,
                     other => return Err(format!("unknown flag: {other}")),
                 }
                 i += 1;
             }
-            let spec = build_l1_update_cmd(&flake, dry_run).map_err(policy_err)?;
+            let spec = if force_local || is_inside_l1() {
+                build_l1_update_cmd_with_reboot(&flake, dry_run, reboot).map_err(policy_err)?
+            } else {
+                let agent_sock = resolve_agent_sock(None)?;
+                let (cp, kh) = resolve_mux_paths();
+                build_remote_l1_update_cmd(
+                    port,
+                    &user,
+                    &key_path,
+                    agent_sock.as_deref(),
+                    cp.as_deref(),
+                    kh.as_deref(),
+                    &flake,
+                    dry_run,
+                    reboot,
+                )
+                .map_err(policy_err)?
+            };
             exec_spec(&spec, dry_run)
         }
         "l2-chaos" => {

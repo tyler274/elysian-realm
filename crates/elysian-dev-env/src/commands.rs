@@ -6,9 +6,10 @@
 
 use crate::policy::{
     ChaosScenario, M45_MIN_KDF_ROUNDS, POLKIT_ACTION_ENROLL_KEY, PolicyError,
-    validate_agent_socket_path, validate_chaos_target, validate_dev_key_path, validate_flake_ref,
-    validate_kdf_rounds, validate_key_comment, validate_polkit_rule, validate_runtime_dir,
-    validate_ssh_port, validate_state_dir, validate_username,
+    SSH_CONTROL_PERSIST_SECS, is_safe_known_hosts_path, validate_agent_socket_path,
+    validate_chaos_target, validate_dev_key_path, validate_flake_ref, validate_kdf_rounds,
+    validate_key_comment, validate_polkit_rule, validate_runtime_dir, validate_ssh_port,
+    validate_state_dir, validate_username,
 };
 
 /// Validated argv-only command specification.
@@ -105,6 +106,20 @@ pub fn build_ssh_cmd(
     agent_sock: Option<&str>,
     extra_args: &[String],
 ) -> Result<ArgvSpec, PolicyError> {
+    build_ssh_cmd_with_mux(port, user, key_path, agent_sock, None, None, extra_args)
+}
+
+/// Builds a loopback-only `ssh` command with optional `ControlMaster` multiplexing
+/// and dedicated `UserKnownHostsFile`.
+pub fn build_ssh_cmd_with_mux(
+    port: u16,
+    user: &str,
+    key_path: &str,
+    agent_sock: Option<&str>,
+    control_path: Option<&str>,
+    known_hosts_path: Option<&str>,
+    extra_args: &[String],
+) -> Result<ArgvSpec, PolicyError> {
     validate_ssh_port(port)?;
     validate_username(user)?;
     validate_dev_key_path(key_path)?;
@@ -122,15 +137,115 @@ pub fn build_ssh_cmd(
         String::from("IdentitiesOnly=yes"),
         String::from("-o"),
         String::from("StrictHostKeyChecking=accept-new"),
-        String::from("--"),
-        format!("{user}@127.0.0.1"),
     ];
+    if let Some(cp) = control_path {
+        validate_agent_socket_path(cp)?;
+        args.push(String::from("-o"));
+        args.push(String::from("ControlMaster=auto"));
+        args.push(String::from("-o"));
+        args.push(format!("ControlPersist={SSH_CONTROL_PERSIST_SECS}s"));
+        args.push(String::from("-o"));
+        args.push(format!("ControlPath={cp}"));
+    }
+    if let Some(kh) = known_hosts_path {
+        if !is_safe_known_hosts_path(kh) {
+            return Err(PolicyError::DeniedHostPath);
+        }
+        args.push(String::from("-o"));
+        args.push(format!("UserKnownHostsFile={kh}"));
+    }
+    args.push(String::from("--"));
+    args.push(format!("{user}@127.0.0.1"));
     args.extend(extra_args.iter().cloned());
     Ok(ArgvSpec {
         program: String::from("ssh"),
         args,
         env,
     })
+}
+
+/// Builds a short non-interactive SSH health probe (`BatchMode=yes`, `ConnectTimeout=2`).
+pub fn build_ssh_health_probe_cmd(
+    port: u16,
+    user: &str,
+    key_path: &str,
+    agent_sock: Option<&str>,
+    control_path: Option<&str>,
+    known_hosts_path: Option<&str>,
+) -> Result<ArgvSpec, PolicyError> {
+    let mut spec = build_ssh_cmd_with_mux(
+        port,
+        user,
+        key_path,
+        agent_sock,
+        control_path,
+        known_hosts_path,
+        &[String::from("true")],
+    )?;
+    if let Some(dd_pos) = spec.args.iter().position(|a| a == "--") {
+        spec.args.insert(dd_pos, String::from("ConnectTimeout=2"));
+        spec.args.insert(dd_pos, String::from("-o"));
+        spec.args.insert(dd_pos, String::from("BatchMode=yes"));
+        spec.args.insert(dd_pos, String::from("-o"));
+    }
+    Ok(spec)
+}
+
+/// Builds the `ssh-keygen -R` command pruning `[127.0.0.1]:<port>` from a dedicated `known_hosts`.
+pub fn build_prune_known_hosts_cmd(
+    port: u16,
+    known_hosts_path: &str,
+) -> Result<ArgvSpec, PolicyError> {
+    validate_ssh_port(port)?;
+    if !is_safe_known_hosts_path(known_hosts_path) {
+        return Err(PolicyError::DeniedHostPath);
+    }
+    Ok(ArgvSpec {
+        program: String::from("ssh-keygen"),
+        args: vec![
+            String::from("-R"),
+            format!("[127.0.0.1]:{port}"),
+            String::from("-f"),
+            known_hosts_path.to_string(),
+        ],
+        env: Vec::new(),
+    })
+}
+
+/// Builds a remote L1 self-update command dispatched over SSH without L0 `sudo`.
+#[allow(clippy::too_many_arguments)]
+pub fn build_remote_l1_update_cmd(
+    port: u16,
+    user: &str,
+    key_path: &str,
+    agent_sock: Option<&str>,
+    control_path: Option<&str>,
+    known_hosts_path: Option<&str>,
+    flake_ref: &str,
+    dry_run: bool,
+    reboot: bool,
+) -> Result<ArgvSpec, PolicyError> {
+    validate_flake_ref(flake_ref)?;
+    let mut remote = vec![
+        String::from("elysian-l1-self-update"),
+        String::from("--flake"),
+        flake_ref.to_string(),
+    ];
+    if dry_run {
+        remote.push(String::from("--dry-run"));
+    }
+    if reboot && !dry_run {
+        remote.push(String::from("--reboot"));
+    }
+    build_ssh_cmd_with_mux(
+        port,
+        user,
+        key_path,
+        agent_sock,
+        control_path,
+        known_hosts_path,
+        &remote,
+    )
 }
 
 /// Builds the Polkit-gated L1 reset command (`pkexec <pinned-helper>`).
@@ -154,17 +269,24 @@ pub fn build_reset_cmd(
 
 /// Builds the L1 self-update command run inside L1 without L0 `sudo`.
 pub fn build_l1_update_cmd(flake_ref: &str, dry_run: bool) -> Result<ArgvSpec, PolicyError> {
+    build_l1_update_cmd_with_reboot(flake_ref, dry_run, false)
+}
+
+/// Builds the local L1 self-update command with optional clean reboot on success.
+pub fn build_l1_update_cmd_with_reboot(
+    flake_ref: &str,
+    dry_run: bool,
+    reboot: bool,
+) -> Result<ArgvSpec, PolicyError> {
     validate_flake_ref(flake_ref)?;
-    let mut args = vec![
-        String::from(if dry_run { "dry-activate" } else { "switch" }),
-        String::from("--flake"),
-        flake_ref.to_string(),
-    ];
+    let mut args = vec![String::from("--flake"), flake_ref.to_string()];
     if dry_run {
-        args.push(String::from("--show-trace"));
+        args.push(String::from("--dry-run"));
+    } else if reboot {
+        args.push(String::from("--reboot"));
     }
     Ok(ArgvSpec {
-        program: String::from("nixos-rebuild"),
+        program: String::from("elysian-l1-self-update"),
         args,
         env: Vec::new(),
     })
@@ -292,8 +414,41 @@ mod tests {
     #[test]
     fn l1_update_and_l2_chaos_reject_unsafe_inputs() {
         let up = build_l1_update_cmd("path:.#subhost-l1", true).expect("valid l1 update");
-        assert_eq!(up.program, "nixos-rebuild");
-        assert_eq!(up.args[0], "dry-activate");
+        assert_eq!(up.program, "elysian-l1-self-update");
+        assert!(up.args.contains(&String::from("--dry-run")));
+        let up_rb = build_l1_update_cmd_with_reboot("path:.#subhost-l1", false, true)
+            .expect("valid l1 update reboot");
+        assert!(up_rb.args.contains(&String::from("--reboot")));
+        let remote = build_remote_l1_update_cmd(
+            2222,
+            "elysian",
+            "/home/dev/.ssh/elysian_dev_ed25519",
+            None,
+            Some("/run/user/1000/elysian-dev-cm-%C"),
+            Some("/run/user/1000/elysian_dev_known_hosts"),
+            "path:.#subhost-l1",
+            false,
+            true,
+        )
+        .expect("valid remote l1 update");
+        assert_eq!(remote.program, "ssh");
+        assert!(remote.args.iter().any(|a| a == "ControlMaster=auto"));
+        assert!(remote.args.iter().any(|a| a == "ControlPersist=60s"));
+        assert!(remote.args.iter().any(|a| a == "elysian-l1-self-update"));
+        let prune = build_prune_known_hosts_cmd(2222, "/run/user/1000/elysian_dev_known_hosts")
+            .expect("valid prune");
+        assert_eq!(prune.program, "ssh-keygen");
+        assert!(prune.args.contains(&String::from("[127.0.0.1]:2222")));
+        let probe = build_ssh_health_probe_cmd(
+            2222,
+            "elysian",
+            "/home/dev/.ssh/elysian_dev_ed25519",
+            None,
+            None,
+            None,
+        )
+        .expect("valid probe");
+        assert!(probe.args.iter().any(|a| a == "BatchMode=yes"));
         assert_eq!(
             build_l1_update_cmd("path:.#x;rm -rf /", false),
             Err(PolicyError::InvalidFlakeRef)
