@@ -2,13 +2,14 @@
 
 #[cfg(kani)]
 mod proofs {
+    use crate::cross_isa::{CrossIsaTrace, ModelCheckKind, ModelDomain, TraceEvent};
     use crate::latch::{pack_rattle_latch, unpack_rattle_latch};
     use crate::layout::{
         FieldLayout, PackedStructContract, ReprCEnumContract, ReprCEnumVariant,
         validate_packed_struct, validate_repr_c_enum,
     };
     use crate::pilots::{ScrubIsa, ScrubKernelSpec, SlabQuarantineState, validate_scrub_kernel};
-    use crate::target::TargetArch;
+    use crate::target::{TargetArch, riscv64_elysia_target};
 
     #[kani::proof]
     fn kani_latch_pack_unpack_roundtrip() {
@@ -102,5 +103,49 @@ mod proofs {
             exhaustive_match: true,
         };
         assert!(validate_repr_c_enum(&e).is_ok());
+    }
+
+    #[kani::proof]
+    #[kani::unwind(24)]
+    fn kani_model_domain_totality_and_trace_isolation() {
+        let d_idx: u8 = kani::any();
+        let a_idx: u8 = kani::any();
+        let domain = ModelDomain::ALL[usize::from(d_idx & 3)];
+        let arch = match a_idx % 3 {
+            0 => TargetArch::X86_64,
+            1 => TargetArch::AArch64,
+            _ => TargetArch::RiscV64,
+        };
+        assert!(!domain.as_str().is_empty());
+        assert!(!domain.simpipe_arch_label().is_empty());
+        if domain == ModelDomain::Uefi && arch == TargetArch::RiscV64 {
+            assert!(!domain.matches_target_arch(arch));
+        }
+        if domain == ModelDomain::Uefi {
+            assert!(domain.expected_triple().is_none());
+        } else {
+            assert!(domain.expected_triple().is_some());
+        }
+
+        let rv64 = riscv64_elysia_target();
+        assert!(rv64.arch.try_uefi_arch().is_none());
+        assert_eq!(rv64.stack_align, 16);
+
+        let mut trace = CrossIsaTrace::new(ModelDomain::RiscV64, "riscv64-elysia-none")
+            .expect("valid rv64 trace");
+        let seq: u32 = kani::any();
+        let ev_idx: u8 = kani::any();
+        let ev_domain = ModelDomain::ALL[usize::from(ev_idx & 3)];
+        let ev = TraceEvent {
+            seq,
+            domain: ev_domain,
+            kind: ModelCheckKind::Sv39Translate,
+            input: 0x1000,
+            output: 0x2000,
+            ok: true,
+            detail: String::new(),
+        };
+        let accepted = trace.record_event(ev).is_ok();
+        assert_eq!(accepted, seq == 0 && ev_domain == ModelDomain::RiscV64);
     }
 }

@@ -4,7 +4,7 @@ version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
-description = "Freestanding no_std dual-arch Rattle kernel target specs (ElyLD + ElyMalloc), repr(packed)/repr(C)/MMIO/asm contracts, clean-cache antt-core verdict binding, and verified slab/scrubber pilot models"
+description = "Freestanding no_std cross-ISA Rattle kernel target specs (ElyLD + ElyMalloc), repr(packed)/repr(C)/MMIO/asm contracts, clean-cache antt-core verdict binding, deterministic 4-model trace export, and verified slab/scrubber pilot models"
 repository = "https://github.com/tyler274/elysian-realm"
 readme = "README.md"
 publish = false
@@ -16,6 +16,7 @@ path = "src/lib.rs"
 [dependencies]
 elysian-aarch64-model = { path = "../elysian-aarch64-model" }
 elysian-antt-bridge = { path = "../elysian-antt-bridge" }
+elysian-riscv64-model = { path = "../elysian-riscv64-model" }
 elysian-uefi-model = { path = "../elysian-uefi-model" }
 elysian-x86-model-oracle = { path = "../elysian-x86-model-oracle" }
 

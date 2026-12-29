@@ -5,6 +5,7 @@ use elysian_aarch64_model::{
     AccessKind, BarrierOp, INSN_BTI_C, INSN_BTI_J, INSN_BTI_JC, LandingPad, SimdContract,
     barrier_orders, validate_rattle_module,
 };
+use elysian_riscv64_model::{MAX_PA_BITS as RV64_MAX_PA_BITS, validate_sp_align};
 use elysian_x86_model_oracle::{
     MemoryType, MmioAccess, MmioRegion, PatMsr, effective_memory_type, validate_mmio_access,
 };
@@ -231,8 +232,8 @@ pub struct VolatileMmioContract {
     pub aarch64_barrier: Option<BarrierOp>,
 }
 
-/// Validates a volatile MMIO contract using `elysian-x86-model-oracle` and
-/// `elysian-aarch64-model`.
+/// Validates a volatile MMIO contract using `elysian-x86-model-oracle`,
+/// `elysian-aarch64-model`, and `elysian-riscv64-model`.
 pub fn validate_volatile_mmio(contract: &VolatileMmioContract) -> Result<(), RattleTargetError> {
     if !contract.requires_volatile {
         return Err(RattleTargetError::InvalidMmio(
@@ -276,6 +277,17 @@ pub fn validate_volatile_mmio(contract: &VolatileMmioContract) -> Result<(), Rat
                 RattleTargetError::InvalidMmio("AArch64 MMIO region/type/alignment check failed")
             })?;
         }
+        TargetArch::RiscV64 => {
+            let rv64_pa_limit = (1u64 << RV64_MAX_PA_BITS) - 1;
+            if region.base > rv64_pa_limit || contract.access.addr > rv64_pa_limit {
+                return Err(RattleTargetError::InvalidMmio(
+                    "RISC-V MMIO address exceeds 56-bit Sv* physical address width",
+                ));
+            }
+            validate_mmio_access(region, contract.access).map_err(|_| {
+                RattleTargetError::InvalidMmio("RISC-V MMIO region/type/alignment check failed")
+            })?;
+        }
     }
     Ok(())
 }
@@ -289,6 +301,10 @@ pub enum PrivilegeLevel {
     El1,
     /// AArch64 EL2 hypervisor mode.
     El2,
+    /// RISC-V S-mode supervisor kernel mode.
+    Supervisor,
+    /// RISC-V M-mode machine firmware mode.
+    Machine,
 }
 
 /// Contract extending Rattle `asm fn` with privileged kernel invariants.
@@ -324,7 +340,7 @@ pub struct AsmFnContract {
     pub a64_insns: Vec<u32>,
 }
 
-/// Validates a privileged kernel `asm fn` contract across `x86_64` and `aarch64`.
+/// Validates a privileged kernel `asm fn` contract across `x86_64`, `aarch64`, and `riscv64`.
 pub fn validate_asm_fn(contract: &AsmFnContract) -> Result<(), RattleTargetError> {
     if contract.symbol.is_empty() {
         return Err(RattleTargetError::InvalidAsmFn("symbol must be non-empty"));
@@ -390,6 +406,12 @@ pub fn validate_asm_fn(contract: &AsmFnContract) -> Result<(), RattleTargetError
                     RattleTargetError::InvalidAsmFn("invalid AArch64 SIMD/SVE contract")
                 })?;
             }
+            Ok(())
+        }
+        (TargetArch::RiscV64, PrivilegeLevel::Supervisor | PrivilegeLevel::Machine) => {
+            validate_sp_align(contract.sp_align_sample).map_err(|_| {
+                RattleTargetError::InvalidAsmFn("RISC-V SP sample violates LP64D 16-byte alignment")
+            })?;
             Ok(())
         }
         _ => Err(RattleTargetError::InvalidAsmFn(
