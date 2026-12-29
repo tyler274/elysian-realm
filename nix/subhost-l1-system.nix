@@ -509,6 +509,57 @@ in
     };
   };
 
+  # Narrow NOPASSWD rules for the passwordless (`hashedPassword = "*"`) L1
+  # maintenance user; no blanket ALL grant is permitted.
+  security.sudo.extraRules = [
+    {
+      users = [ "elysian" ];
+      commands =
+        map
+          (command: {
+            inherit command;
+            options = [ "NOPASSWD" ];
+          })
+          [
+            "/run/current-system/sw/bin/elysian-l1-self-update"
+            "/run/current-system/sw/bin/nixos-rebuild"
+            "/run/current-system/sw/bin/systemctl"
+            "/run/current-system/sw/bin/mount"
+            "/run/current-system/sw/bin/umount"
+          ];
+    }
+  ];
+
+  # Ensure the FAT32 ESP is mounted at /boot even when systemd-fstab-generator
+  # omits /run/systemd/generator/boot.mount.
+  systemd.services.elysian-boot-mount = {
+    description = "Ensure FAT32 ESP is mounted at /boot";
+    wantedBy = [
+      "local-fs.target"
+      "multi-user.target"
+    ];
+    after = [
+      "local-fs-pre.target"
+      "systemd-udevd.service"
+    ];
+    unitConfig.ConditionPathExists = "/dev/disk/by-label/ESP";
+    path = [
+      pkgs.coreutils
+      pkgs.util-linux
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    script = ''
+      set -euo pipefail
+      mkdir -p /boot
+      if ! mountpoint -q /boot; then
+        mount -t vfat -o rw,fmask=0077,dmask=0077 /dev/disk/by-label/ESP /boot
+      fi
+    '';
+  };
+
   # Opt-in ephemeral single-job pilot runner (inactive unless runner.pat is seeded).
   systemd.services.elysian-l1-pilot-runner = {
     description = "Ephemeral L1 pilot GitHub Actions runner for tyler274/Elysia";
@@ -650,6 +701,7 @@ in
         pkgs.coreutils
         pkgs.nixos-rebuild
         pkgs.systemd
+        pkgs.util-linux
       ];
       text = ''
         set -euo pipefail
@@ -696,6 +748,10 @@ in
             echo "dry-run: install $kernel_efi -> $dst (backup -> $prev)"
             exit 0
           fi
+          if ! mountpoint -q /boot; then
+            mount -t vfat /dev/disk/by-label/ESP /boot
+          fi
+          mountpoint -q /boot || { echo "elysian-l1-self-update: /boot is not mounted" >&2; exit 1; }
           mkdir -p /boot/EFI/elysia
           tmp_prev=""
           tmp_new=""

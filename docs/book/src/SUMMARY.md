@@ -76,6 +76,7 @@
 - [Chapter 59. Zero-`libc` Direct Syscalls and Cross-OS Binary Oracles (`M49`)](ch59-zero-libc-direct-syscalls-and-cross-os-oracles.md)
 - [Chapter 60. Rattle, AnTT, and Formal Machine Models (`M50`)](ch60-rattle-antt-and-formal-machine-models.md)
 - [Chapter 61. RISC-V 64 Parity, Formal Machine Model, and Confined `simpipe` Oracle (`M51`)](ch61-riscv64-parity-and-simpipe-oracle.md)
+- [Chapter 62. L1 Dev-Environment Optimization, Self-Update, and Rollback (`M52`)](ch62-l1-dev-env-optimization.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
