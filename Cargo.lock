@@ -878,6 +878,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-dev-qa"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-dogfood-harness"
 version = "0.1.0-alpha.1"
 dependencies = [

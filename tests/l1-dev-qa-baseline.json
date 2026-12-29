@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "suite": "shell_uutils_ux",
+      "target": "l1",
+      "min_passed_checks": 10,
+      "max_failed_checks": 0,
+      "max_p95_latency_us": 250000,
+      "max_idle_cpu_permille": 250,
+      "max_idle_syscalls_per_sec": 500,
+      "max_zombies": 0,
+      "max_dropped_stdout": 0,
+      "min_free_mib": 4096,
+      "require_reboot_durability": false
+    },
+    {
+      "suite": "dev_loop",
+      "target": "l1",
+      "min_passed_checks": 6,
+      "max_failed_checks": 0,
+      "max_p95_latency_us": 5000000,
+      "max_idle_cpu_permille": 250,
+      "max_idle_syscalls_per_sec": 500,
+      "max_zombies": 0,
+      "max_dropped_stdout": 0,
+      "min_free_mib": 4096,
+      "require_reboot_durability": false
+    },
+    {
+      "suite": "ssh_mux_latency",
+      "target": "l1",
+      "min_passed_checks": 20,
+      "max_failed_checks": 0,
+      "max_p95_latency_us": 100000,
+      "max_idle_cpu_permille": 250,
+      "max_idle_syscalls_per_sec": 500,
+      "max_zombies": 0,
+      "max_dropped_stdout": 0,
+      "min_free_mib": 4096,
+      "require_reboot_durability": false
+    },
+    {
+      "suite": "proc_statfs_fidelity",
+      "target": "l1",
+      "min_passed_checks": 8,
+      "max_failed_checks": 0,
+      "max_p95_latency_us": 100000,
+      "max_idle_cpu_permille": 250,
+      "max_idle_syscalls_per_sec": 500,
+      "max_zombies": 0,
+      "max_dropped_stdout": 0,
+      "min_free_mib": 4096,
+      "require_reboot_durability": false
+    },
+    {
+      "suite": "service_health",
+      "target": "l1",
+      "min_passed_checks": 9,
+      "max_failed_checks": 0,
+      "max_p95_latency_us": 100000,
+      "max_idle_cpu_permille": 250,
+      "max_idle_syscalls_per_sec": 500,
+      "max_zombies": 0,
+      "max_dropped_stdout": 0,
+      "min_free_mib": 4096,
+      "require_reboot_durability": false
+    },
+    {
+      "suite": "boot_reboot_durability",
+      "target": "l1",
+      "min_passed_checks": 5,
+      "max_failed_checks": 0,
+      "max_p95_latency_us": 30000000,
+      "max_idle_cpu_permille": 250,
+      "max_idle_syscalls_per_sec": 500,
+      "max_zombies": 0,
+      "max_dropped_stdout": 0,
+      "min_free_mib": 4096,
+      "require_reboot_durability": true
+    }
+  ]
+}

@@ -68,6 +68,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-cutover-preflight",
         "elysian-degraded-soak",
         "elysian-dev-env",
+        "elysian-dev-qa",
         "elysian-dogfood-harness",
         "elysian-dogfood-telemetry",
         "elysian-dx12-runtime",
