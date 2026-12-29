@@ -1436,6 +1436,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "elysian-aarch64-model",
  "elysian-antt-bridge",
+ "elysian-riscv64-model",
  "elysian-uefi-model",
  "elysian-x86-model-oracle",
  "loom",

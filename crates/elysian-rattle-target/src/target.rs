@@ -1,7 +1,8 @@
-//! Freestanding `no_std` dual-arch kernel target specification and UEFI
+//! Freestanding `no_std` cross-ISA kernel target specification and UEFI
 //! handover parity validator (`ElyLD` + `ElyMalloc`, zero `musl`/`mimalloc`).
 
 use elysian_aarch64_model::AAPCS64_SP_ALIGN;
+use elysian_riscv64_model::SP_ALIGN_LP64;
 use elysian_uefi_model::{
     HandoverContract, Tpm2PcrBank, UefiArch, UefiBootState, validate_handover,
 };
@@ -18,15 +19,19 @@ pub enum TargetArch {
     X86_64,
     /// Freestanding `aarch64` kernel target (`aarch64-elysia-none`).
     AArch64,
+    /// Freestanding `riscv64` kernel target (`riscv64-elysia-none`).
+    RiscV64,
 }
 
 impl TargetArch {
-    /// Maps this target architecture to its corresponding UEFI handover architecture.
+    /// Maps this target architecture to its corresponding UEFI handover architecture,
+    /// or `None` when no upstream UEFI target exists (currently `RiscV64`).
     #[must_use]
-    pub const fn uefi_arch(self) -> UefiArch {
+    pub const fn try_uefi_arch(self) -> Option<UefiArch> {
         match self {
-            Self::X86_64 => UefiArch::X86_64,
-            Self::AArch64 => UefiArch::AArch64,
+            Self::X86_64 => Some(UefiArch::X86_64),
+            Self::AArch64 => Some(UefiArch::AArch64),
+            Self::RiscV64 => None,
         }
     }
 }
@@ -103,6 +108,24 @@ pub fn aarch64_elysia_target() -> TargetSpec {
     }
 }
 
+/// Returns the canonical freestanding `riscv64-elysia-none` kernel target spec.
+#[must_use]
+pub fn riscv64_elysia_target() -> TargetSpec {
+    TargetSpec {
+        triple: "riscv64-elysia-none".to_string(),
+        arch: TargetArch::RiscV64,
+        no_std: true,
+        linker: "ElyLD".to_string(),
+        allocator: "ElyMalloc".to_string(),
+        panic_strategy: PanicStrategy::Abort,
+        red_zone_disabled: true,
+        stack_align: SP_ALIGN_LP64,
+        max_code_bytes: MAX_TARGET_CODE_BYTES,
+        requires_measured_handover: true,
+        active_legacy_deps: Vec::new(),
+    }
+}
+
 fn is_forbidden_legacy_dep(dep: &str) -> bool {
     let low = dep.to_ascii_lowercase();
     matches!(
@@ -111,7 +134,7 @@ fn is_forbidden_legacy_dep(dep: &str) -> bool {
     )
 }
 
-/// Validates a freestanding dual-arch kernel target specification.
+/// Validates a freestanding cross-ISA kernel target specification.
 pub fn validate_target_spec(spec: &TargetSpec) -> Result<(), RattleTargetError> {
     if !spec.no_std {
         return Err(RattleTargetError::InvalidTarget(
@@ -121,6 +144,7 @@ pub fn validate_target_spec(spec: &TargetSpec) -> Result<(), RattleTargetError> 
     let expected_triple = match spec.arch {
         TargetArch::X86_64 => "x86_64-elysia-none",
         TargetArch::AArch64 => "aarch64-elysia-none",
+        TargetArch::RiscV64 => "riscv64-elysia-none",
     };
     if spec.triple != expected_triple {
         return Err(RattleTargetError::InvalidTarget(
@@ -150,6 +174,7 @@ pub fn validate_target_spec(spec: &TargetSpec) -> Result<(), RattleTargetError> 
     let min_align = match spec.arch {
         TargetArch::X86_64 => 16,
         TargetArch::AArch64 => AAPCS64_SP_ALIGN,
+        TargetArch::RiscV64 => SP_ALIGN_LP64,
     };
     if spec.stack_align < min_align || !spec.stack_align.is_power_of_two() {
         return Err(RattleTargetError::InvalidTarget(
@@ -182,7 +207,12 @@ pub fn validate_target_handover(
     contract: HandoverContract,
 ) -> Result<(), RattleTargetError> {
     validate_target_spec(spec)?;
-    if contract.arch != spec.arch.uefi_arch() {
+    let Some(expected_uefi_arch) = spec.arch.try_uefi_arch() else {
+        return Err(RattleTargetError::HandoverRejected(
+            "UEFI handover is not defined for riscv64-elysia-none",
+        ));
+    };
+    if contract.arch != expected_uefi_arch {
         return Err(RattleTargetError::HandoverRejected(
             "UEFI handover architecture does not match target spec",
         ));

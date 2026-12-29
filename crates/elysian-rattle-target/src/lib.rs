@@ -1,11 +1,13 @@
-//! Freestanding `no_std` dual-arch Rattle kernel target specification,
+//! Freestanding `no_std` cross-ISA Rattle kernel target specification,
 //! low-level ABI/MMIO/privileged-assembly contract checkers, clean-cache
-//! `antt-core` verdict binding, and verified pure-safe pilot models
-//! (`DAB-3419`, Milestone `M50.6`).
+//! `antt-core` verdict binding, deterministic 4-model trace export, and
+//! verified pure-safe pilot models (`DAB-3419`, Milestone `M50.6`;
+//! extended in `DAB-3458`, Milestone `M56.1`).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod cross_isa;
 pub mod latch;
 pub mod layout;
 pub mod pilots;
@@ -16,6 +18,13 @@ pub mod verdict;
 mod kani_proofs;
 #[cfg(all(test, loom))]
 mod loom_tests;
+
+pub use cross_isa::{
+    CrossIsaTrace, MAX_TRACE_EVENTS, MAX_TRACE_JSON_BYTES, ModelCheckKind, ModelDomain,
+    TRACE_SCHEMA_VERSION, TraceEvent, bind_cross_isa_verdict_and_trace, probe_aarch64_stage1,
+    probe_riscv64_hwprobe, probe_riscv64_pmp, probe_riscv64_rvv, probe_riscv64_sv39,
+    probe_uefi_handover_event, probe_x86_canonical_va,
+};
 
 pub use latch::{
     AtomicRattleTargetLatch, MAX_RATTLE_EPOCH, MAX_RATTLE_VERIFIED, RATTLE_EPOCH_MASK,
@@ -35,7 +44,7 @@ pub use pilots::{
 };
 pub use target::{
     MAX_TARGET_CODE_BYTES, PanicStrategy, TargetArch, TargetSpec, aarch64_elysia_target,
-    validate_target_handover, validate_target_spec, x86_64_elysia_target,
+    riscv64_elysia_target, validate_target_handover, validate_target_spec, x86_64_elysia_target,
 };
 pub use verdict::{
     VerdictBinding, VerifiedVerdict, bind_antt_verdict, verify_zero_c_swap_blueprint,
@@ -58,6 +67,8 @@ pub enum RattleTargetError {
     InvalidAsmFn(&'static str),
     /// Clean-cache `antt-core` verdict binding failed.
     VerdictRejected(String),
+    /// Deterministic cross-ISA model trace validation or export failed.
+    TraceRejected(&'static str),
     /// Slab/quarantine allocator invariant, handle, or capacity error.
     SlabError(&'static str),
     /// Memory-scrubber kernel contract or buffer check failed.
@@ -76,6 +87,7 @@ impl core::fmt::Display for RattleTargetError {
             Self::InvalidMmio(msg) => write!(f, "invalid volatile MMIO contract: {msg}"),
             Self::InvalidAsmFn(msg) => write!(f, "invalid privileged asm fn contract: {msg}"),
             Self::VerdictRejected(msg) => write!(f, "verdict rejected: {msg}"),
+            Self::TraceRejected(msg) => write!(f, "cross-ISA trace rejected: {msg}"),
             Self::SlabError(msg) => write!(f, "slab/quarantine error: {msg}"),
             Self::ScrubError(msg) => write!(f, "scrub kernel error: {msg}"),
             Self::Faulted => write!(f, "rattle target latch is faulted"),

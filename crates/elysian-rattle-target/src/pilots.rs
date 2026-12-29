@@ -1,11 +1,13 @@
 //! Verified pure-safe pilot models for `ElyMalloc` slab/quarantine core and
-//! AVX-512/NEON/SVE memory-scrubber kernels referencing `elysian-x86-model-oracle`
-//! and `elysian-aarch64-model`.
+//! AVX-512/NEON/SVE/RVV memory-scrubber kernels referencing
+//! `elysian-x86-model-oracle`, `elysian-aarch64-model`, and
+//! `elysian-riscv64-model`.
 
 use elysian_aarch64_model::{
     AAPCS64_SP_ALIGN, AccessKind, BarrierOp, SVE_MAX_VL_BYTES, SVE_MIN_VL_BYTES, SimdContract,
     barrier_orders, check_mte_access,
 };
+use elysian_riscv64_model::{Lmul, Sew, compute_vlmax, validate_vlen_elen};
 use elysian_x86_model_oracle::{DmaDirection, MAX_DMA_LEN_BYTES, MAX_PHYS_ADDR};
 
 use crate::RattleTargetError;
@@ -221,9 +223,11 @@ pub enum ScrubIsa {
     Neon,
     /// AArch64 SVE (`16..=256`-byte scalable vectors, step 16).
     Sve,
+    /// RISC-V RVV 1.0 (`16..=256`-byte power-of-two vectors, `VLEN = 128..=2048`).
+    Rvv,
 }
 
-/// Contract specification for an AVX-512 / NEON / SVE memory-scrubber kernel.
+/// Contract specification for an AVX-512 / NEON / SVE / RVV memory-scrubber kernel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScrubKernelSpec {
     /// Target architecture.
@@ -259,8 +263,8 @@ pub struct ScrubPlan {
     pub vector_bytes: u16,
 }
 
-/// Validates a memory-scrubber kernel contract against `elysian-x86-model-oracle`
-/// and `elysian-aarch64-model` constraints.
+/// Validates a memory-scrubber kernel contract against `elysian-x86-model-oracle`,
+/// `elysian-aarch64-model`, and `elysian-riscv64-model` constraints.
 pub fn validate_scrub_kernel(spec: &ScrubKernelSpec) -> Result<ScrubPlan, RattleTargetError> {
     if !spec.requires_fence {
         return Err(RattleTargetError::ScrubError(
@@ -313,6 +317,23 @@ pub fn validate_scrub_kernel(spec: &ScrubKernelSpec) -> Result<ScrubPlan, Rattle
             .validate()
             .map_err(|_| RattleTargetError::ScrubError("SVE SIMD contract invalid"))?;
             validate_aarch64_scrub_extras(spec)?;
+        }
+        (TargetArch::RiscV64, ScrubIsa::Rvv) => {
+            if !(16..=256).contains(&spec.vector_bytes) || !spec.vector_bytes.is_power_of_two() {
+                return Err(RattleTargetError::ScrubError(
+                    "RVV scrubber requires power-of-two vector width in 16..=256",
+                ));
+            }
+            if matches!(spec.dma_direction, Some(DmaDirection::HostToDevice)) {
+                return Err(RattleTargetError::ScrubError(
+                    "cannot scrub buffer currently marked HostToDevice",
+                ));
+            }
+            let vlen_bits = u32::from(spec.vector_bytes) * 8;
+            let cfg = validate_vlen_elen(vlen_bits, 64)
+                .map_err(|_| RattleTargetError::ScrubError("RVV VLEN/ELEN config invalid"))?;
+            let _ = compute_vlmax(cfg, Sew::E64, Lmul::M1)
+                .map_err(|_| RattleTargetError::ScrubError("RVV VLMAX computation failed"))?;
         }
         _ => {
             return Err(RattleTargetError::ScrubError(
