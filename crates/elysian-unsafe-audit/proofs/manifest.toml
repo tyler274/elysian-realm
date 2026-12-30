@@ -1,8 +1,0 @@
-# Colocated proof-to-code manifest for crates/elysian-unsafe-audit (DAB-772, DAB-3501).
-# Paths in `proof` and `targets` are relative to the repository root.
-
-[[entry]]
-proof = "crates/elysian-unsafe-audit/proofs/verus/w78g_unsafe_ratchet_invariants.rs"
-targets = ["crates/elysian-unsafe-audit/src/lexer.rs", "crates/elysian-unsafe-audit/src/scanner.rs", "crates/elysian-unsafe-audit/src/ratchet.rs"]
-symbols = ["evaluate_ratchet", "CrateBaseline", "CrateStats", "has_forbid_unsafe_code", "has_safety_comment"]
-binding = "model-bound"

@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-uutils-conformance (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-uutils-conformance/proofs/verus/uutils_compat_policy.rs"
+targets = ["crates/os/elysian-uutils-conformance/src/policy.rs", "crates/os/elysian-uutils-conformance/src/manifest.rs", "crates/os/elysian-uutils-conformance/src/latch.rs"]
+symbols = ["RolloutMode", "PolicyConfig", "validate_policy_config", "is_nix_store_binary_path", "compute_parity_bps", "check_baseline_non_regression", "classify_syscall_surface_safe", "AtomicFallbackLatch"]
+constants = { MAX_FALLBACK_ENTRIES = 64, MAX_PATH_BYTES = 256, MAX_UTILITY_NAME_BYTES = 64, MAX_COMPAT_CASES = 256, MIN_PARITY_BPS = 9500, FULL_PARITY_BPS = 10000 }
+binding = "model-bound"

@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/build/elysian-agent-guardrails (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elysian-agent-guardrails/proofs/verus/pt4_redteam_invariants.rs"
+targets = ["crates/build/elysian-agent-guardrails/src/untrusted.rs", "crates/desktop/elysian-book-web-reader/src/bundle.rs", "crates/build/elygit-transport/src/proto_v2.rs", "crates/build/elygit-transport/src/url.rs", "crates/build/elygit-merge/src/extras.rs", "crates/build/elygit/src/repo.rs", "crates/build/elygit/src/cli.rs"]
+symbols = ["UntrustedText", "is_valid_route_base", "has_protocol_control_byte", "is_safe_host", "is_safe_submodule_url", "Repository"]
+constants = { MAX_UNTRUSTED_BYTES = 65536 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/build/elysian-agent-guardrails/proofs/verus/agent_guardrails_invariants.rs"
+targets = ["crates/build/elysian-agent-guardrails/src/capability.rs", "crates/build/elysian-agent-guardrails/src/hitl.rs", "crates/build/elysian-agent-guardrails/src/kill_switch.rs", "crates/build/elysian-agent-guardrails/src/untrusted.rs", "crates/build/elysian-agent-guardrails/src/zfs_tx.rs"]
+symbols = ["CapSet", "TokenLedger", "KillSwitch", "UntrustedText", "ZfsTxMachine"]
+constants = { ALL_CAPABILITY_BITS = 127, HIGH_STAKES_CAP_BITS = 92, MAX_CONSUMED_TOKENS = 64, MAX_UNTRUSTED_BYTES = 65536 }
+binding = "model-bound"

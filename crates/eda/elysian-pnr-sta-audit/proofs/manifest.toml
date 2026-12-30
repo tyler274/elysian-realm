@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/eda/elysian-pnr-sta-audit (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/eda/elysian-pnr-sta-audit/proofs/verus/w85g_pnr_sta_audit.rs"
+targets = ["crates/eda/elysian-pnr-sta-audit/src/placement_audit.rs", "crates/eda/elysian-pnr-sta-audit/src/routing_audit.rs", "crates/eda/elysian-pnr-sta-audit/src/dfx_audit.rs", "crates/eda/elysian-pnr-sta-audit/src/format_dos_audit.rs", "crates/eda/elysian-pnr-sta-audit/src/solver_audit.rs"]
+symbols = ["is_placement_cell_valid", "is_route_segment_valid", "is_dfx_frame_write_allowed", "is_bmc_and_miter_valid"]
+constants = { MAX_BMC_DEPTH = 4096, MAX_SOLVER_CLAUSES = 16777216, MAX_FORMAT_BYTES = 16777216, MAX_NESTING_DEPTH = 64, MAX_TOKENS = 262144, MAX_SDF_DELAY_PS = 1000000000 }
+binding = "model-bound"

@@ -1,9 +1,0 @@
-# Colocated proof-to-code manifest for crates/elysian-sass-lift (DAB-772, DAB-3501).
-# Paths in `proof` and `targets` are relative to the repository root.
-
-[[entry]]
-proof = "crates/elysian-sass-lift/proofs/verus/w90d_sass_lift.rs"
-targets = ["crates/elysian-sass-lift/src/lib.rs", "crates/elysian-sass-lift/src/cfg.rs", "crates/elysian-sass-lift/src/ssa.rs", "crates/elysian-sass-lift/src/spirv_emit.rs"]
-symbols = ["AtomicLiftLatch", "ControlFlowGraph", "LiftError", "LiftedModule", "SsaModule", "build_cfg", "build_ssa", "check_bda_offset", "check_structured_depth_push", "check_workgroup_offset", "emit_spirv_1_6", "encode_op", "lift_instructions", "lift_stream"]
-constants = { SPIRV_MAGIC = 119734787, SPIRV_VERSION_1_6 = 67072, SPIRV_GENERATOR_ELYSIA = 1162631507, MAX_STRUCTURED_CFG_DEPTH = 64, MAX_CFG_BLOCKS = 4096, MAX_WORKGROUP_BYTES = 49152 }
-binding = "model-bound"

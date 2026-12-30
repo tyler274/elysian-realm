@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elygit-tap-harness (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elygit-tap-harness/proofs/verus/elygit_tap_invariants.rs"
+targets = ["crates/build/elygit-tap-harness/src/tap.rs", "crates/build/elygit-tap-harness/src/catalog.rs", "crates/build/elygit-tap-harness/src/cutover.rs"]
+symbols = ["AtomicCutoverLedger", "compute_pass_rate_bps", "cutover_allowed_scalar", "evaluate_cutover", "ratchet_step_allowed"]
+constants = { BPS_SCALE = 10000 }
+binding = "model-bound"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turnkey sandbox profile CLI and DX latency benchmark harness (DAB-1194).
 
-Mirrors `crates/elysian-hw-profiles/src/sandbox_profiles.rs` with zero
+Mirrors `crates/virt/elysian-hw-profiles/src/sandbox_profiles.rs` with zero
 external dependencies. Default GPU mode is deterministic headless Lavapipe
 with zero host X11/Wayland/nix-daemon socket exposure and no primary DRM card
 node unless explicitly allowed.

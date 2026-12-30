@@ -59,8 +59,8 @@ jobs:
 
       - name: Verify workspace metadata and declarative publish tiers via elysian-release-guard
         run: |
-          cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- check-workspace Cargo.toml
-          cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- \
+          cargo run --manifest-path crates/formal/elysian-release-guard/Cargo.toml -- check-workspace Cargo.toml
+          cargo run --manifest-path crates/formal/elysian-release-guard/Cargo.toml -- \
             check-tiers docs/release/elysian-realm-publish-tiers.toml Cargo.toml
 
       - name: Run RustDoc with warnings and broken links denied
@@ -74,7 +74,7 @@ jobs:
       - name: Dry-run live crates from publish-tier manifest
         run: |
           mapfile -t LIVE_ENTRIES < <(
-            cargo run --quiet --manifest-path crates/elysian-release-guard/Cargo.toml -- \
+            cargo run --quiet --manifest-path crates/formal/elysian-release-guard/Cargo.toml -- \
               check-tiers docs/release/elysian-realm-publish-tiers.toml Cargo.toml --emit-live
           )
           if [[ ${#LIVE_ENTRIES[@]} -eq 0 ]]; then
@@ -102,7 +102,7 @@ jobs:
             exit 1
           fi
           mapfile -t LIVE_ENTRIES < <(
-            cargo run --quiet --manifest-path crates/elysian-release-guard/Cargo.toml -- \
+            cargo run --quiet --manifest-path crates/formal/elysian-release-guard/Cargo.toml -- \
               check-tiers docs/release/elysian-realm-publish-tiers.toml Cargo.toml --emit-live
           )
           prev_tier=""

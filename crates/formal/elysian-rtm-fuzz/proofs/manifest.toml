@@ -1,0 +1,8 @@
+# Colocated proof-to-code manifest for crates/formal/elysian-rtm-fuzz (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-rtm-fuzz/proofs/verus/rtm_fuzz_promoter_invariants.rs"
+targets = ["crates/formal/elysian-rtm-fuzz/src/lib.rs"]
+symbols = ["corpus", "elysiatrace"]
+binding = "model-bound"

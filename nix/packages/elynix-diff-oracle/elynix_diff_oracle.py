@@ -3,7 +3,7 @@
 
 Compares byte-for-byte NAR dumps, Nix-Base32 SHA-256 digests, store paths,
 and real `/nix/store/*.drv` ATerm roundtrips against the compiled `diff_probe`
-example from `crates/elynix/elynix-narinfo`.
+example from `crates/build/elynix/elynix-narinfo`.
 """
 
 from __future__ import annotations

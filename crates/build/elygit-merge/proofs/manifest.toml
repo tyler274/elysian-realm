@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elygit-merge (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elygit-merge/proofs/verus/elygit_merge_invariants.rs"
+targets = ["crates/build/elygit-merge/src/ort.rs", "crates/build/elygit-merge/src/sequencer.rs", "crates/build/elygit-merge/src/patch.rs", "crates/build/elygit-merge/src/extras.rs"]
+symbols = ["BisectSession", "SequencerFence", "SequencerState", "encode_pkt_line", "merge_trees_3way", "similarity_percent"]
+constants = { DEFAULT_RENAME_THRESHOLD_PCT = 50 }
+binding = "model-bound"

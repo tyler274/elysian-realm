@@ -7,7 +7,7 @@
   "libraries": {
     "libsystemd.so.0": {
       "stock_so": "/run/current-system/sw/lib/libsystemd.so.0",
-      "version_script": "crates/elysian-libsystemd-abi/libsystemd.map",
+      "version_script": "crates/os/elysian-libsystemd-abi/libsystemd.map",
       "stock_funcs": 886,
       "ours_symbols": 110,
       "matched": 108,
@@ -22,7 +22,7 @@
     },
     "libudev.so.1": {
       "stock_so": "/run/current-system/sw/lib/libudev.so.1",
-      "version_script": "crates/elysian-libudev-abi/abi/libudev.ver",
+      "version_script": "crates/os/elysian-libudev-abi/abi/libudev.ver",
       "stock_funcs": 92,
       "ours_symbols": 92,
       "matched": 92,
@@ -35,7 +35,7 @@
     "libnss_systemd.so.2": {
       "stock_so": "/run/current-system/sw/lib/libnss_systemd.so.2",
       "soname": "libnss_systemd.so.2",
-      "version_script": "crates/elysian-libnss-systemd-abi/libnss_systemd.map",
+      "version_script": "crates/os/elysian-libnss-systemd-abi/libnss_systemd.map",
       "stock_funcs": 21,
       "ours_symbols": 13,
       "matched": 13,
@@ -54,7 +54,7 @@
     "pam_systemd.so": {
       "stock_so": "/run/current-system/sw/lib/security/pam_systemd.so",
       "soname": "pam_systemd.so",
-      "version_script": "crates/elysian-pam-systemd-abi/pam_systemd.map",
+      "version_script": "crates/os/elysian-pam-systemd-abi/pam_systemd.map",
       "stock_funcs": 2,
       "ours_symbols": 4,
       "matched": 2,

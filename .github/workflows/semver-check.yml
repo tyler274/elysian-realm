@@ -44,6 +44,6 @@ jobs:
 
       - name: Run elysian-release-guard checks
         run: |
-          cargo test --manifest-path crates/elysian-release-guard/Cargo.toml
-          cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- check-workspace Cargo.toml
-          cargo run --manifest-path crates/elysian-release-guard/Cargo.toml -- check-semver 0.1.0-alpha.2 0.1.0-alpha.10
+          cargo test --manifest-path crates/formal/elysian-release-guard/Cargo.toml
+          cargo run --manifest-path crates/formal/elysian-release-guard/Cargo.toml -- check-workspace Cargo.toml
+          cargo run --manifest-path crates/formal/elysian-release-guard/Cargo.toml -- check-semver 0.1.0-alpha.2 0.1.0-alpha.10

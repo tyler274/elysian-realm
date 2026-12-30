@@ -10,7 +10,7 @@ on:
       - "scripts/upstream_watch_ci.py"
       - "scripts/test_upstream_watch_ci.py"
       - "tests/upstream_watch_fixtures.json"
-      - "crates/elysian-upstream-watch/**"
+      - "crates/os/elysian-upstream-watch/**"
   workflow_dispatch:
     inputs:
       mode:
@@ -66,13 +66,13 @@ jobs:
           fi
 
       - name: Install stable Rust toolchain
-        if: hashFiles('crates/elysian-upstream-watch/Cargo.toml') != ''
+        if: hashFiles('crates/os/elysian-upstream-watch/Cargo.toml') != ''
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Run elysian-upstream-watch self-test (when crate is present)
-        if: hashFiles('crates/elysian-upstream-watch/Cargo.toml') != ''
+        if: hashFiles('crates/os/elysian-upstream-watch/Cargo.toml') != ''
         run: |
           set -euo pipefail
           HOST_TARGET="$(rustc -vV | awk '/^host:/{print $2}')"
-          cargo test --manifest-path crates/elysian-upstream-watch/Cargo.toml --target "$HOST_TARGET" --all-targets
-          cargo run --manifest-path crates/elysian-upstream-watch/Cargo.toml --target "$HOST_TARGET" -- self-test
+          cargo test --manifest-path crates/os/elysian-upstream-watch/Cargo.toml --target "$HOST_TARGET" --all-targets
+          cargo run --manifest-path crates/os/elysian-upstream-watch/Cargo.toml --target "$HOST_TARGET" -- self-test

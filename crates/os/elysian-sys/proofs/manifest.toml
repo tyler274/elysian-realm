@@ -1,0 +1,22 @@
+# Colocated proof-to-code manifest for crates/os/elysian-sys (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-sys/proofs/verus/m49_3_elysian_sys.rs"
+targets = ["crates/os/elysian-sys/src/abi.rs", "crates/os/elysian-sys/src/core.rs", "crates/os/elysian-sys/src/elysia_ext.rs"]
+symbols = ["OPEN_ALLOWED_FLAGS", "RESOLVE_ALLOWED_FLAGS", "PIPE2_ALLOWED_FLAGS", "MFD_ALLOWED_FLAGS", "GRND_ALLOWED_FLAGS", "NSEC_PER_SEC", "MAX_PATH_BYTES", "MAX_VEH_DEPTH", "MAX_NTSYNC_WAIT_OBJECTS"]
+constants = { NSEC_PER_SEC = 1000000000, MAX_PATH_BYTES = 4096, MAX_VEH_DEPTH = 16, MAX_NTSYNC_WAIT_OBJECTS = 64 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-sys/proofs/lean/M49_3ElysianSys.lean"
+targets = ["crates/os/elysian-sys/src/abi.rs", "crates/os/elysian-sys/src/core.rs", "crates/os/elysian-sys/src/elysia_ext.rs"]
+symbols = ["OPEN_ALLOWED_FLAGS", "RESOLVE_ALLOWED_FLAGS", "NSEC_PER_SEC", "MAX_PATH_BYTES", "MAX_VEH_DEPTH", "MAX_NTSYNC_WAIT_OBJECTS"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-sys/proofs/verus/w100d_elysian_sys_caps.rs"
+targets = ["crates/os/elysian-sys/src/cap.rs", "crates/os/elysian-sys/src/linux74.rs", "crates/os/elysian-sys/src/native.rs", "crates/os/elysian-sys/src/latch.rs"]
+symbols = ["CAP_RIGHTS_ALL", "IOURING_MAX_ENTRIES", "FUTEX_WAITV_MAX", "LANDLOCK_ABI_V6", "MAX_NVME_P2P_BYTES", "SYS_READY_BIT", "SYS_FAULT_BIT"]
+constants = { CAP_RIGHTS_ALL = 31, IOURING_MAX_ENTRIES = 32768, FUTEX_WAITV_MAX = 128, LANDLOCK_ABI_V6 = 6, MAX_NVME_P2P_BYTES = 67108864, SYS_READY_BIT = 1, SYS_FAULT_BIT = 2 }
+binding = "model-bound"

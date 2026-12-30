@@ -1,0 +1,23 @@
+# Colocated proof-to-code manifest for crates/audio/elysian-pipewire-daemon (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/audio/elysian-pipewire-daemon/proofs/verus/m54_2_pipewire_live.rs"
+targets = ["crates/audio/elysian-pipewire-daemon/src/transport.rs", "crates/audio/elysian-pipewire-daemon/src/session.rs"]
+symbols = ["MAX_DAEMON_CLIENTS", "MAX_CLIENT_RING_CAPACITY", "MAX_SOCKET_PATH_BYTES", "LOW_LATENCY_MIN_FRAMES", "LOW_LATENCY_MAX_FRAMES", "validate_socket_path", "is_valid_socket_name", "PipeWireTransport"]
+constants = { MAX_DAEMON_CLIENTS = 64, MAX_CLIENT_RING_CAPACITY = 4096, MAX_SOCKET_PATH_BYTES = 107, LOW_LATENCY_MIN_FRAMES = 32, LOW_LATENCY_MAX_FRAMES = 64 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/audio/elysian-pipewire-daemon/proofs/lean/M54_2PipewireLive.lean"
+targets = ["crates/audio/elysian-pipewire-daemon/src/transport.rs", "crates/audio/elysian-pipewire-daemon/src/session.rs"]
+symbols = ["MAX_DAEMON_CLIENTS", "MAX_CLIENT_RING_CAPACITY", "MAX_SOCKET_PATH_BYTES", "LOW_LATENCY_MIN_FRAMES", "LOW_LATENCY_MAX_FRAMES"]
+constants = { MAX_DAEMON_CLIENTS = 64, MAX_CLIENT_RING_CAPACITY = 4096, MAX_SOCKET_PATH_BYTES = 107, LOW_LATENCY_MIN_FRAMES = 32, LOW_LATENCY_MAX_FRAMES = 64 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/audio/elysian-pipewire-daemon/proofs/verus/w100b_pipewire_live.rs"
+targets = ["crates/audio/elysian-pipewire-daemon/src/video_dmabuf.rs", "crates/audio/elysian-pipewire-daemon/src/midi_bt.rs", "crates/audio/elysian-pipewire-daemon/src/session.rs"]
+symbols = ["validate_dmabuf_video", "validate_screencast_request", "validate_v4l2_camera_policy", "ump_word_count", "validate_ump_packet", "validate_bt_audio_config", "validate_low_latency_quantum", "pack_daemon_latch", "unpack_daemon_latch", "AtomicDaemonLatch"]
+constants = { MAX_DMABUF_WIDTH = 7680, MAX_DMABUF_HEIGHT = 4320, MAX_DMABUF_PLANES = 4, MAX_DMABUF_BYTES = 134217728, MAX_V4L2_FPS = 240, MIDI2_MAX_UMP_WORDS = 4, MAX_MIDI_GROUPS = 16, MAX_MIDI_ROUTES = 64, BT_MIN_MTU_BYTES = 64, BT_MAX_MTU_BYTES = 1024, BT_MAX_BITRATE_KBPS = 990, LOW_LATENCY_MIN_FRAMES = 32, LOW_LATENCY_MAX_FRAMES = 64, DAEMON_FAULT_BIT = 9223372036854775808, DAEMON_ACTIVE_BIT = 4611686018427387904, DAEMON_XRUN_MASK = 4294967295 }
+binding = "model-bound"

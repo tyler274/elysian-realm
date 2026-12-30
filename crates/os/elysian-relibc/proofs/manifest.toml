@@ -1,0 +1,22 @@
+# Colocated proof-to-code manifest for crates/os/elysian-relibc (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-relibc/proofs/verus/relibc_ldso_invariants.rs"
+targets = ["crates/os/elysian-relibc/src/lib.rs"]
+symbols = ["alloc_hook", "conformance"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-relibc/proofs/verus/w68d_relibc_hardening_invariants.rs"
+targets = ["crates/os/elysian-relibc/src/abi.rs", "crates/os/elysian-relibc-verify/src/ldso.rs"]
+symbols = ["Linux74SysNr", "validate_v74_mmap_prot", "LoadSegmentMeta", "validate_elyld_pie_relro_wx"]
+constants = { PROT_READ = 1, PROT_WRITE = 2, PROT_EXEC = 4, PF_X = 1, PF_W = 2, PF_R = 4 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-relibc/proofs/verus/w75f_relibc_perf_invariants.rs"
+targets = ["crates/os/elysian-relibc/src/abi.rs", "crates/os/elysian-relibc/src/alloc_hook.rs", "crates/os/elysian-relibc/src/pthread_futex.rs"]
+symbols = ["REQUIRED_RELIBC_SYMBOLS", "verify_symbol_contract", "decode_syscall_ret", "validate_v74_mmap_prot", "align_up_checked", "RelibcAllocator", "zero_wipe_bytes"]
+constants = { LINUX_MAX_ERRNO = 4095, PROT_READ = 1, PROT_WRITE = 2, PROT_EXEC = 4 }
+binding = "model-bound"

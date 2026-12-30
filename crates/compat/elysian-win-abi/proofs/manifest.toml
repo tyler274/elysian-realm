@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/compat/elysian-win-abi (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/compat/elysian-win-abi/proofs/verus/w98b_elysian_win_abi.rs"
+targets = ["crates/compat/elysian-win-abi/src/caps.rs", "crates/compat/elysian-win-abi/src/latch.rs"]
+symbols = ["WIN_ABI_MAGIC", "WIN_ABI_VERSION", "MAX_VEH_NESTING_DEPTH", "MAX_HIDRAW_QUEUE_DEPTH", "ABI_READY_BIT", "ABI_FAULT_BIT"]
+constants = { WIN_ABI_MAGIC = 1163348302, WIN_ABI_VERSION = 1, MAX_VEH_NESTING_DEPTH = 16, MAX_HIDRAW_QUEUE_DEPTH = 256, ABI_READY_BIT = 1, ABI_FAULT_BIT = 2 }
+binding = "model-bound"

@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-book-render (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-book-render/proofs/verus/book_render_invariants.rs"
+targets = ["crates/desktop/elysian-book-render/src/policy.rs", "crates/desktop/elysian-book-render/src/qa.rs", "crates/desktop/elysian-book-render/src/align.rs"]
+symbols = ["check_voice_backend_allowed", "qa_gate_allows", "verify_drift_sla", "is_valid_chapter_span"]
+constants = { MAX_QA_RETRIES = 3, MAX_WER_BPS = 500, MAX_WHISPERSYNC_DRIFT_MS = 150 }
+binding = "model-bound"

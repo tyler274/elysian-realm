@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/virt/elysian-vmm (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/virt/elysian-vmm/proofs/verus/m46_5_cloud_hypervisor_vmm.rs"
+targets = ["crates/virt/elysian-vmm/src/lifecycle.rs", "crates/virt/elysian-vmm/src/backend.rs", "crates/virt/elysian-vmm/src/rpc.rs"]
+symbols = ["AtomicVmmState", "VmmPhase", "VmmStateSnapshot", "is_allowed_pci_id", "MAX_AUTH_FAILURES"]
+constants = { NVME_HOT_UNPLUGGED_BIT = 8, MMIO_POISONED_BIT = 16, PHASE_MASK = 7, AUTH_FAIL_SHIFT = 8, EPOCH_SHIFT = 16, MAX_AUTH_FAILURES = 8, MIN_MEMORY_MIB = 4096, MIN_VCPUS = 2, MIN_VSOCK_CID = 3, MIN_SSH_PORT = 1024, MAX_RPC_SOCKET_BYTES = 108, MAX_RPC_LINE_BYTES = 1024 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/virt/elysian-vmm/proofs/lean/M46_5CloudHypervisorVmm.lean"
+targets = ["crates/virt/elysian-vmm/src/lifecycle.rs", "crates/virt/elysian-vmm/src/backend.rs"]
+symbols = ["AtomicVmmState", "VmmPhase", "VmmStateSnapshot", "MAX_AUTH_FAILURES"]
+constants = { MAX_AUTH_FAILURES = 8 }
+binding = "model-bound"

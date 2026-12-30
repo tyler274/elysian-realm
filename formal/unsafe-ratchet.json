@@ -2005,7 +2005,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elygit": {
+        "crates/build/elygit": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2015,7 +2015,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elygit-core": {
+        "crates/build/elygit-core": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2025,7 +2025,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elygit-merge": {
+        "crates/build/elygit-merge": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2035,7 +2035,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elygit-tap-harness": {
+        "crates/build/elygit-tap-harness": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2045,7 +2045,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elygit-transport": {
+        "crates/build/elygit-transport": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2055,7 +2055,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix-cargo-cas/elynix-cargo-cas": {
+        "crates/build/elynix-cargo-cas/elynix-cargo-cas": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2065,7 +2065,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix-cargo-cas/elynix-mcp": {
+        "crates/build/elynix-cargo-cas/elynix-mcp": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2075,7 +2075,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-build": {
+        "crates/build/elynix/elynix-build": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2085,7 +2085,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-cache": {
+        "crates/build/elynix/elynix-cache": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2095,7 +2095,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-cli": {
+        "crates/build/elynix/elynix-cli": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2105,7 +2105,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-compat": {
+        "crates/build/elynix/elynix-compat": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2115,7 +2115,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-drv": {
+        "crates/build/elynix/elynix-drv": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2125,7 +2125,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-eval": {
+        "crates/build/elynix/elynix-eval": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2135,7 +2135,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-lang": {
+        "crates/build/elynix/elynix-lang": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2145,7 +2145,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-nar": {
+        "crates/build/elynix/elynix-nar": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2155,7 +2155,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-narinfo": {
+        "crates/build/elynix/elynix-narinfo": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2165,7 +2165,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elynix/elynix-store": {
+        "crates/build/elynix/elynix-store": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2175,7 +2175,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-acp-agent": {
+        "crates/desktop/elysian-acp-agent": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2185,7 +2185,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-agent-guardrails": {
+        "crates/build/elysian-agent-guardrails": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2195,7 +2195,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-agent-sandbox": {
+        "crates/build/elysian-agent-sandbox": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2205,7 +2205,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-ai-copilot": {
+        "crates/desktop/elysian-ai-copilot": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2215,7 +2215,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-assurance-gate": {
+        "crates/os/elysian-assurance-gate": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2225,7 +2225,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-bench-suite": {
+        "crates/build/elysian-bench-suite": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2235,7 +2235,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-book-audiobook": {
+        "crates/desktop/elysian-book-audiobook": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2245,7 +2245,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-book-citations": {
+        "crates/desktop/elysian-book-citations": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2255,7 +2255,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-book-director": {
+        "crates/desktop/elysian-book-director": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2265,7 +2265,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-book-render": {
+        "crates/desktop/elysian-book-render": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2275,7 +2275,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-book-web-reader": {
+        "crates/desktop/elysian-book-web-reader": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2285,7 +2285,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-bpf-oracle": {
+        "crates/os/elysian-bpf-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2295,7 +2295,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-browser-compat-oracle": {
+        "crates/compat/elysian-browser-compat-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2305,7 +2305,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-bt-macho": {
+        "crates/compat/elysian-bt-macho": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2315,7 +2315,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-companion-oracle": {
+        "crates/compat/elysian-companion-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2325,7 +2325,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-cri-runtime": {
+        "crates/os/elysian-cri-runtime": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2335,7 +2335,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-cuda-ecosystem": {
+        "crates/gpu/elysian-cuda-ecosystem": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2345,7 +2345,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-cuda-ml-abi": {
+        "crates/gpu/elysian-cuda-ml-abi": {
           "require_forbid": false,
           "max_unsafe_blocks": 44,
           "max_unsafe_fns": 17,
@@ -2355,7 +2355,7 @@
           "max_unsafe_lines": 515,
           "max_missing_safety": 0
         },
-        "crates/elysian-cuda-ml-libs": {
+        "crates/gpu/elysian-cuda-ml-libs": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2365,7 +2365,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-cuda-p2p-oracle": {
+        "crates/gpu/elysian-cuda-p2p-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2375,7 +2375,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-cuda-vk": {
+        "crates/gpu/elysian-cuda-vk": {
           "require_forbid": false,
           "max_unsafe_blocks": 327,
           "max_unsafe_fns": 131,
@@ -2385,7 +2385,7 @@
           "max_unsafe_lines": 2912,
           "max_missing_safety": 76
         },
-        "crates/elysian-cuda-vk-core": {
+        "crates/gpu/elysian-cuda-vk-core": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2395,7 +2395,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-cutover-gate": {
+        "crates/os/elysian-cutover-gate": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2405,7 +2405,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-dogfood-harness": {
+        "crates/os/elysian-dogfood-harness": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2415,7 +2415,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-dogfood-telemetry": {
+        "crates/os/elysian-dogfood-telemetry": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2425,7 +2425,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-e2e-deploy-oracle": {
+        "crates/compat/elysian-e2e-deploy-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2435,7 +2435,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-fault-lab": {
+        "crates/virt/elysian-fault-lab": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2445,7 +2445,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-firstparty-gpu-conformance": {
+        "crates/gpu/elysian-firstparty-gpu-conformance": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2455,7 +2455,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-forge-audit": {
+        "crates/build/elysian-forge-audit": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2465,7 +2465,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-forge-ci": {
+        "crates/build/elysian-forge-ci": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2475,7 +2475,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-forge-git": {
+        "crates/build/elysian-forge-git": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2485,7 +2485,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-forge-mirror": {
+        "crates/build/elysian-forge-mirror": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2495,7 +2495,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-forge-schema": {
+        "crates/build/elysian-forge-schema": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2505,7 +2505,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-gds-llm-oracle": {
+        "crates/gpu/elysian-gds-llm-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2515,7 +2515,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-gpu-compat-oracle": {
+        "crates/gpu/elysian-gpu-compat-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2525,7 +2525,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-gpu-conformance": {
+        "crates/gpu/elysian-gpu-conformance": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2535,7 +2535,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-hsrforge-oracle": {
+        "crates/compat/elysian-hsrforge-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2545,7 +2545,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-hw-profiles": {
+        "crates/virt/elysian-hw-profiles": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2555,7 +2555,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-install-gui": {
+        "crates/desktop/elysian-install-gui": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2565,7 +2565,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-l1-zfs-provision": {
+        "crates/os/elysian-l1-zfs-provision": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2575,7 +2575,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-libc-oracle": {
+        "crates/os/elysian-libc-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2585,7 +2585,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-libjack-abi": {
+        "crates/audio/elysian-libjack-abi": {
           "require_forbid": false,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2595,7 +2595,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-libnss-systemd-abi": {
+        "crates/os/elysian-libnss-systemd-abi": {
           "require_forbid": false,
           "max_unsafe_blocks": 25,
           "max_unsafe_fns": 12,
@@ -2605,7 +2605,7 @@
           "max_unsafe_lines": 298,
           "max_missing_safety": 0
         },
-        "crates/elysian-libpipewire-abi": {
+        "crates/audio/elysian-libpipewire-abi": {
           "require_forbid": false,
           "max_unsafe_blocks": 1,
           "max_unsafe_fns": 0,
@@ -2615,7 +2615,7 @@
           "max_unsafe_lines": 1,
           "max_missing_safety": 0
         },
-        "crates/elysian-libsystemd-abi": {
+        "crates/os/elysian-libsystemd-abi": {
           "require_forbid": false,
           "max_unsafe_blocks": 91,
           "max_unsafe_fns": 75,
@@ -2625,7 +2625,7 @@
           "max_unsafe_lines": 1007,
           "max_missing_safety": 0
         },
-        "crates/elysian-libudev-abi": {
+        "crates/os/elysian-libudev-abi": {
           "require_forbid": false,
           "max_unsafe_blocks": 2,
           "max_unsafe_fns": 0,
@@ -2635,7 +2635,7 @@
           "max_unsafe_lines": 2,
           "max_missing_safety": 0
         },
-        "crates/elysian-llm-router": {
+        "crates/desktop/elysian-llm-router": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2645,7 +2645,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-media-verify": {
+        "crates/audio/elysian-media-verify": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2655,7 +2655,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-nested-virt-oracle": {
+        "crates/virt/elysian-nested-virt-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2665,7 +2665,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-nfs-rdma-harness": {
+        "crates/storage/elysian-nfs-rdma-harness": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2675,7 +2675,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-oci-oracle": {
+        "crates/os/elysian-oci-oracle": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2685,7 +2685,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-onnx-cuda-conformance": {
+        "crates/gpu/elysian-onnx-cuda-conformance": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2695,7 +2695,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-proof-referee": {
+        "crates/formal/elysian-proof-referee": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2705,7 +2705,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-pytorch-cuda-conformance": {
+        "crates/gpu/elysian-pytorch-cuda-conformance": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2715,7 +2715,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-pam-systemd-abi": {
+        "crates/os/elysian-pam-systemd-abi": {
           "require_forbid": false,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2725,7 +2725,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-recovery-ctl": {
+        "crates/os/elysian-recovery-ctl": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2735,7 +2735,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-release-guard": {
+        "crates/formal/elysian-release-guard": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2745,7 +2745,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-relibc": {
+        "crates/os/elysian-relibc": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2755,7 +2755,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-relibc-verify": {
+        "crates/os/elysian-relibc-verify": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2765,7 +2765,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-rtm-fuzz": {
+        "crates/formal/elysian-rtm-fuzz": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2775,7 +2775,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-sandbox-policy": {
+        "crates/build/elysian-sandbox-policy": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2785,7 +2785,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-sass-lifter": {
+        "crates/gpu/elysian-sass-lifter": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2795,7 +2795,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-skydive-a11y": {
+        "crates/desktop/elysian-skydive-a11y": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2805,7 +2805,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-skydive-overlay": {
+        "crates/desktop/elysian-skydive-overlay": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2815,7 +2815,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-stage4-bench": {
+        "crates/build/elysian-stage4-bench": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2825,7 +2825,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-storage-bridge-audit": {
+        "crates/storage/elysian-storage-bridge-audit": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2835,7 +2835,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-subhost-audit": {
+        "crates/os/elysian-subhost-audit": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2845,7 +2845,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-subhost-ctl": {
+        "crates/os/elysian-subhost-ctl": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2855,7 +2855,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-subhost-mcp": {
+        "crates/os/elysian-subhost-mcp": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2865,7 +2865,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-sys": {
+        "crates/os/elysian-sys": {
           "require_forbid": false,
           "max_unsafe_blocks": 13,
           "max_unsafe_fns": 3,
@@ -2875,7 +2875,7 @@
           "max_unsafe_lines": 90,
           "max_missing_safety": 0
         },
-        "crates/elysian-systemd-nss-pam": {
+        "crates/os/elysian-systemd-nss-pam": {
           "require_forbid": false,
           "max_unsafe_blocks": 30,
           "max_unsafe_fns": 17,
@@ -2885,7 +2885,7 @@
           "max_unsafe_lines": 386,
           "max_missing_safety": 0
         },
-        "crates/elysian-unsafe-audit": {
+        "crates/formal/elysian-unsafe-audit": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2895,7 +2895,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-upstream-watch": {
+        "crates/os/elysian-upstream-watch": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2905,7 +2905,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-vk-hw-accel/core": {
+        "crates/gpu/elysian-vk-hw-accel/core": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2915,7 +2915,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-vk-hw-accel/runner": {
+        "crates/gpu/elysian-vk-hw-accel/runner": {
           "require_forbid": false,
           "max_unsafe_blocks": 125,
           "max_unsafe_fns": 7,
@@ -2925,7 +2925,7 @@
           "max_unsafe_lines": 749,
           "max_missing_safety": 133
         },
-        "crates/elysian-vodka-check": {
+        "crates/compat/elysian-vodka-check": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2935,7 +2935,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-zfs-delegate": {
+        "crates/storage/elysian-zfs-delegate": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,
@@ -2945,7 +2945,7 @@
           "max_unsafe_lines": 0,
           "max_missing_safety": 0
         },
-        "crates/elysian-zpool-compat": {
+        "crates/storage/elysian-zpool-compat": {
           "require_forbid": true,
           "max_unsafe_blocks": 0,
           "max_unsafe_fns": 0,

@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/os/elysian-udevd (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-udevd/proofs/verus/m47_3_udevd_libudev_abi.rs"
+targets = ["crates/os/elysian-udevd/src/lib.rs", "crates/os/elysian-udevd/src/uevent.rs", "crates/os/elysian-udevd/src/sysfs.rs", "crates/os/elysian-udevd/src/rules.rs", "crates/os/elysian-udevd/src/devnode.rs", "crates/os/elysian-udevd/src/monitor.rs", "crates/os/elysian-libudev-abi/src/lib.rs", "crates/os/elysian-libudev-abi/src/core.rs", "crates/os/elysian-libudev-abi/src/ffi.rs"]
+symbols = ["makedev", "AtomicUdevLatch", "UdevMonitorHub", "AtomicAbiLatch", "UdevAbiRuntime"]
+constants = { MAX_UEVENT_BYTES = 16384, MAX_UEVENT_PROPS = 128, MAX_DEVPATH_BYTES = 512, MAX_COLDPLUG_DEVICES = 1024, MAX_RULES = 1024, MAX_GLOB_STEPS = 4096, MAX_SUBSCRIBERS = 64, MAX_SUBSCRIBER_QUEUE = 128, MAX_HANDLES = 1024, MAX_CSTR_BYTES = 4096, DEVNODE_MODE_MASK = 511 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-udevd/proofs/lean/M47_3UdevdLibudevAbi.lean"
+targets = ["crates/os/elysian-udevd/src/uevent.rs", "crates/os/elysian-udevd/src/monitor.rs", "crates/os/elysian-udevd/src/devnode.rs", "crates/os/elysian-libudev-abi/src/core.rs"]
+symbols = ["AtomicUdevLatch", "UdevMonitorHub", "UdevAbiRuntime"]
+constants = { MAX_UEVENT_BYTES = 16384, MAX_UEVENT_PROPS = 128, MAX_SUBSCRIBERS = 64, MAX_SUBSCRIBER_QUEUE = 128, MAX_HANDLES = 1024, MAX_CSTR_BYTES = 4096, DEVNODE_MODE_MASK = 511 }
+binding = "model-bound"
