@@ -99,14 +99,15 @@ pub fn discover_manifests(repo_root: &Path) -> Vec<PathBuf> {
     }
 
     let crates_dir = repo_root.join("crates");
+    let xtask_dir = crates_dir.join("xtask");
     let mut colocated = Vec::new();
-    walk_colocated_manifests(&crates_dir, &mut colocated);
+    walk_colocated_manifests(&crates_dir, &xtask_dir, &mut colocated);
     colocated.sort();
     out.extend(colocated);
     out
 }
 
-fn walk_colocated_manifests(dir: &Path, out: &mut Vec<PathBuf>) {
+fn walk_colocated_manifests(dir: &Path, xtask_dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = fs::read_dir(dir) else {
         return;
     };
@@ -115,7 +116,7 @@ fn walk_colocated_manifests(dir: &Path, out: &mut Vec<PathBuf>) {
     for path in entries {
         if path.is_dir() {
             let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            if name == "target" || name == ".git" || name == "xtask" {
+            if name == "target" || name == ".git" || path == xtask_dir {
                 continue;
             }
             if name == "proofs" {
@@ -124,7 +125,7 @@ fn walk_colocated_manifests(dir: &Path, out: &mut Vec<PathBuf>) {
                     out.push(candidate);
                 }
             } else {
-                walk_colocated_manifests(&path, out);
+                walk_colocated_manifests(&path, xtask_dir, out);
             }
         }
     }
@@ -138,7 +139,9 @@ pub fn discover_proof_files(repo_root: &Path) -> Vec<PathBuf> {
     for sub in ["formal/verus", "formal/lean"] {
         walk_proof_dir(&repo_root.join(sub), &mut out);
     }
-    walk_colocated_proofs(&repo_root.join("crates"), &mut out);
+    let crates_dir = repo_root.join("crates");
+    let xtask_dir = crates_dir.join("xtask");
+    walk_colocated_proofs(&crates_dir, &xtask_dir, &mut out);
     out.sort();
     out.dedup();
     out
@@ -162,7 +165,7 @@ fn walk_proof_dir(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn walk_colocated_proofs(dir: &Path, out: &mut Vec<PathBuf>) {
+fn walk_colocated_proofs(dir: &Path, xtask_dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = fs::read_dir(dir) else {
         return;
     };
@@ -171,16 +174,42 @@ fn walk_colocated_proofs(dir: &Path, out: &mut Vec<PathBuf>) {
     for path in entries {
         if path.is_dir() {
             let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            if name == "target" || name == ".git" || name == "xtask" {
+            if name == "target" || name == ".git" || path == xtask_dir {
                 continue;
             }
             if name == "proofs" {
                 walk_proof_dir(&path, out);
             } else {
-                walk_colocated_proofs(&path, out);
+                walk_colocated_proofs(&path, xtask_dir, out);
             }
         }
     }
+}
+
+/// Validates that a manifest-supplied path is strictly relative and cannot escape `repo_root`.
+pub fn validate_repo_rel_path(raw: &str) -> Result<PathBuf, String> {
+    use std::path::Component;
+    if raw.is_empty() || raw.contains('\\') || raw.contains('\0') {
+        return Err(format!("invalid manifest path: {raw:?}"));
+    }
+    let path = Path::new(raw);
+    if path.is_absolute() {
+        return Err(format!("absolute manifest path disallowed: {raw:?}"));
+    }
+    let mut normalized = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::Normal(seg) => normalized.push(seg),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(format!("manifest path escapes repo root: {raw:?}"));
+            }
+        }
+    }
+    if normalized.as_os_str().is_empty() {
+        return Err(format!("empty normalized manifest path: {raw:?}"));
+    }
+    Ok(normalized)
 }
 
 fn extract_quoted(value: &str) -> Option<String> {
@@ -216,7 +245,13 @@ pub fn parse_manifest_entries(toml_text: &str) -> Result<Vec<ManifestEntry>, Str
             continue;
         }
         if line.starts_with('[') && !in_targets_array {
-            // Sub-table such as `[entry.constants]` stops target parsing.
+            // Sub-tables such as `[entry.constants]` stop target parsing;
+            // unrelated tables end the current `[[entry]]` so keys cannot bleed.
+            if !line.starts_with("[entry.") {
+                if let Some(entry) = current.take() {
+                    entries.push(entry);
+                }
+            }
             continue;
         }
         let Some(entry) = current.as_mut() else {
@@ -305,7 +340,14 @@ pub fn check_all_manifests(repo_root: &Path) -> Result<ManifestStats, Vec<String
                 errors.push(format!("{rel_m}: [[entry]] missing proof path"));
                 continue;
             }
-            let proof_path = repo_root.join(&entry.proof);
+            let proof_rel = match validate_repo_rel_path(&entry.proof) {
+                Ok(p) => p,
+                Err(msg) => {
+                    errors.push(format!("{rel_m}: {msg}"));
+                    continue;
+                }
+            };
+            let proof_path = repo_root.join(&proof_rel);
             if !proof_path.is_file() {
                 errors.push(format!(
                     "{rel_m}: referenced proof file missing: {}",
@@ -316,7 +358,14 @@ pub fn check_all_manifests(repo_root: &Path) -> Result<ManifestStats, Vec<String
             }
             for target in &entry.targets {
                 stats.targets_checked += 1;
-                if !repo_root.join(target).exists() {
+                let target_rel = match validate_repo_rel_path(target) {
+                    Ok(p) => p,
+                    Err(msg) => {
+                        errors.push(format!("{rel_m}: {msg}"));
+                        continue;
+                    }
+                };
+                if !repo_root.join(&target_rel).exists() {
                     errors.push(format!("{rel_m}: target path missing: {target}"));
                 }
             }
@@ -351,7 +400,7 @@ fn extract_json_usize(json: &str, key: &str) -> Result<usize, String> {
         .map_err(|_| format!("invalid integer for {needle}"))
 }
 
-fn scan_rs_files_excluding_xtask(dir: &Path, kani_assumes: &mut usize) {
+fn scan_rs_files_excluding_xtask(dir: &Path, xtask_dir: &Path, kani_assumes: &mut usize) {
     let needle = ["kani", "::", "assume("].concat();
     let Ok(rd) = fs::read_dir(dir) else {
         return;
@@ -360,10 +409,10 @@ fn scan_rs_files_excluding_xtask(dir: &Path, kani_assumes: &mut usize) {
         let path = entry.path();
         let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
         if path.is_dir() {
-            if name == "target" || name == ".git" || name == "xtask" {
+            if name == "target" || name == ".git" || path == xtask_dir {
                 continue;
             }
-            scan_rs_files_excluding_xtask(&path, kani_assumes);
+            scan_rs_files_excluding_xtask(&path, xtask_dir, kani_assumes);
         } else if path.extension().and_then(|s| s.to_str()) == Some("rs")
             && let Ok(text) = fs::read_to_string(&path)
         {
@@ -416,8 +465,10 @@ pub fn check_proof_ratchet(repo_root: &Path) -> Result<RatchetReport, Vec<String
         }
     };
 
+    let crates_dir = repo_root.join("crates");
+    let xtask_dir = crates_dir.join("xtask");
     let mut kani_assumes = 0usize;
-    scan_rs_files_excluding_xtask(&repo_root.join("crates"), &mut kani_assumes);
+    scan_rs_files_excluding_xtask(&crates_dir, &xtask_dir, &mut kani_assumes);
 
     let proof_files = discover_proof_files(repo_root);
     let mut verus_escapes = 0usize;
@@ -495,6 +546,22 @@ pub fn install_pre_commit_hook(
             "dry-run: would write {} ({} bytes)",
             normalize_rel(repo_root, &hook_path),
             PRE_COMMIT_HOOK.len()
+        ));
+    }
+    if let Ok(meta) = fs::symlink_metadata(&hooks_dir)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!(
+            "{} must not be a symlink",
+            normalize_rel(repo_root, &hooks_dir)
+        ));
+    }
+    if let Ok(meta) = fs::symlink_metadata(&hook_path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!(
+            "{} must not be a symlink",
+            normalize_rel(repo_root, &hook_path)
         ));
     }
     if hook_path.exists() && !force {
@@ -631,6 +698,19 @@ mod tests {
         .expect("manifest");
         let errs = check_all_manifests(root).expect_err("should fail");
         assert!(errs[0].contains("ghost.rs"));
+    }
+
+    #[test]
+    fn manifest_path_escape_and_trailing_table_rejected() {
+        assert!(validate_repo_rel_path("/etc/passwd").is_err());
+        assert!(validate_repo_rel_path("../secret.rs").is_err());
+        assert!(validate_repo_rel_path("crates/../secret.rs").is_err());
+        assert!(validate_repo_rel_path("formal/verus/ok.rs").is_ok());
+
+        let toml = "[[entry]]\nproof = \"formal/verus/a.rs\"\ntargets = []\n[ratchet]\nproof = \"/etc/passwd\"\n";
+        let entries = parse_manifest_entries(toml).expect("parsed");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].proof, "formal/verus/a.rs");
     }
 
     #[test]

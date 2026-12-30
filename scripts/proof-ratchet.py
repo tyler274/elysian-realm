@@ -73,8 +73,8 @@ def scan_repo(root: Path) -> dict[str, int]:
         manifest_count += len(list(manifest_d.glob("*.toml")))
     crates_dir = root / "crates"
     if crates_dir.is_dir():
-        for m in crates_dir.glob("*/proofs/manifest.toml"):
-            if m.is_file() and m.parent.parent.name != "xtask":
+        for m in crates_dir.rglob("proofs/manifest.toml"):
+            if m.is_file() and m.relative_to(root).parts[:2] != ("crates", "xtask"):
                 manifest_count += 1
     counts["proof_manifest_d_entries"] = manifest_count
     return counts
