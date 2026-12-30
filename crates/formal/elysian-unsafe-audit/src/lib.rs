@@ -314,4 +314,59 @@ unsafe impl Sync for Protocol {}
         assert_eq!(parse_ratchet_json(&s).unwrap(), doc);
         assert!(parse_ratchet_json(&format!("{s} trailing")).is_err());
     }
+
+    #[test]
+    fn scan_repo_skips_crate_root_proofs_but_scans_src_proofs() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "elysian-unsafe-audit-proofs-test-{}-{stamp}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+
+        let crate_dir = root.join("crates/foo");
+        let root_proofs = crate_dir.join("proofs/verus");
+        let src_proofs = crate_dir.join("src/proofs");
+        let nested_proofs = crate_dir.join("extra/proofs");
+        fs::create_dir_all(&root_proofs).unwrap();
+        fs::create_dir_all(&src_proofs).unwrap();
+        fs::create_dir_all(&nested_proofs).unwrap();
+
+        fs::write(
+            crate_dir.join("Cargo.toml"),
+            "[package]\nname = \"foo\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        fs::write(crate_dir.join("src/lib.rs"), "pub mod proofs;\n").unwrap();
+        fs::write(
+            root_proofs.join("p.rs"),
+            "pub fn proof_fn() { unsafe { } }\n",
+        )
+        .unwrap();
+        fs::write(
+            src_proofs.join("bad.rs"),
+            "pub fn prod_fn() { unsafe { } }\n",
+        )
+        .unwrap();
+        // A fake Cargo.toml inside src/proofs parent must not allow skipping under src/.
+        fs::write(crate_dir.join("src/Cargo.toml"), "[package]\n").unwrap();
+        fs::write(
+            nested_proofs.join("orphan.rs"),
+            "pub fn orphan_fn() { unsafe { } }\n",
+        )
+        .unwrap();
+
+        let report = crate::scanner::scan_repo(&root, "demo").unwrap();
+        let _ = fs::remove_dir_all(&root);
+
+        assert_eq!(report.totals.files, 3);
+        assert_eq!(report.totals.unsafe_blocks, 2);
+        assert_eq!(report.totals.missing_safety, 2);
+    }
 }

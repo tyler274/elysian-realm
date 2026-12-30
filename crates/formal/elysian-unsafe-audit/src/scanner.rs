@@ -14,7 +14,6 @@ const SKIP_DIRS: &[&str] = &[
     "3rd_party",
     "external_test_suites",
     "formal",
-    "proofs",
     "fakes",
     "fakes-debug",
     "contrib",
@@ -567,7 +566,7 @@ fn find_crate_root(repo_root: &Path, file_path: &Path) -> String {
     ".".to_string()
 }
 
-fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+fn collect_rs_files(dir: &Path, in_src: bool, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     let mut entries: Vec<_> = fs::read_dir(dir)?.collect::<Result<Vec<_>, _>>()?;
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
@@ -579,7 +578,12 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
             if SKIP_DIRS.contains(&name.as_ref()) {
                 continue;
             }
-            collect_rs_files(&path, out)?;
+            // Only skip crate-root `proofs/` directories outside `src/` so a
+            // production `src/proofs/` module can never evade the ratchet.
+            if name == "proofs" && !in_src && dir.join("Cargo.toml").is_file() {
+                continue;
+            }
+            collect_rs_files(&path, in_src || name == "src", out)?;
         } else if ft.is_file() && name.ends_with(".rs") {
             out.push(path);
         }
@@ -598,7 +602,7 @@ struct RootFlags {
 /// Scans every production Rust file under `repo_root` and builds a [`RepoReport`].
 pub fn scan_repo(repo_root: &Path, repo_name: &str) -> std::io::Result<RepoReport> {
     let mut files = Vec::new();
-    collect_rs_files(repo_root, &mut files)?;
+    collect_rs_files(repo_root, false, &mut files)?;
     files.sort();
 
     let mut crates: BTreeMap<String, CrateStats> = BTreeMap::new();
