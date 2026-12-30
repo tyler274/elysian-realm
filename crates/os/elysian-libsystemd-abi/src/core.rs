@@ -5,6 +5,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(unix)]
+use std::io::{PipeReader, PipeWriter};
+#[cfg(unix)]
+use std::os::fd::AsRawFd;
+
 use elysian_systemd_client::{
     AtomicClientState, ClientError, JournalClient, LoginSnapshot, NotifyClient, SdBus, SdEvent,
     is_valid_bus_name, is_valid_journal_key,
@@ -132,12 +137,18 @@ pub struct BusExt {
     pub unique_name: Box<[u8]>,
     /// Owned well-known bus names requested on this connection.
     pub owned_names: BTreeSet<String>,
+    /// Lazily allocated pure-safe wake pipe backing `sd_bus_get_fd`.
+    #[cfg(unix)]
+    pub wake_pipe: Option<(PipeReader, PipeWriter)>,
 }
 
 /// Auxiliary state tracked per `sd_event` handle.
 pub struct EventExt {
     /// Current `SD_EVENT_*` lifecycle state.
     pub state: i32,
+    /// Lazily allocated pure-safe wake pipe backing `sd_event_get_fd`.
+    #[cfg(unix)]
+    pub wake_pipe: Option<(PipeReader, PipeWriter)>,
 }
 
 /// Refcounted `sd_event_source` entry.
@@ -158,6 +169,9 @@ pub struct JournalExt {
     pub data_threshold: usize,
     /// Field index cursor for `sd_journal_enumerate_data`.
     pub enum_idx: usize,
+    /// Lazily allocated pure-safe wake pipe backing `sd_journal_get_fd`.
+    #[cfg(unix)]
+    pub wake_pipe: Option<(PipeReader, PipeWriter)>,
 }
 
 impl Default for JournalExt {
@@ -166,8 +180,21 @@ impl Default for JournalExt {
             matches: Vec::new(),
             data_threshold: DEFAULT_JOURNAL_DATA_THRESHOLD,
             enum_idx: 0,
+            #[cfg(unix)]
+            wake_pipe: None,
         }
     }
+}
+
+#[cfg(unix)]
+fn ensure_wake_fd(slot: &mut Option<(PipeReader, PipeWriter)>) -> Result<i32, i32> {
+    if let Some((reader, _)) = slot.as_ref() {
+        return Ok(reader.as_raw_fd());
+    }
+    let pair = std::io::pipe().map_err(|_| SD_ERR_IO)?;
+    let fd = pair.0.as_raw_fd();
+    *slot = Some(pair);
+    Ok(fd)
 }
 
 /// Global safe runtime backing the `libsystemd.so.0` C-ABI handle IDs.
@@ -392,6 +419,8 @@ impl AbiRuntime {
             BusExt {
                 unique_name: uname,
                 owned_names: BTreeSet::new(),
+                #[cfg(unix)]
+                wake_pipe: None,
             },
         );
         GLOBAL_LATCH.acquire_handle();
@@ -493,6 +522,8 @@ impl AbiRuntime {
             id,
             EventExt {
                 state: SD_EVENT_INITIAL,
+                #[cfg(unix)]
+                wake_pipe: None,
             },
         );
         GLOBAL_LATCH.acquire_handle();
@@ -538,6 +569,54 @@ impl AbiRuntime {
         );
         GLOBAL_LATCH.acquire_handle();
         Ok(id)
+    }
+
+    /// Returns a live wake pipe read fd for journal handle `id`, allocating lazily.
+    pub fn journal_fd(&mut self, id: usize) -> Result<i32, i32> {
+        let Some(ext) = self.journal_ext.get_mut(&id) else {
+            return Err(SD_ERR_BADF);
+        };
+        #[cfg(unix)]
+        {
+            ensure_wake_fd(&mut ext.wake_pipe)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = ext;
+            Err(SD_ERR_OPNOTSUPP)
+        }
+    }
+
+    /// Returns a live wake pipe read fd for bus handle `id`, allocating lazily.
+    pub fn bus_fd(&mut self, id: usize) -> Result<i32, i32> {
+        let Some(ext) = self.bus_ext.get_mut(&id) else {
+            return Err(SD_ERR_BADF);
+        };
+        #[cfg(unix)]
+        {
+            ensure_wake_fd(&mut ext.wake_pipe)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = ext;
+            Err(SD_ERR_OPNOTSUPP)
+        }
+    }
+
+    /// Returns a live wake pipe read fd for event handle `id`, allocating lazily.
+    pub fn event_fd(&mut self, id: usize) -> Result<i32, i32> {
+        let Some(ext) = self.event_ext.get_mut(&id) else {
+            return Err(SD_ERR_BADF);
+        };
+        #[cfg(unix)]
+        {
+            ensure_wake_fd(&mut ext.wake_pipe)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = ext;
+            Err(SD_ERR_OPNOTSUPP)
+        }
     }
 
     /// Looks up the owning UID for `pid` from active session metadata.

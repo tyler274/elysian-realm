@@ -68,7 +68,13 @@ const _: () = {
 
 fn with_rt<F: FnOnce(&mut NssPamRuntime) -> c_int>(fail: c_int, f: F) -> c_int {
     catch_unwind(AssertUnwindSafe(|| match global_runtime().lock() {
-        Ok(mut guard) => f(&mut guard),
+        Ok(mut guard) => {
+            if guard.is_faulted() {
+                fail
+            } else {
+                f(&mut guard)
+            }
+        }
         Err(_) => fail,
     }))
     .unwrap_or(fail)

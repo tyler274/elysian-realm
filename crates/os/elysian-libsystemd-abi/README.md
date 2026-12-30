@@ -14,5 +14,5 @@ Clean-room `libsystemd.so.0` C-ABI facade (`DAB-2004` / `DAB-3409`, Milestones `
 ## Limitations
 
 - String-returning `sd_pid_get_*`, `sd_session_get_*`, and `sd_uid_get_*` use caller-supplied `(ret_buf, buf_len)` buffers to avoid mixing Rust and libc allocators.
-- `sd_{bus,journal,event}_get_fd` honestly return `-EOPNOTSUPP` until backed by live kernel fds.
+- `sd_{bus,journal,event}_get_fd` allocate a pure-safe RAII `std::io::pipe` wake fd lazily on Unix (returning `-EBADF` for closed handles and `-EOPNOTSUPP` on non-Unix).
 - Full live OpenSSH 10.6 / `dbus-broker` / `PipeWire` / `Wayland` Stage-2 integration is gated on `DAB-3380` (`M45.19`).

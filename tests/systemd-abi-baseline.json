@@ -18,7 +18,7 @@
         "sd_journal_print_str"
       ],
       "missing_count": 778,
-      "notes": "String-returning sd_pid_get_*/sd_session_get_*/sd_uid_get_* use caller-supplied (ret_buf, buf_len) buffers; sd_{bus,journal,event}_get_fd return -EOPNOTSUPP until live kernel fd wiring."
+      "notes": "String-returning sd_pid_get_*/sd_session_get_*/sd_uid_get_* use caller-supplied (ret_buf, buf_len) buffers; sd_{bus,journal,event}_get_fd return lazy pure-safe wake pipe fds on Unix (-EBADF when closed, -EOPNOTSUPP on non-Unix)."
     },
     "libudev.so.1": {
       "stock_so": "/run/current-system/sw/lib/libudev.so.1",
