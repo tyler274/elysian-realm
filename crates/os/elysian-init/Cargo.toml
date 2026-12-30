@@ -13,6 +13,10 @@ publish = false
 name = "elysian_init"
 path = "src/lib.rs"
 
+[[bin]]
+name = "elysian-init"
+path = "src/main.rs"
+
 [dependencies]
 elysian-systemd-core = { path = "../elysian-systemd-core" }
 

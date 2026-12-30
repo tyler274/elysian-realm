@@ -9,6 +9,10 @@ repository = "https://github.com/tyler274/elysian-realm"
 readme = "README.md"
 publish = false
 
+[[bin]]
+name = "elysian-systemd-cli"
+path = "src/main.rs"
+
 [dependencies]
 elysian-journald = { path = "../elysian-journald" }
 elysian-logind = { path = "../elysian-logind" }

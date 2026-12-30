@@ -257,3 +257,57 @@ fn ffi_nss_and_pam_roundtrip_and_bounds_checks() {
         );
     }
 }
+
+#[test]
+fn fault_latch_blocks_mutations_handle_creation_and_nss_lookups() {
+    let mut rt = NssPamRuntime::new();
+    rt.register_passwd(PasswdRecord {
+        name: "svc-latch".to_string(),
+        uid: 61444,
+        gid: 61444,
+        gecos: "Latch test".to_string(),
+        dir: "/nonexistent".to_string(),
+        shell: "/usr/sbin/nologin".to_string(),
+    })
+    .unwrap();
+    rt.register_group(GroupRecord {
+        name: "grp-latch".to_string(),
+        gid: 61445,
+        members: vec!["svc-latch".to_string()],
+    })
+    .unwrap();
+    let hid = rt.create_pam_handle("svc-latch").unwrap();
+    assert_eq!(rt.open_pam_session(hid), PAM_SUCCESS);
+
+    rt.latch().latch_fault();
+    assert!(rt.is_faulted());
+    assert!(rt.passwd_by_name("svc-latch").is_none());
+    assert!(rt.passwd_by_uid(61444).is_none());
+    assert!(rt.group_by_name("grp-latch").is_none());
+    assert!(rt.group_by_gid(61445).is_none());
+    assert!(rt.supplementary_gids("svc-latch", 61444).is_empty());
+    assert!(
+        rt.register_passwd(PasswdRecord {
+            name: "svc-after".to_string(),
+            uid: 61446,
+            gid: 61446,
+            gecos: "Blocked".to_string(),
+            dir: "/nonexistent".to_string(),
+            shell: "/usr/sbin/nologin".to_string(),
+        })
+        .is_err()
+    );
+    assert!(
+        rt.register_group(GroupRecord {
+            name: "grp-after".to_string(),
+            gid: 61447,
+            members: Vec::new(),
+        })
+        .is_err()
+    );
+    assert!(rt.create_pam_handle("svc-latch").is_err());
+    // Active sessions remain drainable even after the fault latch trips.
+    assert_eq!(rt.close_pam_session(hid), PAM_SUCCESS);
+    assert_eq!(rt.destroy_pam_handle(hid), PAM_SUCCESS);
+    assert_eq!(rt.latch().snapshot(), (true, 0));
+}

@@ -153,9 +153,7 @@ fn ffi_journal_bus_login_event_roundtrip_and_double_unref() {
 
 #[test]
 fn ffi_consumer_id128_bus_event_journal_and_login() {
-    use elysian_libsystemd_abi::core::{
-        SD_ERR_NOENT, SD_ERR_OPNOTSUPP, SD_EVENT_EXITING, SD_EVENT_ONESHOT,
-    };
+    use elysian_libsystemd_abi::core::{SD_ERR_NOENT, SD_EVENT_EXITING, SD_EVENT_ONESHOT};
     use elysian_libsystemd_abi::ffi::{
         SdBusError, SdEventSourceHandle, sd_bus_close_unref, sd_bus_default, sd_bus_default_system,
         sd_bus_default_user, sd_bus_error_free, sd_bus_error_get_errno, sd_bus_error_has_name,
@@ -203,7 +201,18 @@ fn ffi_consumer_id128_bus_event_journal_and_login() {
         assert_eq!(sd_bus_default(&mut b), 0);
         assert_eq!(sd_bus_default_system(&mut bs), 0);
         assert_eq!(sd_bus_default_user(&mut bu), 0);
-        assert_eq!(sd_bus_get_fd(b), SD_ERR_OPNOTSUPP);
+        #[cfg(unix)]
+        {
+            let bus_fd = sd_bus_get_fd(b);
+            assert!(bus_fd >= 0);
+            assert_eq!(sd_bus_get_fd(b), bus_fd);
+            assert_eq!(sd_bus_get_fd(ptr::null_mut()), SD_ERR_INVAL);
+        }
+        #[cfg(not(unix))]
+        assert_eq!(
+            sd_bus_get_fd(b),
+            elysian_libsystemd_abi::core::SD_ERR_OPNOTSUPP
+        );
         let mut uname: *const c_char = ptr::null();
         assert_eq!(sd_bus_get_unique_name(b, &mut uname), 0);
         assert!(!uname.is_null());
@@ -232,11 +241,23 @@ fn ffi_consumer_id128_bus_event_journal_and_login() {
         sd_bus_close_unref(bu);
         sd_bus_flush_close_unref(bs);
         sd_bus_flush_close_unref(b);
+        assert_eq!(sd_bus_get_fd(b), SD_ERR_BADF);
 
         // sd_event default + state machine + source handles
         let mut ev: *mut SdEventHandle = ptr::null_mut();
         assert_eq!(sd_event_default(&mut ev), 0);
-        assert_eq!(sd_event_get_fd(ev), SD_ERR_OPNOTSUPP);
+        #[cfg(unix)]
+        {
+            let ev_fd = sd_event_get_fd(ev);
+            assert!(ev_fd >= 0);
+            assert_eq!(sd_event_get_fd(ev), ev_fd);
+            assert_eq!(sd_event_get_fd(ptr::null_mut()), SD_ERR_INVAL);
+        }
+        #[cfg(not(unix))]
+        assert_eq!(
+            sd_event_get_fd(ev),
+            elysian_libsystemd_abi::core::SD_ERR_OPNOTSUPP
+        );
         assert_eq!(sd_event_prepare(ev), 0);
         assert_eq!(sd_event_run(ev, 0), 1);
         assert_eq!(sd_event_exit(ev, 7), 0);
@@ -259,11 +280,23 @@ fn ffi_consumer_id128_bus_event_journal_and_login() {
         sd_event_source_unref(src);
         sd_event_source_unref(src);
         sd_event_unref(ev);
+        assert_eq!(sd_event_get_fd(ev), SD_ERR_BADF);
 
         // sd_journal extended navigation, matches, enumeration, threshold
         let mut j: *mut SdJournalHandle = ptr::null_mut();
         assert_eq!(sd_journal_open(&mut j, 0), 0);
-        assert_eq!(sd_journal_get_fd(j), SD_ERR_OPNOTSUPP);
+        #[cfg(unix)]
+        {
+            let j_fd = sd_journal_get_fd(j);
+            assert!(j_fd >= 0);
+            assert_eq!(sd_journal_get_fd(j), j_fd);
+            assert_eq!(sd_journal_get_fd(ptr::null_mut()), SD_ERR_INVAL);
+        }
+        #[cfg(not(unix))]
+        assert_eq!(
+            sd_journal_get_fd(j),
+            elysian_libsystemd_abi::core::SD_ERR_OPNOTSUPP
+        );
         assert_eq!(sd_journal_set_data_threshold(j, 4), 0);
         let mut th = 0usize;
         assert_eq!(sd_journal_get_data_threshold(j, &mut th), 0);
@@ -411,10 +444,15 @@ fn abi_null_error_closed_bus_and_version_map_parity() {
             rest.split_once('(').map(|(name, _)| name.trim())
         })
         .collect();
+    let mut seen_map_syms = std::collections::BTreeSet::new();
     for sym in map.lines().filter_map(|l| {
         let t = l.trim();
         t.starts_with("sd_").then(|| t.trim_end_matches(';'))
     }) {
+        assert!(
+            seen_map_syms.insert(sym),
+            "duplicate symbol {sym} in libsystemd.map"
+        );
         assert!(exported.contains(sym), "missing export {sym} in src/ffi.rs");
     }
 }

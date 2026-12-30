@@ -12,9 +12,9 @@ use elysian_systemd_client::{
 };
 
 use crate::core::{
-    AbiRuntime, SD_ERR_BADF, SD_ERR_FAULT, SD_ERR_INVAL, SD_ERR_NOBUFS, SD_ERR_NOENT,
-    SD_ERR_OPNOTSUPP, SD_EVENT_OFF, SD_EVENT_ON, SD_EVENT_ONESHOT, bus_error_name_for_errno,
-    bus_error_name_to_errno, client_err_to_errno, global_runtime, normalize_bus_error_errno,
+    AbiRuntime, SD_ERR_BADF, SD_ERR_FAULT, SD_ERR_INVAL, SD_ERR_NOBUFS, SD_ERR_NOENT, SD_EVENT_OFF,
+    SD_EVENT_ON, SD_EVENT_ONESHOT, bus_error_name_for_errno, bus_error_name_to_errno,
+    client_err_to_errno, global_runtime, normalize_bus_error_errno,
 };
 use crate::id128::{
     SD_ID128_STRING_MAX, SD_ID128_UUID_STRING_MAX, SdId128, derive_app_specific_id128,
@@ -850,13 +850,16 @@ pub unsafe extern "C" fn sd_journal_get_monotonic_usec(
     rc
 }
 
-/// Exports `sd_journal_get_fd(j)` (returns `EOPNOTSUPP` without a kernel fd).
+/// Exports `sd_journal_get_fd(j)`.
 #[unsafe(no_mangle)]
 pub extern "C" fn sd_journal_get_fd(j: *mut SdJournalHandle) -> c_int {
-    if handle_id(j).is_none() {
+    let Some(id) = handle_id(j) else {
         return SD_ERR_INVAL;
-    }
-    SD_ERR_OPNOTSUPP
+    };
+    with_rt(|rt| match rt.journal_fd(id) {
+        Ok(fd) => fd,
+        Err(rc) => rc,
+    })
 }
 
 /// Exports `sd_journal_get_events(j)`.
@@ -1132,13 +1135,16 @@ pub extern "C" fn sd_bus_flush(bus: *mut SdBusHandle) -> c_int {
     })
 }
 
-/// Exports `sd_bus_get_fd(bus)` (returns `EOPNOTSUPP` without a kernel socket fd).
+/// Exports `sd_bus_get_fd(bus)`.
 #[unsafe(no_mangle)]
 pub extern "C" fn sd_bus_get_fd(bus: *mut SdBusHandle) -> c_int {
-    if handle_id(bus).is_none() {
+    let Some(id) = handle_id(bus) else {
         return SD_ERR_INVAL;
-    }
-    SD_ERR_OPNOTSUPP
+    };
+    with_rt(|rt| match rt.bus_fd(id) {
+        Ok(fd) => fd,
+        Err(rc) => rc,
+    })
 }
 
 /// Exports `sd_bus_get_events(bus)`.
@@ -2025,13 +2031,16 @@ pub unsafe extern "C" fn sd_event_now(
     rc
 }
 
-/// Exports `sd_event_get_fd(e)` (returns `EOPNOTSUPP` without a kernel epoll fd).
+/// Exports `sd_event_get_fd(e)`.
 #[unsafe(no_mangle)]
 pub extern "C" fn sd_event_get_fd(e: *mut SdEventHandle) -> c_int {
-    if handle_id(e).is_none() {
+    let Some(id) = handle_id(e) else {
         return SD_ERR_INVAL;
-    }
-    SD_ERR_OPNOTSUPP
+    };
+    with_rt(|rt| match rt.event_fd(id) {
+        Ok(fd) => fd,
+        Err(rc) => rc,
+    })
 }
 
 /// Exports `sd_event_get_state(e)`.

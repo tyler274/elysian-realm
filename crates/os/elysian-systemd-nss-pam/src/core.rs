@@ -237,8 +237,17 @@ impl NssPamRuntime {
         &self.latch
     }
 
+    /// Returns `true` when the absorbing fault latch has been tripped.
+    #[must_use]
+    pub fn is_faulted(&self) -> bool {
+        self.latch.snapshot().0
+    }
+
     /// Insert or replace a validated `passwd` account record.
     pub fn register_passwd(&mut self, rec: PasswdRecord) -> Result<(), &'static str> {
+        if self.is_faulted() {
+            return Err("nss/pam latch faulted");
+        }
         if !is_valid_account_name(&rec.name)
             || !is_safe_nss_field(&rec.gecos)
             || !is_safe_nss_field(&rec.dir)
@@ -268,6 +277,9 @@ impl NssPamRuntime {
 
     /// Insert or replace a validated `group` record.
     pub fn register_group(&mut self, rec: GroupRecord) -> Result<(), &'static str> {
+        if self.is_faulted() {
+            return Err("nss/pam latch faulted");
+        }
         if !is_valid_account_name(&rec.name) || rec.members.len() > MAX_GROUP_MEMBERS {
             return Err("invalid group record");
         }
@@ -297,12 +309,18 @@ impl NssPamRuntime {
     /// Look up a `passwd` entry by account name.
     #[must_use]
     pub fn passwd_by_name(&self, name: &str) -> Option<&PasswdRecord> {
+        if self.is_faulted() {
+            return None;
+        }
         self.passwd_by_name.get(name)
     }
 
     /// Look up a `passwd` entry by UID.
     #[must_use]
     pub fn passwd_by_uid(&self, uid: u32) -> Option<&PasswdRecord> {
+        if self.is_faulted() {
+            return None;
+        }
         let name = self.uid_to_name.get(&uid)?;
         self.passwd_by_name.get(name)
     }
@@ -310,12 +328,18 @@ impl NssPamRuntime {
     /// Look up a `group` entry by name.
     #[must_use]
     pub fn group_by_name(&self, name: &str) -> Option<&GroupRecord> {
+        if self.is_faulted() {
+            return None;
+        }
         self.group_by_name.get(name)
     }
 
     /// Look up a `group` entry by GID.
     #[must_use]
     pub fn group_by_gid(&self, gid: u32) -> Option<&GroupRecord> {
+        if self.is_faulted() {
+            return None;
+        }
         let name = self.gid_to_name.get(&gid)?;
         self.group_by_name.get(name)
     }
@@ -323,6 +347,9 @@ impl NssPamRuntime {
     /// Return supplementary GIDs containing `user`, excluding `primary_gid`.
     #[must_use]
     pub fn supplementary_gids(&self, user: &str, primary_gid: u32) -> Vec<u32> {
+        if self.is_faulted() {
+            return Vec::new();
+        }
         let mut out = Vec::new();
         for grp in self.group_by_name.values() {
             if grp.gid != primary_gid && grp.members.iter().any(|m| m == user) {
@@ -334,6 +361,9 @@ impl NssPamRuntime {
 
     /// Allocate a PAM handle slot bound to `user`.
     pub fn create_pam_handle(&mut self, user: &str) -> Result<usize, i32> {
+        if self.is_faulted() {
+            return Err(PAM_SERVICE_ERR);
+        }
         if !is_valid_account_name(user) {
             return Err(PAM_USER_UNKNOWN);
         }
@@ -363,8 +393,11 @@ impl NssPamRuntime {
             return PAM_SERVICE_ERR;
         };
         if let Some(sid) = state.session_id {
-            let _ = self.logind.terminate_session(sid, state.uid, true);
             self.latch.close_one();
+            if self.logind.terminate_session(sid, state.uid, true).is_err() {
+                self.latch.latch_fault();
+                return PAM_SESSION_ERR;
+            }
         }
         PAM_SUCCESS
     }
@@ -413,6 +446,7 @@ impl NssPamRuntime {
         if self.logind.terminate_session(sid, handle.uid, true).is_ok() {
             PAM_SUCCESS
         } else {
+            self.latch.latch_fault();
             PAM_SESSION_ERR
         }
     }
