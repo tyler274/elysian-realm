@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/elysian-cuda-ml-libs (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-cuda-ml-libs/proofs/verus/cuda_ml_libs_invariants.rs"
+targets = ["crates/elysian-cuda-ml-libs/src/abi.rs", "crates/elysian-cuda-ml-libs/src/blas.rs", "crates/elysian-cuda-ml-libs/src/nvrtc.rs"]
+symbols = ["MlLibraryKind", "MlDispatchLedger", "ml_ledger_step", "GemmDesc", "validate_gemm_desc", "NvrtcCompileOptions", "validate_nvrtc_options"]
+constants = { ML_LIBRARY_COUNT = 8, DEFAULT_CUDA_ML_API_VERSION = 13050, MAX_GEMM_DIM = 16384, MAX_NVRTC_SOURCE_BYTES = 1048576, LEDGER_COUNTER_BITS = 20, LEDGER_COUNTER_MAX = 1048575, LEDGER_FINALIZED_SHIFT = 63 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-cuda-ml-libs/proofs/verus/w87c_cuda_ml_vk.rs"
+targets = ["crates/elysian-cuda-ml-libs/src/vk_shaders.rs", "crates/elysian-cuda-ml-libs/src/blas.rs", "crates/elysian-cuda-ml-libs/src/dnn.rs", "crates/elysian-cuda-ml-libs/src/fft.rs"]
+symbols = ["VulkanMlKernelKind", "ExecutionTarget", "emit_ml_shader", "validate_spirv_words", "select_dispatch_target", "div_ceil_workgroups", "plan_gemm_vk_dispatch", "flash_attention_tiled_ref", "plan_dnn_vk_dispatch", "fft_stage_count", "fft_stage_plan_vk", "fft_1d_radix2_staged_ref"]
+constants = { SPV_MAGIC = 119734787, SPV_VERSION_1_6 = 67072, MAX_SPIRV_WORDS = 16384, ML_SHADER_COUNT = 6, MAX_FLASH_TILE_SIZE = 128, MAX_FFT_STAGE_RADIX = 2 }
+binding = "model-bound"

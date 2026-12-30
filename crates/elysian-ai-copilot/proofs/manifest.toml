@@ -1,0 +1,20 @@
+# Colocated proof-to-code manifest for crates/elysian-ai-copilot (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-ai-copilot/proofs/verus/omnivoice_invariants.rs"
+targets = ["crates/elysian-ai-copilot/src/lib.rs"]
+symbols = ["accessibility", "inference"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-ai-copilot/proofs/verus/qwen3_tts_invariants.rs"
+targets = ["crates/elysian-ai-copilot/src/lib.rs"]
+symbols = ["accessibility", "inference"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-ai-copilot/proofs/verus/tts_bench_policy_invariants.rs"
+targets = ["crates/elysian-ai-copilot/src/lib.rs"]
+symbols = ["accessibility", "inference"]
+binding = "model-bound"

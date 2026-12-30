@@ -263,6 +263,36 @@ binding = "model-bound"
             errors, _ = MOD.check_manifest(root, manifest)
             self.assertTrue(any("nonexistent_fn" in e for e in errors))
 
+    def test_colocated_manifest_and_xtask_excluded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._build_valid_tree(root)
+            write(root, "crates/coloc/Cargo.toml", '[package]\nname = "coloc"\nversion = "0.1.0"\n')
+            write(root, "crates/coloc/src/lib.rs", "pub const CAP: usize = 64;\npub fn run_coloc() {}\n")
+            write(root, "crates/coloc/proofs/verus/coloc_inv.rs", "pub spec const CAP: usize = 64;\nproof fn ok() {}\n")
+            write(
+                root,
+                "crates/coloc/proofs/manifest.toml",
+                """
+[[entry]]
+proof = "crates/coloc/proofs/verus/coloc_inv.rs"
+targets = ["crates/coloc/src/lib.rs"]
+symbols = ["run_coloc"]
+constants = { CAP = 64 }
+binding = "model-bound"
+""",
+            )
+            write(root, "crates/xtask/proofs/verus/ignored.rs", "proof fn ignored() {}\n")
+            write(
+                root,
+                "Cargo.toml",
+                '[workspace]\nmembers = ["crates/core/demo", "crates/coloc", "crates/xtask"]\n',
+            )
+            errors, stats = MOD.check_manifest(root, manifest)
+            self.assertEqual(errors, [])
+            self.assertEqual(stats["proofs_on_disk"], 3)
+            self.assertEqual(stats["manifest_entries"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

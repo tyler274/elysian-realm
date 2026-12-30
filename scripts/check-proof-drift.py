@@ -287,7 +287,13 @@ def discover_proof_files(repo_root: Path) -> list[str]:
     crates_dir = repo_root / "crates"
     if crates_dir.is_dir():
         for p in crates_dir.glob("*/verus/*.rs"):
-            if p.is_file():
+            if p.is_file() and p.parts[len(crates_dir.parts)] != "xtask":
+                found.add(p.relative_to(repo_root).as_posix())
+        for p in crates_dir.rglob("proofs/verus/*.rs"):
+            if p.is_file() and "target" not in p.parts and p.parts[len(crates_dir.parts)] != "xtask":
+                found.add(p.relative_to(repo_root).as_posix())
+        for p in crates_dir.rglob("proofs/lean/**/*.lean"):
+            if p.is_file() and "target" not in p.parts and p.parts[len(crates_dir.parts)] != "xtask":
                 found.add(p.relative_to(repo_root).as_posix())
     return sorted(found)
 
@@ -372,6 +378,30 @@ def check_manifest(repo_root: Path, manifest_path: Path) -> tuple[list[str], dic
                 continue
             for entry in dropin_entries:
                 entry_sources.append((rel_dropin, entry))
+
+    crates_dir = repo_root / "crates"
+    if crates_dir.is_dir():
+        for cfrag_path in sorted(crates_dir.rglob("proofs/manifest.toml")):
+            if not cfrag_path.is_file() or "target" in cfrag_path.parts:
+                continue
+            if cfrag_path.parts[len(crates_dir.parts)] == "xtask":
+                continue
+            rel_cfrag = cfrag_path.relative_to(repo_root).as_posix()
+            try:
+                cfrag_data = tomllib.loads(cfrag_path.read_text(encoding="utf-8"))
+            except tomllib.TOMLDecodeError as exc:
+                errors.append(f"invalid TOML in {rel_cfrag}: {exc}")
+                continue
+            if "ratchet" in cfrag_data:
+                errors.append(
+                    f"{rel_cfrag}: [ratchet] is only permitted in {manifest_path.name}"
+                )
+            cfrag_entries = cfrag_data.get("entry", [])
+            if not isinstance(cfrag_entries, list):
+                errors.append(f"{rel_cfrag}: [[entry]] must be a list of tables")
+                continue
+            for entry in cfrag_entries:
+                entry_sources.append((rel_cfrag, entry))
 
     on_disk = discover_proof_files(repo_root)
     on_disk_set = set(on_disk)

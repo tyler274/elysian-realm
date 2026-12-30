@@ -1,0 +1,15 @@
+# Colocated proof-to-code manifest for crates/elysian-vmm-parity (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-vmm-parity/proofs/verus/m46_6_vmm_parity.rs"
+targets = ["crates/elysian-vmm-parity/src/gfx.rs", "crates/elysian-vmm-parity/src/xhci.rs", "crates/elysian-vmm-parity/src/pflash.rs", "crates/elysian-vmm-parity/src/latch.rs"]
+symbols = ["is_capset_allowed", "checked_resource_bytes", "dma_range_valid", "pflash_write_permitted", "AtomicVmmParityState", "VmmParitySnapshot"]
+constants = { MAX_GFX_RESOURCES = 128, MAX_GFX_RESOURCE_BYTES = 268435456, MAX_GFX_DIM = 16384, MAX_XHCI_SLOTS = 32, MAX_TRB_RING_LEN = 256, MAX_PFLASH_BYTES = 4194304, PFLASH_SECTOR_BYTES = 4096, GFX_DETACHED_BIT = 1, XHCI_DETACHED_BIT = 2, PFLASH_LOCKED_BIT = 4, AUDIT_FAILED_BIT = 8, EPOCH_SHIFT = 16 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-vmm-parity/proofs/lean/M46_6VmmParity.lean"
+targets = ["crates/elysian-vmm-parity/src/gfx.rs", "crates/elysian-vmm-parity/src/xhci.rs", "crates/elysian-vmm-parity/src/pflash.rs", "crates/elysian-vmm-parity/src/latch.rs"]
+symbols = ["AtomicVmmParityState", "VmmParitySnapshot", "pflash_write_permitted", "is_capset_allowed", "advance_trb_index"]
+binding = "model-bound"

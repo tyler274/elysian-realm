@@ -1,0 +1,28 @@
+# Colocated proof-to-code manifest for crates/elysian-libsystemd-abi (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-libsystemd-abi/proofs/verus/m49_2_libsystemd_consumer_abi.rs"
+targets = ["crates/elysian-libsystemd-abi/src/id128.rs", "crates/elysian-libsystemd-abi/src/core.rs", "crates/elysian-libsystemd-abi/src/ffi.rs", "crates/elysian-libnss-systemd-abi/src/iter.rs", "crates/elysian-libnss-systemd-abi/src/ffi.rs", "crates/elysian-pam-systemd-abi/src/lib.rs"]
+symbols = ["SdId128", "parse_id128", "format_id128_hex", "format_id128_uuid", "tag_uuid_v4", "derive_app_specific_id128", "BusExt", "EventExt", "EventSourceEntry", "JournalExt", "AbiRuntime", "NssEnumState", "_nss_systemd_getpwnam_r", "pam_sm_open_session"]
+constants = { MAX_ABI_HANDLES = 256, MAX_BUS_OWNED_NAMES = 64, MAX_JOURNAL_MATCHES = 64, DEFAULT_JOURNAL_DATA_THRESHOLD = 65536, SD_ID128_STRING_MAX = 33, SD_ID128_UUID_STRING_MAX = 37, SD_EVENT_OFF = 0, SD_EVENT_ON = 1, SD_EVENT_ONESHOT = -1 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-libsystemd-abi/proofs/lean/M49_2LibsystemdConsumerAbi.lean"
+targets = ["crates/elysian-libsystemd-abi/src/id128.rs", "crates/elysian-libsystemd-abi/src/core.rs"]
+symbols = ["SdId128", "BusExt", "JournalExt", "AbiRuntime"]
+constants = { MAX_ABI_HANDLES = 256, MAX_BUS_OWNED_NAMES = 64, MAX_JOURNAL_MATCHES = 64, DEFAULT_JOURNAL_DATA_THRESHOLD = 65536, SD_ID128_STRING_MAX = 33, SD_ID128_UUID_STRING_MAX = 37 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-libsystemd-abi/proofs/verus/m55_1_systemd_abi.rs"
+targets = ["crates/elysian-libsystemd-abi/src/id128.rs", "crates/elysian-libsystemd-abi/src/core.rs", "crates/elysian-libsystemd-abi/src/ffi.rs", "crates/elysian-libnss-systemd-abi/src/iter.rs", "crates/elysian-libnss-systemd-abi/src/ffi.rs", "crates/elysian-pam-systemd-abi/src/lib.rs"]
+symbols = ["normalize_bus_error_errno", "initgroups_write_cap", "validate_pam_session_args", "MAX_ID128_FILE_BYTES", "sd_bus_error_set_const", "sd_bus_error_set_errno", "release_bus_name"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-libsystemd-abi/proofs/lean/M55_1SystemdAbi.lean"
+targets = ["crates/elysian-libsystemd-abi/src/id128.rs", "crates/elysian-libsystemd-abi/src/core.rs", "crates/elysian-libnss-systemd-abi/src/iter.rs", "crates/elysian-pam-systemd-abi/src/lib.rs"]
+symbols = ["normalize_bus_error_errno", "initgroups_write_cap", "validate_pam_session_args", "MAX_ID128_FILE_BYTES"]
+binding = "model-bound"

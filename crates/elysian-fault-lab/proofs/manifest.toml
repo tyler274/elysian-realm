@@ -1,0 +1,23 @@
+# Colocated proof-to-code manifest for crates/elysian-fault-lab (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-fault-lab/proofs/verus/fault_lab_schedule.rs"
+targets = ["crates/elysian-fault-lab/src/blkdebug.rs", "crates/elysian-fault-lab/src/scenario.rs", "crates/elysian-fault-lab/src/budget.rs"]
+symbols = ["BlkdebugRule", "validate_blkdebug_rule", "should_inject_fault", "PowerCutPoint", "validate_power_cut_replay", "evaluate_mmio_fault_injection", "AtomicFaultCampaign"]
+constants = { MAX_BLKDEBUG_RULES = 32, MAX_ERRNO = 4095, MAX_PROBABILITY_BPS = 10000, MAX_FAULT_BUDGET = 1024, MAX_FAULT_STEPS = 64 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-fault-lab/proofs/verus/vmm_faultblk_seedfat.rs"
+targets = ["crates/elysian-fault-lab/src/budget.rs", "crates/elysian-vmm-faultblk/src/state.rs", "crates/elysian-vmm-faultblk/src/injector.rs", "crates/elysian-vmm-seedfat/src/policy.rs", "crates/elysian-vmm-seedfat/src/seal.rs", "crates/elysian-vmm-seedfat/src/synth.rs"]
+symbols = ["AtomicFaultBlkState", "FaultBlkPhase", "FaultBlkDevice", "validate_torn_prefix", "sector_range_in_bounds", "AtomicSeedSeal", "SeedSealState", "SeedDiskBuilder", "SeedDiskImage"]
+constants = { SECTOR_SIZE = 512, MAX_FAULT_BUDGET = 1024, MAX_AUTHORIZED_KEYS_BYTES = 65536, MAX_ENTRY_BYTES = 65536, MAX_SEED_ENTRIES = 15, MIN_FAT32_DATA_CLUSTERS = 65525, FAT32_DATA_CLUSTERS = 65536 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-fault-lab/proofs/lean/VmmFaultBlkSeedFat.lean"
+targets = ["crates/elysian-fault-lab/src/budget.rs", "crates/elysian-vmm-faultblk/src/state.rs", "crates/elysian-vmm-faultblk/src/injector.rs", "crates/elysian-vmm-seedfat/src/policy.rs", "crates/elysian-vmm-seedfat/src/seal.rs", "crates/elysian-vmm-seedfat/src/synth.rs"]
+symbols = ["FaultBlkPhase", "SeedSealState"]
+constants = { SECTOR_SIZE = 512, MAX_FAULT_BUDGET = 1024, MIN_FAT32_DATA_CLUSTERS = 65525, FAT32_DATA_CLUSTERS = 65536 }
+binding = "model-bound"

@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/elysian-book-citations (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-book-citations/proofs/verus/w74i_book_citations_whispersync_invariants.rs"
+targets = ["crates/elysian-book-citations/src/proof_uri.rs", "crates/elysian-book-web-reader/src/escape.rs", "crates/elysian-book-web-reader/src/bundle.rs"]
+symbols = ["validate_proof_uri_bytes", "contains_legacy_verus_slash_zero", "validate_narration_segments", "is_safe_proof_uri_bytes", "has_legacy_verus_slash_zero", "validate_narration_timing_monotonic"]
+constants = { MAX_PROOF_URI_LEN = 512, MAX_PROOF_SYMBOL_LEN = 128 }
+binding = "model-bound"

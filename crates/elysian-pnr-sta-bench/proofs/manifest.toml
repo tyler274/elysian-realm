@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/elysian-pnr-sta-bench (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-pnr-sta-bench/proofs/verus/w85g_pnr_sta_bench.rs"
+targets = ["crates/elysian-pnr-sta-bench/src/stats.rs", "crates/elysian-pnr-sta-bench/src/pnr_bench.rs", "crates/elysian-pnr-sta-bench/src/sim_sta_bench.rs"]
+symbols = ["verify_dfx_frame_isolation", "rects_overlap", "resolve4", "speedup_bps", "is_within_budget_ns"]
+constants = { DEFAULT_STAGE_BUDGET_NS = 10000000, MAX_RATIO_BPS = 1000000, MAX_CELLS = 256, MAX_STATIC_FRAMES = 16384, MAX_SIM_STAGES = 64, MAX_STA_NODES = 64 }
+binding = "model-bound"

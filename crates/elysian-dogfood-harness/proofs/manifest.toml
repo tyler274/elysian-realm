@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/elysian-dogfood-harness (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-dogfood-harness/proofs/verus/dogfood_env_isolation.rs"
+targets = ["crates/elysian-dogfood-harness/src/policy.rs", "crates/elysian-dogfood-harness/src/components.rs", "crates/elysian-dogfood-harness/src/session.rs"]
+symbols = ["has_path_prefix_boundary", "validate_storage_path", "summarize_report", "can_transition_phase", "AtomicDogfoodSession"]
+constants = { MAX_PATH_LEN = 256, PHASE_SHIFT = 61, MAX_SESSION_EPOCH = 2305843009213693951 }
+binding = "model-bound"

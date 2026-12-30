@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/elysian-cutover-preflight (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-cutover-preflight/proofs/verus/cutover_preflight_policy.rs"
+targets = ["crates/elysian-cutover-preflight/src/policy.rs"]
+symbols = ["AtomicCutoverLatch", "pack_cutover_word", "unpack_cutover_word", "check_bootnext", "check_secure_boot", "check_zfs_rollback"]
+constants = { CUTOVER_FAULT_BIT = 1, CUTOVER_EPOCH_SHIFT = 1, MAX_CUTOVER_EPOCH = 9223372036854775807, MAX_ZFS_GEN = 1000000, MAX_BOOT_SLOT = 255 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-cutover-preflight/proofs/verus/w95d_audit_hardening.rs"
+targets = ["crates/elysian-cutover-preflight/src/policy.rs", "crates/elysian-l1-ci-runner/src/lib.rs", "crates/elysian-multihop-vfio/src/denylist.rs"]
+symbols = ["is_pool_allowed", "check_zfs_rollback", "validate_job_id", "is_protected_boot_mount"]
+constants = { MAX_ZFS_GEN = 1000000, MAX_JOB_ID_LEN = 64 }
+binding = "model-bound"

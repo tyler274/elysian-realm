@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/elysian-sass-ir (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-sass-ir/proofs/verus/w90b_sass_decode.rs"
+targets = ["crates/elysian-sass-ir/src/lib.rs", "crates/elysian-sass-decode/src/lib.rs"]
+symbols = ["ControlWord", "SassArch", "SassInstruction", "SassOperand", "decode_inst_128", "decode_opcode_tag", "decode_stream", "AtomicDecodeLatch"]
+constants = { SASS_INST_BYTES = 16, MAX_DECODE_INSTS = 65536, MAX_GPR_INDEX = 255, MAX_UGPR_INDEX = 63, MAX_PRED_INDEX = 7, MAX_STALL_CYCLES = 15, NO_BARRIER = 7, MAX_WAIT_MASK = 63, MAX_REUSE_MASK = 15 }
+binding = "model-bound"

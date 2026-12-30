@@ -14,6 +14,7 @@ const SKIP_DIRS: &[&str] = &[
     "3rd_party",
     "external_test_suites",
     "formal",
+    "proofs",
     "fakes",
     "fakes-debug",
     "contrib",
