@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/elysian-cubin-elf (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-cubin-elf/proofs/verus/w90a_cubin_elf.rs"
+targets = ["crates/elysian-cubin-elf/src/compress.rs", "crates/elysian-cubin-elf/src/fatbin.rs", "crates/elysian-cubin-elf/src/elf64.rs", "crates/elysian-cubin-elf/src/router.rs"]
+symbols = ["check_decompression_budget", "decompress_lz4_block", "parse_zstd_frame_header", "parse_fatbin", "parse_cubin_elf64", "parse_nv_info", "route_kernel_artifact", "AtomicCubinCacheLatch", "pack_cache_latch", "unpack_cache_latch"]
+constants = { FATBIN_MAGIC = 3126193488, FATBIN_VERSION = 1, FATBIN_HEADER_LEN = 16, MAX_FATBIN_ENTRIES = 128, EM_CUDA = 190, MAX_ELF_SECTIONS = 1024, MAX_NV_INFO_RECORDS = 4096, MAX_SECTION_NAME_LEN = 256, MAX_COMPRESSION_RATIO = 64, CACHE_PTX_SHIFT = 21, CACHE_NATIVE_SHIFT = 42 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-cubin-elf/proofs/verus/sass_perf_parity_invariants.rs"
+targets = ["crates/elysian-cubin-elf/src/router.rs", "crates/elysian-sass-lift/src/lib.rs", "crates/elysian-sass-lift/src/cfg.rs", "crates/elysian-sass-lift/src/ssa.rs", "crates/elysian-sass-opt/src/lib.rs", "crates/elysian-cuda-ml-libs/src/nccl.rs"]
+symbols = ["route_kernel_artifact", "pack_cache_latch", "unpack_cache_latch", "check_structured_depth_push", "check_workgroup_offset", "check_bda_offset", "optimize_program", "validate_nccl_bounds"]
+constants = { CACHE_LATCH_FAULT_BIT = 9223372036854775808, CACHE_TIER_COUNTER_MASK = 2097151, CACHE_PTX_SHIFT = 21, CACHE_NATIVE_SHIFT = 42, MAX_STRUCTURED_CFG_DEPTH = 64, MAX_CFG_BLOCKS = 4096, MAX_WORKGROUP_BYTES = 49152, SPIRV_VERSION_1_6 = 67072, MAX_OPT_INSTRS = 16384, NCCL_MAX_RANKS = 64, NCCL_MAX_ELEMENTS = 1048576 }
+binding = "model-bound"

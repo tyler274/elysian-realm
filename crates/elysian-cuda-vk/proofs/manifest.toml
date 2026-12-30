@@ -1,0 +1,28 @@
+# Colocated proof-to-code manifest for crates/elysian-cuda-vk (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-cuda-vk/proofs/verus/cuda_vk_abi_invariants.rs"
+targets = ["crates/elysian-cuda-vk/src/abi_types.rs", "crates/elysian-cuda-vk/src/abi_driver.rs", "crates/elysian-cuda-vk/src/abi_runtime.rs"]
+symbols = ["CudaDeviceProp", "CtxStack", "CU_GET_PROC_ADDRESS_SUCCESS"]
+constants = { CUDA_DEVICE_PROP_OFF_MAX_GRID_SIZE = 336, CUDA_DEVICE_PROP_OFF_MAX_THREADS_DIM = 324, CUDA_DEVICE_PROP_OFF_MAX_THREADS_PER_BLOCK = 320, CUDA_DEVICE_PROP_OFF_MEM_PITCH = 312, CUDA_DEVICE_PROP_OFF_REGS_PER_BLOCK = 304, CUDA_DEVICE_PROP_OFF_SHARED_MEM_PER_BLOCK = 296, CUDA_DEVICE_PROP_OFF_TOTAL_GLOBAL_MEM = 288, CUDA_DEVICE_PROP_OFF_UUID = 256, CUDA_DEVICE_PROP_OFF_WARP_SIZE = 308, CUDA_DEVICE_PROP_SAFE_PREFIX_BYTES = 348, MAX_CTX_STACK_DEPTH = 64 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-cuda-vk/proofs/verus/cuda_vk_libs_invariants.rs"
+targets = ["crates/elysian-cuda-vk/src/abi_libs.rs"]
+symbols = ["NvmlRefcount", "MonotonicHandleGen", "is_gemm_dtype_supported", "NvmlMemory"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-cuda-vk/proofs/verus/cuda_vk_version_layout_invariants.rs"
+targets = ["crates/elysian-cuda-vk/src/abi_version.rs", "crates/elysian-cuda-vk/src/abi_cuda13.rs"]
+symbols = ["CudaAbiVersion", "CudaDevicePropV13", "select_abi_version"]
+constants = { CUDA_DEVICE_PROP_COMMON_PREFIX_BYTES = 348, CUDA_DEVICE_PROP_SIZE_V12 = 1032, CUDA_DEVICE_PROP_SIZE_V13 = 1008, DEFAULT_REPORTED_DRIVER_VERSION = 13050, MAX_SUPPORTED_DRIVER_VERSION = 13050, MIN_SUPPORTED_DRIVER_VERSION = 10020 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-cuda-vk/proofs/verus/cuda_vk_export_table_invariants.rs"
+targets = ["crates/elysian-cuda-vk/src/abi_export_table.rs"]
+symbols = ["ExportTableRegistry", "StreamKind", "resolve_stream_id", "classify_stream_addr"]
+binding = "model-bound"

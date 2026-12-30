@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/elysian-hotswap-bench (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-hotswap-bench/proofs/verus/w83d_hotswap_bench_invariants.rs"
+targets = ["crates/elysian-hotswap-bench/src/quiesce.rs", "crates/elysian-hotswap-bench/src/uutils_diff.rs"]
+symbols = ["is_within_sub_ms_budget_ns", "is_within_sub_ms_budget_us", "parity_bps", "summarize_samples_ns"]
+constants = { SUB_MS_BUDGET_US = 1000, SUB_MS_BUDGET_NS = 1000000, MAX_PARITY_BPS = 10000 }
+binding = "model-bound"

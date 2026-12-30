@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/elysian-win-io-haptics (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-win-io-haptics/proofs/verus/w98d_win_io_haptics.rs"
+targets = ["crates/elysian-win-io-haptics/src/latch.rs", "crates/elysian-win-io-haptics/src/directstorage.rs", "crates/elysian-win-io-haptics/src/audio_haptics.rs", "crates/elysian-win-io-haptics/src/hid_input.rs", "crates/elysian-win-io-haptics/src/wayland_portal.rs"]
+symbols = ["pack_io_latch", "unpack_io_latch", "select_storage_route", "validate_ds_read", "validate_ds_batch_len", "validate_wasapi_stream", "validate_dualsense_haptic_frame", "validate_hid_report_len", "validate_trigger_effect", "clamp_rumble_duty", "validate_pointer_lock", "validate_portal_picker"]
+constants = { IO_FAULT_BIT = 1, IO_EPOCH_SHIFT = 1, MAX_IO_EPOCH = 9223372036854775807, MAX_DS_BATCH_REQUESTS = 64, MAX_DS_READ_BYTES = 67108864, DS_ALIGN_BYTES = 4096, WASAPI_MAX_CHANNELS = 8, DUALSENSE_HAPTIC_CHANNELS = 4, AUDIO_MAX_QUANTUM_NS = 2000000, AUDIO_RATE_48K = 48000, AUDIO_RATE_96K = 96000, AUDIO_RATE_192K = 192000, HAPTIC_MAX_GAIN_PERMILLE = 1000, HID_REPORT_USB_MAX_BYTES = 64, HID_REPORT_BT_MAX_BYTES = 78, MAX_TRIGGER_MODE = 3, WAYLAND_MAX_TITLE_BYTES = 128, PORTAL_MAX_FILTERS = 16, PORTAL_MAX_FILTER_BYTES = 64 }
+binding = "model-bound"

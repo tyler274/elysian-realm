@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/elysian-x86-model-oracle (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-x86-model-oracle/proofs/verus/m50_3_x86_model_oracle.rs"
+targets = ["crates/elysian-x86-model-oracle/src/runner.rs", "crates/elysian-x86-model-oracle/src/memory_bus.rs", "crates/elysian-x86-model-oracle/src/svm_paging.rs", "crates/elysian-x86-model-oracle/src/latch.rs"]
+symbols = ["validate_x86_run_config", "validate_confined_path", "effective_memory_type", "validate_pci_bar", "is_pci_denylisted", "validate_vmcb_entry", "validate_page_mapping", "pack_oracle_latch", "unpack_oracle_latch", "AtomicX86OracleLatch"]
+constants = { MAX_X86_RUN_STEPS = 10000000, MAX_X86_RUN_MEM_MIB = 16384, MAX_X86_RUN_TIMEOUT_MS = 300000, MAX_X86_RUN_ARGS = 64, MAX_X86_RUN_ARG_BYTES = 256, MAX_X86_RUN_PATH_BYTES = 1024, MAX_X86_RUN_VCPUS = 64, PAGE_SIZE_4K = 4096, MAX_PHYS_ADDR = 4503599627370495, MAX_DMA_LEN_BYTES = 16777216, MAX_SVM_ASID = 65535, MAX_PCID = 4095, X86_ORACLE_FAULT_BIT = 9223372036854775808, X86_ORACLE_EPOCH_SHIFT = 32, X86_ORACLE_EPOCH_MASK = 2147483647, X86_ORACLE_COUNT_MASK = 4294967295 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-x86-model-oracle/proofs/lean/M50_3X86ModelOracle.lean"
+targets = ["crates/elysian-x86-model-oracle/src/runner.rs", "crates/elysian-x86-model-oracle/src/memory_bus.rs", "crates/elysian-x86-model-oracle/src/svm_paging.rs"]
+symbols = ["effective_memory_type", "is_pci_denylisted", "validate_vmcb_entry", "validate_page_mapping"]
+constants = { MAX_X86_RUN_STEPS = 10000000, MAX_X86_RUN_MEM_MIB = 16384, MAX_X86_RUN_TIMEOUT_MS = 300000, MAX_X86_RUN_VCPUS = 64, PAGE_SIZE_4K = 4096, MAX_SVM_ASID = 65535, MAX_PCID = 4095 }
+binding = "model-bound"

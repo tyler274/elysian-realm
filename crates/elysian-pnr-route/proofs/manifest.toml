@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/elysian-pnr-route (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-pnr-route/proofs/verus/w85d_pnr_route.rs"
+targets = ["crates/elysian-pnr-route/src/graph.rs", "crates/elysian-pnr-route/src/bvh.rs", "crates/elysian-pnr-route/src/congestion.rs", "crates/elysian-pnr-route/src/drc.rs", "crates/elysian-pnr-route/src/router.rs"]
+symbols = ["RoutingGraph", "RoutingBvh", "Aabb3D", "GridCoord", "NodeKind", "AtomicCongestionCell", "AtomicRouterLatch", "pack_congestion_word", "unpack_congestion_word", "pack_router_latch", "unpack_router_latch", "verify_routing_legality", "NegotiatedRouter"]
+constants = { MAX_GRID_DIM = 1024, MAX_NODES = 65536, MAX_PIPS = 262144, MAX_FANOUT = 4096, POISON_ID_U32 = 4294967295, MAX_BVH_STACK_DEPTH = 64, MAX_BVH_QUERY_HITS = 4096 }
+binding = "model-bound"

@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/elysian-hw-profiles (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/elysian-hw-profiles/proofs/verus/hw_profile_invariants.rs"
+targets = ["crates/elysian-hw-profiles/src/lib.rs"]
+symbols = ["BusKind", "CYRENE_CLUSTERS"]
+constants = { MAX_DMA_BITS = 57, MAX_LOGICAL_CORES = 256, MAX_TJ_MAX_C = 115, MIN_DMA_BITS = 32, MIN_TJ_MAX_C = 65 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/elysian-hw-profiles/proofs/verus/m22_sandbox_profiles_invariants.rs"
+targets = ["crates/elysian-hw-profiles/src/sandbox_profiles.rs"]
+symbols = ["GpuAccessMode", "BudgetStatus", "validate_sandbox_profile", "resolve_gpu_mode", "evaluate_dx_budget"]
+constants = { MIN_SANDBOX_VCPUS = 1, MAX_SANDBOX_VCPUS = 64, MIN_SANDBOX_MEMORY_MIB = 256, MAX_SANDBOX_MEMORY_MIB = 131072, SPAWN_TARGET_MS = 1000, ROLLBACK_TARGET_MS = 200, CANONICAL_SANDBOX_PROFILE_COUNT = 9 }
+binding = "model-bound"

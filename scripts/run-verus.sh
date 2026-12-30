@@ -37,15 +37,19 @@ if [[ -n "${NIX_CC:-}" ]] && [[ -z "${LD_LIBRARY_PATH:-}" ]]; then
 fi
 
 FORMAL_DIR="${REPO_ROOT}/formal/verus"
-if [[ ! -d "${FORMAL_DIR}" ]]; then
-    echo "error: missing ${FORMAL_DIR}" >&2
-    exit 1
+PROOFS=()
+if [[ -d "${FORMAL_DIR}" ]]; then
+    while IFS= read -r proof; do
+        PROOFS+=("${proof}")
+    done < <(find "${FORMAL_DIR}" -maxdepth 2 -name '*.rs' | sort)
 fi
-
-shopt -s nullglob
-PROOFS=("${FORMAL_DIR}"/*.rs)
+if [[ -d "${REPO_ROOT}/crates" ]]; then
+    while IFS= read -r proof; do
+        PROOFS+=("${proof}")
+    done < <(find "${REPO_ROOT}/crates" -path "${REPO_ROOT}/crates/xtask" -prune -o -path '*/target' -prune -o -path '*/proofs/verus/*.rs' -print | sort)
+fi
 if [[ ${#PROOFS[@]} -eq 0 ]]; then
-    echo "error: no .rs proof files found in ${FORMAL_DIR}" >&2
+    echo "error: no .rs proof files found in formal/verus/ or crates/**/proofs/verus/" >&2
     exit 1
 fi
 
