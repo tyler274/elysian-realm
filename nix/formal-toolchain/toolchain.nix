@@ -399,18 +399,25 @@ let
           makeWrapper "$out/share/kani/kani-${pins.kani.version}/bin/kani-driver" "$out/bin/kani-driver" \
             --set KANI_HOME "$out/share/kani" \
             --prefix PATH : "${solverPath}" \
-            ${lib.optionalString (rustNightly != null) ''--set RUST_SYSROOT "${rustNightly}" --prefix LD_LIBRARY_PATH : "${rustNightly}/lib"''}
-          if [ -x "$out/share/kani/kani-${pins.kani.version}/bin/kani-compiler" ]; then
-            wrapProgram "$out/share/kani/kani-${pins.kani.version}/bin/kani-compiler" \
-              ${lib.optionalString (rustNightly != null) ''--set RUST_SYSROOT "${rustNightly}" --prefix LD_LIBRARY_PATH : "${rustNightly}/lib"''}
-          fi
+            ${lib.optionalString (
+              rustNightly != null
+            ) ''--set RUST_SYSROOT "${rustNightly}" --prefix LD_LIBRARY_PATH : "${rustNightly}/lib"''}
+          ${lib.optionalString (rustNightly != null) ''
+            if [ -x "$out/share/kani/kani-${pins.kani.version}/bin/kani-compiler" ]; then
+              wrapProgram "$out/share/kani/kani-${pins.kani.version}/bin/kani-compiler" \
+                --set RUST_SYSROOT "${rustNightly}" \
+                --prefix LD_LIBRARY_PATH : "${rustNightly}/lib"
+            fi
+          ''}
           ${lib.optionalString (kaniCliPkg != null) ''
             for bin in kani cargo-kani; do
               if [ -x "${kaniCliPkg}/bin/$bin" ]; then
                 makeWrapper "${kaniCliPkg}/bin/$bin" "$out/bin/$bin" \
                   --set KANI_HOME "$out/share/kani" \
                   --prefix PATH : "${solverPath}" \
-                  ${lib.optionalString (rustNightly != null) ''--set RUST_SYSROOT "${rustNightly}" --prefix LD_LIBRARY_PATH : "${rustNightly}/lib"''}
+                  ${lib.optionalString (
+                    rustNightly != null
+                  ) ''--set RUST_SYSROOT "${rustNightly}" --prefix LD_LIBRARY_PATH : "${rustNightly}/lib"''}
               fi
             done
           ''}
