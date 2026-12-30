@@ -356,7 +356,11 @@ in
     "d /agents/elysian/ci 0750 elysian users -"
     "d /agents/elysian/cache-ro 0755 root root -"
     "d /run/elysian-l1-runner 0700 elysian users -"
+    # Remove stale nix-daemon socket left on persistent ext4 across reboot.
+    "r! /nix/var/nix/daemon-socket/socket"
   ];
+
+  systemd.sockets.nix-daemon.socketConfig.RemoveOnStop = true;
 
   # Key-only SSH with zero baked-in keys or passwords. Operators inject
   # authorized_keys at runtime via the read-only elysian-seed share.
@@ -394,8 +398,8 @@ in
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      StandardOutput = "journal+console";
-      StandardError = "journal+console";
+      StandardOutput = "journal";
+      StandardError = "journal";
     };
     script = ''
       set -euo pipefail
@@ -647,8 +651,8 @@ in
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      StandardOutput = "journal+console";
-      StandardError = "journal+console";
+      StandardOutput = "journal";
+      StandardError = "journal";
     };
     script = ''
       kvm_ok=0
