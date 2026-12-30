@@ -143,6 +143,12 @@
         description = "Clean-room pure-safe CLI and policy library for Elysian developer environments, Polkit-aware ED25519 SSH key setup, L0/L1 orchestration, and L2 chaos runners";
         mainProgram = "elysian-dev-env";
       };
+      elysian-oracle = mkWorkspaceCrate {
+        pname = "elysian-oracle";
+        version = "0.1.0-alpha.1";
+        description = "Unified pure-safe CLI wrapping elysian-realm oracle, harness, and milestone-audit library crates";
+        mainProgram = "elysian-oracle";
+      };
       elysian-uname = mkWorkspaceCrate {
         pname = "elysian-uname";
         version = "0.1.0-alpha.1";
@@ -563,6 +569,7 @@
         # Standalone workspace crates (32C-flake-wire, DAB-655).
         inherit
           elysian-zpool-compat
+          elysian-oracle
           elysian-install-gui
           elysian-cuda-p2p-oracle-rs
           elysian-stage4-bench-rs
@@ -692,6 +699,7 @@
         inherit elysian-cyrene-preflight;
         inherit
           elysian-zpool-compat
+          elysian-oracle
           elysian-install-gui
           elysian-cuda-p2p-oracle-rs
           elysian-stage4-bench-rs

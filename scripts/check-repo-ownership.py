@@ -133,6 +133,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-nested-virt-oracle",
         "elysian-nfs-rdma-harness",
         "elysian-oci-oracle",
+        "elysian-oracle",
         "elysian-onnx-cuda-conformance",
         "elysian-pam-systemd-abi",
         "elysian-pipewire-daemon",
@@ -211,6 +212,7 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
         "elysian-zfs-delegate",
         "elysian-zluda-oracle",
         "elysian-zpool-compat",
+        "xtask",
     }
 )
 

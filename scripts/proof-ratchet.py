@@ -58,6 +58,8 @@ def scan_repo(root: Path) -> dict[str, int]:
     for path in sorted(root.rglob("*.rs")):
         if ".git" in path.parts or "target" in path.parts:
             continue
+        if ("crates", "xtask") == path.relative_to(root).parts[:2]:
+            continue
         clean = strip_comments(path.read_text(encoding="utf-8", errors="ignore"))
         counts["verus_proof_fns"] += len(RE_VERUS.findall(clean))
         counts["kani_harnesses"] += len(RE_KANI.findall(clean))
@@ -65,9 +67,16 @@ def scan_repo(root: Path) -> dict[str, int]:
         counts["kani_assumes"] += len(RE_KANI_ASSUME.findall(clean))
         if "verus" in path.parts:
             counts["verus_escapes"] += len(RE_VERUS_ESC.findall(clean))
+    manifest_count = 0
     manifest_d = root / "formal" / "proof-manifest.d"
     if manifest_d.is_dir():
-        counts["proof_manifest_d_entries"] = len(list(manifest_d.glob("*.toml")))
+        manifest_count += len(list(manifest_d.glob("*.toml")))
+    crates_dir = root / "crates"
+    if crates_dir.is_dir():
+        for m in crates_dir.glob("*/proofs/manifest.toml"):
+            if m.is_file() and m.parent.parent.name != "xtask":
+                manifest_count += 1
+    counts["proof_manifest_d_entries"] = manifest_count
     return counts
 
 
