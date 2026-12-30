@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-book-audiobook (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-book-audiobook/proofs/verus/book_audiobook_invariants.rs"
+targets = ["crates/desktop/elysian-book-audiobook/src/pronunciation.rs", "crates/desktop/elysian-book-audiobook/src/stardict.rs", "crates/desktop/elysian-book-audiobook/src/epub.rs", "crates/desktop/elysian-book-audiobook/src/registry.rs"]
+symbols = ["validate_pronunciation_token", "stardict_range_in_bounds", "is_narration_item_clean", "PublicationRegistry"]
+constants = { MAX_PRONUNCIATION_CHARS = 64, MAX_STARDICT_DICT_BYTES = 67108864, MIN_PRONUNCIATION_CHARS = 1 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/desktop/elysian-book-audiobook/proofs/verus/w70i_book_proof_narration_invariants.rs"
+targets = ["crates/desktop/elysian-book-audiobook/src/alignment.rs", "crates/desktop/elysian-book-citations/src/proof_narration.rs"]
+symbols = ["WhispersyncCue", "is_cue_span_valid", "is_cue_pair_monotonic_non_overlapping", "validate_whispersync_sequence", "coverage_bps", "audit_proof_narration_coverage"]
+constants = { MAX_PROOF_CUES = 512, MAX_TIMESTAMP_MS = 86400000, MAX_COVERAGE_BPS = 10000 }
+binding = "model-bound"

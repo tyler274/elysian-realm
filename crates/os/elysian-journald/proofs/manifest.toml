@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/os/elysian-journald (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-journald/proofs/verus/m47_2_systemd_daemons.rs"
+targets = ["crates/os/elysian-journald/src/lib.rs", "crates/os/elysian-logind/src/lib.rs", "crates/os/elysian-sysdaemons/src/lib.rs"]
+symbols = ["within_retention", "next_session_state", "is_system_id"]
+constants = { MAX_JOURNAL_ENTRIES = 4096, MAX_ROTATED_SEGMENTS = 16, MAX_SEATS = 16, MAX_SESSIONS = 256, MAX_INHIBITORS = 128, MAX_TMPFILES_RULES = 1024, MAX_SYSUSERS_ENTRIES = 512, SYS_ID_MIN = 100, SYS_ID_MAX = 999, MAX_DNS_CACHE_ENTRIES = 1024 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-journald/proofs/lean/M47_2SystemdDaemons.lean"
+targets = ["crates/os/elysian-journald/src/lib.rs", "crates/os/elysian-logind/src/lib.rs", "crates/os/elysian-sysdaemons/src/lib.rs"]
+symbols = ["next_session_state", "is_system_id"]
+constants = { MAX_JOURNAL_ENTRIES = 4096, MAX_SEATS = 16, MAX_SESSIONS = 256, MAX_INHIBITORS = 128, SYS_ID_MIN = 100, SYS_ID_MAX = 999, MAX_DNS_CACHE_ENTRIES = 1024 }
+binding = "model-bound"

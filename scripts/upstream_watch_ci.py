@@ -119,7 +119,7 @@ def resolve_owner(family: str, subsystem: str) -> tuple[str, str]:
     """Resolve owning `(repo, crate)` for `(family, subsystem)`."""
     return DEFAULT_OWNERS.get(
         (family, subsystem),
-        ("tyler274/elysian-realm", "crates/elysian-upstream-watch"),
+        ("tyler274/elysian-realm", "crates/os/elysian-upstream-watch"),
     )
 
 

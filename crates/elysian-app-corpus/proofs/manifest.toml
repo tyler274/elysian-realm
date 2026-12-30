@@ -1,9 +1,0 @@
-# Colocated proof-to-code manifest for crates/elysian-app-corpus (DAB-772, DAB-3501).
-# Paths in `proof` and `targets` are relative to the repository root.
-
-[[entry]]
-proof = "crates/elysian-app-corpus/proofs/verus/w101a_app_corpus_policy.rs"
-targets = ["crates/elysian-app-corpus/src/latch.rs", "crates/elysian-app-corpus/src/manifest.rs", "crates/elysian-app-corpus/src/scorecard.rs"]
-symbols = ["pack_corpus_latch", "unpack_corpus_latch", "validate_sandbox_limits", "validate_manifest_count", "validate_corpus_entry", "validate_scorecard", "check_scorecard_non_regression", "resolve_corpus_status"]
-constants = { CORPUS_FAULT_BIT = 1, CORPUS_EPOCH_SHIFT = 1, MAX_CORPUS_EPOCH = 9223372036854775807, APP_CORPUS_SCHEMA_VERSION = 1, SHA256_HEX_LEN = 64, MAX_APP_ID_LEN = 64, MAX_CORPUS_APPS = 128, MAX_RSS_MIB = 32768, MAX_TIMEOUT_SECS = 3600, MAX_DISK_MIB = 65536, FULL_PASS_BPS = 10000 }
-binding = "model-bound"

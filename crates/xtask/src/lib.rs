@@ -486,28 +486,40 @@ pub fn check_proof_ratchet(repo_root: &Path) -> Result<RatchetReport, Vec<String
     }
 
     let mut subcrates_checked = 0usize;
+    let mut candidate_dirs: Vec<PathBuf> = Vec::new();
     if let Ok(rd) = fs::read_dir(repo_root.join("crates")) {
-        let mut dirs: Vec<PathBuf> = rd
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir() && p.join("Cargo.toml").is_file())
-            .collect();
-        dirs.sort();
-        for dir in dirs {
-            let cargo_path = dir.join("Cargo.toml");
-            let is_pkg = fs::read_to_string(&cargo_path)
-                .map(|s| s.lines().any(|l| l.trim() == "[package]"))
-                .unwrap_or(false);
-            if !is_pkg {
+        for entry in rd.flatten() {
+            let p = entry.path();
+            if !p.is_dir() {
                 continue;
             }
-            subcrates_checked += 1;
-            if !dir.join("README.md").is_file() {
-                errors.push(format!(
-                    "{}: missing required README.md",
-                    normalize_rel(repo_root, &dir)
-                ));
+            if p.join("Cargo.toml").is_file() {
+                candidate_dirs.push(p);
+            } else if let Ok(sub) = fs::read_dir(&p) {
+                for child in sub.flatten() {
+                    let cp = child.path();
+                    if cp.is_dir() && cp.join("Cargo.toml").is_file() {
+                        candidate_dirs.push(cp);
+                    }
+                }
             }
+        }
+    }
+    candidate_dirs.sort();
+    for dir in candidate_dirs {
+        let cargo_path = dir.join("Cargo.toml");
+        let is_pkg = fs::read_to_string(&cargo_path)
+            .map(|s| s.lines().any(|l| l.trim() == "[package]"))
+            .unwrap_or(false);
+        if !is_pkg {
+            continue;
+        }
+        subcrates_checked += 1;
+        if !dir.join("README.md").is_file() {
+            errors.push(format!(
+                "{}: missing required README.md",
+                normalize_rel(repo_root, &dir)
+            ));
         }
     }
 

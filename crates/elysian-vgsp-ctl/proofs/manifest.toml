@@ -1,9 +1,0 @@
-# Colocated proof-to-code manifest for crates/elysian-vgsp-ctl (DAB-772, DAB-3501).
-# Paths in `proof` and `targets` are relative to the repository root.
-
-[[entry]]
-proof = "crates/elysian-vgsp-ctl/proofs/verus/w99d_vgsp_ctl_policy.rs"
-targets = ["crates/elysian-vgsp-ctl/src/profile.rs", "crates/elysian-vgsp-ctl/src/policy.rs", "crates/elysian-vgsp-ctl/src/latch.rs"]
-symbols = ["SlicePlanner", "validate_gmmu_pte_flags", "validate_mediated_gpu_attach", "validate_rpc_command", "AtomicVgspCtlLatch"]
-constants = { VGSP_PROFILE_4G_MIB = 4096, VGSP_PROFILE_8G_MIB = 8192, VGSP_PROFILE_12G_MIB = 12288, VGSP_RTX4090_TOTAL_MIB = 24576, VGSP_MAX_INSTANCES = 6, PCI_CLASS_STORAGE = 1, PCI_CLASS_DISPLAY = 3, SAMSUNG_VENDOR_ID = 5197, SAMSUNG_980_PRO_DEVICE_ID = 43018, SAMSUNG_990_PRO_DEVICE_ID = 43020, RTX_4090_VENDOR_ID = 4318, RTX_4090_DEVICE_ID = 9860, RTX_4090_AUDIO_DEVICE_ID = 8890, GMMU_PTE_PRESENT = 1, GMMU_PTE_WRITABLE = 2, GMMU_PTE_EXEC_DISABLE = 4, GMMU_PTE_USER = 8, GMMU_PTE_VALID_MASK = 15, CTL_FAULT_BIT = 9223372036854775808, CTL_RESTORE_ARMED_BIT = 4611686018427387904, CTL_FLR_DONE_BIT = 2305843009213693952, CTL_ACTIVE_MASK = 15, CTL_MAX_ACTIVE = 6 }
-binding = "model-bound"

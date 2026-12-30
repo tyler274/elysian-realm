@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/virt/elysian-vmm-nvme (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/virt/elysian-vmm-nvme/proofs/verus/m46_3_vmm_nvme.rs"
+targets = ["crates/virt/elysian-vmm-nvme/src/regs.rs", "crates/virt/elysian-vmm-nvme/src/lifecycle.rs"]
+symbols = ["validate_aqa", "doorbell_offset", "parse_doorbell_offset", "AtomicNvmeLifecycle", "LifecycleSnapshot"]
+constants = { BAR0_SIZE = 16384, PAGE_SIZE = 4096, DOORBELL_BASE = 4096, DOORBELL_STRIDE = 4, MAX_IO_QUEUES = 16, MAX_QUEUE_DEPTH = 1024, MIN_QUEUE_DEPTH = 2, MMIO_POISON_32 = 4294967295, MMIO_POISON_64 = 18446744073709551615, STATE_DETACHED = 0, STATE_RESET = 1, STATE_READY = 2, STATE_SHUTDOWN = 3, STATE_FAULT = 4, STATE_MASK = 7, POISON_BIT = 8, DETACHED_ABSORBING_BIT = 16, INFLIGHT_SHIFT = 5, MAX_INFLIGHT_DMA = 64, EPOCH_SHIFT = 16 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/virt/elysian-vmm-nvme/proofs/lean/M46_3VmmNvme.lean"
+targets = ["crates/virt/elysian-vmm-nvme/src/regs.rs", "crates/virt/elysian-vmm-nvme/src/lifecycle.rs"]
+symbols = ["AtomicNvmeLifecycle", "LifecycleSnapshot"]
+constants = { STATE_DETACHED = 0, STATE_RESET = 1, STATE_READY = 2, STATE_SHUTDOWN = 3, STATE_FAULT = 4, MMIO_POISON_32 = 4294967295, MMIO_POISON_64 = 18446744073709551615, MAX_INFLIGHT_DMA = 64 }
+binding = "model-bound"

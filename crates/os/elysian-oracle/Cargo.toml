@@ -1,0 +1,38 @@
+[package]
+name = "elysian-oracle"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Unified pure-safe CLI wrapping elysian-realm oracle, harness, and milestone-audit library crates"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+
+[lib]
+name = "elysian_oracle"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-oracle"
+path = "src/main.rs"
+
+[dependencies]
+elysian-assurance-gate = { path = "../elysian-assurance-gate" }
+elysian-cutover-gate = { path = "../elysian-cutover-gate" }
+elysian-dev-qa = { path = "../elysian-dev-qa" }
+elysian-m38-audit = { path = "../../formal/elysian-m38-audit" }
+elysian-m49-audit = { path = "../../formal/elysian-m49-audit" }
+elysian-m50-audit = { path = "../../formal/elysian-m50-audit" }
+elysian-m51-audit = { path = "../../formal/elysian-m51-audit" }
+elysian-nested-virt-oracle = { path = "../../virt/elysian-nested-virt-oracle" }
+elysian-nfs-rdma-harness = { path = "../../storage/elysian-nfs-rdma-harness" }
+elysian-simpipe-oracle = { path = "../../formal/elysian-simpipe-oracle" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"

@@ -1,0 +1,8 @@
+# Colocated proof-to-code manifest for crates/storage/elysian-nfs-rdma-harness (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/storage/elysian-nfs-rdma-harness/proofs/verus/nfs_rdma_transport.rs"
+targets = ["crates/storage/elysian-nfs-rdma-harness/src/export.rs", "crates/storage/elysian-nfs-rdma-harness/src/rdma_transport.rs", "crates/storage/elysian-nfs-rdma-harness/src/topology.rs"]
+symbols = ["squash_credentials", "validate_export_spec", "validate_stateid", "validate_rpcrdma_header", "validate_mr_access", "AtomicTransportFence", "validate_hop_path"]
+binding = "model-bound"

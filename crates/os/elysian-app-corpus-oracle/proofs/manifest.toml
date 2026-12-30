@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/os/elysian-app-corpus-oracle (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-app-corpus-oracle/proofs/verus/m49_4_app_corpus_oracle.rs"
+targets = ["crates/os/elysian-app-corpus-oracle/src/parsers.rs", "crates/os/elysian-app-corpus-oracle/src/runner.rs", "crates/os/elysian-app-corpus-oracle/src/latch.rs"]
+symbols = ["parse_elf64", "parse_pe64", "parse_macho_or_fat", "evaluate_external_run", "validate_confined_path", "pack_corpus_latch", "unpack_corpus_latch", "AtomicCorpusLatch"]
+constants = { MAX_ELF_PHDRS = 64, MAX_PE_SECTIONS = 64, MAX_FAT_SLICES = 8, MAX_MACHO_CMDS = 128, MAX_SIZEOFCMDS = 65536, MAX_RUNNER_ARGS = 64, MAX_RUNNER_RUNTIME_MS = 300000, MAX_RUNNER_MEM_MIB = 16384, MAX_RUNNER_PATH_BYTES = 1024, CORPUS_FAULT_BIT = 9223372036854775808, CORPUS_EPOCH_SHIFT = 32, CORPUS_EPOCH_MASK = 2147483647, CORPUS_COUNT_MASK = 4294967295 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-app-corpus-oracle/proofs/lean/M49_4AppCorpusOracle.lean"
+targets = ["crates/os/elysian-app-corpus-oracle/src/parsers.rs", "crates/os/elysian-app-corpus-oracle/src/compatibility.rs", "crates/os/elysian-app-corpus-oracle/src/runner.rs"]
+symbols = ["parse_elf64", "evaluate_windows_workload", "evaluate_external_run"]
+constants = { MAX_ELF_PHDRS = 64, MAX_PE_SECTIONS = 64, MAX_FAT_SLICES = 8, MAX_RUNNER_ARGS = 64, MAX_RUNNER_RUNTIME_MS = 300000, MAX_RUNNER_MEM_MIB = 16384 }
+binding = "model-bound"

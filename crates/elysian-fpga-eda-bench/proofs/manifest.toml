@@ -1,9 +1,0 @@
-# Colocated proof-to-code manifest for crates/elysian-fpga-eda-bench (DAB-772, DAB-3501).
-# Paths in `proof` and `targets` are relative to the repository root.
-
-[[entry]]
-proof = "crates/elysian-fpga-eda-bench/proofs/verus/w84f_fpga_eda_bench.rs"
-targets = ["crates/elysian-fpga-eda-bench/src/stats.rs", "crates/elysian-fpga-eda-bench/src/broker_bench.rs", "crates/elysian-fpga-eda-bench/src/eda_bench.rs"]
-symbols = ["is_valid_pr_transition", "is_within_budget_ns", "is_poison_u32", "speedup_bps", "AigGraph"]
-constants = { DEFAULT_PR_BUDGET_US = 1000, DEFAULT_PR_BUDGET_NS = 1000000, MAX_RATIO_BPS = 1000000, MAX_AIG_NODES = 4096, POISON_U32 = 4294967295, MAX_ACCEL_DESC_LEN = 16777216 }
-binding = "model-bound"

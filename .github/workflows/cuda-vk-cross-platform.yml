@@ -4,13 +4,13 @@ on:
   push:
     branches: [main]
     paths:
-      - "crates/elysian-cuda-vk/**"
-      - "crates/elysian-cuda-vk-core/**"
+      - "crates/gpu/elysian-cuda-vk/**"
+      - "crates/gpu/elysian-cuda-vk-core/**"
       - ".github/workflows/cuda-vk-cross-platform.yml"
   pull_request:
     paths:
-      - "crates/elysian-cuda-vk/**"
-      - "crates/elysian-cuda-vk-core/**"
+      - "crates/gpu/elysian-cuda-vk/**"
+      - "crates/gpu/elysian-cuda-vk-core/**"
       - ".github/workflows/cuda-vk-cross-platform.yml"
 
 concurrency:
@@ -79,7 +79,7 @@ jobs:
           cargo test --locked -p elysian-cuda-vk-core --target ${{ matrix.target }}
       - name: Verify ABI export tables
         if: matrix.lavapipe
-        run: python3 crates/elysian-cuda-vk/tests/check_abi_exports.py
+        run: python3 crates/gpu/elysian-cuda-vk/tests/check_abi_exports.py
       - name: Run Vulkan Lavapipe compute & cublasSgemm_v2 tests
         if: matrix.lavapipe
         env:

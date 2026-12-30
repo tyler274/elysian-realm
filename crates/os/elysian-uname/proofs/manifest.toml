@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/os/elysian-uname (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-uname/proofs/verus/m45_14_elysian_uname.rs"
+targets = ["crates/os/elysian-uname/src/lib.rs"]
+symbols = ["operating_system", "sanitize_field", "parse_args", "format_uname", "kernel_release_major_minor"]
+constants = { MAX_UNAME_ARGS = 64, MAX_UTS_FIELD_BYTES = 65 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-uname/proofs/lean/ElysianUname.lean"
+targets = ["crates/os/elysian-uname/src/lib.rs"]
+symbols = ["operating_system", "sanitize_field", "format_uname"]
+constants = { MAX_UNAME_ARGS = 64, MAX_UTS_FIELD_BYTES = 65 }
+binding = "model-bound"

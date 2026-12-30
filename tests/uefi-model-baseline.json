@@ -2,7 +2,7 @@
   "schema_version": 1,
   "milestone": "M50.5",
   "ticket": "DAB-3417",
-  "crate": "crates/elysian-uefi-model",
+  "crate": "crates/formal/elysian-uefi-model",
   "pure_safe_forbid_unsafe": true,
   "uefi_spec_target": "2.10+",
   "architectures": [

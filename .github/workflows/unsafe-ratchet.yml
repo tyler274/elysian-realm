@@ -42,7 +42,7 @@ jobs:
         run: |
           set -euo pipefail
           HOST_TARGET="$(rustc -vV | awk '/^host:/{print $2}')"
-          cargo test --manifest-path crates/elysian-unsafe-audit/Cargo.toml --target "$HOST_TARGET" --all-targets
-          cargo run --manifest-path crates/elysian-unsafe-audit/Cargo.toml --target "$HOST_TARGET" -- self-test
-          cargo run --release --manifest-path crates/elysian-unsafe-audit/Cargo.toml --target "$HOST_TARGET" -- \
+          cargo test --manifest-path crates/formal/elysian-unsafe-audit/Cargo.toml --target "$HOST_TARGET" --all-targets
+          cargo run --manifest-path crates/formal/elysian-unsafe-audit/Cargo.toml --target "$HOST_TARGET" -- self-test
+          cargo run --release --manifest-path crates/formal/elysian-unsafe-audit/Cargo.toml --target "$HOST_TARGET" -- \
             check --root . --baseline formal/unsafe-ratchet.json --repo elysian-realm

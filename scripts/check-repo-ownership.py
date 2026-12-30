@@ -217,6 +217,22 @@ ALLOWED_REALM_CRATES: frozenset[str] = frozenset(
 )
 
 
+DOMAIN_DIRS: frozenset[str] = frozenset(
+    {
+        "os",
+        "audio",
+        "virt",
+        "gpu",
+        "compat",
+        "formal",
+        "build",
+        "eda",
+        "desktop",
+        "storage",
+    }
+)
+
+
 def check_ownership(
     repo_root: Path,
     *,
@@ -245,14 +261,17 @@ def check_ownership(
     if not crates_dir.is_dir():
         return ([f"missing crates/ directory under {repo_root}"], stats)
 
-    on_disk = {
-        p.name
-        for p in crates_dir.iterdir()
-        if p.is_dir() and (p / "Cargo.toml").is_file()
-    }
-    # Handle nested workspace dirs like crates/elynix that may hold sub-crates without root Cargo.toml.
+    on_disk: set[str] = set()
+    # Handle 2-level domain directories (`crates/<domain>/<crate>`) as well as
+    # root-level crates (`crates/xtask`) and legacy 1-level test fixtures.
     for p in crates_dir.iterdir():
-        if p.is_dir() and not p.name.startswith("."):
+        if not p.is_dir() or p.name.startswith("."):
+            continue
+        if p.name in DOMAIN_DIRS and not (p / "Cargo.toml").is_file():
+            for q in p.iterdir():
+                if q.is_dir() and not q.name.startswith("."):
+                    on_disk.add(q.name)
+        else:
             on_disk.add(p.name)
 
     stats["crates_on_disk"] = len(on_disk)

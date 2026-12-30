@@ -1,0 +1,15 @@
+# Colocated proof-to-code manifest for crates/os/elysian-systemd-audit (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-systemd-audit/proofs/verus/m47_7_systemd_audit.rs"
+targets = ["crates/os/elysian-systemd-audit/src/latch.rs"]
+symbols = ["AtomicAuditLatch", "pack_audit_latch", "unpack_audit_latch", "validate_audit_batch"]
+constants = { AUDIT_FAULT_BIT = 9223372036854775808, AUDIT_EPOCH_SHIFT = 32, AUDIT_EPOCH_MASK = 2147483647, AUDIT_COUNT_MASK = 4294967295, MAX_AUDIT_PROBES = 128, MAX_M47_CRATES = 12 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/os/elysian-systemd-audit/proofs/lean/M47_7SystemdAudit.lean"
+targets = ["crates/os/elysian-systemd-audit/src/latch.rs", "crates/os/elysian-systemd-audit/proofs/verus/m47_7_systemd_audit.rs"]
+symbols = ["AtomicAuditLatch", "validate_audit_batch"]
+binding = "model-bound"

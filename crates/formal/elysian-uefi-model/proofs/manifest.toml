@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/formal/elysian-uefi-model (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-uefi-model/proofs/verus/m50_5_uefi_model.rs"
+targets = ["crates/formal/elysian-uefi-model/src/memory.rs", "crates/formal/elysian-uefi-model/src/boot.rs", "crates/formal/elysian-uefi-model/src/secureboot.rs", "crates/formal/elysian-uefi-model/src/tpm.rs", "crates/formal/elysian-uefi-model/src/pe_uki.rs", "crates/formal/elysian-uefi-model/src/handover.rs", "crates/formal/elysian-uefi-model/src/latch.rs"]
+symbols = ["EfiMemoryType", "MemoryDescriptor", "MemoryMap", "UefiPhase", "SystemTableHeader", "UefiBootState", "SecureBootMode", "SignatureDb", "SecureBootState", "Tpm2PcrBank", "validate_pe_uki", "HandoverContract", "validate_handover", "AtomicUefiLatch", "pack_uefi_latch", "unpack_uefi_latch"]
+constants = { EFI_PAGE_SIZE = 4096, MAX_MEMORY_DESCRIPTORS = 128, MAX_DB_ENTRIES = 64, NUM_PCRS = 8, MAX_TPM_EVENTS = 64, MAX_PE_SECTIONS = 32, UEFI_FAULT_BIT = 9223372036854775808, UEFI_EXITED_BIT = 4611686018427387904, UEFI_MAP_KEY_MASK = 4611686018427387903 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/formal/elysian-uefi-model/proofs/lean/M50_5UefiModel.lean"
+targets = ["crates/formal/elysian-uefi-model/src/memory.rs", "crates/formal/elysian-uefi-model/src/secureboot.rs", "crates/formal/elysian-uefi-model/src/tpm.rs", "crates/formal/elysian-uefi-model/src/pe_uki.rs"]
+symbols = ["MemoryDescriptor", "SecureBootState", "Tpm2PcrBank"]
+constants = { EFI_PAGE_SIZE = 4096, MAX_MEMORY_DESCRIPTORS = 128, MAX_DB_ENTRIES = 64, NUM_PCRS = 8, MAX_TPM_EVENTS = 64, MAX_PE_SECTIONS = 32 }
+binding = "model-bound"

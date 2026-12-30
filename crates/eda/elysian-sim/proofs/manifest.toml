@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/eda/elysian-sim (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/eda/elysian-sim/proofs/verus/w85a_sim_timing.rs"
+targets = ["crates/eda/elysian-sim/src/logic.rs", "crates/eda/elysian-sim/src/sdf.rs", "crates/eda/elysian-sim/src/netlist.rs", "crates/eda/elysian-sim/src/trace.rs", "crates/eda/elysian-sim/src/cancel.rs"]
+symbols = ["Logic4", "not4", "and4", "or4", "resolve4", "SdfDelay", "within_trace_byte_cap", "SimCancelLatch"]
+constants = { MAX_SDF_DELAY_PS = 1000000000000, MAX_SIGNALS = 65536, MAX_GATES = 65536, MAX_DFFS = 16384, MAX_SDF_ENTRIES = 16384, MAX_SDF_DEPTH = 32, MAX_TRACE_ID_LEN = 64, CANCEL_BIT = 9223372036854775808 }
+binding = "model-bound"

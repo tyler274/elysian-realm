@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-l1-dogfood (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-l1-dogfood/proofs/verus/w101c_l1_dogfood_policy.rs"
+targets = ["crates/os/elysian-l1-dogfood/src/loop_policy.rs", "crates/os/elysian-l1-dogfood/src/ux_triage.rs", "crates/os/elysian-l1-dogfood/src/latch.rs"]
+symbols = ["validate_trial_config", "is_transition_allowed", "check_desktop_ux_invariants", "check_shadow_authority", "triage_failure_bucket", "AtomicDogfoodLatch"]
+constants = { DOGFOOD_MIN_MEMORY_MIB = 4096, DOGFOOD_MAX_VCPUS = 16, DOGFOOD_MAX_BOOT_TIMEOUT_SECS = 300, DOGFOOD_MAX_BUILD_TIMEOUT_SECS = 3600, DOGFOOD_MAX_TRIALS = 64, DOGFOOD_UX_REQUIRED_COUNT = 7, DOGFOOD_HIDPI_MIN_SCALE_PCT = 100, DOGFOOD_HIDPI_MAX_SCALE_PCT = 400, DOGFOOD_VRR_MIN_PERIOD_NS = 1000000, DOGFOOD_VRR_MAX_PERIOD_NS = 41666667, DOGFOOD_HDR10_MAX_NITS = 10000, DOGFOOD_FAULT_BIT = 1, DOGFOOD_EPOCH_SHIFT = 1, DOGFOOD_MAX_EPOCH = 9223372036854775807 }
+binding = "model-bound"

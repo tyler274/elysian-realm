@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elygit-transport (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elygit-transport/proofs/verus/elygit_transport_invariants.rs"
+targets = ["crates/build/elygit-transport/src/pktline.rs", "crates/build/elygit-transport/src/proto_v2.rs", "crates/build/elygit-transport/src/url.rs", "crates/build/elygit-transport/src/session.rs"]
+symbols = ["SidebandChannel", "SshHostKeyPolicy", "TlsPolicy", "TransportFence", "TransportSession", "verify_tls_handshake"]
+constants = { MAX_PKT_LINE_BYTES = 65520, MAX_SIDEBAND_PAYLOAD_BYTES = 65515 }
+binding = "model-bound"

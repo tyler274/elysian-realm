@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/compat/elysian-win-gdk-oracle (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/compat/elysian-win-gdk-oracle/proofs/verus/w98e_win_gdk_oracle_policy.rs"
+targets = ["crates/compat/elysian-win-gdk-oracle/src/pe64.rs", "crates/compat/elysian-win-gdk-oracle/src/mode1.rs", "crates/compat/elysian-win-gdk-oracle/src/mode2.rs", "crates/compat/elysian-win-gdk-oracle/src/latch.rs"]
+symbols = ["parse_pe64_header", "run_mode1_synthetic_oracle", "validate_external_policy", "is_confined_prefix", "is_valid_sha256_hex", "pack_oracle_latch", "unpack_oracle_latch", "AtomicOracleLatch"]
+constants = { PE_DOS_MAGIC = 23117, PE_NT_SIGNATURE = 17744, PE_MACHINE_AMD64 = 34404, PE64_OPT_MAGIC = 523, MAX_PE64_BYTES = 16777216, MODE1_CHECK_COUNT = 8, SHA256_HEX_LEN = 64, ORACLE_FAULT_BIT = 9223372036854775808, ORACLE_RUN_MASK = 4294967295 }
+binding = "model-bound"

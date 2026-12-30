@@ -1,0 +1,15 @@
+# Colocated proof-to-code manifest for crates/build/elysian-forge-git (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elysian-forge-git/proofs/verus/forge_git_invariants.rs"
+targets = ["crates/build/elysian-forge-git/src/policy.rs"]
+symbols = ["evaluate_pre_receive_raw", "next_snapshot_seq", "PushUpdateFence"]
+constants = { VERDICT_ACCEPT = 0, VERDICT_REJECT_UNSIGNED = 1, VERDICT_REJECT_MISSING_DCO = 2, VERDICT_REJECT_NON_FF_PROTECTED = 3, VERDICT_REJECT_DELETE_PROTECTED = 4, VERDICT_REJECT_UNTRUSTED_ACTOR = 5, VERDICT_REJECT_BAD_REF_NAME = 6, VERDICT_REJECT_BAD_SIGNATURE = 8 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/build/elysian-forge-git/proofs/verus/w74h_forge_hardening_perf_invariants.rs"
+targets = ["crates/build/elysian-forge-git/src/policy.rs", "crates/build/elysian-forge-git/src/smart_http.rs", "crates/build/elysian-forge-ci/src/auth.rs", "crates/build/elysian-forge-ci/src/dag.rs", "crates/build/elysian-forge-mirror/src/adapter.rs"]
+symbols = ["PackfileReject", "WebhookReplayGuard", "WebhookAcceptFence", "WorkflowDag", "ForgeAdapter"]
+binding = "model-bound"

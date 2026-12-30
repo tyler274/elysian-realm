@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/build/elygit-core (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elygit-core/proofs/verus/elygit_core_invariants.rs"
+targets = ["crates/build/elygit-core/src/object.rs", "crates/build/elygit-core/src/fsck.rs", "crates/build/elygit-core/src/refs.rs", "crates/build/elygit-core/src/pack_index.rs"]
+symbols = ["ObjectId", "RefStore", "RefTransactionFence", "parse_object_header", "validate_index_entries", "validate_pack_delta_chains", "validate_tree_entries"]
+constants = { SHA1_LEN = 20, SHA256_LEN = 32, MAX_DELTA_DEPTH = 64, MAX_INDEX_STAGE = 3 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/build/elygit-core/proofs/verus/w67j_elygit_perf_invariants.rs"
+targets = ["crates/build/elygit-core/src/fsck.rs", "crates/build/elygit-core/src/object.rs", "crates/build/elygit-core/src/pack_index.rs", "crates/build/elygit/src/zlib.rs", "crates/build/elygit/src/repo.rs"]
+symbols = ["adler32", "is_git_dot_component", "ObjectId", "Repository", "zlib_compress_stored"]
+constants = { ADLER_NMAX = 5552, INDEX_HEADER_SIZE = 12 }
+binding = "model-bound"

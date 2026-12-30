@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-libc-oracle (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-libc-oracle/proofs/verus/w70b_libc_oracle_invariants.rs"
+targets = ["crates/os/elysian-libc-oracle/src/matrix.rs", "crates/os/elysian-libc-oracle/src/syscall_parity.rs", "crates/os/elysian-libc-oracle/src/bench_schema.rs"]
+symbols = ["LibcProfile", "is_valid_libc_spec", "is_linux_errno_ret", "check_struct_layout_parity", "compute_ratio_bps"]
+constants = { LIBC_PROFILE_COUNT = 4, CORE_SYSCALL_COUNT = 16, LINUX_ERRNO_MIN = -4095, LINUX_ERRNO_MAX = -1, BPS_UNITY = 10000 }
+binding = "model-bound"

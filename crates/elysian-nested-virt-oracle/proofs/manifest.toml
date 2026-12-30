@@ -1,8 +1,0 @@
-# Colocated proof-to-code manifest for crates/elysian-nested-virt-oracle (DAB-772, DAB-3501).
-# Paths in `proof` and `targets` are relative to the repository root.
-
-[[entry]]
-proof = "crates/elysian-nested-virt-oracle/proofs/verus/w70a_nested_virt_oracle_invariants.rs"
-targets = ["crates/elysian-nested-virt-oracle/src/matrix.rs", "crates/elysian-nested-virt-oracle/src/hw_isolation.rs", "crates/elysian-nested-virt-oracle/src/vcpu_latch.rs"]
-symbols = ["negotiate_l2_caps", "check_l1_l2_dma_isolation", "AtomicL2VcpuLatch"]
-binding = "model-bound"

@@ -6,10 +6,10 @@ on:
     - cron: "43 5 * * *"
   pull_request:
     paths:
-      - "crates/elysian-cuda-ml-abi/**"
-      - "crates/elysian-cuda-ml-libs/**"
-      - "crates/elysian-cuda-vk/**"
-      - "crates/elysian-cuda-vk-core/**"
+      - "crates/gpu/elysian-cuda-ml-abi/**"
+      - "crates/gpu/elysian-cuda-ml-libs/**"
+      - "crates/gpu/elysian-cuda-vk/**"
+      - "crates/gpu/elysian-cuda-vk-core/**"
       - "nix/packages/cuda-vk-compat-e2e/**"
       - "flake.nix"
       - "flake.lock"

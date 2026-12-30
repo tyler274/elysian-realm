@@ -1,0 +1,20 @@
+[package]
+name = "elynix-rattle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+readme = "README.md"
+description = "Dependently-typed Rust and AnTT refinement frontend for ElyNix (.rt config parser, HIT-normalized inputs, linear tokens, disjoint resource checks, elynix-typed-ir lowering, and antt-bridge diagnostics)"
+
+[dependencies]
+elynix-drv = { path = "../elynix-drv" }
+elynix-typed-ir = { path = "../elynix-typed-ir" }
+elysian-antt-bridge = { path = "../../../formal/elysian-antt-bridge" }
+
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
+
+[lints]
+workspace = true

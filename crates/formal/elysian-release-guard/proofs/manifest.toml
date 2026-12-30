@@ -1,0 +1,15 @@
+# Colocated proof-to-code manifest for crates/formal/elysian-release-guard (DAB-772, DAB-3501).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-release-guard/proofs/verus/w76i_release_guard_invariants.rs"
+targets = ["crates/formal/elysian-release-guard/src/semver.rs", "crates/formal/elysian-release-guard/src/commits.rs", "crates/formal/elysian-release-guard/src/latch.rs", "crates/formal/elysian-release-guard/src/topo.rs"]
+symbols = ["SemVer", "check_monotonic", "apply_min_bump", "AtomicReleaseGateLatch", "topo_publish_order"]
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/formal/elysian-release-guard/proofs/verus/crates_io_burst_policy.rs"
+targets = ["crates/formal/elysian-release-guard/src/crates_io_burst.rs"]
+symbols = ["StackRepo", "BurstPlanItem", "OidcPublisherEntry", "is_valid_burst_size", "clamp_retry_after_secs", "validate_in_memory_token", "should_skip_already_published", "plan_bursts", "build_oidc_publisher_checklist", "parse_http_429_retry_after", "AtomicBurstLedger"]
+constants = { DEFAULT_BURST_SIZE = 5, MAX_BURST_SIZE = 5, DEFAULT_RETRY_AFTER_SECS = 60, MAX_RETRY_AFTER_SECS = 3600, MAX_STDERR_SCAN_BYTES = 1048576, MAX_TIER_INDEX = 7, LEDGER_SKIP_SHIFT = 21, LEDGER_PUB_SHIFT = 42 }
+binding = "model-bound"
