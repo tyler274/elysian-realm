@@ -197,6 +197,126 @@ libgit2-sys = "0.17"
             self.assertEqual(stats["violations"], 1)
             self.assertIn("libgit2-sys", errors[0])
 
+    def test_workspace_allows_transitive_cfg_loom_dev_dep_but_rejects_runtime_and_sys(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self._write_file(
+                tmp,
+                "Cargo.toml",
+                '[workspace]\nmembers = ["crates/*"]\n',
+            )
+            self._write_file(
+                tmp,
+                "crates/elysian-simpipe-oracle/Cargo.toml",
+                """
+[package]
+name = "elysian-simpipe-oracle"
+version = "0.1.0"
+
+[dependencies]
+elysian-riscv64-model = { path = "../elysian-riscv64-model" }
+""",
+            )
+            self._write_file(
+                tmp,
+                "crates/elysian-riscv64-model/Cargo.toml",
+                """
+[package]
+name = "elysian-riscv64-model"
+version = "0.1.0"
+
+[target.'cfg(loom)'.dev-dependencies]
+loom = "0.7"
+""",
+            )
+            self._write_file(
+                tmp,
+                "crates/unrelated/Cargo.toml",
+                """
+[package]
+name = "unrelated-tool"
+version = "0.1.0"
+
+[target.'cfg(loom)'.dev-dependencies]
+libgit2-sys = "0.17"
+""",
+            )
+            self._write_file(
+                tmp,
+                "Cargo.lock",
+                """
+version = 4
+
+[[package]]
+name = "elysian-simpipe-oracle"
+version = "0.1.0"
+dependencies = ["elysian-riscv64-model"]
+
+[[package]]
+name = "elysian-riscv64-model"
+version = "0.1.0"
+dependencies = ["loom"]
+
+[[package]]
+name = "unrelated-tool"
+version = "0.1.0"
+dependencies = ["libgit2-sys"]
+
+[[package]]
+name = "loom"
+version = "0.7.3"
+dependencies = ["cc"]
+
+[[package]]
+name = "cc"
+version = "1.0.0"
+
+[[package]]
+name = "libgit2-sys"
+version = "0.17.0"
+""",
+            )
+            errors, stats = _MOD.check_workspace(Path(tmp), prefix="elysian-simpipe-oracle")
+            self.assertEqual(errors, [])
+            self.assertEqual(stats["roots"], 1)
+            self.assertEqual(stats["closure_packages"], 2)
+            self.assertEqual(stats["violations"], 0)
+
+            # A transitive member putting loom in [dependencies] must fail closed.
+            self._write_file(
+                tmp,
+                "crates/elysian-riscv64-model/Cargo.toml",
+                """
+[package]
+name = "elysian-riscv64-model"
+version = "0.1.0"
+
+[dependencies]
+loom = "0.7"
+""",
+            )
+            errors, stats = _MOD.check_workspace(Path(tmp), prefix="elysian-simpipe-oracle")
+            self.assertEqual(stats["violations"], 1)
+            self.assertIn("cc", errors[0])
+
+            # A transitive member putting *-sys inside cfg(loom) dev-deps must also fail.
+            self._write_file(
+                tmp,
+                "crates/elysian-riscv64-model/Cargo.toml",
+                """
+[package]
+name = "elysian-riscv64-model"
+version = "0.1.0"
+
+[target.'cfg(loom)'.dev-dependencies]
+libgit2-sys = "0.17"
+""",
+            )
+            errors, stats = _MOD.check_workspace(Path(tmp), prefix="elysian-simpipe-oracle")
+            self.assertEqual(stats["violations"], 1)
+            self.assertIn("libgit2-sys", errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()
