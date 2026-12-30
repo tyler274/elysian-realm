@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-init (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-init/proofs/lean/ElysianInit.lean"
+targets = ["crates/os/elysian-init/src/notify.rs", "crates/os/elysian-init/src/supervisor.rs"]
+symbols = ["parse_notify_payload", "NotifyTracker", "backoff_delay_ms"]
+constants = { MAX_NOTIFY_PAYLOAD_BYTES = 4096 }
+binding = "model-bound"

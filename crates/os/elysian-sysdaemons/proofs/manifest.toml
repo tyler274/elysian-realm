@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-sysdaemons (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-sysdaemons/proofs/lean/ElysianSysdaemons.lean"
+targets = ["crates/os/elysian-sysdaemons/src/lib.rs"]
+symbols = ["is_system_id", "SysusersAllocator", "DnsCache"]
+constants = { MAX_TMPFILES_RULES = 1024, MAX_SYSUSERS_ENTRIES = 512, SYS_ID_MIN = 100, SYS_ID_MAX = 999, MAX_DNS_CACHE_ENTRIES = 1024, MAX_DNS_NAME_BYTES = 253 }
+binding = "model-bound"

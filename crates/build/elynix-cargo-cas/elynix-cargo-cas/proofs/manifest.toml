@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix-cargo-cas/elynix-cargo-cas (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix-cargo-cas/elynix-cargo-cas/proofs/lean/ElynixCargoCas.lean"
+targets = ["crates/build/elynix-cargo-cas/elynix-cargo-cas/src/lease.rs"]
+symbols = ["is_lease_protected", "can_evict_blob"]
+constants = {}
+binding = "model-bound"

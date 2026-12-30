@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-libnss-systemd-abi (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-libnss-systemd-abi/proofs/lean/LibnssSystemdAbi.lean"
+targets = ["crates/os/elysian-libnss-systemd-abi/src/ffi.rs"]
+symbols = ["Passwd", "Group"]
+constants = {}
+binding = "model-bound"
