@@ -196,6 +196,22 @@ class M45DevEnvModuleTests(unittest.TestCase):
         self.assertIn('"update-l1"', main_rs)
         self.assertIn("SYSTEM_UPDATE_BOOT_HELPER_LINK", main_rs)
 
+    def test_lifecycle_helper_log_acls_and_efi_only_update(self) -> None:
+        subhost = SUBHOST_MOD.read_text(encoding="utf-8")
+        for token in (
+            "elysian-subhost-vm-ctl",
+            "moe.dabney.elysian.subhost.lifecycle",
+            "polkit.Result.YES",
+            "vmCtl = vmCtlHelperPath;",
+            'UMask = "0027";',
+            "d:u:${u}:r-x",
+            "u:${u}:r-X",
+            "u:${u}:--x",
+            "--efi-only",
+            "updated $efi_target (efi=$got_e)",
+        ):
+            self.assertIn(token, subhost, f"missing DAB-3486/DAB-3499 token {token!r}")
+
     def test_hardware_profile_presets_and_eval(self) -> None:
         import json
 

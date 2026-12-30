@@ -525,6 +525,29 @@ let
 
   enrollKeyHelperPath = "${enrollKeyHelper}/bin/elysian-subhost-enroll-key";
 
+  vmCtlHelper = pkgs.writeShellApplication {
+    name = "elysian-subhost-vm-ctl";
+    runtimeInputs = [ pkgs.systemd ];
+    text = ''
+      set -euo pipefail
+      if [ "$#" -ne 1 ]; then
+        echo "usage: elysian-subhost-vm-ctl <start|stop|restart|status>" >&2
+        exit 2
+      fi
+      case "$1" in
+        start|stop|restart|status)
+          exec systemctl "$1" elysian-subhost-vm.service
+          ;;
+        *)
+          echo "usage: elysian-subhost-vm-ctl <start|stop|restart|status>" >&2
+          exit 2
+          ;;
+      esac
+    '';
+  };
+
+  vmCtlHelperPath = "${vmCtlHelper}/bin/elysian-subhost-vm-ctl";
+
   updateBootHelper = pkgs.writeShellApplication {
     name = "elysian-subhost-update-boot";
     runtimeInputs = [
@@ -544,6 +567,7 @@ let
       sha_kernel=""
       sha_initrd=""
       sha_efi=""
+      efi_only=0
       restart=1
       while [ "$#" -gt 0 ]; do
         case "$1" in
@@ -563,24 +587,39 @@ let
             esac
             shift 2
             ;;
+          --efi-only)
+            efi_only=1
+            shift 1
+            ;;
           --no-restart)
             restart=0
             shift 1
             ;;
           *)
-            echo "usage: elysian-subhost-update-boot --kernel PATH --sha256-kernel HEX --initrd PATH --sha256-initrd HEX [--cmdline STR] [--efi PATH --sha256-efi HEX] [--no-restart]" >&2
+            echo "usage: elysian-subhost-update-boot (--efi-only --efi PATH --sha256-efi HEX | --kernel PATH --sha256-kernel HEX --initrd PATH --sha256-initrd HEX [--cmdline STR] [--efi PATH --sha256-efi HEX]) [--no-restart]" >&2
             exit 2
             ;;
         esac
       done
 
-      if [ -z "$kernel" ] || [ -z "$initrd" ] || [ -z "$sha_kernel" ] || [ -z "$sha_initrd" ]; then
-        echo "elysian-subhost-update-boot: --kernel, --sha256-kernel, --initrd, and --sha256-initrd are required" >&2
-        exit 2
-      fi
-      if [ -n "$efi" ] && [ -z "$sha_efi" ]; then
-        echo "elysian-subhost-update-boot: --sha256-efi is required when --efi is provided" >&2
-        exit 2
+      if [ "$efi_only" -eq 1 ]; then
+        if [ -z "$efi" ] || [ -z "$sha_efi" ]; then
+          echo "elysian-subhost-update-boot: --efi and --sha256-efi are required with --efi-only" >&2
+          exit 2
+        fi
+        if [ -n "$kernel" ] || [ -n "$initrd" ] || [ -n "$sha_kernel" ] || [ -n "$sha_initrd" ] || [ -n "$cmdline" ]; then
+          echo "elysian-subhost-update-boot: --efi-only cannot be combined with --kernel, --initrd, or --cmdline" >&2
+          exit 2
+        fi
+      else
+        if [ -z "$kernel" ] || [ -z "$initrd" ] || [ -z "$sha_kernel" ] || [ -z "$sha_initrd" ]; then
+          echo "elysian-subhost-update-boot: --kernel, --sha256-kernel, --initrd, and --sha256-initrd are required" >&2
+          exit 2
+        fi
+        if [ -n "$efi" ] && [ -z "$sha_efi" ]; then
+          echo "elysian-subhost-update-boot: --sha256-efi is required when --efi is provided" >&2
+          exit 2
+        fi
       fi
 
       validate_cmdline() {
@@ -656,10 +695,12 @@ let
         fi
       }
 
-      validate_src "$kernel"
-      validate_src "$initrd"
-      validate_sha "kernel" "$sha_kernel"
-      validate_sha "initrd" "$sha_initrd"
+      if [ "$efi_only" -eq 0 ]; then
+        validate_src "$kernel"
+        validate_src "$initrd"
+        validate_sha "kernel" "$sha_kernel"
+        validate_sha "initrd" "$sha_initrd"
+      fi
       if [ -n "$efi" ]; then
         validate_src "$efi"
         validate_sha "efi" "$sha_efi"
@@ -741,6 +782,33 @@ let
         fi
       }
       trap cleanup_staging EXIT
+
+      if [ "$efi_only" -eq 1 ]; then
+        install -d -m 0750 -o root -g ${lib.escapeShellArg cfg.group} "$efi_parent" "$efi_top" "$efi_dir"
+        if [ "$(stat -c '%u' -- "$efi_parent")" -ne 0 ] || [ "$(stat -c '%u' -- "$efi_top")" -ne 0 ] || [ "$(stat -c '%u' -- "$efi_dir")" -ne 0 ]; then
+          echo "elysian-subhost-update-boot: efi directories must be root-owned" >&2
+          exit 1
+        fi
+        if [ -L "$efi_target" ]; then
+          echo "elysian-subhost-update-boot: refusing symlink EFI destination" >&2
+          exit 1
+        fi
+        cp --reflink=auto -- "$efi" "$staging/boot.efi"
+        got_e="$(sha256sum "$staging/boot.efi" | awk '{print $1}')"
+        if [ "$got_e" != "$sha_efi" ]; then
+          echo "elysian-subhost-update-boot: efi sha256 mismatch" >&2
+          exit 1
+        fi
+        chown root:${lib.escapeShellArg cfg.group} "$staging/boot.efi"
+        chmod 0644 "$staging/boot.efi"
+        mv -fT "$staging/boot.efi" "$efi_target"
+        trap - EXIT
+        if [ "$restart" -eq 1 ]; then
+          systemctl restart elysian-subhost-vm.service
+        fi
+        echo "elysian-subhost-update-boot: updated $efi_target (efi=$got_e)"
+        exit 0
+      fi
 
       cp --reflink=auto -- "$kernel" "$staging/kernel"
       cp --reflink=auto -- "$initrd" "$staging/initrd"
@@ -860,6 +928,16 @@ let
           <allow_active>auth_admin</allow_active>
         </defaults>
         <annotate key="org.freedesktop.policykit.exec.path">${lib.escapeXML updateBootHelperPath}</annotate>
+      </action>
+      <action id="moe.dabney.elysian.subhost.lifecycle">
+        <description>Start, stop, restart, or inspect the Elysian L1 sub-host VM service</description>
+        <message>Authentication is required to control the Elysian L1 sub-host VM lifecycle.</message>
+        <defaults>
+          <allow_any>auth_admin</allow_any>
+          <allow_inactive>auth_admin</allow_inactive>
+          <allow_active>auth_admin</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">${lib.escapeXML vmCtlHelperPath}</annotate>
       </action>
     </policyconfig>
   '';
@@ -1318,6 +1396,7 @@ in
         reset = resetHelperPath;
         enrollKey = enrollKeyHelperPath;
         updateBoot = updateBootHelperPath;
+        vmCtl = vmCtlHelperPath;
       };
       description = "Internal exact /nix/store paths of the pinned Polkit helper executables.";
     };
@@ -1478,6 +1557,7 @@ in
             isSafeStoreHelper resetHelperPath
             && isSafeStoreHelper enrollKeyHelperPath
             && isSafeStoreHelper updateBootHelperPath
+            && isSafeStoreHelper vmCtlHelperPath
           );
         message = "services.elysianSubhostVm Polkit helper paths must be pinned under /nix/store/.";
       }
@@ -1578,15 +1658,22 @@ in
     security.polkit.extraConfig = lib.mkIf cfg.enablePolkitDelegation ''
       polkit.addRule(function(action, subject) {
         var allowedUsers = ${devUsersJson};
+        var allowedSubject =
+          subject.active &&
+          subject.local &&
+          (subject.isInGroup(${builtins.toJSON cfg.group}) || allowedUsers.indexOf(subject.user) !== -1);
+        if (!allowedSubject) {
+          return;
+        }
+        if (action.id === "moe.dabney.elysian.subhost.lifecycle") {
+          return polkit.Result.YES;
+        }
         var allowedActions = [
           "moe.dabney.elysian.subhost.manage",
           "moe.dabney.elysian.subhost.enroll-key",
           "moe.dabney.elysian.subhost.update-boot"
         ];
-        if (allowedActions.indexOf(action.id) !== -1 &&
-            subject.active &&
-            subject.local &&
-            (subject.isInGroup(${builtins.toJSON cfg.group}) || allowedUsers.indexOf(subject.user) !== -1)) {
+        if (allowedActions.indexOf(action.id) !== -1) {
           return polkit.Result.AUTH_SELF_KEEP;
         }
       });
@@ -1595,7 +1682,14 @@ in
     systemd.tmpfiles.rules = [
       "d ${cfg.runtimeDir} 0750 ${cfg.user} ${cfg.group} -"
     ]
-    ++ lib.optional cfg.logging.enable "d ${cfg.logging.logDir} 0750 ${cfg.user} ${cfg.group} -";
+    ++ lib.optional cfg.logging.enable "d ${cfg.logging.logDir} 0750 ${cfg.user} ${cfg.group} -"
+    ++ lib.optionals cfg.logging.enable (
+      lib.concatMap (u: [
+        "a+ ${cfg.stateDir} - - - - u:${u}:--x"
+        "a+ ${cfg.logging.logDir} - - - - d:u:${u}:r-x"
+        "A+ ${cfg.logging.logDir} - - - - u:${u}:r-X"
+      ]) cfg.devUsers
+    );
 
     environment.systemPackages =
       sshHelper
@@ -1603,6 +1697,7 @@ in
         resetHelper
         enrollKeyHelper
         updateBootHelper
+        vmCtlHelper
         l1UpdateHelper
       ]
       ++ lib.optional cfg.enablePolkitDelegation polkitActionXml;
@@ -1877,6 +1972,7 @@ in
           Type = "notify";
           User = cfg.user;
           Group = cfg.group;
+          UMask = "0027";
           RuntimeDirectory = runtimeDirName;
           RuntimeDirectoryMode = "0750";
           RuntimeDirectoryPreserve = "yes";
