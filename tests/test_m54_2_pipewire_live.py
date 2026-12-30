@@ -9,9 +9,28 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PW_MOD = REPO_ROOT / "nix" / "modules" / "elysian-pipewire-live.nix"
-VERUS_PROOF = REPO_ROOT / "formal" / "verus" / "m54_2_pipewire_live.rs"
-LEAN_PROOF = REPO_ROOT / "formal" / "lean" / "M54_2PipewireLive.lean"
-PROOF_MANIFEST = REPO_ROOT / "formal" / "proof-manifest.d" / "m54-2-pipewire-live.toml"
+DAEMON_BIN = REPO_ROOT / "crates" / "audio" / "elysian-pipewire-daemon" / "src" / "main.rs"
+VERUS_PROOF = (
+    REPO_ROOT
+    / "crates"
+    / "audio"
+    / "elysian-pipewire-daemon"
+    / "proofs"
+    / "verus"
+    / "m54_2_pipewire_live.rs"
+)
+LEAN_PROOF = (
+    REPO_ROOT
+    / "crates"
+    / "audio"
+    / "elysian-pipewire-daemon"
+    / "proofs"
+    / "lean"
+    / "M54_2PipewireLive.lean"
+)
+PROOF_MANIFEST = (
+    REPO_ROOT / "crates" / "audio" / "elysian-pipewire-daemon" / "proofs" / "manifest.toml"
+)
 
 
 def eval_module_json(expr_body: str) -> dict:
@@ -27,6 +46,7 @@ let
             assertions = lib.mkOption {{ type = lib.types.listOf (lib.types.attrsOf lib.types.unspecified); default = []; }};
             environment.variables = lib.mkOption {{ type = lib.types.attrsOf lib.types.str; default = {{}}; }};
             systemd.tmpfiles.rules = lib.mkOption {{ type = lib.types.listOf lib.types.str; default = []; }};
+            systemd.services = lib.mkOption {{ type = lib.types.attrsOf lib.types.unspecified; default = {{}}; }};
           }};
        }})
       cfg
@@ -49,7 +69,7 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
     """Parser, formatting, and NixOS module evaluation checks for M54.2."""
 
     def test_required_files_exist(self) -> None:
-        for path in (PW_MOD, VERUS_PROOF, LEAN_PROOF, PROOF_MANIFEST):
+        for path in (PW_MOD, DAEMON_BIN, VERUS_PROOF, LEAN_PROOF, PROOF_MANIFEST):
             self.assertTrue(path.exists(), f"missing deliverable: {path}")
 
     def test_nix_parse_and_format(self) -> None:
@@ -75,6 +95,7 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
               enable = c.elysian.pipewireLive.enable;
               env = c.environment.variables;
               tmpfiles = c.systemd.tmpfiles.rules;
+              services = c.systemd.services;
               assertions = map (a: a.assertion) c.assertions;
             }
             """
@@ -82,6 +103,7 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
         self.assertFalse(data["enable"])
         self.assertEqual(data["env"], {})
         self.assertEqual(data["tmpfiles"], [])
+        self.assertEqual(data["services"], {})
         self.assertEqual(data["assertions"], [])
 
     def test_enabled_valid_configuration(self) -> None:
@@ -102,12 +124,18 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
             }).config; in {
               env = c.environment.variables;
               tmpfiles = c.systemd.tmpfiles.rules;
+              service = c.systemd.services.elysian-pipewire;
               failed = map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
             }
             """
         )
         self.assertEqual(data["failed"], [])
         self.assertEqual(data["tmpfiles"], ["d /run/elysian-pipewire 0750 root audio -"])
+        svc = data["service"]
+        self.assertIn("elysian-pipewire-daemon", svc["serviceConfig"]["ExecStart"])
+        self.assertEqual(svc["serviceConfig"]["Group"], "audio")
+        self.assertTrue(svc["serviceConfig"]["NoNewPrivileges"])
+        self.assertEqual(svc["serviceConfig"]["ProtectSystem"], "strict")
         env = data["env"]
         self.assertEqual(env["ELYSIAN_PW_SOCKET_NAME"], "pipewire-0")
         self.assertEqual(env["ELYSIAN_PW_SOCKET_PATH"], "/run/elysian-pipewire/pipewire-0")

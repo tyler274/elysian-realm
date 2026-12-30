@@ -1,20 +1,24 @@
 {
-  "schema": "elysian-pipewire-abi-oracle/v1",
-  "ticket": "DAB-1697",
-  "milestone": "M38.4",
+  "schema": "elysian-pipewire-abi-oracle/v2",
+  "ticket": "DAB-3462",
+  "milestone": "M54.3",
   "pipewire_exports": {
     "soname": "libpipewire-0.3.so.0",
-    "count": 28,
+    "count": 44,
     "symbols": [
       "pw_context_connect",
       "pw_context_destroy",
       "pw_context_new",
+      "pw_core_add_listener",
       "pw_core_disconnect",
+      "pw_core_get_registry",
+      "pw_core_sync",
       "pw_deinit",
       "pw_filter_connect",
       "pw_filter_destroy",
       "pw_filter_disconnect",
       "pw_filter_new",
+      "pw_get_library_version",
       "pw_init",
       "pw_main_loop_destroy",
       "pw_main_loop_new",
@@ -24,21 +28,33 @@
       "pw_properties_get",
       "pw_properties_new",
       "pw_properties_set",
+      "pw_proxy_destroy",
+      "pw_registry_add_listener",
       "pw_registry_bind",
       "pw_registry_destroy",
+      "pw_stream_add_listener",
+      "pw_stream_configure_ring",
       "pw_stream_connect",
+      "pw_stream_dequeue_buffer_slot",
       "pw_stream_destroy",
       "pw_stream_disconnect",
+      "pw_stream_get_state",
       "pw_stream_new",
+      "pw_stream_queue_buffer_slot",
+      "pw_thread_loop_accept",
       "pw_thread_loop_destroy",
+      "pw_thread_loop_lock",
       "pw_thread_loop_new",
+      "pw_thread_loop_signal",
       "pw_thread_loop_start",
-      "pw_thread_loop_stop"
+      "pw_thread_loop_stop",
+      "pw_thread_loop_unlock",
+      "pw_thread_loop_wait"
     ]
   },
   "jack_exports": {
     "soname": "libjack.so.0",
-    "count": 15,
+    "count": 20,
     "symbols": [
       "jack_activate",
       "jack_client_close",
@@ -46,12 +62,17 @@
       "jack_connect",
       "jack_deactivate",
       "jack_disconnect",
+      "jack_get_buffer_size",
+      "jack_get_sample_rate",
       "jack_midi_clear_buffer",
       "jack_midi_get_event_count",
       "jack_port_flags",
+      "jack_port_is_mine",
       "jack_port_name",
       "jack_port_register",
+      "jack_set_buffer_size",
       "jack_set_process_callback",
+      "jack_set_sample_rate",
       "jack_transport_query",
       "jack_transport_start",
       "jack_transport_stop"
@@ -71,6 +92,43 @@
     "SpaHook": {
       "expected_bytes": 48,
       "asserted_bytes": 48,
+      "match": true
+    },
+    "SpaFraction": {
+      "expected_bytes": 8,
+      "asserted_bytes": 8,
+      "match": true
+    },
+    "SpaRectangle": {
+      "expected_bytes": 8,
+      "asserted_bytes": 8,
+      "match": true
+    },
+    "SpaChunk": {
+      "expected_bytes": 16,
+      "asserted_bytes": 16,
+      "match": true
+    },
+    "SpaData": {
+      "expected_bytes": 40,
+      "asserted_bytes": 40,
+      "match": true
+    },
+    "SpaBuffer": {
+      "expected_bytes": 24,
+      "asserted_bytes": 24,
+      "match": true
+    },
+    "PwBuffer": {
+      "expected_bytes": 32,
+      "asserted_bytes": 32,
+      "match": true
+    }
+  },
+  "jack_struct_layouts_lp64": {
+    "JackMidiEvent": {
+      "expected_bytes": 24,
+      "asserted_bytes": 24,
       "match": true
     }
   },
