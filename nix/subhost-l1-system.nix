@@ -197,6 +197,12 @@ in
     inputs.elymalloc.nixosModules.memoryAllocator
     ./modules/philia093.nix
     ./modules/uutils-coreutils.nix
+    ./modules/elysian-pipewire-live.nix
+    ./modules/elysian-systemd.nix
+    ./modules/win-compat-runtime.nix
+    ./modules/elysian-rattle.nix
+    ./modules/elysian-antt.nix
+    ./modules/elysian-simpipe-oracle.nix
     ./subhost-dev-profile.nix
     (modulesPath + "/profiles/qemu-guest.nix")
   ];
@@ -341,6 +347,7 @@ in
     extraGroups = [
       "wheel"
       "kvm"
+      "audio"
     ];
     hashedPassword = "*";
   };

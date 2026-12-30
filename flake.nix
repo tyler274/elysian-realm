@@ -508,6 +508,16 @@
         thinkpadP16Gen2 = ./nix/hardware/thinkpad-p16-gen2.nix;
         surfaceX1e80100 = ./nix/hardware/surface-x1e80100.nix;
         elysianVgsp = ./nix/modules/elysian-vgsp.nix;
+        elysianPipewireLive = ./nix/modules/elysian-pipewire-live.nix;
+        elysianSystemd = ./nix/modules/elysian-systemd.nix;
+        winCompatRuntime = ./nix/modules/win-compat-runtime.nix;
+        elysianRattle = ./nix/modules/elysian-rattle.nix;
+        elysianAntt = ./nix/modules/elysian-antt.nix;
+        elysianSimpipeOracle = ./nix/modules/elysian-simpipe-oracle.nix;
+        nfsRdmaExport = ./nix/modules/nfs-rdma-export.nix;
+        l1NvmeZfs = ./nix/modules/l1-nvme-zfs.nix;
+        l1SelfhostedCi = ./nix/modules/l1-selfhosted-ci.nix;
+        mediaDrmHdcp = ./nix/modules/media-drm-hdcp.nix;
       };
 
       nixosConfigurations = {
