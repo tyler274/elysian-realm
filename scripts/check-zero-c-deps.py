@@ -9,11 +9,11 @@ Fails closed if any reachable package is a known C build-time / FFI crate
 ``*-sys`` crate).
 
 When a workspace ``Cargo.toml`` sits alongside ``Cargo.lock`` (or
-``--workspace-root`` is given), each matching workspace member's manifest is
-inspected so that ``cfg(loom)`` verification-only ``dev-dependencies`` named
-``loom`` do not cause false positives on host-only DPOR test harnesses, while
-every runtime, build, and non-``loom`` dev dependency closure is audited in
-full.
+``--workspace-root`` is given), every workspace member's manifest is inspected
+so that ``cfg(loom)`` verification-only ``dev-dependencies`` named ``loom`` do
+not cause false positives on root or transitive workspace DPOR test harnesses,
+while every runtime, build, and non-``loom`` dev dependency closure reachable
+from ``--prefix`` is audited in full.
 """
 
 from __future__ import annotations
@@ -91,6 +91,7 @@ def _walk_closure(
     roots: list[str],
     graph: dict[str, set[str]],
     direct_overrides: dict[str, set[str]] | None = None,
+    manifest_errors: dict[str, list[str]] | None = None,
 ) -> tuple[list[str], dict[str, int]]:
     errors: list[str] = []
     stats = {"roots": len(roots), "closure_packages": 0, "violations": 0}
@@ -101,10 +102,14 @@ def _walk_closure(
         if cur in seen:
             continue
         seen.add(cur)
+        if manifest_errors is not None and cur in manifest_errors:
+            for err in manifest_errors[cur]:
+                stats["violations"] += 1
+                errors.append(f"{cur}: {err}")
         if is_forbidden_dep(cur):
             stats["violations"] += 1
             errors.append(f"forbidden C/sys dependency '{cur}' via {' -> '.join(chain)}")
-        if len(chain) == 1 and direct_overrides is not None and cur in direct_overrides:
+        if direct_overrides is not None and cur in direct_overrides:
             neighbors = direct_overrides[cur]
         else:
             neighbors = graph.get(cur, set())
@@ -229,6 +234,8 @@ def check_workspace(
         )
 
     direct_overrides: dict[str, set[str]] = {}
+    manifest_errors: dict[str, list[str]] = {}
+    roots: list[str] = []
     errors: list[str] = []
     for m_path in member_manifests:
         try:
@@ -240,22 +247,30 @@ def check_workspace(
         if not isinstance(pkg, dict) or "name" not in pkg:
             continue
         name = str(pkg["name"])
-        if not name.startswith(prefix):
-            continue
+        is_root = name.startswith(prefix)
         if name not in graph:
-            errors.append(f"workspace crate '{name}' missing from {resolved_lock}")
+            if is_root:
+                errors.append(f"workspace crate '{name}' missing from {resolved_lock}")
             continue
         audited, dep_errors = _extract_manifest_deps(m_data)
-        errors.extend(f"{name}: {e}" for e in dep_errors)
+        if dep_errors:
+            manifest_errors[name] = dep_errors
         direct_overrides[name] = audited
+        if is_root:
+            roots.append(name)
 
-    roots = sorted(direct_overrides)
+    roots = sorted(roots)
     if not roots and not errors:
         return (
             [f"no workspace package matching prefix '{prefix}*' found in {workspace_root}"],
             {"roots": 0, "closure_packages": 0, "violations": 0},
         )
-    walk_errors, stats = _walk_closure(roots, graph, direct_overrides=direct_overrides)
+    walk_errors, stats = _walk_closure(
+        roots,
+        graph,
+        direct_overrides=direct_overrides,
+        manifest_errors=manifest_errors,
+    )
     errors.extend(walk_errors)
     stats["violations"] = sum(1 for e in errors if "forbidden C/sys" in e)
     return errors, stats
