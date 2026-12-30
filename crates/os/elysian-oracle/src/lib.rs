@@ -21,6 +21,8 @@ use elysian_nested_virt_oracle::{
 use elysian_nfs_rdma_harness::{SQUASH_NOBODY_ID, SquashMode, squash_credentials};
 use elysian_simpipe_oracle::{validate_binary_path_policy, validate_workload_mount};
 
+pub mod swap_gate;
+
 /// Category of a registered check entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckKind {
@@ -108,6 +110,12 @@ pub const REGISTRY: &[CheckDescriptor] = &[
         kind: CheckKind::Oracle,
         crate_name: "elysian-simpipe-oracle",
         summary: "External binary path allowlist and read-only workload mount checks",
+    },
+    CheckDescriptor {
+        name: "swap-deadlock-gate",
+        kind: CheckKind::Oracle,
+        crate_name: "elysian-oracle",
+        summary: "DAB-3517 zero-reentry swap-on-ZFS deadlock and checksum gate",
     },
     CheckDescriptor {
         name: "m38",
@@ -360,6 +368,23 @@ fn run_m51(desc: &CheckDescriptor) -> CheckResult {
     make_result(desc, passed, 4, format!("findings={}", findings.len()))
 }
 
+fn run_swap_deadlock_gate(desc: &CheckDescriptor) -> CheckResult {
+    let valid = r#"SWAP_STRESS_JSON={"alloc_count":0,"txg_wait_count":0,"arc_alloc_count":0,"zil_commit_count":0,"non_swappable_refusals":5,"ebusy_snapshot":true,"ebusy_destroy":true,"checksum_mismatches":0,"swapoff_ok":true,"max_latency_us":100}"#;
+    let ok = match swap_gate::parse_swap_stress_json(valid) {
+        Ok(rep) => {
+            let mut bad_alloc = rep;
+            bad_alloc.alloc_count = 1;
+            let mut bad_pin = rep;
+            bad_pin.ebusy_destroy = false;
+            swap_gate::evaluate_swap_deadlock_gate(&rep) == Ok(9)
+                && swap_gate::evaluate_swap_deadlock_gate(&bad_alloc).is_err()
+                && swap_gate::evaluate_swap_deadlock_gate(&bad_pin).is_err()
+        }
+        Err(_) => false,
+    };
+    make_result(desc, ok, 3, format!("swap_deadlock_gate_self_test={ok}"))
+}
+
 fn dispatch(desc: &CheckDescriptor) -> CheckResult {
     match desc.name {
         "dev-qa" => run_dev_qa(desc),
@@ -368,6 +393,7 @@ fn dispatch(desc: &CheckDescriptor) -> CheckResult {
         "cutover-gate" => run_cutover_gate(desc),
         "assurance-gate" => run_assurance_gate(desc),
         "simpipe-oracle" => run_simpipe_oracle(desc),
+        "swap-deadlock-gate" => run_swap_deadlock_gate(desc),
         "m38" => run_m38(desc),
         "m49" => run_m49(desc),
         "m50" => run_m50(desc),
