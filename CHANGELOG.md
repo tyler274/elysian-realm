@@ -5,6 +5,37 @@ All notable changes to `elysian-realm` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **M46-M48 (VMM, Systemd, Typed `elynix`)**: Added GPU/xHCI/pflash parity
+  models and M46 audit/ch56 (`#413`); pure-Rust `journald`, `logind`,
+  `sysdaemons`, `udevd`, `libudev.so.1`, `systemd-client`, `systemd-cli`,
+  `systemd-nss-pam`, `systemd-oracle`, `systemd-audit`, and ch58
+  (`#414`-`#416`, `#418`-`#420`, `#422`, `#423`, `#444`); optional GHC 9.12+
+  bridge, M48 audit, and ch57 (`#412`, `#417`).
+- **M49-M50 (Direct Syscalls, Rattle, AnTT, Machine Models)**: Added zero-libc
+  `elysian-sys`, cross-OS corpus oracle, and M49 audit/ch59 (`#421`, `#424`,
+  `#425`); `elysian-antt-bridge`, `elysian-x86-model-oracle`,
+  `elysian-aarch64-model`, `elysian-uefi-model`, `elynix-rattle`,
+  `elysian-rattle-target` (with cross-ISA 4-model bindings), and M50
+  audit/ch60 (`#426`-`#429`, `#431`-`#433`, `#446`).
+- **M51 (`riscv64` & Confined `simpipe` Oracle)**: Added
+  `elysian-riscv64-model` (`#436`), clean-room confined black-box
+  `elysian-simpipe-oracle` (`#438`), independent `elysian-m51-audit` (`#440`),
+  and Zen 5 benchmarks/ch61 (`#441`).
+- **M52-M54 (L1 Self-Update, Dev Env, Audio ABI, Live PipeWire)**: Added
+  decoupled `bootMode`/`update-l1`, self-update pipeline with SSH mux and
+  `elysia-prev` rollback, `hardwareProfile` presets, `elysian-dev-qa`, and
+  M52 benchmarks/ch62 (`#430`, `#434`, `#435`, `#437`, `#442`, `#445`,
+  `#448`-`#451`); PipeWire/JACK C-ABI parity (`#443`) and live `pipewire-0`
+  transport/NixOS module (`#447`).
+
+### Changed
+
+- Synced `.agents/skills` to `fb3a66ce` (`#439`).
+
 ## [0.1.0-alpha.2] - 2026-12-20
 
 ### Added
