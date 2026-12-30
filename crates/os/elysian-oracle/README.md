@@ -27,7 +27,7 @@ follow-up slices:
   standalone `[workspace]` tables outside the root workspace).
 - `elysian-libc-oracle`, `elysian-bpf-oracle` (model-only suites awaiting dedicated
   self-check helper entry points).
-- `elysian-m34-audit`..`elysian-m37-audit`, domain-specific GPU/EDA/game oracles
+- `elysian-milestone-audits` (`m32`..`m37` modules), domain-specific GPU/EDA/game oracles
   (wrapped separately when their live runners land).
 - Guest-side `elysian-dev-qa-probe` collector binary (runs inside L1/L2 guests).
 

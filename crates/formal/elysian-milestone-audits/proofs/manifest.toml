@@ -1,0 +1,112 @@
+# Colocated proof-to-code manifest for crates/formal/elysian-milestone-audits (DAB-772, DAB-3501, DAB-3494).
+
+# --- elysian-m32-escape-audit -> m32 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/w89f_m32_escape_audit.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m32/virtiofs_ro.rs", "crates/formal/elysian-milestone-audits/src/m32/denylist.rs", "crates/formal/elysian-milestone-audits/src/m32/auth_isolation.rs", "crates/formal/elysian-milestone-audits/src/m32/latch.rs"]
+symbols = ["is_virtiofs_mount_hardened", "is_pci_device_allowed_in_l1", "is_mcp_call_authorized", "is_nfs_export_isolated", "is_rdma_rkey_access_isolated", "AtomicM32AuditLatch", "pack_m32_latch"]
+constants = { ERRNO_ENOENT = 2, ERRNO_EACCES = 13, ERRNO_EXDEV = 18, ERRNO_EROFS = 30, MNT_FLAG_RO = 1, MNT_FLAG_NOSUID = 2, MNT_FLAG_NODEV = 4, PCI_VENDOR_SAMSUNG = 5197, PCI_DEVICE_HOST_NVME_A = 43018, PCI_DEVICE_HOST_NVME_B = 43020, PCI_VENDOR_NVIDIA = 4318, PCI_DEVICE_HOST_RTX4090 = 9860, MCP_HOST_ONLY_CAPS = 7, IPV4_LOOPBACK = 2130706433, M32_VIOLATION_MASK = 4294967295, M32_TRIPPED_BIT = 4611686018427387904, M32_SEALED_CLEAN_BIT = 9223372036854775808 }
+binding = "model-bound"
+
+# --- elysian-m34-audit -> m34 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/m34_multihop_escape_audit.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m34/denylist_bypass.rs", "crates/formal/elysian-milestone-audits/src/m34/viommu_escape.rs", "crates/formal/elysian-milestone-audits/src/m34/control_plane.rs", "crates/formal/elysian-milestone-audits/src/m34/latch.rs"]
+symbols = ["is_dual_hop_device_allowed", "is_boot_mount_bypass_free", "is_rpool_reference", "is_iova_escape_free", "is_revocation_order_valid", "is_restore_gate_complete", "is_l1_control_plane_safe", "AtomicM34AuditLatch"]
+constants = { SAMSUNG_VENDOR_ID = 5197, DENIED_PCI_980_PRO = 43018, DENIED_PCI_990_PRO = 43020, IOVA_PAGE_SIZE = 4096, IOVA_MAX_ADDR = 4503599627370495, MMIO_POISON_32 = 4294967295, MMIO_POISON_64 = 18446744073709551615, VIOMMU_MAX_SLOTS = 64, REQUIRED_ASHIFT = 12, MIN_SSH_PORT = 1024 }
+binding = "model-bound"
+
+# --- elysian-m35-audit -> m35 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/m35_audit_invariants.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m35/checks.rs", "crates/formal/elysian-milestone-audits/src/m35/latch.rs"]
+symbols = ["check_ci_dataset_strict", "check_ci_ro_cache_path_safe", "check_oom_quota_fail_closed", "check_link_flap_fenced", "check_soak_non_regressing", "check_burst_and_retry_safe", "check_in_memory_token_safe", "check_cutover_pool_ci_safe", "check_bootnext_dry_run_safe", "check_secure_boot_and_quote_safe", "check_zfs_gen_both_bounded", "AtomicM35AuditLatch"]
+constants = { MAX_CONCURRENT_JOBS = 8, MAX_JOB_TIMEOUT_SECS = 7200, MAX_LINK_FLAPS = 8, FULL_PASS_BPS = 10000, MAX_BURST_SIZE = 5, MAX_RETRY_AFTER_SECS = 3600, MAX_STDERR_SCAN_BYTES = 1048576, MIN_TOKEN_LEN = 8, MAX_TOKEN_LEN = 256, MAX_BOOT_SLOT = 255, MAX_ZFS_GEN = 1000000 }
+binding = "model-bound"
+
+# --- elysian-m36-audit -> m36 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/w95e_m36_audit_invariants.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m36/drm_audit.rs", "crates/formal/elysian-milestone-audits/src/m36/gaming_kvm_audit.rs", "crates/formal/elysian-milestone-audits/src/m36/rt_audio_audit.rs", "crates/formal/elysian-milestone-audits/src/m36/hardening_closure.rs", "crates/formal/elysian-milestone-audits/src/m36/latch.rs"]
+symbols = ["is_atomic_commit_safe", "is_syncobj_timeline_monotonic", "is_futex_waitv_safe", "is_ntsync_batch_safe", "is_mmio_ioeventfd_safe", "is_audio_quantum_sub2ms", "is_zfs_gens_bounded", "AtomicM36AuditLatch"]
+constants = { MAX_ATOMIC_PLANES = 32, MAX_SYNCOBJ_POINT = 18446744073709551614, FUTEX_WAITV_MAX = 128, NTSYNC_MAX_BATCH = 64, MAX_QUANTUM_MICROS = 2000, MAX_ZFS_GEN = 1000000 }
+binding = "model-bound"
+
+# --- elysian-m37-audit -> m37 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/w96e_m37_audit.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m37/checks.rs", "crates/formal/elysian-milestone-audits/src/m37/latch.rs"]
+symbols = ["check_pw_header_and_fd_budget", "check_spa_pod_envelope", "check_proxy_id_allocation", "check_alsa_mmap_sync_ptr", "check_alsa_ptr_delta_wrap", "check_sync_ptr_atomic_order", "check_graph_dag_admission", "check_rt_priority_no_inversion", "check_mixer_and_dll_bounds", "AtomicM37AuditLatch"]
+constants = { PW_HEADER_BYTES = 16, MAX_MSG_BYTES = 1048576, MAX_FDS_PER_MSG = 16, MAX_POD_DEPTH = 16, MAX_POD_BYTES = 65536, POD_ALIGN = 8, MAX_PROXIES = 256, SND_PCM_SYNC_PTR_SIZE = 136, ALSA_MMAP_MAX_CHANNELS = 32, ALSA_MMAP_MAX_SAMPLE_BYTES = 8, ALSA_MMAP_MAX_BUFFER_FRAMES = 1048576, MAX_GRAPH_NODES = 128, MAX_GRAPH_EDGES = 512, MIN_RESAMPLER_TAPS = 4, MAX_RESAMPLER_TAPS = 64, RATIO_MIN_Q16 = 62260, RATIO_MAX_Q16 = 68812 }
+binding = "model-bound"
+
+# --- elysian-m38-audit -> m38 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/w97e_m38_audit.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m38/abi_audit.rs", "crates/formal/elysian-milestone-audits/src/m38/pulse_alsa_audit.rs", "crates/formal/elysian-milestone-audits/src/m38/latch.rs"]
+symbols = ["check_cstr_bounded_scan", "check_pw_prop_ptr_generation", "check_pw_registry_bind_kind", "check_abi_fault_gate", "check_jack_handle_encoding", "check_unsafe_ratchet_containment", "check_pulse_frame_and_name", "check_scm_rights_fd_balance", "check_id_alloc_no_collision", "check_alsa_ptr_advance_widened", "check_cli_arg_envelope", "AtomicM38AuditLatch"]
+constants = { M38_ABI_FAULT_BIT = 2, M38_ABI_MAX_HANDLES = 1024, M38_ABI_PROP_MAX_ENTRIES = 128, M38_ABI_PROP_MAX_BYTES = 4096, M38_JACK_MAX_CLIENTS = 64, M38_UNSAFE_M38_BLOCKS_MAX = 1, M38_UNSAFE_M38_LINES_MAX = 1, M38_UNSAFE_BLOCKS_BASELINE = 497, M38_UNSAFE_LINES_BASELINE = 4176, M38_PA_MAX_FRAME_BYTES = 16777216, M38_PA_MAX_TAGSTRUCT_BYTES = 4096, M38_PA_MAX_NAME_BYTES = 4096, M38_PA_MAX_STREAMS = 128, M38_PA_MAX_SINKS = 32, M38_PA_MAX_SOURCES = 32, M38_PA_MAX_VOLUME = 65536, M38_ALSA_MAX_FRAMES_PER_CALL = 48000, M38_ALSA_MAX_CTL_ELEMS = 64, M38_CLI_MAX_ARG_LEN = 128, M38_CLI_MAX_ARGS = 16, M38_CLI_MAX_SNAPSHOT_NODES = 64, M38_SCM_RIGHTS_MAX_FDS = 16, M38_FAULT_BIT = 1, M38_EPOCH_SHIFT = 1, M38_MAX_EPOCH = 9223372036854775807 }
+binding = "model-bound"
+
+# --- elysian-m49-audit -> m49 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/m49_5_audit.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m49/mod.rs"]
+symbols = ["is_linux_syscall_err", "fat_slice_pair_disjoint", "pack_audit_state", "unpack_audit_state", "AtomicAuditState"]
+constants = { LINUX_ERRNO_MIN = -4095, LINUX_ERRNO_MAX = -1, AUDIT_FAIL_BIT = 9223372036854775808, AUDIT_CHECKS_MASK = 4294967295 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/lean/M49_5Audit.lean"
+targets = ["crates/formal/elysian-milestone-audits/src/m49/mod.rs"]
+symbols = ["is_linux_syscall_err", "fat_slice_pair_disjoint", "AtomicAuditState"]
+constants = { LINUX_ERRNO_MIN = -4095, LINUX_ERRNO_MAX = -1 }
+binding = "model-bound"
+
+# --- elysian-m50-audit -> m50 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/m50_7_audit.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m50/mod.rs"]
+symbols = ["bar32_end_valid", "pack_m50_audit_state", "unpack_m50_audit_state", "AtomicM50AuditState"]
+constants = { M50_AUDIT_FAIL_BIT = 9223372036854775808, M50_AUDIT_CHECKS_MASK = 4294967295, PCI_BAR32_MAX = 4294967295 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/lean/M50_7Audit.lean"
+targets = ["crates/formal/elysian-milestone-audits/src/m50/mod.rs"]
+symbols = ["bar32_end_valid", "gop_dims_valid", "AtomicM50AuditState"]
+constants = { PCI_BAR32_MAX = 4294967295 }
+binding = "model-bound"
+
+# --- elysian-m51-audit -> m51 ---
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/m51_6_audit.rs"
+targets = ["crates/formal/elysian-milestone-audits/src/m51/mod.rs"]
+symbols = ["pa_is_page_aligned", "mem_map_ptr_consistent", "align_reloc_in_bounds", "pack_m51_audit_state", "unpack_m51_audit_state", "AtomicM51AuditState"]
+constants = { M51_AUDIT_FAIL_BIT = 9223372036854775808, M51_AUDIT_CHECKS_MASK = 4294967295, RISCV64_PAGE_ALIGN_MASK = 4095 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/lean/M51_6Audit.lean"
+targets = ["crates/formal/elysian-milestone-audits/src/m51/mod.rs"]
+symbols = ["pa_is_page_aligned", "mem_map_ptr_consistent", "align_reloc_in_bounds", "AtomicM51AuditState"]
+constants = { RISCV64_PAGE_ALIGN_MASK = 4095 }
+binding = "model-bound"
