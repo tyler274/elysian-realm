@@ -546,3 +546,81 @@ fn absorbing_latch_semantics() {
     assert!(!latch.is_ready());
     assert_eq!(latch.mark_ready(), Err(ModelError::Faulted));
 }
+
+#[test]
+fn rv64_mafd_execution_classification_and_nan_boxing() {
+    use elysian_riscv64_model::{
+        AmoOp, AmoWidth, CANONICAL_QNAN_F32, CANONICAL_QNAN_F64, FpuState, MafdClass, MulDivOp,
+        ReservationSlot, box_f32, classify_mafd_insn, encode_rv64m, exec_amo_rmw, exec_rv64m,
+        fclass_d, fclass_s, unbox_f32, validate_amo_align, validate_frm,
+    };
+
+    let r1 = Rv64Reg::new(1).unwrap();
+    let r2 = Rv64Reg::new(2).unwrap();
+    let r3 = Rv64Reg::new(3).unwrap();
+    assert_eq!(
+        classify_mafd_insn(encode_rv64m(MulDivOp::Mul, r3, r1, r2)),
+        MafdClass::Rv64M
+    );
+    assert_eq!(classify_mafd_insn(0x0000_202f), MafdClass::Rv64A);
+    assert_eq!(classify_mafd_insn(0x0000_0053), MafdClass::Rv64F);
+    assert_eq!(classify_mafd_insn(0x0200_0053), MafdClass::Rv64D);
+    assert_eq!(classify_mafd_insn(INSN_NOP), MafdClass::Other);
+
+    // M extension edge cases (divide by zero, signed overflow).
+    assert_eq!(exec_rv64m(MulDivOp::Mul, 6, 7), 42);
+    assert_eq!(exec_rv64m(MulDivOp::Mulhu, u64::MAX, 2), 1);
+    assert_eq!(exec_rv64m(MulDivOp::Div, 9, 0), u64::MAX);
+    assert_eq!(exec_rv64m(MulDivOp::Divu, 9, 0), u64::MAX);
+    assert_eq!(exec_rv64m(MulDivOp::Rem, 9, 0), 9);
+    assert_eq!(exec_rv64m(MulDivOp::Remu, 9, 0), 9);
+    assert_eq!(
+        exec_rv64m(MulDivOp::Div, i64::MIN as u64, (-1i64) as u64),
+        i64::MIN as u64
+    );
+    assert_eq!(
+        exec_rv64m(MulDivOp::Rem, i64::MIN as u64, (-1i64) as u64),
+        0
+    );
+
+    // A extension alignment, AMO RMW, and LR/SC reservation lifecycle.
+    assert_eq!(validate_amo_align(0x1004, AmoWidth::Word), Ok(()));
+    assert_eq!(
+        validate_amo_align(0x1004, AmoWidth::Double),
+        Err(ModelError::InvalidAlignment)
+    );
+    assert_eq!(exec_amo_rmw(AmoOp::Add, 10, 5), 15);
+    assert_eq!(exec_amo_rmw(AmoOp::Min, (-5i64) as u64, 3), (-5i64) as u64);
+    assert_eq!(exec_amo_rmw(AmoOp::Maxu, 3, u64::MAX), u64::MAX);
+
+    let mut res = ReservationSlot::new();
+    assert_eq!(res.store_conditional(0x2000, AmoWidth::Double), Ok(1));
+    res.load_reserve(0x2000, AmoWidth::Double).unwrap();
+    assert_eq!(res.store_conditional(0x2000, AmoWidth::Double), Ok(0));
+    assert_eq!(res.store_conditional(0x2000, AmoWidth::Double), Ok(1));
+    res.load_reserve(0x2000, AmoWidth::Word).unwrap();
+    res.invalidate();
+    assert_eq!(res.store_conditional(0x2000, AmoWidth::Word), Ok(1));
+
+    // F/D NaN-boxing, fclass masks, and frm validation.
+    let f1 = 1.0f32.to_bits();
+    assert_eq!(unbox_f32(box_f32(f1)), f1);
+    assert_eq!(unbox_f32(f1 as u64), CANONICAL_QNAN_F32);
+    assert_eq!(fclass_s(0x8000_0000), 1 << 3);
+    assert_eq!(fclass_s(CANONICAL_QNAN_F32), 1 << 9);
+    assert_eq!(fclass_d(0x7ff0_0000_0000_0000), 1 << 7);
+    assert_eq!(fclass_d(CANONICAL_QNAN_F64), 1 << 9);
+    assert_eq!(validate_frm(0), Ok(()));
+    assert_eq!(validate_frm(7), Ok(()));
+    assert_eq!(validate_frm(5), Err(ModelError::InvalidEncoding));
+    assert_eq!(validate_frm(6), Err(ModelError::InvalidEncoding));
+
+    let mut fpu = FpuState::new();
+    fpu.write_f32(r1, f1);
+    assert_eq!(fpu.read_f32(r1), f1);
+    fpu.write_f64(r2, 2.5f64.to_bits());
+    assert_eq!(fpu.read_f64(r2), 2.5f64.to_bits());
+    fpu.set_frm(2).unwrap();
+    fpu.or_fflags(0x03);
+    assert_eq!(fpu.fcsr(), (2 << 5) | 0x03);
+}
