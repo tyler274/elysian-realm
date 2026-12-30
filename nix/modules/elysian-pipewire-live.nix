@@ -47,10 +47,41 @@ let
     && builtins.match "[A-Za-z0-9._-]+" name != null;
 
   socketPath = "${cfg.runtimeDir}/${cfg.socketName}";
+  daemonBin =
+    if cfg.package != null then
+      "${cfg.package}/bin/elysian-pipewire-daemon"
+    else
+      "/run/current-system/sw/bin/elysian-pipewire-daemon";
+  daemonExecArgs = [
+    daemonBin
+    "--runtime-dir"
+    cfg.runtimeDir
+    "--socket-name"
+    cfg.socketName
+    "--sample-rate-hz"
+    (toString cfg.sampleRateHz)
+    "--quantum-frames"
+    (toString cfg.quantumFrames)
+    "--ring-capacity-frames"
+    (toString cfg.ringCapacityFrames)
+    "--max-clients"
+    (toString cfg.maxClients)
+  ];
+  runtimeDirUnitName =
+    if lib.hasPrefix "/run/" cfg.runtimeDir && !(lib.hasInfix ".." cfg.runtimeDir) then
+      lib.removePrefix "/run/" cfg.runtimeDir
+    else
+      null;
 in
 {
   options.elysian.pipewireLive = {
     enable = lib.mkEnableOption "clean-room Elysia live PipeWire/WirePlumber daemon stack";
+
+    package = lib.mkOption {
+      type = lib.types.nullOr lib.types.package;
+      default = null;
+      description = "Optional package providing bin/elysian-pipewire-daemon.";
+    };
 
     runtimeDir = lib.mkOption {
       type = lib.types.str;
@@ -159,6 +190,35 @@ in
     systemd.tmpfiles.rules = [
       "d ${cfg.runtimeDir} 0750 root audio -"
     ];
+
+    systemd.services.elysian-pipewire = {
+      description = "Elysia clean-room PipeWire/WirePlumber live audio daemon";
+      after = [
+        "systemd-tmpfiles-setup.service"
+        "sound.target"
+      ];
+      wantedBy = [ "multi-user.target" ];
+
+      serviceConfig = {
+        ExecStart = lib.escapeShellArgs daemonExecArgs;
+        Restart = "on-failure";
+        RestartSec = "2s";
+        Group = "audio";
+        RuntimeDirectory = lib.mkIf (runtimeDirUnitName != null) runtimeDirUnitName;
+        RuntimeDirectoryMode = "0750";
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        ProtectSystem = "strict";
+        ProtectHome = "read-only";
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictSUIDSGID = true;
+        RestrictNamespaces = true;
+        LockPersonality = true;
+        ReadWritePaths = [ cfg.runtimeDir ];
+      };
+    };
 
     environment.variables = {
       ELYSIAN_PW_RUNTIME_DIR = cfg.runtimeDir;

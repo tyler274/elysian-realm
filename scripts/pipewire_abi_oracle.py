@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bidirectional differential ABI/protocol oracle for Elysia's drop-in PipeWire,
-JACK, PulseAudio, and ALSA layers (DAB-1697, Milestone M38.4).
+JACK, PulseAudio, and ALSA layers (DAB-1697, M38.4; DAB-3462, M54.3).
 
 Uses strictly Python stdlib with shell=False and zero copied GPL/LGPL C code.
 Upstream Nix system libraries are probed read-only; absent libraries are
@@ -23,6 +23,16 @@ EXPECTED_SPA_LAYOUTS_LP64 = {
     "SpaPodHeader": 8,
     "SpaInterface": 32,
     "SpaHook": 48,
+    "SpaFraction": 8,
+    "SpaRectangle": 8,
+    "SpaChunk": 16,
+    "SpaData": 40,
+    "SpaBuffer": 24,
+    "PwBuffer": 32,
+}
+
+EXPECTED_JACK_LAYOUTS_LP64 = {
+    "JackMidiEvent": 24,
 }
 
 EXPECTED_SONAMES = {
@@ -32,11 +42,20 @@ EXPECTED_SONAMES = {
     "alsa": "libasound.so.2",
 }
 
-EXPECTED_PW_EXPORT_COUNT = 28
-EXPECTED_JACK_EXPORT_COUNT = 15
+EXPECTED_PW_EXPORT_COUNT = 44
+EXPECTED_JACK_EXPORT_COUNT = 20
 
 EXPORT_RE = re.compile(r'pub\s+(?:unsafe\s+)?extern\s+"C"\s+fn\s+([a-zA-Z0-9_]+)\s*\(')
-STRUCT_CHECK_RE = re.compile(r"size_of::<(SpaPodHeader|SpaInterface|SpaHook)>\(\),\s*(\d+)")
+NM_DEFINED_RE = re.compile(r"^[0-9a-fA-F]+\s+([TtWwDRB])\s+([A-Za-z0-9_.@]+)$")
+
+
+def _struct_check_re(names: dict[str, int]) -> re.Pattern[str]:
+    alt = "|".join(re.escape(n) for n in names)
+    return re.compile(rf"size_of::<({alt})>\(\),\s*(\d+)")
+
+
+SPA_STRUCT_CHECK_RE = _struct_check_re(EXPECTED_SPA_LAYOUTS_LP64)
+JACK_STRUCT_CHECK_RE = _struct_check_re(EXPECTED_JACK_LAYOUTS_LP64)
 
 
 def extract_c_exports(src_path: Path, prefix: str) -> list[str]:
@@ -44,24 +63,83 @@ def extract_c_exports(src_path: Path, prefix: str) -> list[str]:
     return sorted({m.group(1) for m in EXPORT_RE.finditer(text) if m.group(1).startswith(prefix)})
 
 
-def verify_spa_layouts(root: Path) -> dict[str, dict[str, object]]:
-    test_file = root / "crates" / "elysian-libpipewire-abi" / "tests" / "libpipewire_abi_tests.rs"
+def _verify_layouts(
+    test_file: Path, expected: dict[str, int], pattern: re.Pattern[str]
+) -> dict[str, dict[str, object]]:
     text = test_file.read_text(encoding="utf-8")
     found: dict[str, int] = {}
-    for m in STRUCT_CHECK_RE.finditer(text):
+    for m in pattern.finditer(text):
         found[m.group(1)] = int(m.group(2))
     out: dict[str, dict[str, object]] = {}
-    for name, expected in EXPECTED_SPA_LAYOUTS_LP64.items():
+    for name, exp_bytes in expected.items():
         actual = found.get(name)
         out[name] = {
-            "expected_bytes": expected,
+            "expected_bytes": exp_bytes,
             "asserted_bytes": actual,
-            "match": actual == expected,
+            "match": actual == exp_bytes,
         }
     return out
 
 
-def probe_upstream_library(lib_key: str) -> dict[str, object]:
+def verify_spa_layouts(root: Path) -> dict[str, dict[str, object]]:
+    test_file = (
+        root / "crates" / "audio" / "elysian-libpipewire-abi" / "tests" / "libpipewire_abi_tests.rs"
+    )
+    return _verify_layouts(test_file, EXPECTED_SPA_LAYOUTS_LP64, SPA_STRUCT_CHECK_RE)
+
+
+def verify_jack_layouts(root: Path) -> dict[str, dict[str, object]]:
+    test_file = (
+        root / "crates" / "audio" / "elysian-libjack-abi" / "tests" / "libjack_abi_tests.rs"
+    )
+    return _verify_layouts(test_file, EXPECTED_JACK_LAYOUTS_LP64, JACK_STRUCT_CHECK_RE)
+
+
+def parse_nm_defined_symbols(nm_output: str, prefix: str) -> list[str]:
+    symbols: set[str] = set()
+    for line in nm_output.splitlines():
+        m = NM_DEFINED_RE.match(line.strip())
+        if not m:
+            continue
+        raw_name = m.group(2).split("@@", 1)[0].split("@", 1)[0]
+        if raw_name.startswith(prefix):
+            symbols.add(raw_name)
+    return sorted(symbols)
+
+
+def diff_symbol_sets(expected: list[str], actual: list[str]) -> dict[str, object]:
+    exp_set = set(expected)
+    act_set = set(actual)
+    return {
+        "expected_count": len(exp_set),
+        "actual_count": len(act_set),
+        "missing_from_actual": sorted(exp_set - act_set),
+        "extra_in_actual": sorted(act_set - exp_set),
+        "match": exp_set.issubset(act_set),
+    }
+
+
+def extract_elf_defined_symbols(so_path: Path, prefix: str) -> tuple[list[str], str | None]:
+    try:
+        proc = subprocess.run(
+            ["nm", "-D", "--defined-only", str(so_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except FileNotFoundError:
+        return [], "[env-blocked] nm not found on PATH"
+    except subprocess.TimeoutExpired:
+        return [], f"[env-blocked] nm timed out reading {so_path}"
+    if proc.returncode != 0:
+        return [], f"nm failed on {so_path}: {proc.stderr.strip()}"
+    return parse_nm_defined_symbols(proc.stdout, prefix), None
+
+
+def probe_upstream_library(
+    lib_key: str, expected_exports: list[str] | None = None
+) -> dict[str, object]:
     soname = EXPECTED_SONAMES[lib_key]
     found = ctypes.util.find_library(
         {"pipewire": "pipewire-0.3", "jack": "jack", "pulse": "pulse", "alsa": "asound"}[lib_key]
@@ -73,34 +151,28 @@ def probe_upstream_library(lib_key: str) -> dict[str, object]:
             "reason": f"[env-blocked] upstream {soname} not installed on host",
             "exports_sampled": 0,
         }
-    # Optional read-only ELF export probe with shell=False.
-    exports_sampled = 0
-    try:
-        proc = subprocess.run(
-            ["nm", "-D", "--defined-only", found],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-        if proc.returncode == 0:
-            exports_sampled = sum(1 for ln in proc.stdout.splitlines() if ln.strip())
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        exports_sampled = 0
-    return {
+    prefix = {"pipewire": "pw_", "jack": "jack_", "pulse": "pa_", "alsa": "snd_"}[lib_key]
+    symbols, err = extract_elf_defined_symbols(Path(found), prefix)
+    out: dict[str, object] = {
         "soname": soname,
-        "status": "present",
+        "status": "present" if err is None else "env-blocked",
         "path": found,
-        "exports_sampled": exports_sampled,
+        "exports_sampled": len(symbols),
     }
+    if err is not None:
+        out["reason"] = err
+    elif expected_exports is not None:
+        out["symbol_diff"] = diff_symbol_sets(expected_exports, symbols)
+    return out
 
 
 def check_crate_parity_contracts(root: Path) -> dict[str, dict[str, object]]:
+    audio_dir = root / "crates" / "audio"
     checks = {
-        "elysian-pipewire-proto": root / "crates" / "elysian-pipewire-proto" / "src" / "lib.rs",
-        "elysian-pw-pulse": root / "crates" / "elysian-pw-pulse" / "src" / "framing.rs",
-        "elysian-pw-alsa": root / "crates" / "elysian-pw-alsa" / "src" / "pcm.rs",
-        "elysian-pw-cli": root / "crates" / "elysian-pw-cli" / "src" / "lib.rs",
+        "elysian-pipewire-proto": audio_dir / "elysian-pipewire-proto" / "src" / "lib.rs",
+        "elysian-pw-pulse": audio_dir / "elysian-pw-pulse" / "src" / "framing.rs",
+        "elysian-pw-alsa": audio_dir / "elysian-pw-alsa" / "src" / "pcm.rs",
+        "elysian-pw-cli": audio_dir / "elysian-pw-cli" / "src" / "lib.rs",
     }
     expected_tokens = {
         "elysian-pipewire-proto": ["pub mod header;", "pub mod pod;", "pub mod proxy;"],
@@ -123,20 +195,22 @@ def check_crate_parity_contracts(root: Path) -> dict[str, dict[str, object]]:
 
 
 def build_report(root: Path) -> dict[str, object]:
-    pw_exports = extract_c_exports(
-        root / "crates" / "elysian-libpipewire-abi" / "src" / "ffi.rs", "pw_"
-    )
-    jack_exports = extract_c_exports(
-        root / "crates" / "elysian-libjack-abi" / "src" / "ffi.rs", "jack_"
-    )
+    audio_dir = root / "crates" / "audio"
+    pw_exports = extract_c_exports(audio_dir / "elysian-libpipewire-abi" / "src" / "ffi.rs", "pw_")
+    jack_exports = extract_c_exports(audio_dir / "elysian-libjack-abi" / "src" / "ffi.rs", "jack_")
     spa_layouts = verify_spa_layouts(root)
+    jack_layouts = verify_jack_layouts(root)
     parity = check_crate_parity_contracts(root)
-    upstream = {k: probe_upstream_library(k) for k in ("pipewire", "jack", "pulse", "alsa")}
+    expected_by_key = {"pipewire": pw_exports, "jack": jack_exports}
+    upstream = {
+        k: probe_upstream_library(k, expected_by_key.get(k))
+        for k in ("pipewire", "jack", "pulse", "alsa")
+    }
 
     return {
-        "schema": "elysian-pipewire-abi-oracle/v1",
-        "ticket": "DAB-1697",
-        "milestone": "M38.4",
+        "schema": "elysian-pipewire-abi-oracle/v2",
+        "ticket": "DAB-3462",
+        "milestone": "M54.3",
         "pipewire_exports": {
             "soname": EXPECTED_SONAMES["pipewire"],
             "count": len(pw_exports),
@@ -148,6 +222,7 @@ def build_report(root: Path) -> dict[str, object]:
             "symbols": jack_exports,
         },
         "spa_struct_layouts_lp64": spa_layouts,
+        "jack_struct_layouts_lp64": jack_layouts,
         "crate_parity_contracts": parity,
         "upstream_system_probes": upstream,
     }
@@ -162,11 +237,12 @@ def validate_report(report: dict[str, object]) -> list[str]:
         errs.append(f"pipewire export count {pw['count']} < {EXPECTED_PW_EXPORT_COUNT}")
     if jk["count"] < EXPECTED_JACK_EXPORT_COUNT:
         errs.append(f"jack export count {jk['count']} < {EXPECTED_JACK_EXPORT_COUNT}")
-    layouts = report["spa_struct_layouts_lp64"]
-    assert isinstance(layouts, dict)
-    for name, info in layouts.items():
-        if not info.get("match"):
-            errs.append(f"SPA layout mismatch for {name}: {info}")
+    for key in ("spa_struct_layouts_lp64", "jack_struct_layouts_lp64"):
+        layouts = report[key]
+        assert isinstance(layouts, dict)
+        for name, info in layouts.items():
+            if not info.get("match"):
+                errs.append(f"layout mismatch in {key} for {name}: {info}")
     parity = report["crate_parity_contracts"]
     assert isinstance(parity, dict)
     for crate, info in parity.items():
@@ -187,7 +263,29 @@ def compare_baseline(report: dict[str, object], baseline: dict[str, object]) -> 
         errs.append(f"regressed jack_* exports: {sorted(base_jk - cur_jk)}")
     if report["spa_struct_layouts_lp64"] != baseline["spa_struct_layouts_lp64"]:
         errs.append("SPA struct layout drift vs baseline")
+    if "jack_struct_layouts_lp64" in baseline and (
+        report["jack_struct_layouts_lp64"] != baseline["jack_struct_layouts_lp64"]
+    ):
+        errs.append("JACK struct layout drift vs baseline")
     return errs
+
+
+def compare_candidate_so(spec: str, report: dict[str, object]) -> tuple[str, dict[str, object]] | str:
+    if "=" not in spec:
+        return f"invalid --compare-so spec '{spec}', expected <pipewire|jack>=<path>"
+    lib_key, path_str = spec.split("=", 1)
+    if lib_key not in ("pipewire", "jack"):
+        return f"unsupported --compare-so target '{lib_key}', expected pipewire or jack"
+    so_path = Path(path_str)
+    if not so_path.is_file():
+        return f"shared library not found: {so_path}"
+    prefix = "pw_" if lib_key == "pipewire" else "jack_"
+    exp_key = "pipewire_exports" if lib_key == "pipewire" else "jack_exports"
+    actual, err = extract_elf_defined_symbols(so_path, prefix)
+    if err is not None:
+        return err
+    expected = report[exp_key]["symbols"]  # type: ignore[index]
+    return (lib_key, diff_symbol_sets(expected, actual))
 
 
 def run_self_test(root: Path) -> int:
@@ -197,18 +295,63 @@ def run_self_test(root: Path) -> int:
         for e in errs:
             print(f"ERROR: {e}", file=sys.stderr)
         return 1
-    # Negative check: synthetic missing export must be rejected by compare_baseline.
-    degraded = json.loads(json.dumps(report))
-    degraded["pipewire_exports"]["symbols"].pop()
-    degraded["pipewire_exports"]["count"] -= 1
-    if not compare_baseline(degraded, report):
-        print("ERROR: baseline comparator failed to detect missing export", file=sys.stderr)
+
+    # Negative checks: missing pw_* export, jack_* export, SPA layout, JACK layout.
+    degraded_pw = json.loads(json.dumps(report))
+    degraded_pw["pipewire_exports"]["symbols"].pop()
+    degraded_pw["pipewire_exports"]["count"] -= 1
+    if not compare_baseline(degraded_pw, report):
+        print("ERROR: baseline comparator failed to detect missing pw_* export", file=sys.stderr)
         return 1
+
+    degraded_jk = json.loads(json.dumps(report))
+    degraded_jk["jack_exports"]["symbols"].pop()
+    degraded_jk["jack_exports"]["count"] -= 1
+    if not compare_baseline(degraded_jk, report):
+        print("ERROR: baseline comparator failed to detect missing jack_* export", file=sys.stderr)
+        return 1
+
+    degraded_spa = json.loads(json.dumps(report))
+    degraded_spa["spa_struct_layouts_lp64"]["SpaBuffer"]["asserted_bytes"] = 99
+    if not compare_baseline(degraded_spa, report):
+        print("ERROR: baseline comparator failed to detect SPA layout drift", file=sys.stderr)
+        return 1
+
+    degraded_jack_layout = json.loads(json.dumps(report))
+    degraded_jack_layout["jack_struct_layouts_lp64"]["JackMidiEvent"]["asserted_bytes"] = 99
+    if not compare_baseline(degraded_jack_layout, report):
+        print("ERROR: baseline comparator failed to detect JACK layout drift", file=sys.stderr)
+        return 1
+
+    # nm -D parsing and symbol-set diffing self-test.
+    sample_nm = "\n".join(
+        [
+            "0000000000001000 T pw_init@@PIPEWIRE_0",
+            "0000000000001020 W pw_deinit@PIPEWIRE_0",
+            "                 U malloc",
+            "0000000000001040 T other_sym",
+        ]
+    )
+    parsed = parse_nm_defined_symbols(sample_nm, "pw_")
+    if parsed != ["pw_deinit", "pw_init"]:
+        print(f"ERROR: unexpected nm parse result: {parsed}", file=sys.stderr)
+        return 1
+    ok_diff = diff_symbol_sets(["pw_init", "pw_deinit"], parsed)
+    if not ok_diff["match"] or ok_diff["missing_from_actual"]:
+        print(f"ERROR: unexpected nm ok diff: {ok_diff}", file=sys.stderr)
+        return 1
+    bad_diff = diff_symbol_sets(["pw_init", "pw_missing"], parsed)
+    if bad_diff["match"] or bad_diff["missing_from_actual"] != ["pw_missing"]:
+        print(f"ERROR: nm diff failed to detect missing symbol: {bad_diff}", file=sys.stderr)
+        return 1
+
     print(
         f"pipewire_abi_oracle: SELF_TEST_OK "
         f"(pw={report['pipewire_exports']['count']}, "
         f"jack={report['jack_exports']['count']}, "
-        f"layouts=3/3, parity=4/4)"
+        f"spa_layouts={len(EXPECTED_SPA_LAYOUTS_LP64)}/{len(EXPECTED_SPA_LAYOUTS_LP64)}, "
+        f"jack_layouts={len(EXPECTED_JACK_LAYOUTS_LP64)}/{len(EXPECTED_JACK_LAYOUTS_LP64)}, "
+        f"parity=4/4, nm_diff=OK)"
     )
     return 0
 
@@ -219,6 +362,12 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--write-baseline", type=Path)
     parser.add_argument("--baseline", type=Path)
+    parser.add_argument(
+        "--compare-so",
+        action="append",
+        default=[],
+        help="Compare nm -D exports of <pipewire|jack>=<path/to/lib.so> against Rust ABI exports",
+    )
     args = parser.parse_args()
 
     if args.self_test:
@@ -229,6 +378,17 @@ def main() -> int:
     if args.baseline:
         baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
         errs.extend(compare_baseline(report, baseline))
+    for spec in args.compare_so:
+        res = compare_candidate_so(spec, report)
+        if isinstance(res, str):
+            errs.append(res)
+            continue
+        lib_key, diff = res
+        report.setdefault("candidate_so_diffs", {})[lib_key] = diff  # type: ignore[index]
+        if not diff["match"]:
+            errs.append(
+                f"nm -D symbol mismatch for {lib_key}: missing={diff['missing_from_actual']}"
+            )
     if errs:
         for e in errs:
             print(f"ERROR: {e}", file=sys.stderr)
@@ -245,7 +405,9 @@ def main() -> int:
         f"pipewire_abi_oracle: OK "
         f"(pw={report['pipewire_exports']['count']}, "
         f"jack={report['jack_exports']['count']}, "
-        f"layouts=3/3, parity=4/4)"
+        f"spa_layouts={len(EXPECTED_SPA_LAYOUTS_LP64)}/{len(EXPECTED_SPA_LAYOUTS_LP64)}, "
+        f"jack_layouts={len(EXPECTED_JACK_LAYOUTS_LP64)}/{len(EXPECTED_JACK_LAYOUTS_LP64)}, "
+        f"parity=4/4)"
     )
     return 0
 
