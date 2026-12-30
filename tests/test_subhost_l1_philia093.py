@@ -68,8 +68,25 @@ class SubhostL1Philia093Tests(unittest.TestCase):
         self.assertIn('KERNEL=="vhost-vsock", OWNER="root", GROUP="kvm", MODE="0660"', text)
         self.assertIn('KERNEL=="vsock", OWNER="root", GROUP="kvm", MODE="0660"', text)
         # L1-3: noexec on read-only cache-ro and virtiofs seed mount.
-        self.assertIn('"noexec"', text)
+        cache_ro_block = text.split('fileSystems."/agents/elysian/cache-ro" = {', 1)[1].split("};", 1)[0]
+        self.assertIn('"noexec"', cache_ro_block)
         self.assertIn("ro,nodev,nosuid,noexec elysian-seed", text)
+        # M59.2: opt-in modules imported (disabled by default) and audio group present.
+        for mod in (
+            "./modules/elysian-pipewire-live.nix",
+            "./modules/elysian-systemd.nix",
+            "./modules/win-compat-runtime.nix",
+            "./modules/elysian-rattle.nix",
+            "./modules/elysian-antt.nix",
+            "./modules/elysian-simpipe-oracle.nix",
+        ):
+            self.assertIn(mod, text)
+        elysian_user_block = text.split("users.users.elysian = {", 1)[1].split("};", 1)[0]
+        self.assertIn('"audio"', elysian_user_block)
+        rattle_text = (ROOT / "nix" / "modules" / "elysian-rattle.nix").read_text(encoding="utf-8")
+        antt_text = (ROOT / "nix" / "modules" / "elysian-antt.nix").read_text(encoding="utf-8")
+        self.assertIn('default = "/var/cache/elysian-antt";', rattle_text)
+        self.assertIn('default = "/var/cache/elysian-antt";', antt_text)
         # Atomic ESP file writes.
         self.assertIn("def atomic_copy(", text)
         self.assertIn("os.replace(tmp, dst)", text)
