@@ -30,6 +30,8 @@
         // nixpkgs.lib.optionalAttrs (full.cbmc != null) { inherit (full) cbmc; }
         // nixpkgs.lib.optionalAttrs (full.cadical != null) { inherit (full) cadical; }
         // nixpkgs.lib.optionalAttrs (full.verus != null) { inherit (full) verus; }
+        // nixpkgs.lib.optionalAttrs (full.kani != null) { inherit (full) kani; }
+        // nixpkgs.lib.optionalAttrs (full.rustNightly != null) { inherit (full) rustNightly; }
       );
 
       overlays.default = final: prev: {
