@@ -10,10 +10,10 @@ use elysian_dev_qa::{
     AtomicQaLatch, ProbeSuite, ProbeTarget, QaSample, SCHEMA_VERSION, SUITE_COUNT,
     compare_against_baseline, default_probe_specs, parse_baseline_json,
 };
-use elysian_m38_audit::{M38_ABI_FAULT_BIT, check_abi_fault_gate};
-use elysian_m49_audit as m49;
-use elysian_m50_audit as m50;
-use elysian_m51_audit as m51;
+use elysian_milestone_audits::{
+    m38::{M38_ABI_FAULT_BIT, check_abi_fault_gate},
+    m49, m50, m51,
+};
 use elysian_nested_virt_oracle::{
     GuestOsKind, GuestProfile, HypervisorBackend, MMIO_POISON_32, NestedCaps, PhysRange,
     check_l1_l2_dma_isolation, check_nested_mmio_read_u32, validate_guest_profile,
@@ -112,25 +112,25 @@ pub const REGISTRY: &[CheckDescriptor] = &[
     CheckDescriptor {
         name: "m38",
         kind: CheckKind::Audit,
-        crate_name: "elysian-m38-audit",
+        crate_name: "elysian-milestone-audits",
         summary: "M38 ABI fault-gate latch checks",
     },
     CheckDescriptor {
         name: "m49",
         kind: CheckKind::Audit,
-        crate_name: "elysian-m49-audit",
+        crate_name: "elysian-milestone-audits",
         summary: "M49 deterministic security and clean-room license audit",
     },
     CheckDescriptor {
         name: "m50",
         kind: CheckKind::Audit,
-        crate_name: "elysian-m50-audit",
+        crate_name: "elysian-milestone-audits",
         summary: "M50 cross-ISA/UEFI deterministic audit",
     },
     CheckDescriptor {
         name: "m51",
         kind: CheckKind::Audit,
-        crate_name: "elysian-m51-audit",
+        crate_name: "elysian-milestone-audits",
         summary: "M51 RISC-V64 and simpipe confinement deterministic audit",
     },
 ];

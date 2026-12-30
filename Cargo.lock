@@ -1219,77 +1219,21 @@ name = "elysian-logind"
 version = "0.1.0-alpha.1"
 
 [[package]]
-name = "elysian-m32-escape-audit"
-version = "0.1.0-alpha.1"
-dependencies = [
- "loom",
-]
-
-[[package]]
-name = "elysian-m34-audit"
-version = "0.1.0-alpha.1"
-dependencies = [
- "loom",
-]
-
-[[package]]
-name = "elysian-m35-audit"
-version = "0.1.0-alpha.1"
-dependencies = [
- "loom",
-]
-
-[[package]]
-name = "elysian-m36-audit"
-version = "0.1.0-alpha.1"
-dependencies = [
- "loom",
-]
-
-[[package]]
-name = "elysian-m37-audit"
-version = "0.1.0-alpha.1"
-dependencies = [
- "loom",
-]
-
-[[package]]
-name = "elysian-m38-audit"
-version = "0.1.0-alpha.1"
-dependencies = [
- "loom",
-]
-
-[[package]]
-name = "elysian-m49-audit"
-version = "0.1.0-alpha.1"
-dependencies = [
- "elysian-app-corpus-oracle",
- "elysian-libsystemd-abi",
- "elysian-libudev-abi",
- "elysian-pam-systemd-abi",
- "elysian-sys",
- "loom",
-]
-
-[[package]]
-name = "elysian-m50-audit"
+name = "elysian-milestone-audits"
 version = "0.1.0-alpha.1"
 dependencies = [
  "elysian-aarch64-model",
  "elysian-antt-bridge",
+ "elysian-app-corpus-oracle",
+ "elysian-libsystemd-abi",
+ "elysian-libudev-abi",
+ "elysian-pam-systemd-abi",
  "elysian-rattle-target",
- "elysian-uefi-model",
- "elysian-x86-model-oracle",
- "loom",
-]
-
-[[package]]
-name = "elysian-m51-audit"
-version = "0.1.0-alpha.1"
-dependencies = [
  "elysian-riscv64-model",
  "elysian-simpipe-oracle",
+ "elysian-sys",
+ "elysian-uefi-model",
+ "elysian-x86-model-oracle",
  "loom",
 ]
 
@@ -1338,10 +1282,7 @@ dependencies = [
  "elysian-assurance-gate",
  "elysian-cutover-gate",
  "elysian-dev-qa",
- "elysian-m38-audit",
- "elysian-m49-audit",
- "elysian-m50-audit",
- "elysian-m51-audit",
+ "elysian-milestone-audits",
  "elysian-nested-virt-oracle",
  "elysian-nfs-rdma-harness",
  "elysian-simpipe-oracle",
