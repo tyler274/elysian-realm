@@ -209,6 +209,9 @@ class M45DevEnvModuleTests(unittest.TestCase):
             "u:${u}:--x",
             "--efi-only",
             "updated $efi_target (efi=$got_e)",
+            'partOf = [ "elysian-subhost-vm.service" ];',
+            "elysian-subhost-wait-sockets",
+            "systemctl restart",
         ):
             self.assertIn(token, subhost, f"missing DAB-3486/DAB-3499 token {token!r}")
 

@@ -525,6 +525,10 @@ let
 
   enrollKeyHelperPath = "${enrollKeyHelper}/bin/elysian-subhost-enroll-key";
 
+  companionUnits =
+    lib.optional cfg.requireTpm2 "elysian-subhost-swtpm.service"
+    ++ lib.optional (cfg.sharedCacheReadOnlyDir != null) "elysian-subhost-virtiofsd.service";
+
   vmCtlHelper = pkgs.writeShellApplication {
     name = "elysian-subhost-vm-ctl";
     runtimeInputs = [ pkgs.systemd ];
@@ -535,14 +539,47 @@ let
         exit 2
       fi
       case "$1" in
-        start|stop|restart|status)
+        start|restart)
+          ${lib.optionalString (companionUnits != [ ]) ''
+            systemctl restart ${lib.escapeShellArgs companionUnits}
+          ''}
           exec systemctl "$1" elysian-subhost-vm.service
+          ;;
+        stop)
+          exec systemctl stop elysian-subhost-vm.service ${lib.escapeShellArgs companionUnits}
+          ;;
+        status)
+          exec systemctl status elysian-subhost-vm.service
           ;;
         *)
           echo "usage: elysian-subhost-vm-ctl <start|stop|restart|status>" >&2
           exit 2
           ;;
       esac
+    '';
+  };
+
+  socketWaitScript = pkgs.writeShellApplication {
+    name = "elysian-subhost-wait-sockets";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      set -euo pipefail
+      wait_sock() {
+        local sock="$1"
+        local tries=0
+        while [ ! -S "$sock" ]; do
+          tries=$((tries + 1))
+          if [ "$tries" -ge 50 ]; then
+            echo "elysian-subhost-wait-sockets: timed out waiting for $sock" >&2
+            exit 1
+          fi
+          sleep 0.1
+        done
+      }
+      ${lib.optionalString cfg.requireTpm2 "wait_sock ${lib.escapeShellArg swtpmSocket}"}
+      ${lib.optionalString (
+        cfg.sharedCacheReadOnlyDir != null
+      ) "wait_sock ${lib.escapeShellArg virtiofsSocket}"}
     '';
   };
 
@@ -802,6 +839,8 @@ let
         chown root:${lib.escapeShellArg cfg.group} "$staging/boot.efi"
         chmod 0644 "$staging/boot.efi"
         mv -fT "$staging/boot.efi" "$efi_target"
+        rm -rf -- "$staging"
+        staging=""
         trap - EXIT
         if [ "$restart" -eq 1 ]; then
           systemctl restart elysian-subhost-vm.service
@@ -1899,6 +1938,7 @@ in
         description = "TPM 2.0 emulator (swtpm) for L1 Elysian sub-host VM";
         requires = [ "elysian-subhost-prepare.service" ];
         after = [ "elysian-subhost-prepare.service" ];
+        partOf = [ "elysian-subhost-vm.service" ];
         environment.TMPDIR = cfg.tmpDir;
         serviceConfig = {
           User = cfg.user;
@@ -1929,6 +1969,7 @@ in
         description = "Read-only virtiofsd cache share for L1 Elysian sub-host VM";
         requires = [ "elysian-subhost-prepare.service" ];
         after = [ "elysian-subhost-prepare.service" ];
+        partOf = [ "elysian-subhost-vm.service" ];
         environment.TMPDIR = cfg.tmpDir;
         serviceConfig = {
           User = cfg.user;
@@ -2037,6 +2078,9 @@ in
           RuntimeDirectory = runtimeDirName;
           RuntimeDirectoryMode = "0750";
           RuntimeDirectoryPreserve = "yes";
+          ExecStartPre = lib.mkIf (
+            !useElysianVmm && companionUnits != [ ]
+          ) "${socketWaitScript}/bin/elysian-subhost-wait-sockets";
           ExecStart =
             if useElysianVmm then
               lib.escapeShellArgs ([ elysianVmmBin ] ++ elysianVmmArgs)
