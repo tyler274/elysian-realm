@@ -524,6 +524,8 @@
         l1NvmeZfs = ./nix/modules/l1-nvme-zfs.nix;
         l1SelfhostedCi = ./nix/modules/l1-selfhosted-ci.nix;
         mediaDrmHdcp = ./nix/modules/media-drm-hdcp.nix;
+        kdeBranding = ./nix/modules/kde-branding.nix;
+        zedElyos = ./nix/modules/zed-elyos.nix;
       };
 
       nixosConfigurations = {

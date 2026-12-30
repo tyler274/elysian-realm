@@ -71,6 +71,8 @@ class TestFlakeConsolidation(unittest.TestCase):
             "l1NvmeZfs",
             "l1SelfhostedCi",
             "mediaDrmHdcp",
+            "kdeBranding",
+            "zedElyos",
         ):
             self.assertIn(name, data["modules"])
         self.assertIn("rustc-elymalloc", data["overlays"])

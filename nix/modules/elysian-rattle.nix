@@ -9,6 +9,8 @@
 
 let
   cfg = config.elysian.rattle;
+  anttCfg = config.elysian.antt or null;
+  anttEnabled = anttCfg != null && (anttCfg.enable or false);
 
   isIsolatedAbsPath =
     p:
@@ -138,7 +140,8 @@ in
 
     anttCacheDir = lib.mkOption {
       type = lib.types.str;
-      default = "/var/cache/elysian-antt";
+      default = if anttEnabled then anttCfg.cacheDir else "/var/cache/elysian-antt";
+      defaultText = lib.literalExpression ''if (config.elysian.antt.enable or false) then config.elysian.antt.cacheDir else "/var/cache/elysian-antt"'';
       description = "Dedicated isolated ANTT_CACHE_DIR used for clean-cache verdict binding.";
     };
 
@@ -186,6 +189,10 @@ in
         message = "elysian.rattle.anttCacheDir must be an isolated absolute path outside shared and protected roots.";
       }
       {
+        assertion = !anttEnabled || cfg.anttCacheDir == anttCfg.cacheDir;
+        message = "elysian.rattle.anttCacheDir must match elysian.antt.cacheDir when both modules are enabled.";
+      }
+      {
         assertion = cfg.maxCacheBytes <= 32 * 1024 * 1024 * 1024;
         message = "elysian.rattle.maxCacheBytes must not exceed 32 GiB.";
       }
@@ -203,7 +210,6 @@ in
 
     environment.variables = {
       RATTLE_CACHE_DIR = cfg.storeCacheDir;
-      ANTT_CACHE_DIR = cfg.anttCacheDir;
       RATTLE_BOOTSTRAP_SPEC = "/etc/elysian/rattle-bootstrap.json";
       RATTLE_LINKER = "ElyLD";
       RATTLE_ALLOCATOR = "ElyMalloc";
@@ -211,6 +217,9 @@ in
       RATTLE_MAX_JOBS = toString cfg.maxJobs;
       RATTLE_OFFLINE_ONLY = if cfg.offlineOnly then "1" else "0";
       RATTLE_NO_BAZELISK = if cfg.noBazelisk then "1" else "0";
+    }
+    // lib.optionalAttrs (!anttEnabled) {
+      ANTT_CACHE_DIR = cfg.anttCacheDir;
     };
   };
 }
