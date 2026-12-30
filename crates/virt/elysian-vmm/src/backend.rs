@@ -101,6 +101,20 @@ pub struct VmmConfig {
     pub auth_token_file: Option<String>,
     /// Optional requested passthrough PCI `vendor:device` IDs checked against M28.6 denylist.
     pub pci_ids: Vec<String>,
+    /// Optional file-backed block disk image path (validated via `is_safe_abs_path`).
+    pub disk_path: Option<String>,
+    /// Optional read-only UEFI `pflash` code image path.
+    pub pflash_code_path: Option<String>,
+    /// Optional writable UEFI `pflash` vars image path.
+    pub pflash_vars_path: Option<String>,
+    /// Optional append-only serial console log file path.
+    pub serial_log_path: Option<String>,
+    /// Optional `swtpm` Unix control socket path under allowed runtime prefixes.
+    pub swtpm_socket_path: Option<String>,
+    /// Whether `vhost-vsock` host transport is enabled for `vsock_cid`.
+    pub vhost_vsock_enabled: bool,
+    /// QEMU-compatible `isa-debug-exit` I/O port (default `0x00F4`).
+    pub debug_exit_port: u16,
 }
 
 impl Default for VmmConfig {
@@ -115,6 +129,13 @@ impl Default for VmmConfig {
             rpc_socket_path: "/run/elysian-subhost/vmm-rpc.sock".to_string(),
             auth_token_file: None,
             pci_ids: Vec::new(),
+            disk_path: None,
+            pflash_code_path: None,
+            pflash_vars_path: None,
+            serial_log_path: None,
+            swtpm_socket_path: None,
+            vhost_vsock_enabled: false,
+            debug_exit_port: crate::devices::DEFAULT_DEBUG_EXIT_PORT,
         }
     }
 }
@@ -146,6 +167,27 @@ impl VmmConfig {
             && !is_safe_abs_path(token_file)
         {
             return Err(VmmConfigError::InvalidPath);
+        }
+        for opt_path in [
+            self.disk_path.as_deref(),
+            self.pflash_code_path.as_deref(),
+            self.pflash_vars_path.as_deref(),
+            self.serial_log_path.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !is_safe_abs_path(opt_path) {
+                return Err(VmmConfigError::InvalidPath);
+            }
+        }
+        if let Some(ref swtpm_sock) = self.swtpm_socket_path
+            && !is_safe_rpc_socket_path(swtpm_sock)
+        {
+            return Err(VmmConfigError::InvalidRpcSocketPath);
+        }
+        if self.debug_exit_port == 0 {
+            return Err(VmmConfigError::InvalidSshPort);
         }
         for pci in &self.pci_ids {
             if !is_allowed_pci_id(pci) {
@@ -278,7 +320,7 @@ pub fn render_manifest(cfg: &VmmConfig) -> Result<String, VmmConfigError> {
     }
     out.push_str(",\"disk_sectors\":");
     let _ = write!(out, "{}", cfg.disk_sectors);
-    out.push_str(",\"devices\":[\"nvme\",\"faultblk\",\"seedfat\",\"usernet\"]");
+    out.push_str(",\"devices\":[\"nvme\",\"faultblk\",\"pflash\",\"serial\",\"swtpm\",\"seedfat\",\"usernet\",\"vhost-vsock\",\"isa-debug-exit\"]");
     out.push_str(",\"rpc_socket_path\":\"");
     json_escape(&mut out, &cfg.rpc_socket_path);
     out.push_str("\",\"auth_token_configured\":");
