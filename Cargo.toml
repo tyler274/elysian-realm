@@ -97,6 +97,7 @@ members = [
   "crates/elysian-nested-virt-oracle",
   "crates/elysian-nfs-rdma-harness",
   "crates/elysian-onnx-cuda-conformance",
+  "crates/elysian-oracle",
   "crates/elysian-pam-systemd-abi",
   "crates/elysian-pipewire-daemon",
   "crates/elysian-pipewire-graph",
@@ -160,6 +161,7 @@ members = [
   "crates/elysian-zfs-delegate",
   "crates/elysian-zluda-oracle",
   "crates/elysian-zpool-compat",
+  "crates/xtask",
 ]
 exclude = [
   "crates/elynix/elynix-dep",

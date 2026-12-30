@@ -1332,6 +1332,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-oracle"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-assurance-gate",
+ "elysian-cutover-gate",
+ "elysian-dev-qa",
+ "elysian-m38-audit",
+ "elysian-m49-audit",
+ "elysian-m50-audit",
+ "elysian-m51-audit",
+ "elysian-nested-virt-oracle",
+ "elysian-nfs-rdma-harness",
+ "elysian-simpipe-oracle",
+]
+
+[[package]]
 name = "elysian-pam-systemd-abi"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -3952,6 +3968,10 @@ checksum = "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "xtask"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "zeroize"
