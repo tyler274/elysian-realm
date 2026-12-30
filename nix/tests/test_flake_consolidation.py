@@ -67,6 +67,10 @@ class TestFlakeConsolidation(unittest.TestCase):
             "rustc-elymalloc",
             "agents-pool",
             "world-rebuild",
+            "nfsRdmaExport",
+            "l1NvmeZfs",
+            "l1SelfhostedCi",
+            "mediaDrmHdcp",
         ):
             self.assertIn(name, data["modules"])
         self.assertIn("rustc-elymalloc", data["overlays"])

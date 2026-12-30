@@ -12,9 +12,11 @@ This standalone sub-flake pins a single `nixpkgs` revision for Lean 4, SMT solve
 - `packages.<system>.cbmc` (`6.11.0`, from locked `nixpkgs`)
 - `packages.<system>.cadical` (`3.0.1`, from locked `nixpkgs`)
 - `packages.x86_64-linux.verus` (`0.2026.12.13.c2ee748`, pinned release archive patched via `autoPatchelfHook` so no `nix-ld` is required)
+- `packages.x86_64-linux.kani` (`0.68.0`, pinned release bundle paired with `nightly-2026-08-21`)
+- `packages.x86_64-linux.rustNightly` (`nightly-2026-08-21`, `rustc`, `cargo`, `miri`, `rust-src`, `rustfmt`, `clippy`, `llvm-tools`, plus host and bare-metal `rust-std` targets)
 - `overlays.default` (pins `final.lean4` to this sub-flake's locked Lean 4 release)
 - `lib.mkLeanPackages` (returns `[ pkgs.lean4 pkgs.jq ]` for a caller's `pkgs` set, excluding `elan`)
-- `lib.mkFullFormalPackages` (zero-IFD builder returning Lean 4, `z3`, `cvc5`, `cadical`, `cbmc`, `verus`, plus optional caller-supplied `kani` / `rustNightly` / `miri` and `targets` / `pins` metadata)
+- `lib.mkFullFormalPackages` (zero-IFD builder returning Lean 4, `z3`, `cvc5`, `cadical`, `cbmc`, `verus`, `kani`, `rustNightly`, optional `pkgs.miri`, and `targets` / `pins` metadata)
 - `lib.formalTargets` (bare-metal target triples used by formal and kernel checks: `x86_64-unknown-none`, `aarch64-unknown-none-softfloat`, `riscv64gc-unknown-none-elf`, `x86_64-unknown-uefi`, `aarch64-unknown-uefi`)
 - `lib.pins` (structured version and hash metadata for all tools)
 - `lib.leanVersion` (the pinned Lean 4 version string, currently `4.35.0`)
@@ -31,20 +33,15 @@ This standalone sub-flake pins a single `nixpkgs` revision for Lean 4, SMT solve
 | CBMC | `6.11.0` | locked `nixpkgs` (`pkgs.cbmc`) |
 | CaDiCaL | `3.0.1` | locked `nixpkgs` (`pkgs.cadical`) |
 | Verus | `0.2026.12.13.c2ee748` | pinned `fetchurl` (`sha256-iavKs9fChBTD9rikOOZ6XR9F1EMuZ6b1ZRML5g126GU=`, `x86_64-linux`); `autoPatchelfHook` ignores `librustc_driver-*.so` and `libstd-*.so`, which come from the paired Rust `1.100.1-x86_64-unknown-linux-gnu` toolchain (`verusRustLibDir`) |
-| Kani | `0.68.0` (`nightly-2026-08-21`) | `null` by default (no unverified hash committed); pass `kaniBundle` or `kaniBundleSrc` (plus optional `kaniCliPkg` and `rustNightly`) to build the wrapped derivation with `KANI_HOME` and `RUST_SYSROOT` set |
-| Nightly Rust / Miri / bare-metal `rust-std` | `nightly-2026-08-21-x86_64-unknown-linux-gnu` (`1.100.0-nightly 8925ea358 2026-08-20`) | `null` by default (no unverified hash committed); pass `rustNightly` built from pinned rust-lang channel tarballs, or pass `enableMiri = true` to opt into `pkgs.miri` |
+| Kani | `0.68.0` (`nightly-2026-08-21`) | pinned `fetchurl` (`sha256-MuK0hNc+3gu/ZKLPCHnEJZQiSX2K7E7mfUSN6a54Q9M=`, `x86_64-linux`); wrapped with `KANI_HOME`, `RUST_SYSROOT`, solver `PATH`, and `LD_LIBRARY_PATH` pointing at `rustNightly/lib` |
+| Nightly Rust / Miri / bare-metal `rust-std` | `nightly-2026-08-21-x86_64-unknown-linux-gnu` (`1.100.0-nightly 8925ea358 2026-08-20`) | pinned `fetchurl` tarballs verified against `channel-rust-nightly.toml` (`sha256-PDDMZVp1SdCzABXNAy+Unocj2lrQOfZy0EUgu66k520=`); includes `rustc`, `cargo`, `miri`, `rust-src`, `rustfmt`, `clippy`, `llvm-tools`, and host + 5 bare-metal `rust-std` targets (`x86_64-linux`) |
 
-To supply offline/pinned Kani or nightly Rust payloads without IFD, prefetch the exact release archives and pass them into `mkFullFormalPackages`:
+Call `mkFullFormalPackages` with no overrides for the pinned zero-IFD set, or supply optional `verusRustLibDir`, `kaniBundle`, `kaniBundleSrc`, `kaniCliPkg`, or `rustNightly` overrides:
 
 ```nix
 let
   full = elyos-formal.lib.mkFullFormalPackages pkgs {
     verusRustLibDir = "${rustVerusToolchain}/lib";
-    kaniBundleSrc = pkgs.fetchzip {
-      url = "<pinned kani-0.68.0 release bundle url>";
-      hash = "<verified sha256-... SRI hash>";
-    };
-    rustNightly = pinnedNightlyToolchainWithBareMetalTargets;
   };
 in
 full.packages
