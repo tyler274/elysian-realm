@@ -31,10 +31,33 @@ this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   M52 benchmarks/ch62 (`#430`, `#434`, `#435`, `#437`, `#442`, `#445`,
   `#448`-`#451`); PipeWire/JACK C-ABI parity (`#443`) and live `pipewire-0`
   transport/NixOS module (`#447`).
+- **M54.3, M55.2, M59.2, M62.6, M63-M64**: Exported 10 opt-in modules and
+  remaining `kdeBranding`/`zedElyos` modules (`40/40`) with `ANTT_CACHE_DIR`
+  alignment (`#454`, `#466`, `DAB-3471`); added `vm-ctl`, log ACLs,
+  `--efi-only` update, and stale `nix-daemon` socket cleanup (`#455`, `#457`,
+  `DAB-3486`); added zero-IFD `mkFullFormalPackages`, pinned Kani `0.68.0` and
+  nightly-`2026-08-21` SRI hashes, and `kani-compiler` wrap/nixfmt fixes
+  (`#456`, `#463`, `#464`, `DAB-3502`); bootstrapped dual-mode `xtask` and
+  unified `elysian-oracle` CLI with `swap-deadlock-gate` (`#458`, `#465`,
+  `DAB-3493`, `DAB-3517`); added `elysian-pipewire-daemon` binary, systemd
+  unit, and v2 ABI oracle (`#467`, `DAB-3462`); added `elysian-init` and
+  `elysian-systemd-cli` binaries, `elysian-systemd.nix`, wake-pipe fds, and
+  `AtomicNssPamState` fault latch (`#468`, `DAB-3463`, `DAB-3500`).
 
 ### Changed
 
 - Synced `.agents/skills` to `fb3a66ce` (`#439`).
+- Applied `cfg(loom)` dev-dep filtering to transitive workspace crates
+  (`#453`, `DAB-3503`); colocated 254 Verus/Lean proofs into owning crates and
+  tightened `unsafe-audit` proof skipping (`#459`, `#462`, `DAB-3501`);
+  organized 184 crates into 10 domain directories (`#460`, `DAB-3502`);
+  consolidated 9 `m*-audit` crates into `elysian-milestone-audits` (`#461`,
+  `DAB-3494`).
+
+### Fixed
+
+- Updated `docs/release/elysian-realm-publish-tiers.toml` `excluded` paths to
+  match the 10-domain `crates/<domain>/` layout (`DAB-3473`).
 
 ## [0.1.0-alpha.2] - 2026-12-20
 

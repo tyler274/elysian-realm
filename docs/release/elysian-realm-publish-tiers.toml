@@ -9,14 +9,14 @@ root_package = "elysian-realm"
 
 # Standalone workspace crates excluded from root Cargo.toml [workspace] members.
 excluded = [
-    "crates/elysian-degraded-soak",
-    "crates/elysian-hw-formal",
-    "crates/elysian-pnr-sta-audit",
-    "crates/elysian-release-guard",
-    "crates/elysian-storage-bridge-audit",
-    "crates/elysian-unsafe-audit",
-    "crates/elysian-upstream-watch",
-    "crates/elysian-uutils-conformance",
+    "crates/os/elysian-degraded-soak",
+    "crates/virt/elysian-hw-formal",
+    "crates/eda/elysian-pnr-sta-audit",
+    "crates/formal/elysian-release-guard",
+    "crates/storage/elysian-storage-bridge-audit",
+    "crates/formal/elysian-unsafe-audit",
+    "crates/os/elysian-upstream-watch",
+    "crates/os/elysian-uutils-conformance",
 ]
 
 # Workspace members explicitly marked `publish = false`.
