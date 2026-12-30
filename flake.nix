@@ -155,6 +155,12 @@
         description = "Clean-room pure-safe POSIX/GNU uname replacement reporting ElyOS for Elysia kernels";
         mainProgram = "elysian-uname";
       };
+      elysian-vmm = mkWorkspaceCrate {
+        pname = "elysian-vmm";
+        version = "0.1.0-alpha.1";
+        description = "Pure-safe Cloud Hypervisor VMM backend composing NVMe, faultblk, pflash, serial, swtpm, seedfat, usernet, vhost-vsock, and isa-debug-exit";
+        mainProgram = "elysian-vmm";
+      };
 
       elysian-cuda-vk = pkgs.rustPlatform.buildRustPackage {
         pname = "elysian-cuda-vk";
@@ -584,6 +590,7 @@
           elysian-forge-ci
           elysian-dev-env
           elysian-uname
+          elysian-vmm
           ;
         # Additional Nix oracle, VM soak, and hardware torture packages (32C-flake-wire, DAB-655).
         inherit
@@ -657,6 +664,7 @@
         # Binary workspace crates & additional Nix harnesses (32C-flake-wire, DAB-655).
         elysian-install-gui = mkApp elysian-install-gui;
         elysian-dev-env = mkApp elysian-dev-env;
+        elysian-vmm = mkApp elysian-vmm;
         elygit = mkApp elygit;
         elysian-stage4-bench-rs = mkApp elysian-stage4-bench-rs;
         elysian-cyrene-vm-e2e-soak = mkApp elysian-cyrene-vm-e2e-soak;

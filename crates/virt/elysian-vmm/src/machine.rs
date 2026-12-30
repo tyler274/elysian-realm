@@ -7,15 +7,26 @@ use elysian_vmm_usernet::{HostFwdRule, Proto, SwitchAction, UsernetPolicy, Usern
 
 use crate::adapter::FaultBlkBackendAdapter;
 use crate::backend::{VmmConfig, VmmConfigError};
+use crate::devices::{
+    DEFAULT_VHOST_VSOCK_DEV, DeviceError, FileBlockDisk, IsaDebugExit, PflashStore, SerialConsole,
+    VhostVsockConfig,
+};
 use crate::lifecycle::{AtomicVmmState, VmmPhase};
 use crate::rpc::{RpcCommand, RpcResponse};
 
-/// Pure-safe Cloud Hypervisor VMM instance composing all four `M46` shared device crates.
+/// Pure-safe Cloud Hypervisor VMM instance composing the shared device crates
+/// and host-side file-backed disk/`pflash`/serial/`vhost-vsock`/`isa-debug-exit` wiring.
 pub struct ElysianVmm {
     config: VmmConfig,
     nvme: NvmeController<FaultBlkBackendAdapter>,
+    file_disk: Option<FileBlockDisk>,
     seed: Option<SeedDiskImage>,
     usernet: UsernetSwitch,
+    serial: SerialConsole,
+    pflash_code: Option<PflashStore>,
+    pflash_vars: Option<PflashStore>,
+    vsock: Option<VhostVsockConfig>,
+    debug_exit: IsaDebugExit,
     state: AtomicVmmState,
     shutdown_requested: bool,
 }
@@ -35,6 +46,13 @@ impl ElysianVmm {
         let faultblk = FaultBlkDevice::new(disk, fault_seed, fault_budget);
         let adapter = FaultBlkBackendAdapter::new(faultblk);
         let nvme = NvmeController::new(adapter);
+        let file_disk = match config.disk_path.as_deref() {
+            Some(p) => Some(
+                FileBlockDisk::open(std::path::Path::new(p), false)
+                    .map_err(VmmInitError::Device)?,
+            ),
+            None => None,
+        };
 
         let seed = if let Some(raw_keys) = authorized_keys_raw {
             let mut key_bytes = raw_keys.as_bytes().to_vec();
@@ -61,6 +79,33 @@ impl ElysianVmm {
                 .map_err(|_| VmmInitError::Usernet)?;
         }
         let usernet = UsernetSwitch::new(net_policy);
+        let serial = match config.serial_log_path.as_deref() {
+            Some(p) => SerialConsole::with_log_file(std::path::Path::new(p))
+                .map_err(VmmInitError::Device)?,
+            None => SerialConsole::new(),
+        };
+        let pflash_code = match config.pflash_code_path.as_deref() {
+            Some(p) => Some(
+                PflashStore::open(std::path::Path::new(p), true).map_err(VmmInitError::Device)?,
+            ),
+            None => None,
+        };
+        let pflash_vars = match config.pflash_vars_path.as_deref() {
+            Some(p) => Some(
+                PflashStore::open(std::path::Path::new(p), false).map_err(VmmInitError::Device)?,
+            ),
+            None => None,
+        };
+        let vsock = if config.vhost_vsock_enabled {
+            Some(
+                VhostVsockConfig::new(config.vsock_cid, DEFAULT_VHOST_VSOCK_DEV)
+                    .map_err(VmmInitError::Device)?,
+            )
+        } else {
+            None
+        };
+        let debug_exit =
+            IsaDebugExit::new(config.debug_exit_port, 4).map_err(VmmInitError::Device)?;
 
         let state = AtomicVmmState::new();
         let _ = state.mark_configured();
@@ -69,8 +114,14 @@ impl ElysianVmm {
         Ok(Self {
             config,
             nvme,
+            file_disk,
             seed,
             usernet,
+            serial,
+            pflash_code,
+            pflash_vars,
+            vsock,
+            debug_exit,
             state,
             shutdown_requested: false,
         })
@@ -106,6 +157,17 @@ impl ElysianVmm {
         &mut self.nvme
     }
 
+    /// Borrows the optional file-backed block disk image.
+    #[must_use]
+    pub const fn file_disk(&self) -> Option<&FileBlockDisk> {
+        self.file_disk.as_ref()
+    }
+
+    /// Mutably borrows the optional file-backed block disk image.
+    pub const fn file_disk_mut(&mut self) -> Option<&mut FileBlockDisk> {
+        self.file_disk.as_mut()
+    }
+
     /// Borrows the optional read-only GPT+FAT32 seed disk.
     #[must_use]
     pub const fn seed(&self) -> Option<&SeedDiskImage> {
@@ -116,6 +178,40 @@ impl ElysianVmm {
     #[must_use]
     pub const fn usernet(&self) -> &UsernetSwitch {
         &self.usernet
+    }
+
+    /// Borrows the serial console.
+    #[must_use]
+    pub const fn serial(&self) -> &SerialConsole {
+        &self.serial
+    }
+
+    /// Mutably borrows the serial console.
+    pub const fn serial_mut(&mut self) -> &mut SerialConsole {
+        &mut self.serial
+    }
+
+    /// Borrows the optional read-only UEFI `pflash` code store.
+    #[must_use]
+    pub const fn pflash_code(&self) -> Option<&PflashStore> {
+        self.pflash_code.as_ref()
+    }
+
+    /// Borrows the optional writable UEFI `pflash` variable store.
+    #[must_use]
+    pub const fn pflash_vars(&self) -> Option<&PflashStore> {
+        self.pflash_vars.as_ref()
+    }
+
+    /// Borrows the optional validated `vhost-vsock` descriptor.
+    #[must_use]
+    pub const fn vsock(&self) -> Option<&VhostVsockConfig> {
+        self.vsock.as_ref()
+    }
+
+    /// Mutably borrows the `isa-debug-exit` port model.
+    pub const fn debug_exit_mut(&mut self) -> &mut IsaDebugExit {
+        &mut self.debug_exit
     }
 
     /// Reads a 32-bit NVMe BAR0 register (`0xFFFF_FFFF` when poisoned or detached).
@@ -170,7 +266,7 @@ impl ElysianVmm {
                 let flows = self.usernet.flows().len();
                 let aborted = self.nvme.aborted_dma_writes();
                 RpcResponse::ok(format!(
-                    "phase={} epoch={} hot_unplugged={} poisoned={} aborted_dma={} flows={} seed={}",
+                    "phase={} epoch={} hot_unplugged={} poisoned={} aborted_dma={} flows={} seed={} file_disk={} pflash={} vsock={} debug_exit={:#x}",
                     s.phase.as_str(),
                     s.epoch,
                     u8::from(s.nvme_hot_unplugged),
@@ -178,6 +274,10 @@ impl ElysianVmm {
                     aborted,
                     flows,
                     u8::from(self.seed.is_some()),
+                    u8::from(self.file_disk.is_some()),
+                    u8::from(self.pflash_code.is_some() || self.pflash_vars.is_some()),
+                    u8::from(self.vsock.is_some()),
+                    self.debug_exit.port(),
                 ))
             }
             RpcCommand::NvmePoison => {
@@ -248,6 +348,8 @@ pub enum VmmInitError {
     Seed(SeedError),
     /// Userspace NAT loopback `hostfwd` configuration failed.
     Usernet,
+    /// Host-side device backend (`pflash`/serial/`vhost-vsock`/`isa-debug-exit`) failed.
+    Device(DeviceError),
 }
 
 #[cfg(test)]

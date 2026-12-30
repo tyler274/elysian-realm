@@ -124,6 +124,65 @@ fn main() -> ExitCode {
                 };
                 cfg.pci_ids.push(val.clone());
             }
+            "--disk-image" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("elysian-vmm: missing value for --disk-image");
+                    return ExitCode::from(2);
+                };
+                cfg.disk_path = Some(val.clone());
+            }
+            "--pflash-code" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("elysian-vmm: missing value for --pflash-code");
+                    return ExitCode::from(2);
+                };
+                cfg.pflash_code_path = Some(val.clone());
+            }
+            "--pflash-vars" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("elysian-vmm: missing value for --pflash-vars");
+                    return ExitCode::from(2);
+                };
+                cfg.pflash_vars_path = Some(val.clone());
+            }
+            "--serial-log" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("elysian-vmm: missing value for --serial-log");
+                    return ExitCode::from(2);
+                };
+                cfg.serial_log_path = Some(val.clone());
+            }
+            "--swtpm-socket" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("elysian-vmm: missing value for --swtpm-socket");
+                    return ExitCode::from(2);
+                };
+                cfg.swtpm_socket_path = Some(val.clone());
+            }
+            "--vhost-vsock" => {
+                cfg.vhost_vsock_enabled = true;
+            }
+            "--debug-exit-port" => {
+                i += 1;
+                let Some(raw) = args.get(i) else {
+                    eprintln!("elysian-vmm: missing value for --debug-exit-port");
+                    return ExitCode::from(2);
+                };
+                let parsed = match raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X")) {
+                    Some(hex) => u16::from_str_radix(hex, 16).ok(),
+                    None => raw.parse::<u16>().ok(),
+                };
+                let Some(val) = parsed else {
+                    eprintln!("elysian-vmm: invalid --debug-exit-port");
+                    return ExitCode::from(2);
+                };
+                cfg.debug_exit_port = val;
+            }
             other => {
                 eprintln!("elysian-vmm: unknown argument '{other}'");
                 return ExitCode::from(2);

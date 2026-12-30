@@ -84,7 +84,7 @@ fn config_denies_m28_6_pci_and_paths() {
     cfg.disk_sectors = 256;
     let manifest = render_manifest(&cfg).expect("render valid manifest");
     assert!(manifest.contains("\"backend\":\"elysian-vmm\""));
-    assert!(manifest.contains("\"devices\":[\"nvme\",\"faultblk\",\"seedfat\",\"usernet\"]"));
+    assert!(manifest.contains("\"devices\":[\"nvme\",\"faultblk\",\"pflash\",\"serial\",\"swtpm\",\"seedfat\",\"usernet\",\"vhost-vsock\",\"isa-debug-exit\"]"));
     assert!(manifest.contains("\"auth_token_configured\":true"));
     assert_eq!(VmmBackend::parse("qemu"), Ok(VmmBackend::Qemu));
 }

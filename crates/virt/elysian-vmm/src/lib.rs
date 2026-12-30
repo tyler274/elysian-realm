@@ -10,6 +10,7 @@
 
 pub mod adapter;
 pub mod backend;
+pub mod devices;
 pub mod lifecycle;
 pub mod machine;
 pub mod rpc;
@@ -25,6 +26,11 @@ pub use backend::{
     DENIED_PATH_PREFIXES, DENIED_PCI_IDS, MAX_RPC_SOCKET_BYTES, MIN_MEMORY_MIB, MIN_VCPUS,
     MIN_VSOCK_CID, VmmBackend, VmmConfig, VmmConfigError, is_allowed_pci_id, is_safe_abs_path,
     is_safe_rpc_socket_path, render_manifest,
+};
+pub use devices::{
+    DEFAULT_DEBUG_EXIT_PORT, DEFAULT_VHOST_VSOCK_DEV, DeviceError, FileBlockDisk, IsaDebugExit,
+    MAX_PFLASH_BYTES, MAX_SERIAL_RING_BYTES, MAX_SWTPM_FRAME_BYTES, PflashStore, SerialConsole,
+    SwtpmChannel, UsernetLoopbackBridge, VhostVsockConfig,
 };
 pub use lifecycle::{AtomicVmmState, MAX_AUTH_FAILURES, VmmPhase, VmmStateSnapshot};
 pub use machine::ElysianVmm;

@@ -15,6 +15,11 @@ dependencies:
   `ssh-ed25519`-only `authorized_keys`.
 - `elysian-vmm-usernet`: unprivileged userspace NAT and loopback `hostfwd`
   switch (`127.0.0.1:<port> -> 10.0.2.15:22`).
+- `devices`: pure-safe host-side `FileBlockDisk` (read/write/flush/discard),
+  `PflashStore` (read-only code + writable NVRAM), `SerialConsole` (bounded
+  TX/RX rings + append-only log file), `SwtpmChannel` (bounded Unix-socket
+  frame transport), `UsernetLoopbackBridge` (non-blocking `127.0.0.1`
+  listener), `VhostVsockConfig`, and QEMU-compatible `IsaDebugExit`.
 
 Exposes an authenticated, `0600` Unix-socket control RPC interface supporting
 `PING`, `STATUS`, `NVME_POISON`, `NVME_CLEAR_POISON`, `NVME_SURPRISE_PULL`,
