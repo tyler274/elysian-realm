@@ -1219,6 +1219,13 @@ name = "elysian-logind"
 version = "0.1.0-alpha.1"
 
 [[package]]
+name = "elysian-metal-runtime"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "loom",
+]
+
+[[package]]
 name = "elysian-milestone-audits"
 version = "0.1.0-alpha.1"
 dependencies = [

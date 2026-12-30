@@ -1,0 +1,16 @@
+# Colocated proof-to-code manifest for crates/compat/elysian-metal-runtime (DAB-3500, M43).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/compat/elysian-metal-runtime/proofs/verus/metal_runtime_invariants.rs"
+targets = ["crates/compat/elysian-metal-runtime/src/air.rs", "crates/compat/elysian-metal-runtime/src/pipeline.rs", "crates/compat/elysian-metal-runtime/src/latch.rs"]
+symbols = ["MAX_AIR_BYTES", "MAX_AIR_FUNCTIONS", "MAX_BUFFER_BINDINGS", "MAX_TEXTURE_BINDINGS", "MAX_SAMPLER_BINDINGS", "MAX_HEAP_BYTES", "MAX_COMMAND_BUFFERS", "MAX_DRAWS_PER_ENCODER", "METAL_FAULT_BIT"]
+constants = { MAX_AIR_BYTES = 1048576, MAX_AIR_FUNCTIONS = 256, MAX_BUFFER_BINDINGS = 31, MAX_TEXTURE_BINDINGS = 128, MAX_SAMPLER_BINDINGS = 16, MAX_HEAP_BYTES = 268435456, MAX_COMMAND_BUFFERS = 64, MAX_DRAWS_PER_ENCODER = 4096, METAL_FAULT_BIT = 9223372036854775808 }
+binding = "model-bound"
+
+[[entry]]
+proof = "crates/compat/elysian-metal-runtime/proofs/lean/MetalRuntime.lean"
+targets = ["crates/compat/elysian-metal-runtime/src/air.rs", "crates/compat/elysian-metal-runtime/src/pipeline.rs"]
+symbols = ["MAX_BUFFER_BINDINGS", "MAX_TEXTURE_BINDINGS", "MAX_SAMPLER_BINDINGS", "MAX_COMMAND_BUFFERS", "MAX_DRAWS_PER_ENCODER"]
+constants = { MAX_BUFFER_BINDINGS = 31, MAX_TEXTURE_BINDINGS = 128, MAX_SAMPLER_BINDINGS = 16, MAX_COMMAND_BUFFERS = 64, MAX_DRAWS_PER_ENCODER = 4096 }
+binding = "model-bound"
