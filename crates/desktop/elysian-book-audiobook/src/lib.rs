@@ -180,7 +180,8 @@ mod tests {
     #[cfg(not(miri))]
     #[test]
     fn end_to_end_compiles_real_book_sources() {
-        let book_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/book/src");
+        let book_dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/book/src");
         let cite_md = std::fs::read_to_string(book_dir.join("citation-index.md")).unwrap();
         let citations = parse_citation_index(&cite_md);
         assert!(

@@ -20,7 +20,7 @@ fn m50_audit_has_zero_high_findings_and_checks_predicates() {
 
 #[test]
 fn all_m50_crates_are_mit_or_apache_with_zero_copyleft() {
-    let elynix_ws = include_str!("../../elynix/Cargo.toml");
+    let elynix_ws = include_str!("../../../build/elynix/Cargo.toml");
     let ws_license = elynix_ws
         .lines()
         .find_map(|l| l.strip_prefix("license = "))
@@ -52,7 +52,7 @@ fn all_m50_crates_are_mit_or_apache_with_zero_copyleft() {
         ),
         (
             "elynix/elynix-rattle",
-            include_str!("../../elynix/elynix-rattle/Cargo.toml"),
+            include_str!("../../../build/elynix/elynix-rattle/Cargo.toml"),
         ),
     ];
     assert_eq!(manifests.len(), M50_AUDITED_CRATES.len());

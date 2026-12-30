@@ -10,9 +10,9 @@ import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parents[3]
-SRC_DIR = ROOT / "crates" / "elysian-cuda-vk" / "src"
-ABI_DIR = ROOT / "crates" / "elysian-cuda-vk" / "abi"
+CRATE_DIR = pathlib.Path(__file__).resolve().parents[1]
+SRC_DIR = CRATE_DIR / "src"
+ABI_DIR = CRATE_DIR / "abi"
 SNAP_DIR = ABI_DIR / "snapshots"
 
 EXPORT_RE = re.compile(

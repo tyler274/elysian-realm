@@ -83,7 +83,7 @@ mod tests {
         assert_eq!(sample.p95_latency_us, 42_000);
         assert!(sample.reboot_durability_ok);
 
-        let raw_baseline = include_bytes!("../../../tests/l1-dev-qa-baseline.json");
+        let raw_baseline = include_bytes!("../../../../tests/l1-dev-qa-baseline.json");
         let baseline = parse_baseline_json(raw_baseline).expect("repo baseline parses");
         assert_eq!(baseline.len, SUITE_COUNT);
         for suite in ALL_SUITES {

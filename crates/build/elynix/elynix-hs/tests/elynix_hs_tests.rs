@@ -169,6 +169,6 @@ fn differential_oracle_matches_all_four_frontends_and_golden_json() {
         );
         std::fs::write(golden_path, &rendered).expect("write golden oracle");
     }
-    let golden = include_str!("../../../../tests/typed-elynix-drv-oracle.json");
+    let golden = include_str!("../../../../../tests/typed-elynix-drv-oracle.json");
     assert_eq!(rendered, golden);
 }

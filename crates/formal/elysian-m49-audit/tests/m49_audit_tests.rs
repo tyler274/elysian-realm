@@ -16,30 +16,33 @@ fn m49_deterministic_audit_has_zero_high_findings() {
 #[test]
 fn all_m49_crates_are_mit_or_apache_with_zero_copyleft() {
     let manifests = [
-        ("elysian-sys", include_str!("../../elysian-sys/Cargo.toml")),
+        (
+            "elysian-sys",
+            include_str!("../../../os/elysian-sys/Cargo.toml"),
+        ),
         (
             "elysian-libudev-abi",
-            include_str!("../../elysian-libudev-abi/Cargo.toml"),
+            include_str!("../../../os/elysian-libudev-abi/Cargo.toml"),
         ),
         (
             "elysian-libsystemd-abi",
-            include_str!("../../elysian-libsystemd-abi/Cargo.toml"),
+            include_str!("../../../os/elysian-libsystemd-abi/Cargo.toml"),
         ),
         (
             "elysian-libnss-systemd-abi",
-            include_str!("../../elysian-libnss-systemd-abi/Cargo.toml"),
+            include_str!("../../../os/elysian-libnss-systemd-abi/Cargo.toml"),
         ),
         (
             "elysian-pam-systemd-abi",
-            include_str!("../../elysian-pam-systemd-abi/Cargo.toml"),
+            include_str!("../../../os/elysian-pam-systemd-abi/Cargo.toml"),
         ),
         (
             "elysian-app-corpus-oracle",
-            include_str!("../../elysian-app-corpus-oracle/Cargo.toml"),
+            include_str!("../../../os/elysian-app-corpus-oracle/Cargo.toml"),
         ),
         (
             "elysian-systemd-oracle",
-            include_str!("../../elysian-systemd-oracle/Cargo.toml"),
+            include_str!("../../../os/elysian-systemd-oracle/Cargo.toml"),
         ),
     ];
     assert_eq!(manifests.len(), M49_AUDITED_CRATES.len());

@@ -283,9 +283,9 @@ mod tests {
         CYRENE_X86_64_MATRIX, LAPTOP_X86_64_MATRIX, TABLET_AARCH64_MATRIX, run_device_stub_matrix,
     };
 
-    const CYRENE_JSON: &str = include_str!("../../../tests/cutover-readiness-cyrene.json");
-    const LAPTOP_JSON: &str = include_str!("../../../tests/cutover-readiness-laptop.json");
-    const TABLET_JSON: &str = include_str!("../../../tests/cutover-readiness-tablet.json");
+    const CYRENE_JSON: &str = include_str!("../../../../tests/cutover-readiness-cyrene.json");
+    const LAPTOP_JSON: &str = include_str!("../../../../tests/cutover-readiness-laptop.json");
+    const TABLET_JSON: &str = include_str!("../../../../tests/cutover-readiness-tablet.json");
 
     #[test]
     fn committed_baselines_parse_cleanly_and_match_stub_counts() {

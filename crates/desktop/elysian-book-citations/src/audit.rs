@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn audits_real_repo_references_bib() {
-        let bib = include_str!("../../../docs/references/references.bib");
+        let bib = include_str!("../../../../docs/references/references.bib");
         let entries = parse_bib_entries(bib);
         assert!(
             entries.len() >= 3,

@@ -20,7 +20,7 @@ fn full_m48_adversarial_audit_suite_passes() {
 
 #[test]
 fn differential_oracle_matches_committed_golden() {
-    let expected = include_str!("../../../../tests/typed-elynix-drv-oracle.json");
+    let expected = include_str!("../../../../../tests/typed-elynix-drv-oracle.json");
     let report = run_differential_oracle(None).expect("oracle report");
     let actual = format_oracle_json(&report);
     assert_eq!(actual.trim(), expected.trim());
