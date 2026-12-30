@@ -46,6 +46,28 @@ CONSOLIDATED_ONLY_FORBIDDEN: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("hardcoded_personal_home", re.compile(r"/home/luluco")),
 )
 
+# Exact reviewed defensive denylist / usage placeholder lines (never real leaks).
+ALLOWLISTED_LINES: frozenset[tuple[str, str, str]] = frozenset(
+    {
+        ("nix/modules/elysian-subhost-vm.nix", "pat_token_path", '"pat.token"'),
+        (
+            "nix/modules/live-usb.nix",
+            "disk_by_id_serial",
+            'echo "usage: elysian-install-nested-dev-env [--target-disk /dev/disk/by-id/...] [--state-dir DIR] [--key-path PATH] [--apply --confirm-erase]"',
+        ),
+    }
+)
+
+
+def _has_unallowlisted_match(rel: str, label: str, pattern: re.Pattern[str], text: str) -> bool:
+    for line in text.splitlines():
+        if pattern.search(line) and (rel, label, line.strip()) not in ALLOWLISTED_LINES:
+            return True
+    # Multi-line patterns (e.g., exposeHostNixDaemon = ... default = true;)
+    if label == "expose_daemon_default_true" and pattern.search(text):
+        return True
+    return False
+
 
 def scan_repo(repo_root: Path) -> list[str]:
     errors: list[str] = []
@@ -59,11 +81,11 @@ def scan_repo(repo_root: Path) -> list[str]:
         rel = path.relative_to(repo_root).as_posix()
         text = path.read_text(encoding="utf-8")
         for label, pattern in GLOBAL_FORBIDDEN:
-            if pattern.search(text):
+            if _has_unallowlisted_match(rel, label, pattern, text):
                 errors.append(f"{rel}: forbidden pattern '{label}'")
         if rel in CONSOLIDATED_MODULES:
             for label, pattern in CONSOLIDATED_ONLY_FORBIDDEN:
-                if pattern.search(text):
+                if _has_unallowlisted_match(rel, label, pattern, text):
                     errors.append(f"{rel}: forbidden consolidated-module pattern '{label}'")
 
     return errors
@@ -101,6 +123,15 @@ def self_test() -> int:
         )
         errs = scan_repo(root)
         assert any("expose_daemon_default_true" in e for e in errs), errs
+
+        # Exact allowlisted denylist line passes, while a real path still fails.
+        clean.write_text("{ options.x = false; }\n", encoding="utf-8")
+        subhost = root / "nix" / "modules" / "elysian-subhost-vm.nix"
+        subhost.write_text('        "pat.token"\n', encoding="utf-8")
+        assert scan_repo(root) == [], "expected exact allowlisted denylist line to pass"
+        subhost.write_text('tok = "/run/secrets/pat.token";\n', encoding="utf-8")
+        errs = scan_repo(root)
+        assert any("pat_token_path" in e for e in errs), errs
 
     print("check_flake_no_leaks: self-test PASS")
     return 0
