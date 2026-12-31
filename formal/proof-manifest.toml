@@ -4,7 +4,7 @@
 
 [ratchet]
 max_unbound_proofs = 0
-max_orphan_crates = 31
+max_orphan_crates = 0
 
 [[entry]]
 proof = "formal/verus/elysian_realm_invariants.rs"
