@@ -383,6 +383,39 @@
         ];
       };
 
+      thinkpad-dev-live-iso = nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [
+          elymalloc.nixosModules.memoryAllocator
+          ./nix/modules/thinkpad-dev-live-iso.nix
+          ./nix/modules/uutils-coreutils.nix
+          (
+            { pkgs, lib, ... }:
+            {
+              nixpkgs.config.allowUnfree = true;
+              nixpkgs.overlays = [ elyosToolchainOverlay ];
+              elysian.thinkpadDevLiveIso = {
+                enable = true;
+                devEnvPackage = elysian-dev-env;
+              };
+              elysian.liveUsb.elysiaDemoEfi = "${elysia.packages.${system}.elysia-uefi}/share/elysia/elysia-x86_64.efi";
+              elysian.uutilsCoreutils = {
+                enable = true;
+                mode = "elysian-services";
+                enableFindutils = true;
+                enableDiffutils = true;
+                elysianUnamePackage = elysian-uname;
+              };
+              environment.systemPackages = [
+                elysia-nixos-guest.elysia-elyld-probe
+                (lib.setPrio (-5) pkgs.selfhostCore)
+              ];
+              system.stateVersion = "25.11";
+            }
+          )
+        ];
+      };
+
       subhost-l1-system = nixpkgs.lib.nixosSystem {
         inherit system;
         specialArgs = {
@@ -468,6 +501,7 @@
 
       nixosModules = {
         live-usb = ./nix/modules/live-usb.nix;
+        thinkpad-dev-live-iso = ./nix/modules/thinkpad-dev-live-iso.nix;
         cyrene-live-iso-ai = ./nix/modules/cyrene-live-iso-ai.nix;
         elysian-agent-sandbox = ./nix/modules/elysian-agent-sandbox.nix;
         elyos-github-runners = ./nix/modules/elyos-github-runners.nix;
@@ -536,6 +570,7 @@
 
       nixosConfigurations = {
         elysian-live-usb = elysian-live-usb;
+        thinkpad-dev-live-iso = thinkpad-dev-live-iso;
         example-full-stack-desktop = example-full-stack-desktop;
         subhost-l1 = subhost-l1-system;
       };
@@ -554,6 +589,7 @@
           elysian-isolation-audit
           ;
         elysian-live-iso = elysian-live-usb.config.system.build.isoImage;
+        thinkpad-dev-live-iso = thinkpad-dev-live-iso.config.system.build.isoImage;
         subhost-l1-image = subhost-l1-system.config.system.build.subhostL1Image;
         # Migrated Elysian sandbox & oracle suite (23Q-1a, DAB-662).
         elysian-live-usb-oracle = live-usb-oracle;

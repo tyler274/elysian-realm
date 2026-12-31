@@ -48,6 +48,7 @@ jobs:
           chmod +x "$TMPBIN/cyrene-zfs-provision"
           PATH="$TMPBIN:$PATH" python3 -W error -B -m unittest discover -s nix/packages/live-usb-oracle -p 'test_*.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_live_usb_zfs_harness.py' -v
+      - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_thinkpad_dev_live_iso.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_zfs_rebuild_snapshot_activation.py' -v
       - run: python3 -W error -B -m unittest discover -s nix/tests -p 'test_polkit_policy.py' -v
       - run: |
