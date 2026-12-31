@@ -83,6 +83,7 @@ members = [
   "crates/os/elysian-libudev-abi",
   "crates/desktop/elysian-llm-router",
   "crates/os/elysian-logind",
+  "crates/formal/elysian-machine-cert",
   "crates/compat/elysian-metal-runtime",
   "crates/formal/elysian-milestone-audits",
   "crates/virt/elysian-multihop-vfio",
