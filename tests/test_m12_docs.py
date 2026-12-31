@@ -33,10 +33,10 @@ class M12DocsTests(unittest.TestCase):
     def test_indexed_chapters_present(self) -> None:
         book_src = ROOT / "docs" / "book" / "src"
         summary = (book_src / "SUMMARY.md").read_text(encoding="utf-8")
-        # 63 numbered chapters are indexed in SUMMARY.md (ch01..ch62 plus
-        # ch14-hardware-matrix.md).
+        # 64 numbered chapters are indexed in SUMMARY.md (ch01..ch62, ch66,
+        # plus ch14-hardware-matrix.md).
         indexed_chapters = re.findall(r"\((ch\d+-[^)]+\.md)\)", summary)
-        self.assertEqual(len(indexed_chapters), 63)
+        self.assertEqual(len(indexed_chapters), 64)
         for name in indexed_chapters:
             self.assertTrue((book_src / name).is_file(), f"missing {name}")
         self.assertIn("ch36-post-cross-pollination-zen5-report.md", indexed_chapters)

@@ -1219,6 +1219,19 @@ name = "elysian-logind"
 version = "0.1.0-alpha.1"
 
 [[package]]
+name = "elysian-machine-cert"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "elysian-aarch64-model",
+ "elysian-antt-bridge",
+ "elysian-rattle-target",
+ "elysian-riscv64-model",
+ "elysian-simpipe-oracle",
+ "elysian-uefi-model",
+ "elysian-x86-model-oracle",
+]
+
+[[package]]
 name = "elysian-metal-runtime"
 version = "0.1.0-alpha.1"
 dependencies = [

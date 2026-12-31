@@ -1,0 +1,35 @@
+[package]
+name = "elysian-machine-cert"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room pure-safe unified end-to-end machine-model certificate aggregator binding Rattle/AnTT, UEFI, x86_64, AArch64, RISC-V 64, and simpipe differential trace digests"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "elysian_machine_cert"
+path = "src/lib.rs"
+
+[[bin]]
+name = "elysian-machine-cert"
+path = "src/main.rs"
+
+[dependencies]
+elysian-aarch64-model = { path = "../elysian-aarch64-model" }
+elysian-antt-bridge = { path = "../elysian-antt-bridge" }
+elysian-rattle-target = { path = "../elysian-rattle-target" }
+elysian-riscv64-model = { path = "../elysian-riscv64-model" }
+elysian-simpipe-oracle = { path = "../elysian-simpipe-oracle" }
+elysian-uefi-model = { path = "../elysian-uefi-model" }
+elysian-x86-model-oracle = { path = "../elysian-x86-model-oracle" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(loom)"] }
+
+[lints.clippy]
+all = "warn"
