@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/audio/elysian-pw-alsa (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/audio/elysian-pw-alsa/proofs/lean/PwAlsa.lean"
+targets = ["crates/audio/elysian-pw-alsa/src/pcm.rs", "crates/audio/elysian-pw-alsa/src/ctl.rs"]
+symbols = ["ALSA_MAX_FRAMES_PER_CALL", "ALSA_MAX_CTL_ELEMS", "ALSA_CTL_MAX_VOLUME"]
+constants = { ALSA_MAX_FRAMES_PER_CALL = 48000, ALSA_MAX_CTL_ELEMS = 64, ALSA_CTL_MIN_VOLUME = 0, ALSA_CTL_MAX_VOLUME = 65536 }
+binding = "model-bound"

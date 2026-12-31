@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/storage/elysian-zpool-compat (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/storage/elysian-zpool-compat/proofs/lean/ZpoolCompat.lean"
+targets = ["crates/storage/elysian-zpool-compat/src/label.rs"]
+symbols = ["parse_uberblock_at", "detect_existing_zpool_in_uberblock_ring"]
+constants = { UBERBLOCK_SIZE = 1024, MAX_PLAUSIBLE_SPA_VERSION = 5000 }
+binding = "model-bound"

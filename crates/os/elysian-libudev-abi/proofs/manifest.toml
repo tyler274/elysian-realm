@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-libudev-abi (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-libudev-abi/proofs/lean/LibudevAbi.lean"
+targets = ["crates/os/elysian-libudev-abi/src/core.rs"]
+symbols = ["encode_udev_string", "global_runtime"]
+constants = { MAX_HANDLES = 1024, MAX_CSTR_BYTES = 4096, MAX_ARENA_STRINGS = 1024, ABI_EPOCH_STEP = 1, DEFAULT_LOG_PRIORITY = 3 }
+binding = "model-bound"

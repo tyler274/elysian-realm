@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/virt/elysian-vmm-seedfat (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/virt/elysian-vmm-seedfat/proofs/lean/VmmSeedFat.lean"
+targets = ["crates/virt/elysian-vmm-seedfat/src/policy.rs", "crates/virt/elysian-vmm-seedfat/src/synth.rs"]
+symbols = ["validate_authorized_keys", "validate_dos_short_name"]
+constants = { MAX_AUTHORIZED_KEYS_BYTES = 65536, MAX_ENTRY_BYTES = 65536, MAX_SEED_ENTRIES = 15, MIN_FAT32_DATA_CLUSTERS = 65525, SECTOR_SIZE = 512, PRIMARY_GPT_HEADER_LBA = 1 }
+binding = "model-bound"

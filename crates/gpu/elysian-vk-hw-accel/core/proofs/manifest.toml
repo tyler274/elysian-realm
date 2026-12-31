@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/gpu/elysian-vk-hw-accel/core (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/gpu/elysian-vk-hw-accel/core/proofs/lean/VkHwAccel.lean"
+targets = ["crates/gpu/elysian-vk-hw-accel/core/src/ray_query.rs"]
+symbols = ["align_up_u64", "compute_as_sizes"]
+constants = {}
+binding = "model-bound"

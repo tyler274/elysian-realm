@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/audio/elysian-audio-session (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/audio/elysian-audio-session/proofs/lean/AudioSession.lean"
+targets = ["crates/audio/elysian-audio-session/src/lib.rs"]
+symbols = ["is_valid_pinned_quantum", "is_valid_gain_bps", "AudioSessionPolicy"]
+constants = { MAX_AUDIO_ENDPOINTS = 32, MAX_AUDIO_STREAMS = 64, MAX_GAIN_BPS = 10000, MIN_PINNED_QUANTUM = 32, MAX_PINNED_QUANTUM = 2048 }
+binding = "model-bound"
