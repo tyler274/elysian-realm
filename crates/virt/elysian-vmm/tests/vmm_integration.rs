@@ -16,7 +16,9 @@ use elysian_vmm::backend::{
 };
 use elysian_vmm::lifecycle::{MAX_AUTH_FAILURES, VmmPhase};
 use elysian_vmm::machine::ElysianVmm;
-use elysian_vmm::rpc::{MAX_RPC_LINE_BYTES, RpcAuthPolicy, RpcError, RpcServer};
+use elysian_vmm::rpc::{MAX_RPC_LINE_BYTES, RpcAuthPolicy, RpcCommand, RpcError, RpcServer};
+use elysian_vmm_faultblk::SECTOR_SIZE;
+use elysian_vmm_nvme::BlockBackend;
 use elysian_vmm_nvme::regs::MMIO_POISON_32;
 
 const TEST_KEY: &str =
@@ -291,4 +293,126 @@ fn cli_validate_and_print_manifest() {
     assert!(!bad_seed.status.success());
     assert!(!elysian_vmm::is_safe_abs_path("/ETC/NIXOS/secret.token"));
     assert!(!elysian_vmm::is_safe_abs_path("/VAR/LIB/SBCTL/key"));
+}
+
+struct CleanupDir(PathBuf);
+
+impl Drop for CleanupDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn device_wiring_manifest_and_flush_end_to_end() {
+    let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("elysian-vmm-int-dev-{}-{id}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir_path);
+    fs::create_dir_all(&dir_path).expect("mkdir device test dir");
+    let _cleanup = CleanupDir(dir_path.clone());
+
+    let disk_path = dir_path.join("disk.raw");
+    let code_path = dir_path.join("code.fd");
+    let vars_path = dir_path.join("vars.fd");
+    let log_path = dir_path.join("serial.log");
+    fs::write(&disk_path, vec![0x5Au8; SECTOR_SIZE * 4]).expect("write disk");
+    fs::write(&code_path, vec![0xC3u8; 4096]).expect("write code");
+    fs::write(&vars_path, vec![0u8; 4096]).expect("write vars");
+
+    let mut cfg = VmmConfig::default();
+    cfg.ssh_port = None;
+    cfg.disk_path = Some(disk_path.to_str().expect("disk utf8").to_string());
+    cfg.pflash_code_path = Some(code_path.to_str().expect("code utf8").to_string());
+    cfg.pflash_vars_path = Some(vars_path.to_str().expect("vars utf8").to_string());
+    cfg.serial_log_path = Some(log_path.to_str().expect("log utf8").to_string());
+    cfg.vhost_vsock_enabled = true;
+    cfg.debug_exit_port = 0x501;
+
+    let manifest = render_manifest(&cfg).expect("render manifest");
+    assert!(manifest.contains("\"disk_path\":\""));
+    assert!(manifest.contains("\"pflash_code_path\":\""));
+    assert!(manifest.contains("\"pflash_vars_path\":\""));
+    assert!(manifest.contains("\"serial_log_path\":\""));
+    assert!(manifest.contains("\"swtpm_socket_path\":null"));
+    assert!(manifest.contains("\"vhost_vsock_enabled\":true"));
+    assert!(manifest.contains("\"debug_exit_port\":1281"));
+
+    let mut vmm = ElysianVmm::new(cfg, 13, 2, None).expect("init vmm with devices");
+    assert_eq!(vmm.bind_usernet_bridge().expect("no ssh port"), None);
+    assert!(vmm.usernet_bridge().is_none());
+    assert!(vmm.swtpm().is_none());
+    assert!(vmm.pflash_code().is_some());
+    assert!(vmm.pflash_code_mut().expect("code mut").is_read_only());
+
+    vmm.pflash_vars_mut()
+        .expect("vars mut")
+        .write_at(0, b"NV")
+        .expect("write vars");
+    let disk = vmm.file_disk_mut().expect("file disk mut");
+    BlockBackend::discard(disk, 2, 1).expect("discard sector 2");
+    assert_eq!(disk.discard_count(), 1);
+    let mut sector = [0xFFu8; SECTOR_SIZE];
+    BlockBackend::read_at(disk, 2, &mut sector).expect("read discarded sector");
+    assert!(sector.iter().all(|&b| b == 0));
+
+    vmm.serial_mut().write_tx(b"ready\n").expect("write tx");
+    vmm.flush_devices().expect("flush devices");
+    assert_eq!(fs::read(&log_path).expect("read serial log"), b"ready\n");
+
+    let mut nv = [0u8; 2];
+    vmm.pflash_vars()
+        .expect("vars ref")
+        .read_at(0, &mut nv)
+        .expect("read vars");
+    assert_eq!(&nv, b"NV");
+
+    assert_eq!(vmm.debug_exit_mut().write_port(0x501, 0x10), Some(0x21));
+    assert_eq!(vmm.debug_exit().latched_exit_code(), Some(0x21));
+
+    let status = vmm.dispatch_rpc_command(RpcCommand::Status);
+    assert!(status.ok);
+    assert!(status.message.contains("file_disk=1"));
+    assert!(status.message.contains("pflash=1"));
+    assert!(status.message.contains("swtpm=0"));
+    assert!(status.message.contains("usernet_bound=0"));
+    assert!(status.message.contains("serial_dropped=0"));
+    assert!(status.message.contains("vsock=1"));
+    assert!(status.message.contains("debug_exit=0x501"));
+    assert!(status.message.contains("debug_exit_code=33"));
+
+    let bin = env!("CARGO_BIN_EXE_elysian-vmm");
+    let ok_cli = Command::new(bin)
+        .args([
+            "--disk-image",
+            disk_path.to_str().expect("disk utf8"),
+            "--pflash-code",
+            code_path.to_str().expect("code utf8"),
+            "--pflash-vars",
+            vars_path.to_str().expect("vars utf8"),
+            "--serial-log",
+            log_path.to_str().expect("log utf8"),
+            "--vhost-vsock",
+            "--debug-exit-port",
+            "0x501",
+            "--print-manifest",
+        ])
+        .output()
+        .expect("run elysian-vmm device manifest");
+    assert!(ok_cli.status.success());
+    let out_str = String::from_utf8_lossy(&ok_cli.stdout);
+    assert!(out_str.contains("\"vhost_vsock_enabled\":true"));
+    assert!(out_str.contains("\"debug_exit_port\":1281"));
+
+    for bad_args in [
+        vec!["--disk-image", "/etc/nixos/disk.raw", "--validate-config"],
+        vec!["--swtpm-socket", "/tmp/swtpm.sock", "--validate-config"],
+        vec!["--debug-exit-port", "0", "--validate-config"],
+    ] {
+        let bad = Command::new(bin)
+            .args(bad_args)
+            .output()
+            .expect("run elysian-vmm invalid device cli");
+        assert!(!bad.status.success());
+    }
 }

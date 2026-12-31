@@ -299,10 +299,21 @@ fn json_escape(out: &mut String, value: &str) {
     }
 }
 
+fn write_opt_json_str(out: &mut String, value: Option<&str>) {
+    match value {
+        Some(s) => {
+            out.push('"');
+            json_escape(out, s);
+            out.push('"');
+        }
+        None => out.push_str("null"),
+    }
+}
+
 /// Renders a deterministic JSON manifest for a validated [`VmmConfig`].
 pub fn render_manifest(cfg: &VmmConfig) -> Result<String, VmmConfigError> {
     cfg.validate()?;
-    let mut out = String::with_capacity(384);
+    let mut out = String::with_capacity(512);
     out.push_str("{\"schema\":\"elysian-vmm/v1\",\"backend\":\"");
     out.push_str(cfg.backend.as_str());
     out.push_str("\",\"memory_mib\":");
@@ -329,6 +340,24 @@ pub fn render_manifest(cfg: &VmmConfig) -> Result<String, VmmConfigError> {
     } else {
         "false"
     });
+    out.push_str(",\"disk_path\":");
+    write_opt_json_str(&mut out, cfg.disk_path.as_deref());
+    out.push_str(",\"pflash_code_path\":");
+    write_opt_json_str(&mut out, cfg.pflash_code_path.as_deref());
+    out.push_str(",\"pflash_vars_path\":");
+    write_opt_json_str(&mut out, cfg.pflash_vars_path.as_deref());
+    out.push_str(",\"serial_log_path\":");
+    write_opt_json_str(&mut out, cfg.serial_log_path.as_deref());
+    out.push_str(",\"swtpm_socket_path\":");
+    write_opt_json_str(&mut out, cfg.swtpm_socket_path.as_deref());
+    out.push_str(",\"vhost_vsock_enabled\":");
+    out.push_str(if cfg.vhost_vsock_enabled {
+        "true"
+    } else {
+        "false"
+    });
+    out.push_str(",\"debug_exit_port\":");
+    let _ = write!(out, "{}", cfg.debug_exit_port);
     out.push_str(",\"pci_ids\":[");
     for (idx, pci) in cfg.pci_ids.iter().enumerate() {
         if idx > 0 {
