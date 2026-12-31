@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-logind (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-logind/proofs/lean/ElysianLogind.lean"
+targets = ["crates/os/elysian-logind/src/lib.rs"]
+symbols = ["SessionState", "SessionEvent", "next_session_state", "LogindManager"]
+constants = { MAX_SEATS = 16, MAX_SESSIONS = 256, MAX_INHIBITORS = 128 }
+binding = "model-bound"

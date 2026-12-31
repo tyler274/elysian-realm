@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-pam-systemd-abi (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-pam-systemd-abi/proofs/lean/PamSystemdAbi.lean"
+targets = ["crates/os/elysian-pam-systemd-abi/src/lib.rs"]
+symbols = ["PamHandle", "validate_pam_session_args"]
+constants = {}
+binding = "model-bound"
