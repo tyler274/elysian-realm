@@ -86,6 +86,11 @@ jobs:
           python3 -W error -B scripts/pipewire_abi_oracle.py --self-test
           python3 -W error -B scripts/pipewire_abi_oracle.py --baseline tests/pipewire-abi-baseline.json
           python3 -W error -B -m unittest -v tests/test_subhost_l1_philia093.py
+      - name: Check cross-ISA simpipe differential trace verifier
+        run: |
+          python3 -W error -B scripts/simpipe_diff_verify.py --self-test
+          python3 -W error -B scripts/simpipe_diff_verify.py --traces tests/fixtures/simpipe_diff_traces.json
+          python3 -W error -B -m unittest -v scripts/test_simpipe_diff_verify.py
 
   miri:
     name: Miri (Tree Borrows)

@@ -8,6 +8,10 @@ use crate::error::OracleError;
 use crate::latch::{AtomicOracleLatch, ORACLE_FAULT_BIT, ORACLE_READY_BIT};
 use crate::metrics::{BaselineBudget, SimpipeMetrics, compare_against_baseline, compute_ipc_milli};
 use crate::preset::{SimpipePreset, WorkloadArch};
+use crate::trace::{
+    MAX_TRACE_STEPS, TRACE_SCHEMA_VERSION, TraceInsnKind, TraceMismatch, TraceRecord, TraceStep,
+    trace_digest_fnv1a64, trace_step_header_valid, user_initial_state, verify_rv64_trace,
+};
 
 #[kani::proof]
 fn preset_tag_roundtrip() {
@@ -166,4 +170,74 @@ fn latch_fault_absorbs() {
     assert!((s3 & ORACLE_FAULT_BIT) != 0);
     assert!((s3 & ORACLE_READY_BIT) != 0);
     assert!(s3 >= s2);
+}
+
+#[kani::proof]
+fn trace_seq_and_sp_bounds() {
+    let seq: u64 = kani::any();
+    let expected_seq: u64 = kani::any();
+    let sp: u64 = kani::any();
+    assert_eq!(
+        trace_step_header_valid(seq, expected_seq, sp),
+        seq == expected_seq && (sp & 15) == 0
+    );
+}
+
+#[kani::proof]
+fn trace_x0_hardwired_zero_enforced() {
+    let imm: i16 = kani::any();
+    let rd_value: u64 = kani::any();
+    if imm >= -2048 && imm <= 2047 {
+        let mut steps = [None; MAX_TRACE_STEPS];
+        steps[0] = Some(TraceStep {
+            seq: 0,
+            pc: 0x1000,
+            insn_word: 0,
+            kind: TraceInsnKind::Addi,
+            rd: 0,
+            rs1: 0,
+            rs2: 0,
+            imm: imm as i64,
+            next_pc: 0x1004,
+            rd_value,
+            sp: 0x2000,
+            ecall_raised: false,
+        });
+        let record = TraceRecord {
+            schema_version: TRACE_SCHEMA_VERSION,
+            preset: SimpipePreset::Teaching5Stage,
+            arch: WorkloadArch::Riscv64gc,
+            steps,
+            len: 1,
+        };
+        let init = user_initial_state(0x1000).expect("init");
+        let report = verify_rv64_trace(&record, init).expect("report");
+        if rd_value == 0 {
+            assert!(report.passed);
+            assert_eq!(report.mismatch, TraceMismatch::None);
+        } else {
+            assert!(!report.passed);
+            assert_eq!(report.mismatch, TraceMismatch::RdValueMismatch);
+        }
+    }
+}
+
+#[kani::proof]
+fn trace_digest_is_deterministic() {
+    let pc_raw: u64 = kani::any();
+    let pc = pc_raw & !1u64;
+    let init = user_initial_state(pc).expect("init");
+    let d1 = trace_digest_fnv1a64(
+        SimpipePreset::Teaching5Stage,
+        WorkloadArch::Riscv64gc,
+        1,
+        &init,
+    );
+    let d2 = trace_digest_fnv1a64(
+        SimpipePreset::Teaching5Stage,
+        WorkloadArch::Riscv64gc,
+        1,
+        &init,
+    );
+    assert_eq!(d1, d2);
 }

@@ -19,7 +19,10 @@ use elysian_nested_virt_oracle::{
     check_l1_l2_dma_isolation, check_nested_mmio_read_u32, validate_guest_profile,
 };
 use elysian_nfs_rdma_harness::{SQUASH_NOBODY_ID, SquashMode, squash_credentials};
-use elysian_simpipe_oracle::{validate_binary_path_policy, validate_workload_mount};
+use elysian_simpipe_oracle::{
+    parse_trace_json, user_initial_state, validate_binary_path_policy, validate_workload_mount,
+    verify_rv64_trace,
+};
 
 pub mod swap_gate;
 
@@ -333,12 +336,24 @@ fn run_simpipe_oracle(desc: &CheckDescriptor) -> CheckResult {
     let mount_bad = validate_workload_mount("/etc/nixos/flake.nix", false, true, true).is_err();
     let mount_rw_bad =
         validate_workload_mount("/agents/elysian/cache-ro/w", false, true, false).is_err();
-    let passed = bin_bad && mount_bad && mount_rw_bad;
+    let valid_trace = br#"{"schema_version":1,"preset":"teaching-5stage","arch":"riscv64gc","steps":[{"seq":0,"pc":4096,"insn_word":0,"kind":"addi","rd":1,"rs1":0,"rs2":0,"imm":42,"next_pc":4100,"rd_value":42,"sp":32768,"ecall_raised":false},{"seq":1,"pc":4100,"insn_word":115,"kind":"ecall","rd":0,"rs1":0,"rs2":0,"imm":0,"next_pc":4100,"rd_value":0,"sp":32768,"ecall_raised":true}]}"#;
+    let bad_trace = br#"{"schema_version":1,"preset":"teaching-5stage","arch":"riscv64gc","steps":[{"seq":0,"pc":4096,"insn_word":0,"kind":"addi","rd":0,"rs1":0,"rs2":0,"imm":7,"next_pc":4100,"rd_value":7,"sp":32768,"ecall_raised":false}]}"#;
+    let trace_ok = match (parse_trace_json(valid_trace), user_initial_state(4096)) {
+        (Ok(rec), Ok(init)) => matches!(verify_rv64_trace(&rec, init), Ok(r) if r.passed),
+        _ => false,
+    };
+    let trace_reject_ok = match (parse_trace_json(bad_trace), user_initial_state(4096)) {
+        (Ok(rec), Ok(init)) => matches!(verify_rv64_trace(&rec, init), Ok(r) if !r.passed),
+        _ => false,
+    };
+    let passed = bin_bad && mount_bad && mount_rw_bad && trace_ok && trace_reject_ok;
     make_result(
         desc,
         passed,
-        3,
-        format!("bin_reject={bin_bad} denied_reject={mount_bad} rw_reject={mount_rw_bad}"),
+        5,
+        format!(
+            "bin_reject={bin_bad} denied_reject={mount_bad} rw_reject={mount_rw_bad} trace_ok={trace_ok} trace_reject={trace_reject_ok}"
+        ),
     )
 }
 

@@ -21,6 +21,7 @@ pub mod parity;
 pub mod preset;
 #[cfg(feature = "std")]
 pub mod runner;
+pub mod trace;
 
 #[cfg(kani)]
 mod kani_proofs;
@@ -51,3 +52,9 @@ pub use preset::{
 };
 #[cfg(feature = "std")]
 pub use runner::{RunOutcome, RunRequest, run_external_oracle};
+pub use trace::{
+    MAX_TRACE_JSON_BYTES, MAX_TRACE_STEPS, TRACE_FNV1A_OFFSET, TRACE_FNV1A_PRIME,
+    TRACE_SCHEMA_VERSION, TraceDiffReport, TraceInsnKind, TraceMismatch, TraceRecord, TraceStep,
+    fnv1a_update_u64, parse_trace_json, trace_digest_fnv1a64, trace_step_header_valid,
+    user_initial_state, verify_rv64_trace,
+};
