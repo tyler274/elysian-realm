@@ -80,6 +80,8 @@ jobs:
           python3 -W error -B scripts/test_check_repo_ownership.py -v
           python3 -W error -B scripts/check-repo-ownership.py
       - name: Check PipeWire ABI oracle and subhost L1 module contracts
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: |
           python3 -W error -B scripts/pipewire_abi_oracle.py --self-test
           python3 -W error -B scripts/pipewire_abi_oracle.py --baseline tests/pipewire-abi-baseline.json

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,11 +15,29 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 SUBHOST_NIX = ROOT / "nix" / "subhost-l1-system.nix"
 SMOKE_PY = ROOT / "scripts" / "smoke-subhost-l1.py"
-SCRATCH_PARENT = (
-    Path("/agents/elysian/host/tmp")
-    if Path("/agents/elysian/host/tmp").is_dir()
-    else None
-)
+
+
+def _resolve_scratch_parent() -> Path | None:
+    for raw in (
+        "/agents/elysian/host/tmp",
+        os.environ.get("RUNNER_TEMP"),
+        os.environ.get("TMPDIR"),
+    ):
+        if not raw:
+            continue
+        p = Path(raw)
+        s = str(p)
+        if p.is_dir() and not (
+            s == "/tmp"
+            or s.startswith("/tmp/")
+            or s == "/var/tmp"
+            or s.startswith("/var/tmp/")
+        ):
+            return p
+    return None
+
+
+SCRATCH_PARENT = _resolve_scratch_parent()
 
 
 def _load_smoke_module():
