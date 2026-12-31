@@ -9,7 +9,7 @@ use crate::adapter::FaultBlkBackendAdapter;
 use crate::backend::{VmmConfig, VmmConfigError};
 use crate::devices::{
     DEFAULT_VHOST_VSOCK_DEV, DeviceError, FileBlockDisk, IsaDebugExit, PflashStore, SerialConsole,
-    VhostVsockConfig,
+    SwtpmChannel, UsernetLoopbackBridge, VhostVsockConfig,
 };
 use crate::lifecycle::{AtomicVmmState, VmmPhase};
 use crate::rpc::{RpcCommand, RpcResponse};
@@ -25,6 +25,8 @@ pub struct ElysianVmm {
     serial: SerialConsole,
     pflash_code: Option<PflashStore>,
     pflash_vars: Option<PflashStore>,
+    swtpm: Option<SwtpmChannel>,
+    usernet_bridge: Option<UsernetLoopbackBridge>,
     vsock: Option<VhostVsockConfig>,
     debug_exit: IsaDebugExit,
     state: AtomicVmmState,
@@ -96,6 +98,13 @@ impl ElysianVmm {
             ),
             None => None,
         };
+        let swtpm = match config.swtpm_socket_path.as_deref() {
+            Some(p) => Some(
+                SwtpmChannel::connect(std::path::Path::new(p), std::time::Duration::from_secs(5))
+                    .map_err(VmmInitError::Device)?,
+            ),
+            None => None,
+        };
         let vsock = if config.vhost_vsock_enabled {
             Some(
                 VhostVsockConfig::new(config.vsock_cid, DEFAULT_VHOST_VSOCK_DEV)
@@ -120,6 +129,8 @@ impl ElysianVmm {
             serial,
             pflash_code,
             pflash_vars,
+            swtpm,
+            usernet_bridge: None,
             vsock,
             debug_exit,
             state,
@@ -197,16 +208,75 @@ impl ElysianVmm {
         self.pflash_code.as_ref()
     }
 
+    /// Mutably borrows the optional read-only UEFI `pflash` code store.
+    pub const fn pflash_code_mut(&mut self) -> Option<&mut PflashStore> {
+        self.pflash_code.as_mut()
+    }
+
     /// Borrows the optional writable UEFI `pflash` variable store.
     #[must_use]
     pub const fn pflash_vars(&self) -> Option<&PflashStore> {
         self.pflash_vars.as_ref()
     }
 
+    /// Mutably borrows the optional writable UEFI `pflash` variable store.
+    pub const fn pflash_vars_mut(&mut self) -> Option<&mut PflashStore> {
+        self.pflash_vars.as_mut()
+    }
+
+    /// Borrows the optional connected `swtpm` Unix-domain control channel.
+    #[must_use]
+    pub const fn swtpm(&self) -> Option<&SwtpmChannel> {
+        self.swtpm.as_ref()
+    }
+
+    /// Mutably borrows the optional connected `swtpm` Unix-domain control channel.
+    pub const fn swtpm_mut(&mut self) -> Option<&mut SwtpmChannel> {
+        self.swtpm.as_mut()
+    }
+
+    /// Borrows the optional bound loopback TCP listener backing `usernet` `hostfwd`.
+    #[must_use]
+    pub const fn usernet_bridge(&self) -> Option<&UsernetLoopbackBridge> {
+        self.usernet_bridge.as_ref()
+    }
+
+    /// Binds the non-blocking loopback listener for `config.ssh_port` if configured
+    /// and not already bound. Returns `Ok(None)` when `ssh_port` is disabled.
+    pub fn bind_usernet_bridge(&mut self) -> Result<Option<std::net::SocketAddrV4>, DeviceError> {
+        if let Some(ref bridge) = self.usernet_bridge {
+            return Ok(Some(bridge.bound_addr()));
+        }
+        let Some(port) = self.config.ssh_port else {
+            return Ok(None);
+        };
+        let bridge = UsernetLoopbackBridge::bind_loopback(port)?;
+        let addr = bridge.bound_addr();
+        self.usernet_bridge = Some(bridge);
+        Ok(Some(addr))
+    }
+
+    /// Flushes durable state for attached file-backed block, `pflash` vars, and serial log.
+    pub fn flush_devices(&mut self) -> Result<(), DeviceError> {
+        if let Some(ref disk) = self.file_disk {
+            disk.flush_data()?;
+        }
+        if let Some(ref vars) = self.pflash_vars {
+            vars.flush()?;
+        }
+        self.serial.flush_log()
+    }
+
     /// Borrows the optional validated `vhost-vsock` descriptor.
     #[must_use]
     pub const fn vsock(&self) -> Option<&VhostVsockConfig> {
         self.vsock.as_ref()
+    }
+
+    /// Borrows the `isa-debug-exit` port model.
+    #[must_use]
+    pub const fn debug_exit(&self) -> &IsaDebugExit {
+        &self.debug_exit
     }
 
     /// Mutably borrows the `isa-debug-exit` port model.
@@ -265,8 +335,12 @@ impl ElysianVmm {
                 let s = self.state.snapshot();
                 let flows = self.usernet.flows().len();
                 let aborted = self.nvme.aborted_dma_writes();
+                let debug_exit_code = match self.debug_exit.latched_exit_code() {
+                    Some(code) => code.to_string(),
+                    None => "none".to_string(),
+                };
                 RpcResponse::ok(format!(
-                    "phase={} epoch={} hot_unplugged={} poisoned={} aborted_dma={} flows={} seed={} file_disk={} pflash={} vsock={} debug_exit={:#x}",
+                    "phase={} epoch={} hot_unplugged={} poisoned={} aborted_dma={} flows={} seed={} file_disk={} pflash={} swtpm={} usernet_bound={} serial_dropped={} vsock={} debug_exit={:#x} debug_exit_code={debug_exit_code}",
                     s.phase.as_str(),
                     s.epoch,
                     u8::from(s.nvme_hot_unplugged),
@@ -276,6 +350,9 @@ impl ElysianVmm {
                     u8::from(self.seed.is_some()),
                     u8::from(self.file_disk.is_some()),
                     u8::from(self.pflash_code.is_some() || self.pflash_vars.is_some()),
+                    u8::from(self.swtpm.is_some()),
+                    u8::from(self.usernet_bridge.is_some()),
+                    self.serial.dropped_tx_bytes(),
                     u8::from(self.vsock.is_some()),
                     self.debug_exit.port(),
                 ))

@@ -1,7 +1,8 @@
 //! Assume-free Kani harnesses for `elysian-vmm` (`M46.5`, `DAB-1947`).
 
 use crate::adapter::map_faultblk_error;
-use crate::backend::{is_allowed_pci_id, is_safe_rpc_socket_path};
+use crate::backend::{MIN_VSOCK_CID, is_allowed_pci_id, is_safe_rpc_socket_path};
+use crate::devices::{DEFAULT_VHOST_VSOCK_DEV, DeviceError, IsaDebugExit, VhostVsockConfig};
 use crate::lifecycle::{MAX_AUTH_FAILURES, VmmPhase, VmmStateSnapshot};
 use crate::rpc::{RPC_TOKEN_BYTES, RpcCommand, constant_time_eq};
 use elysian_vmm_faultblk::FaultBlkError;
@@ -60,4 +61,36 @@ fn kani_map_faultblk_error_preserves_detached_and_bounds() {
         BlockError::Detached
     );
     assert_eq!(RpcCommand::parse("UNKNOWN").is_err(), true);
+}
+
+#[kani::proof]
+fn kani_isa_debug_exit_port_and_formula() {
+    let port: u16 = kani::any();
+    let iosize: u8 = kani::any();
+    let write_port: u16 = kani::any();
+    let val: u32 = kani::any();
+
+    let created = IsaDebugExit::new(port, iosize);
+    let expected_ok = port != 0 && matches!(iosize, 1 | 2 | 4);
+    assert_eq!(created.is_ok(), expected_ok);
+    if let Ok(mut dev) = created {
+        let out = dev.write_port(write_port, val);
+        if write_port == port {
+            assert_eq!(out, Some((val << 1) | 1));
+            assert_eq!(dev.latched_exit_code(), Some((val << 1) | 1));
+        } else {
+            assert_eq!(out, None);
+            assert_eq!(dev.latched_exit_code(), None);
+        }
+    } else {
+        assert_eq!(created.unwrap_err(), DeviceError::InvalidPort);
+    }
+}
+
+#[kani::proof]
+fn kani_vhost_vsock_cid_and_device_bounds() {
+    let cid: u32 = kani::any();
+    let res = VhostVsockConfig::new(cid, DEFAULT_VHOST_VSOCK_DEV);
+    assert_eq!(res.is_ok(), cid >= MIN_VSOCK_CID);
+    assert!(VhostVsockConfig::new(cid, "/dev/null").is_err());
 }

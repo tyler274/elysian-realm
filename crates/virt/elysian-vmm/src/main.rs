@@ -271,5 +271,14 @@ fn main() -> ExitCode {
         }
     }
 
+    if let Err(err) = vmm.flush_devices() {
+        eprintln!("elysian-vmm: device flush failed ({err:?})");
+        return ExitCode::from(1);
+    }
+
+    if let Some(code) = vmm.debug_exit().latched_exit_code() {
+        return ExitCode::from(code as u8);
+    }
+
     ExitCode::SUCCESS
 }

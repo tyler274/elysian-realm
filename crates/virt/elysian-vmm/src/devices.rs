@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
-use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
@@ -109,6 +109,7 @@ pub struct FileBlockDisk {
     file: File,
     capacity_sectors: u64,
     read_only: bool,
+    discard_count: u64,
 }
 
 impl FileBlockDisk {
@@ -122,6 +123,7 @@ impl FileBlockDisk {
             file,
             capacity_sectors: len / (SECTOR_SIZE as u64),
             read_only,
+            discard_count: 0,
         })
     }
 
@@ -129,6 +131,17 @@ impl FileBlockDisk {
     #[must_use]
     pub const fn is_read_only(&self) -> bool {
         self.read_only
+    }
+
+    /// Returns the number of successful discard operations performed.
+    #[must_use]
+    pub const fn discard_count(&self) -> u64 {
+        self.discard_count
+    }
+
+    /// Flushes buffered writes to durable storage (no-op for read-only disks).
+    pub fn flush_data(&self) -> Result<(), DeviceError> {
+        self.flush_checked()
     }
 
     fn checked_offset(&self, lba: u64, byte_len: usize) -> Result<u64, DeviceError> {
@@ -236,6 +249,24 @@ impl BlockBackend for FileBlockDisk {
         if end > self.capacity_sectors {
             return Err(BlockError::OutOfBounds);
         }
+        const CHUNK_SECTORS: u64 = 128;
+        let zeros = [0u8; (CHUNK_SECTORS as usize) * SECTOR_SIZE];
+        let mut remaining = u64::from(num_sectors);
+        let mut offset = lba
+            .checked_mul(SECTOR_SIZE as u64)
+            .ok_or(BlockError::OutOfBounds)?;
+        while remaining > 0 {
+            let batch_sectors = remaining.min(CHUNK_SECTORS);
+            let batch_bytes = (batch_sectors as usize) * SECTOR_SIZE;
+            self.file
+                .write_all_at(&zeros[..batch_bytes], offset)
+                .map_err(|_| BlockError::Io)?;
+            offset = offset
+                .checked_add(batch_bytes as u64)
+                .ok_or(BlockError::OutOfBounds)?;
+            remaining -= batch_sectors;
+        }
+        self.discard_count = self.discard_count.saturating_add(1);
         Ok(())
     }
 }
@@ -403,6 +434,15 @@ impl SerialConsole {
     pub const fn dropped_tx_bytes(&self) -> u64 {
         self.dropped_tx_bytes
     }
+
+    /// Flushes and syncs the backing append-only serial log file, if attached.
+    pub fn flush_log(&mut self) -> Result<(), DeviceError> {
+        if let Some(ref mut f) = self.log_file {
+            f.flush().map_err(|_| DeviceError::Io)?;
+            f.sync_data().map_err(|_| DeviceError::Io)?;
+        }
+        Ok(())
+    }
 }
 
 /// Bounded Unix-domain control channel speaking to a `swtpm` emulator socket.
@@ -412,11 +452,15 @@ pub struct SwtpmChannel {
 }
 
 impl SwtpmChannel {
-    /// Connects to a validated `swtpm` Unix-domain socket with bounded timeouts.
+    /// Connects to a validated non-symlink `swtpm` Unix-domain socket with bounded timeouts.
     pub fn connect(socket_path: &Path, timeout: Duration) -> Result<Self, DeviceError> {
         let path_str = socket_path.to_str().ok_or(DeviceError::InvalidPath)?;
         if !is_safe_rpc_socket_path(path_str) {
             return Err(DeviceError::InvalidPath);
+        }
+        let meta = fs::symlink_metadata(socket_path).map_err(|_| DeviceError::InvalidFile)?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+            return Err(DeviceError::InvalidFile);
         }
         let stream = UnixStream::connect(socket_path).map_err(|_| DeviceError::Io)?;
         stream
@@ -619,6 +663,17 @@ mod tests {
         let mut ro = FileBlockDisk::open(&img, true).expect("open ro");
         assert!(ro.is_read_only());
         assert!(BlockDevice::write_sectors(&mut ro, 0, &payload).is_err());
+        assert!(BlockBackend::discard(&mut ro, 0, 1).is_err());
+
+        BlockBackend::discard(&mut disk, 1, 1).expect("discard sector 1");
+        assert_eq!(disk.discard_count(), 1);
+        assert_eq!(
+            BlockBackend::discard(&mut disk, 4, 1),
+            Err(BlockError::OutOfBounds)
+        );
+        disk.flush_data().expect("flush data");
+        BlockDevice::read_sectors(&mut disk, 1, &mut readback).expect("read discarded sector");
+        assert_eq!(readback, vec![0u8; SECTOR_SIZE]);
 
         let link = dir.join("disk-link.raw");
         symlink(&img, &link).expect("symlink");
@@ -663,6 +718,13 @@ mod tests {
         let mut rx = [0u8; 4];
         assert_eq!(con.read_rx(&mut rx), 2);
         assert_eq!(&rx[..2], b"ok");
+        con.flush_log().expect("flush log");
+
+        let overflow = vec![b'x'; MAX_SERIAL_RING_BYTES + 4];
+        con.write_tx(&overflow).expect("write overflow tx");
+        assert_eq!(con.dropped_tx_bytes(), 4);
+        assert_eq!(con.drain_tx().len(), MAX_SERIAL_RING_BYTES);
+        assert_eq!(con.queue_rx(&overflow), MAX_SERIAL_RING_BYTES);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -710,6 +772,19 @@ mod tests {
             let n = ch.transact(b"TPM2", &mut resp).expect("transact");
             assert_eq!(&resp[..n], b"TPM2");
             t.join().expect("join");
+
+            let sock_link = dir.join("swtpm.link");
+            symlink(&sock, &sock_link).expect("symlink swtpm");
+            assert_eq!(
+                SwtpmChannel::connect(&sock_link, Duration::from_secs(1)).unwrap_err(),
+                DeviceError::InvalidFile
+            );
+            let regular = dir.join("not-a-socket");
+            fs::write(&regular, b"nope").expect("write regular");
+            assert_eq!(
+                SwtpmChannel::connect(&regular, Duration::from_secs(1)).unwrap_err(),
+                DeviceError::InvalidFile
+            );
             let _ = fs::remove_dir_all(&dir);
         }
     }
