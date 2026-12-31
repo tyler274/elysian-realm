@@ -248,6 +248,53 @@ pub fn build_remote_l1_update_cmd(
     )
 }
 
+/// Parsed CLI options for the non-destructive `restart` subcommand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RestartArgs {
+    /// Optional explicit `/nix/store/...` helper path override.
+    pub helper: Option<String>,
+    /// When `true`, print the validated command without executing it.
+    pub dry_run: bool,
+}
+
+/// Parses and validates argv for `elysian-dev-env restart [--helper PATH] [--dry-run]`.
+pub fn parse_restart_args(args: &[String]) -> Result<RestartArgs, String> {
+    let mut helper = None;
+    let mut dry_run = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--helper" => {
+                i += 1;
+                let value = args
+                    .get(i)
+                    .ok_or_else(|| String::from("missing value for --helper"))?;
+                if value.is_empty() {
+                    return Err(String::from("missing value for --helper"));
+                }
+                helper = Some(value.clone());
+            }
+            "--dry-run" => dry_run = true,
+            other => return Err(format!("unknown flag: {other}")),
+        }
+        i += 1;
+    }
+    Ok(RestartArgs { helper, dry_run })
+}
+
+/// Builds the Polkit-gated non-destructive L1 restart command (`pkexec <pinned-helper>`).
+///
+/// The helper accepts zero arguments and never touches ZFS datasets or disk images.
+pub fn build_restart_cmd(action_id: &str, helper_path: &str) -> Result<ArgvSpec, PolicyError> {
+    validate_polkit_rule(action_id, helper_path)?;
+    Ok(ArgvSpec {
+        program: String::from("pkexec"),
+        args: vec![helper_path.to_string()],
+        // Override non-/etc/shells login shells (e.g. brush) so pkexec accepts SHELL.
+        env: vec![(String::from("SHELL"), String::from("/bin/sh"))],
+    })
+}
+
 /// Builds the Polkit-gated L1 reset command (`pkexec <pinned-helper>`).
 pub fn build_reset_cmd(
     action_id: &str,
@@ -330,7 +377,7 @@ pub const fn default_kdf_rounds() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::policy::POLKIT_ACTION_SUBHOST_MANAGE;
+    use crate::policy::{POLKIT_ACTION_RESTART, POLKIT_ACTION_SUBHOST_MANAGE};
 
     #[test]
     fn keygen_never_puts_passphrase_on_argv() {
@@ -409,6 +456,54 @@ mod tests {
                 .contains(&(String::from("SHELL"), String::from("/bin/sh")))
         );
         assert!(reset.args.contains(&String::from("--refresh-base")));
+    }
+
+    #[test]
+    fn restart_args_and_builder_are_strict_and_non_destructive() {
+        let helper = "/nix/store/abc-elysian-subhost-restart/bin/elysian-subhost-restart";
+        assert_eq!(
+            parse_restart_args(&[]),
+            Ok(RestartArgs {
+                helper: None,
+                dry_run: false,
+            })
+        );
+        assert_eq!(
+            parse_restart_args(&[
+                String::from("--dry-run"),
+                String::from("--helper"),
+                String::from(helper),
+            ]),
+            Ok(RestartArgs {
+                helper: Some(String::from(helper)),
+                dry_run: true,
+            })
+        );
+        assert!(parse_restart_args(&[String::from("--helper")]).is_err());
+        assert!(parse_restart_args(&[String::from("--helper"), String::new()]).is_err());
+        assert!(parse_restart_args(&[String::from("--refresh-base")]).is_err());
+        assert!(parse_restart_args(&[String::from("--unknown")]).is_err());
+        assert!(parse_restart_args(&[String::from("extra")]).is_err());
+
+        let cmd = build_restart_cmd(POLKIT_ACTION_RESTART, helper).expect("valid restart");
+        assert_eq!(cmd.program, "pkexec");
+        assert_eq!(cmd.args, vec![String::from(helper)]);
+        assert!(
+            cmd.env
+                .contains(&(String::from("SHELL"), String::from("/bin/sh")))
+        );
+        assert_eq!(
+            build_restart_cmd(POLKIT_ACTION_RESTART, "/usr/bin/systemctl"),
+            Err(PolicyError::InvalidPolkitHelper)
+        );
+        assert_eq!(
+            build_restart_cmd(POLKIT_ACTION_RESTART, "/nix/store/../evil"),
+            Err(PolicyError::InvalidPolkitHelper)
+        );
+        assert_eq!(
+            build_restart_cmd("org.freedesktop.evil", helper),
+            Err(PolicyError::InvalidPolkitAction)
+        );
     }
 
     #[test]

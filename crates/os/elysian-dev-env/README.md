@@ -24,6 +24,7 @@ for the turnkey Elysian developer environment (`DAB-1846`, `M45.2`).
 - `elysian-dev-env keygen [--key-path PATH] [--comment TEXT]`
 - `elysian-dev-env ssh [--port PORT] [--user USER] [--key-path PATH] [-- ARGS...]`
 - `elysian-dev-env reset [--refresh-base]`
+- `elysian-dev-env restart [--helper PATH] [--dry-run]`
 - `elysian-dev-env status [--state-dir DIR] [--runtime-dir DIR]`
 - `elysian-dev-env l1-update [--flake REF] [--dry-run]`
 - `elysian-dev-env l2-chaos [--scenario SCENARIO] [--target PATH] [--dry-run]`

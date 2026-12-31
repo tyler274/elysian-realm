@@ -17,8 +17,9 @@ use elysian_dev_env::boot_update::{
 use elysian_dev_env::commands::{
     ArgvSpec, build_agent_start_cmd, build_enroll_key_cmd, build_keygen_cmd,
     build_l1_update_cmd_with_reboot, build_l2_chaos_cmd, build_prune_known_hosts_cmd,
-    build_remote_l1_update_cmd, build_reset_cmd, build_ssh_add_cmd, build_ssh_cmd_with_mux,
-    build_ssh_health_probe_cmd, default_kdf_rounds, validate_status_paths,
+    build_remote_l1_update_cmd, build_reset_cmd, build_restart_cmd, build_ssh_add_cmd,
+    build_ssh_cmd_with_mux, build_ssh_health_probe_cmd, default_kdf_rounds, parse_restart_args,
+    validate_status_paths,
 };
 use elysian_dev_env::log_collector::{
     CollectorConfig, ColorMode, DEFAULT_LOG_DIR, DEFAULT_LOG_SOCKET, LogsQuery,
@@ -29,8 +30,9 @@ use elysian_dev_env::log_collector::{
 use elysian_dev_env::policy::{
     ChaosScenario, DEFAULT_DEV_KEY_NAME, DEFAULT_DEV_KNOWN_HOSTS_NAME, DEFAULT_RUNTIME_DIR,
     DEFAULT_SSH_CONTROL_PATTERN_NAME, DEFAULT_SSH_PORT, DEFAULT_SSH_USER, DEFAULT_STATE_DIR,
-    M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_ENROLL_KEY, POLKIT_ACTION_SUBHOST_MANAGE,
-    POLKIT_ACTION_UPDATE_BOOT, PolicyError, SYSTEM_ENROLL_HELPER_LINK, SYSTEM_RESET_HELPER_LINK,
+    M45_PRIVKEY_MODE, M45_PUBKEY_MODE, POLKIT_ACTION_ENROLL_KEY, POLKIT_ACTION_RESTART,
+    POLKIT_ACTION_SUBHOST_MANAGE, POLKIT_ACTION_UPDATE_BOOT, PolicyError,
+    SYSTEM_ENROLL_HELPER_LINK, SYSTEM_RESET_HELPER_LINK, SYSTEM_RESTART_HELPER_LINK,
     SYSTEM_UPDATE_BOOT_HELPER_LINK, default_agent_socket_path, is_valid_existing_keypair,
     select_askpass_mode, select_polkit_helper_path, validate_agent_socket_path,
     validate_control_dir_perms, validate_dev_key_path, validate_ed25519_public_key,
@@ -188,6 +190,7 @@ fn usage() {
            keygen [--key-path PATH] [--comment TEXT] [--rounds N] [--dry-run]\n\
            ssh [--port PORT] [--user USER] [--key-path PATH] [--agent-sock SOCK] [--dry-run] [--] [COMMAND...]\n\
            reset [--helper PATH] [--refresh-base] [--dry-run]\n\
+           restart [--helper PATH] [--dry-run]\n\
            status [--state-dir DIR] [--runtime-dir DIR] [--port PORT] [--user USER] [--key-path PATH]\n\
            logs [--log-dir DIR] [--tail N] [--all] [--follow|-f] [--boot SPEC] [--grep SUBSTR] [--color auto|always|never] [--raw-ansi] [--json] [--path]\n\
            log-collector [--socket PATH] [--log-dir DIR] [--max-boot-bytes N] [--max-total-bytes N] [--max-boots N] [--repeat-burst N] [--repeat-summary-secs N]\n\
@@ -458,6 +461,24 @@ fn run(args: &[String]) -> Result<(), String> {
                 }
             }
             Ok(())
+        }
+        "restart" => {
+            let opts = parse_restart_args(rest)?;
+            let helper_path = resolve_polkit_helper(
+                POLKIT_ACTION_RESTART,
+                opts.helper.as_deref(),
+                "ELYSIAN_SUBHOST_RESTART_HELPER",
+                option_env!("ELYSIAN_SUBHOST_RESTART_HELPER"),
+                SYSTEM_RESTART_HELPER_LINK,
+            )?
+            .ok_or_else(|| {
+                String::from(
+                    "restart could not locate pinned /nix/store/.../elysian-subhost-restart (set ELYSIAN_SUBHOST_RESTART_HELPER or pass --helper)",
+                )
+            })?;
+            let spec =
+                build_restart_cmd(POLKIT_ACTION_RESTART, &helper_path).map_err(policy_err)?;
+            exec_spec(&spec, opts.dry_run)
         }
         "status" => {
             let mut state_dir = String::from(DEFAULT_STATE_DIR);

@@ -30,6 +30,8 @@ pub const M45_PUBKEY_MODE: u32 = 0o644;
 pub const POLKIT_STORE_PREFIX: &str = "/nix/store/";
 /// Canonical Polkit action ID for L1 sub-host VM management.
 pub const POLKIT_ACTION_SUBHOST_MANAGE: &str = "moe.dabney.elysian.subhost.manage";
+/// Canonical Polkit action ID for non-destructive L1 sub-host VM restart.
+pub const POLKIT_ACTION_RESTART: &str = "moe.dabney.elysian.subhost.restart";
 /// Canonical Polkit action ID for enrolling a single developer ED25519 `.pub` key.
 pub const POLKIT_ACTION_ENROLL_KEY: &str = "moe.dabney.elysian.subhost.enroll-key";
 /// Canonical Polkit action ID for atomic decoupled L1 boot-slot updates.
@@ -38,6 +40,8 @@ pub const POLKIT_ACTION_UPDATE_BOOT: &str = "moe.dabney.elysian.subhost.update-b
 pub const SYSTEM_ENROLL_HELPER_LINK: &str = "/run/current-system/sw/bin/elysian-subhost-enroll-key";
 /// Default runtime directory symlink to the pinned `elysian-subhost-reset` helper.
 pub const SYSTEM_RESET_HELPER_LINK: &str = "/run/current-system/sw/bin/elysian-subhost-reset";
+/// Default runtime directory symlink to the pinned `elysian-subhost-restart` helper.
+pub const SYSTEM_RESTART_HELPER_LINK: &str = "/run/current-system/sw/bin/elysian-subhost-restart";
 /// Default runtime directory symlink to the pinned `elysian-subhost-update-boot` helper.
 pub const SYSTEM_UPDATE_BOOT_HELPER_LINK: &str =
     "/run/current-system/sw/bin/elysian-subhost-update-boot";
