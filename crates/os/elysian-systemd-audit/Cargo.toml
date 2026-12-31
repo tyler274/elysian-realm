@@ -3,6 +3,7 @@ name = "elysian-systemd-audit"
 version = "0.1.0-alpha.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
+publish = false
 description = "Independent Purple-Team audit harness, LGPL-2.1 provenance verifier, and Zen 5 benchmark driver for the M47 pure-Rust systemd stack"
 repository = "https://github.com/tyler274/elysian-realm"
 

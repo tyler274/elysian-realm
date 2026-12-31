@@ -16,7 +16,7 @@ acceleration (`77F`), and verified Zen 5 XFS metadata/XLOG performance wins
 | `77B` (`DAB-1390`) | `xfstests` F2FS wiring (`mkfs.f2fs`, `fsck.f2fs`) + `fs-xfs` Wave 76 follow-ups (`DiskXfs::rename` cycle/replace checks, `Superblock::decode` / `FreeExtentTree::new` bounds, `crc32c.rs` slicing-by-8) | Userspace harness isolated; kernel crates `MIT OR Apache-2.0` |
 | `77C` (`DAB-1391`, `DAB-1213`) | `MemfdSecret::truncate` per-inode mutex closing `GLOBAL_SECRET_QUOTA` drift + independent non-destructive corrupt-F2FS & poisoned-flash purple-team suite (`pt_w77c_corrupt_f2fs.rs`) | Clean-room `MIT OR Apache-2.0` |
 | `77D-1` (`DAB-1392`) | Independent Zen 5 paired A/B profiling & XLOG optimization (`crates/fs/fs-xfs/src/log.rs`) + Chapter 34 | Clean-room `MIT OR Apache-2.0` |
-| `77D-2` (`DAB-1392`) | Post-drain `elymalloc-core` git-dep replacement with crates.io `elymalloc = "3.8.3"` + OIDC-only GitHub Releases | Pure SemVer 2.0.0 / Trusted Publishing |
+| `77D-2` (`DAB-1392`) | Post-drain `elymalloc-core` git-dep replacement with crates.io `elymalloc` (live at `3.8.5` as of `2026-12-30`) + OIDC-only GitHub Releases | Pure SemVer 2.0.0 / Trusted Publishing |
 | `77E` (`DAB-1404`) | Scheduled weekly multi-upstream advisory watch CI across `linux`, `bcachefs`, `openzfs`, `freebsd`, `openbsd`, and `ecosystem` | Public metadata/advisories only |
 | `77F` (`DAB-1419`) | Persistent NixOS runner `sccache`/cargo cache + `Elysia` job-level CI shard skip & `master` push cancel-in-progress | Infrastructure |
 
@@ -59,3 +59,33 @@ Key findings:
 - `docs/book/src/metrics-snapshot.md` remains reserved for the post-drain
   `75B Pt 2` ratchet refresh; no unexecuted F2FS or `xfstests` counts are
   recorded here.
+
+## 34.4. `crates.io` Subcrate Parity & `PhiLia093 v0.1.0` Readiness (`DAB-3484`, `M60.3`)
+
+Read-only `crates.io` API snapshot across all 5 stack repositories (no releases
+or tags cut):
+
+| Repository | Live on `crates.io` | Not Yet Published (`HTTP 404`) |
+| --- | --- | --- |
+| `tyler274/PhiLia093` (`eac29a60`, `0.1.0-alpha.5`) | `philia093`, `philia`, `demiurge` (`0.1.0-alpha.5`, `2026-12-27`); legacy pre-rename crate (`0.0.1`, `2025-10-20`) | 12/15 publishable subcrates: `philia093-{bls,boot,build,config,eficore,eficore-abi,memtest-core,memtest-efi,menu-core,multiboot2,parsing,zfs}` (`philia093-test-payload` is `publish = false`) |
+| `tyler274/ElyMalloc` | `elymalloc`, `elymalloc-c` (`3.8.5`, `2026-12-30`); `vma-core`, `vma-c` (`3.4.0`, `2026-12-22`) | none |
+| `tyler274/ElyLD` | `elyld`, `elyld-elf`, `elyld-args`, `elyld-pe` (`1.2.0`, `2026-12-27`) | none |
+| `tyler274/Elysia` | `elysia` (`0.1.0-alpha.4`, `2026-12-28`); `elysia-{core,vfs,fs-ext4,fs-fat32,fs-tmpfs,sync}` (`0.2.3`); `elysia-{net-fw,mount,exit-state}` (`0.1.1`) | none |
+| `tyler274/elysian-realm` | `elysian-realm` (`0.1.0-alpha.2`, `2026-12-22`) | 22/23 `[[publishable]]` candidates in `docs/release/elysian-realm-publish-tiers.toml` |
+
+`PhiLia093 v0.1.0` readiness blockers verified on `eac29a60`:
+
+- All 15 publishable crates declare version `0.1.0-alpha.5`, non-empty
+  `description`, `license`, and `readme = "README.md"`; `philia093-test-payload`
+  is properly `publish = false`.
+- 12 of the 15 publishable subcrates have not yet been published to `crates.io`
+  (`HTTP 404`) and must publish bottom-up via OIDC Trusted Publishing before
+  cutting `v0.1.0` (deferred per release freeze).
+- Note minor license mix inside `PhiLia093`: `philia093-multiboot2` uses
+  `MIT OR Apache-2.0`, whereas the other workspace crates use `Apache-2.0`.
+
+In `tyler274/elysian-realm`, `docs/release/elysian-realm-publish-tiers.toml`
+was reconciled to the 10-domain `crates/<domain>/` layout (`154` workspace
+members: `23` `[[publishable]]` + `131` `non_publishable`, `45` `excluded`),
+removing 6 consolidated `m32`..`m38` audit ghosts and marking internal harness
+`elysian-systemd-audit` as `publish = false`.
