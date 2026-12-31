@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/audio/elysian-pw-cli (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/audio/elysian-pw-cli/proofs/lean/PwCli.lean"
+targets = ["crates/audio/elysian-pw-cli/src/lib.rs"]
+symbols = ["is_safe_cli_arg", "parse_command", "format_pw_top"]
+constants = { MAX_CLI_ARG_LEN = 128, MAX_CLI_ARGS = 16, MAX_SNAPSHOT_NODES = 64, CLI_FAULT_BIT = 1, MAX_CLI_EPOCH = 9223372036854775807 }
+binding = "model-bound"

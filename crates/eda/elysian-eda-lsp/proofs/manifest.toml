@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/eda/elysian-eda-lsp (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/eda/elysian-eda-lsp/proofs/lean/EdaLsp.lean"
+targets = ["crates/eda/elysian-eda-lsp/src/format.rs", "crates/eda/elysian-eda-lsp/src/cdc.rs", "crates/eda/elysian-eda-lsp/src/latch.rs"]
+symbols = ["format_hdl", "check_cdc_crossing", "check_module_cdc"]
+constants = { MAX_FORMAT_BYTES = 65536, MAX_FORMAT_LINES = 4096, MIN_CDC_SYNC_STAGES = 2, LSP_PHASE_SHIFT = 8 }
+binding = "model-bound"

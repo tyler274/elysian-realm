@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/virt/elysian-vmm-faultblk (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/virt/elysian-vmm-faultblk/proofs/lean/VmmFaultBlk.lean"
+targets = ["crates/virt/elysian-vmm-faultblk/src/injector.rs"]
+symbols = ["validate_torn_prefix", "validate_fault_rule", "sector_range_in_bounds"]
+constants = { SECTOR_SIZE = 512 }
+binding = "model-bound"

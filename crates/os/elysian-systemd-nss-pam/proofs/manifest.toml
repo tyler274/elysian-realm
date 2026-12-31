@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-systemd-nss-pam (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-systemd-nss-pam/proofs/lean/SystemdNssPam.lean"
+targets = ["crates/os/elysian-systemd-nss-pam/src/core.rs"]
+symbols = ["pack_nss_pam_state", "unpack_nss_pam_state", "AtomicNssPamState"]
+constants = { NSS_STATUS_NOTFOUND = 0, NSS_STATUS_SUCCESS = 1, NSS_STATUS_RETURN = 2, PAM_SUCCESS = 0 }
+binding = "model-bound"
