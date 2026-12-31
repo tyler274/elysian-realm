@@ -39,7 +39,13 @@ pub const fn pac_tag_mask(va_bits: u8) -> Result<u64, ModelError> {
     Ok(!(low_mask | tbi_mask))
 }
 
-/// Computes a deterministic model PAC tag (not cryptographic QARMA).
+/// Computes a deterministic non-cryptographic formal-model PAC tag.
+///
+/// Uses a two-round SplitMix64-style avalanche finalizer across the masked VA,
+/// modifier, and key so single-bit flips diffuse cleanly into the PAC tag bits
+/// (`55:va_bits`). This is strictly for formal machine-model verification and
+/// is **not** a cryptographic QARMA-64/QARMA3 cipher; production hardware or
+/// software PAC enforcement must use ARMv8.3 QARMA.
 pub const fn compute_model_pac_tag(
     va: u64,
     va_bits: u8,
@@ -51,12 +57,15 @@ pub const fn compute_model_pac_tag(
         Err(e) => return Err(e),
     };
     let clean = va & ((1u64 << (va_bits as u32)) - 1);
-    let mix = clean
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
-        .wrapping_add(modifier.rotate_left(17))
-        ^ key.rotate_right(11);
-    let av = (mix ^ (mix >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    let tag = av ^ (av >> 27);
+    let mut z = clean
+        .wrapping_add(key.rotate_left(13))
+        .wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^= modifier.rotate_right(17) ^ key.rotate_right(29);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    let tag = z ^ (z >> 31);
     Ok(tag & mask)
 }
 

@@ -170,8 +170,53 @@ pub fn probe_ghc(ghc_path: Option<&str>) -> BridgeStatus {
     }
 }
 
+struct ChildGuard {
+    child: Option<std::process::Child>,
+}
+
+impl ChildGuard {
+    fn new(child: std::process::Child) -> Self {
+        Self { child: Some(child) }
+    }
+
+    fn take_stdout(&mut self) -> Option<std::process::ChildStdout> {
+        self.child.as_mut().and_then(|c| c.stdout.take())
+    }
+
+    fn take_stderr(&mut self) -> Option<std::process::ChildStderr> {
+        self.child.as_mut().and_then(|c| c.stderr.take())
+    }
+
+    fn try_wait(&mut self) -> std::io::Result<Option<std::process::ExitStatus>> {
+        self.child.as_mut().expect("child present").try_wait()
+    }
+
+    fn disarm(&mut self) {
+        self.child = None;
+    }
+
+    fn kill_and_reap(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        self.kill_and_reap();
+    }
+}
+
 /// Executes an opt-in GHC emitter script with `env_clear()`, bounded wall time,
 /// and bounded stdout/stderr capture, then strictly parses the emitted JSON.
+///
+/// A [`ChildGuard`] ensures the spawned child is killed and reaped on every
+/// early-return path (missing pipe, timeout, wait error, or reader panic).
+/// On timeout or wait error, reader threads are detached after killing/reaping
+/// the direct child so an escaped grandchild holding a pipe FD cannot block
+/// the caller indefinitely.
 pub fn run_ghc_emitter(
     ghc_path: &str,
     script_path: &str,
@@ -181,7 +226,7 @@ pub fn run_ghc_emitter(
     validate_bridge_path(script_path)?;
     let limit = Duration::from_millis(clamp_timeout_ms(timeout_ms));
 
-    let mut child = Command::new(ghc_path)
+    let spawned = Command::new(ghc_path)
         .env_clear()
         .arg("-v0")
         .arg(script_path)
@@ -190,14 +235,13 @@ pub fn run_ghc_emitter(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| HsBridgeError::Subprocess(format!("spawn failed: {e}")))?;
+    let mut guard = ChildGuard::new(spawned);
 
-    let stdout_pipe = child
-        .stdout
-        .take()
+    let stdout_pipe = guard
+        .take_stdout()
         .ok_or_else(|| HsBridgeError::Subprocess("missing stdout pipe".to_owned()))?;
-    let stderr_pipe = child
-        .stderr
-        .take()
+    let stderr_pipe = guard
+        .take_stderr()
         .ok_or_else(|| HsBridgeError::Subprocess("missing stderr pipe".to_owned()))?;
     let out_reader = std::thread::spawn(move || {
         let mut buf = Vec::new();
@@ -213,14 +257,14 @@ pub fn run_ghc_emitter(
 
     let start = Instant::now();
     let status = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break st,
+        match guard.try_wait() {
+            Ok(Some(st)) => {
+                guard.disarm();
+                break st;
+            }
             Ok(None) => {
                 if start.elapsed() >= limit {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    let _ = out_reader.join();
-                    let _ = err_reader.join();
+                    guard.kill_and_reap();
                     return Err(HsBridgeError::Subprocess(format!(
                         "GHC emitter timed out after {}ms",
                         limit.as_millis()
@@ -229,10 +273,7 @@ pub fn run_ghc_emitter(
                 std::thread::sleep(Duration::from_millis(5));
             }
             Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = out_reader.join();
-                let _ = err_reader.join();
+                guard.kill_and_reap();
                 return Err(HsBridgeError::Subprocess(format!("wait failed: {e}")));
             }
         }
