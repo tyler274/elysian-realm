@@ -174,6 +174,7 @@ in
     environment.sessionVariables = {
       ELYSIAN_SUBHOST_ENROLL_HELPER = config.services.elysianSubhostVm.polkitHelpers.enrollKey;
       ELYSIAN_SUBHOST_RESET_HELPER = config.services.elysianSubhostVm.polkitHelpers.reset;
+      ELYSIAN_SUBHOST_RESTART_HELPER = config.services.elysianSubhostVm.polkitHelpers.restart;
       ELYSIAN_SUBHOST_UPDATE_BOOT_HELPER = config.services.elysianSubhostVm.polkitHelpers.updateBoot;
     };
 

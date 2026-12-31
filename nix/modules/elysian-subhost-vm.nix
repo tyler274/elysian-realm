@@ -543,6 +543,9 @@ let
           ${lib.optionalString (companionUnits != [ ]) ''
             systemctl restart ${lib.escapeShellArgs companionUnits}
           ''}
+          ${lib.optionalString (!useElysianVmm && companionUnits != [ ]) ''
+            ${lib.escapeShellArg "${socketWaitScript}/bin/elysian-subhost-wait-sockets"}
+          ''}
           exec systemctl "$1" elysian-subhost-vm.service
           ;;
         stop)
@@ -569,7 +572,7 @@ let
         local tries=0
         while [ ! -S "$sock" ]; do
           tries=$((tries + 1))
-          if [ "$tries" -ge 50 ]; then
+          if [ "$tries" -ge 100 ]; then
             echo "elysian-subhost-wait-sockets: timed out waiting for $sock" >&2
             exit 1
           fi
@@ -584,6 +587,30 @@ let
   };
 
   vmCtlHelperPath = "${vmCtlHelper}/bin/elysian-subhost-vm-ctl";
+
+  # Non-destructive restart helper: restarts companion socket daemons, waits for
+  # their Unix sockets, then restarts elysian-subhost-vm.service. Never touches
+  # ZFS datasets, snapshots, or disk images.
+  restartHelper = pkgs.writeShellApplication {
+    name = "elysian-subhost-restart";
+    runtimeInputs = [ pkgs.systemd ];
+    text = ''
+      set -euo pipefail
+      if [ "$#" -ne 0 ]; then
+        echo "usage: elysian-subhost-restart" >&2
+        exit 2
+      fi
+      ${lib.optionalString (companionUnits != [ ]) ''
+        systemctl restart ${lib.escapeShellArgs companionUnits}
+      ''}
+      ${lib.optionalString (!useElysianVmm && companionUnits != [ ]) ''
+        ${lib.escapeShellArg "${socketWaitScript}/bin/elysian-subhost-wait-sockets"}
+      ''}
+      exec systemctl restart elysian-subhost-vm.service
+    '';
+  };
+
+  restartHelperPath = "${restartHelper}/bin/elysian-subhost-restart";
 
   updateBootHelper = pkgs.writeShellApplication {
     name = "elysian-subhost-update-boot";
@@ -977,6 +1004,16 @@ let
           <allow_active>auth_admin</allow_active>
         </defaults>
         <annotate key="org.freedesktop.policykit.exec.path">${lib.escapeXML vmCtlHelperPath}</annotate>
+      </action>
+      <action id="moe.dabney.elysian.subhost.restart">
+        <description>Restart the Elysian L1 sub-host VM service and companion daemons non-destructively</description>
+        <message>Authentication is required to restart the Elysian L1 sub-host VM.</message>
+        <defaults>
+          <allow_any>auth_admin</allow_any>
+          <allow_inactive>auth_admin</allow_inactive>
+          <allow_active>auth_admin</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">${lib.escapeXML restartHelperPath}</annotate>
       </action>
     </policyconfig>
   '';
@@ -1436,6 +1473,7 @@ in
         enrollKey = enrollKeyHelperPath;
         updateBoot = updateBootHelperPath;
         vmCtl = vmCtlHelperPath;
+        restart = restartHelperPath;
       };
       description = "Internal exact /nix/store paths of the pinned Polkit helper executables.";
     };
@@ -1597,6 +1635,7 @@ in
             && isSafeStoreHelper enrollKeyHelperPath
             && isSafeStoreHelper updateBootHelperPath
             && isSafeStoreHelper vmCtlHelperPath
+            && isSafeStoreHelper restartHelperPath
           );
         message = "services.elysianSubhostVm Polkit helper paths must be pinned under /nix/store/.";
       }
@@ -1710,7 +1749,8 @@ in
         var allowedActions = [
           "moe.dabney.elysian.subhost.manage",
           "moe.dabney.elysian.subhost.enroll-key",
-          "moe.dabney.elysian.subhost.update-boot"
+          "moe.dabney.elysian.subhost.update-boot",
+          "moe.dabney.elysian.subhost.restart"
         ];
         if (allowedActions.indexOf(action.id) !== -1) {
           return polkit.Result.AUTH_SELF_KEEP;
@@ -1737,6 +1777,7 @@ in
         enrollKeyHelper
         updateBootHelper
         vmCtlHelper
+        restartHelper
         l1UpdateHelper
       ]
       ++ lib.optional cfg.enablePolkitDelegation polkitActionXml;
@@ -1946,6 +1987,7 @@ in
           RuntimeDirectory = runtimeDirName;
           RuntimeDirectoryMode = "0750";
           RuntimeDirectoryPreserve = "yes";
+          ExecStartPre = "${pkgs.coreutils}/bin/rm -f -- ${lib.escapeShellArg swtpmSocket}";
           ExecStart = "${pkgs.swtpm}/bin/swtpm socket --tpm2 --tpmstate dir=${tpmStateDir} --ctrl type=unixio,path=${swtpmSocket},mode=0660 --terminate";
           Restart = "on-failure";
           RestartSec = "5s";
@@ -1977,6 +2019,7 @@ in
           RuntimeDirectory = runtimeDirName;
           RuntimeDirectoryMode = "0750";
           RuntimeDirectoryPreserve = "yes";
+          ExecStartPre = "${pkgs.coreutils}/bin/rm -f -- ${lib.escapeShellArg virtiofsSocket}";
           ExecStart = lib.escapeShellArgs [
             "${pkgs.virtiofsd}/bin/virtiofsd"
             "--socket-path=${virtiofsSocket}"

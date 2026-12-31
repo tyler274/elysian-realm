@@ -11,9 +11,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SUBHOST_MOD = REPO_ROOT / "nix" / "modules" / "elysian-subhost-vm.nix"
 DEV_ENV_MOD = REPO_ROOT / "nix" / "modules" / "elysian-dev-env.nix"
 FLAKE_NIX = REPO_ROOT / "flake.nix"
-CRATE_DIR = REPO_ROOT / "crates" / "elysian-dev-env"
-VERUS_PROOF = REPO_ROOT / "formal" / "verus" / "m45_2_dev_env_key_polkit.rs"
-PROOF_MANIFEST = REPO_ROOT / "formal" / "proof-manifest.d" / "m45-2-dev-env-key-polkit.toml"
+CRATE_DIR = REPO_ROOT / "crates" / "os" / "elysian-dev-env"
+VERUS_PROOF = CRATE_DIR / "proofs" / "verus" / "m45_2_dev_env_key_polkit.rs"
+PROOF_MANIFEST = CRATE_DIR / "proofs" / "manifest.toml"
 
 # Constructed dynamically so this test file itself stays clean of legacy naming.
 LEGACY_TOKEN = "".join(("c", "o", "d", "a"))
@@ -214,6 +214,122 @@ class M45DevEnvModuleTests(unittest.TestCase):
             "systemctl restart",
         ):
             self.assertIn(token, subhost, f"missing DAB-3486/DAB-3499 token {token!r}")
+
+    def test_non_destructive_restart_helper_and_socket_ordering(self) -> None:
+        subhost = SUBHOST_MOD.read_text(encoding="utf-8")
+        restart_block = subhost.split("restartHelper = pkgs.writeShellApplication {", 1)[1].split(
+            "restartHelperPath =", 1
+        )[0]
+        for token in (
+            'name = "elysian-subhost-restart";',
+            'if [ "$#" -ne 0 ]; then',
+            "systemctl restart ${lib.escapeShellArgs companionUnits}",
+            "elysian-subhost-wait-sockets",
+            "exec systemctl restart elysian-subhost-vm.service",
+        ):
+            self.assertIn(token, restart_block, f"missing restartHelper token {token!r}")
+        for forbidden in (
+            "zfs",
+            "zpool",
+            "rm ",
+            "mkfs",
+            "dd ",
+            "destroy",
+            "rollback",
+            "wipe",
+            "truncate",
+            "--refresh-base",
+        ):
+            self.assertNotIn(
+                forbidden, restart_block, f"forbidden destructive token {forbidden!r} in restartHelper"
+            )
+
+        self.assertIn("moe.dabney.elysian.subhost.restart", subhost)
+        self.assertIn("restart = restartHelperPath;", subhost)
+        self.assertIn("isSafeStoreHelper restartHelperPath", subhost)
+        self.assertIn(
+            'ExecStartPre = "${pkgs.coreutils}/bin/rm -f -- ${lib.escapeShellArg swtpmSocket}";',
+            subhost,
+        )
+        self.assertIn(
+            'ExecStartPre = "${pkgs.coreutils}/bin/rm -f -- ${lib.escapeShellArg virtiofsSocket}";',
+            subhost,
+        )
+
+        # Ensure companion units remain partOf elysian-subhost-vm and VM waits on sockets.
+        vm_block = subhost.split("elysian-subhost-vm = {", 1)[1]
+        for token in (
+            '"elysian-subhost-swtpm.service"',
+            '"elysian-subhost-virtiofsd.service"',
+            "elysian-subhost-wait-sockets",
+        ):
+            self.assertIn(token, vm_block, f"missing VM ordering token {token!r}")
+
+        dev_env = DEV_ENV_MOD.read_text(encoding="utf-8")
+        self.assertIn(
+            "ELYSIAN_SUBHOST_RESTART_HELPER = config.services.elysianSubhostVm.polkitHelpers.restart;",
+            dev_env,
+        )
+
+        main_rs = (CRATE_DIR / "src" / "main.rs").read_text(encoding="utf-8")
+        for token in (
+            '"restart"',
+            "parse_restart_args",
+            "POLKIT_ACTION_RESTART",
+            "ELYSIAN_SUBHOST_RESTART_HELPER",
+            "SYSTEM_RESTART_HELPER_LINK",
+            "build_restart_cmd",
+        ):
+            self.assertIn(token, main_rs, f"missing restart CLI wiring token {token!r}")
+
+        commands_rs = (CRATE_DIR / "src" / "commands.rs").read_text(encoding="utf-8")
+        self.assertIn("pub fn parse_restart_args", commands_rs)
+        self.assertIn("pub fn build_restart_cmd", commands_rs)
+
+        import json
+
+        expr = f"""
+        let
+          flake = builtins.getFlake "path:{REPO_ROOT}";
+          sys = flake.inputs.nixpkgs.lib.nixosSystem {{
+            system = "x86_64-linux";
+            modules = [
+              flake.nixosModules.elysianDevEnv
+              {{
+                networking.hostName = "restart-test";
+                system.stateVersion = "25.11";
+                services.elysianDevEnv = {{
+                  enable = true;
+                  devUsers = [ "dev" ];
+                }};
+              }}
+            ];
+          }};
+          c = sys.config;
+        in {{
+          helper = c.services.elysianSubhostVm.polkitHelpers.restart;
+          envHelper = c.environment.sessionVariables.ELYSIAN_SUBHOST_RESTART_HELPER;
+          swtpmPartOf = c.systemd.services.elysian-subhost-swtpm.partOf;
+          vmRequires = c.systemd.services.elysian-subhost-vm.requires;
+          vmAfter = c.systemd.services.elysian-subhost-vm.after;
+          vmExecStartPre = c.systemd.services.elysian-subhost-vm.serviceConfig.ExecStartPre;
+        }}
+        """
+        proc = subprocess.run(
+            ["nix", "eval", "--no-write-lock-file", "--impure", "--json", "--expr", expr],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, f"nix eval failed for restart helper: {proc.stderr}")
+        data = json.loads(proc.stdout)
+        self.assertTrue(data["helper"].startswith("/nix/store/"))
+        self.assertTrue(data["helper"].endswith("/bin/elysian-subhost-restart"))
+        self.assertEqual(data["envHelper"], data["helper"])
+        self.assertIn("elysian-subhost-vm.service", data["swtpmPartOf"])
+        self.assertIn("elysian-subhost-swtpm.service", data["vmRequires"])
+        self.assertIn("elysian-subhost-swtpm.service", data["vmAfter"])
+        self.assertIn("elysian-subhost-wait-sockets", data["vmExecStartPre"])
 
     def test_hardware_profile_presets_and_eval(self) -> None:
         import json
