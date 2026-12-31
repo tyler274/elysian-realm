@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "traces": [
+    {
+      "name": "rv64gc-alu-fence-ecall",
+      "preset": "teaching-5stage",
+      "arch": "riscv64gc",
+      "initial_pc": 4096,
+      "hwprobe_ima_ext_0": 3,
+      "steps": [
+        {"seq": 0, "pc": 4096, "insn_word": 44040339, "kind": "addi", "rd": 1, "rs1": 0, "rs2": 0, "imm": 42, "next_pc": 4100, "rd_value": 42, "sp": 32768, "ecall_raised": false},
+        {"seq": 1, "pc": 4100, "insn_word": 8388883, "kind": "addi", "rd": 2, "rs1": 0, "rs2": 0, "imm": 8, "next_pc": 4104, "rd_value": 8, "sp": 32768, "ecall_raised": false},
+        {"seq": 2, "pc": 4104, "insn_word": 2130355, "kind": "add", "rd": 3, "rs1": 1, "rs2": 2, "imm": 0, "next_pc": 4108, "rd_value": 50, "sp": 32768, "ecall_raised": false},
+        {"seq": 3, "pc": 4108, "insn_word": 1074888755, "kind": "sub", "rd": 0, "rs1": 3, "rs2": 1, "imm": 0, "next_pc": 4112, "rd_value": 0, "sp": 32768, "ecall_raised": false},
+        {"seq": 4, "pc": 4112, "insn_word": 53477391, "kind": "fence", "rd": 0, "rs1": 0, "rs2": 0, "imm": 0, "next_pc": 4116, "rd_value": 0, "sp": 32768, "ecall_raised": false},
+        {"seq": 5, "pc": 4116, "insn_word": 115, "kind": "ecall", "rd": 0, "rs1": 0, "rs2": 0, "imm": 0, "next_pc": 4116, "rd_value": 0, "sp": 32768, "ecall_raised": true}
+      ]
+    },
+    {
+      "name": "rv64gcv-vsetvl-and-alu",
+      "preset": "edge-dual",
+      "arch": "riscv64gcv",
+      "initial_pc": 8192,
+      "hwprobe_ima_ext_0": 7,
+      "rvv": {"vlen_bits": 128, "elen_bits": 64, "sew_bits": 32, "lmul_code": 0, "avl": 10, "vl": 4},
+      "steps": [
+        {"seq": 0, "pc": 8192, "insn_word": 0, "kind": "addi", "rd": 5, "rs1": 0, "rs2": 0, "imm": 100, "next_pc": 8196, "rd_value": 100, "sp": 65536, "ecall_raised": false},
+        {"seq": 1, "pc": 8196, "insn_word": 0, "kind": "addi", "rd": 5, "rs1": 5, "rs2": 0, "imm": -20, "next_pc": 8200, "rd_value": 80, "sp": 65536, "ecall_raised": false},
+        {"seq": 2, "pc": 8200, "insn_word": 115, "kind": "ecall", "rd": 0, "rs1": 0, "rs2": 0, "imm": 0, "next_pc": 8200, "rd_value": 0, "sp": 65536, "ecall_raised": true}
+      ]
+    },
+    {
+      "name": "aarch64-aapcs64-bti-svc",
+      "preset": "mobile-octa",
+      "arch": "aarch64",
+      "initial_pc": 4096,
+      "steps": [
+        {"seq": 0, "pc": 4096, "kind": "bti_c", "rd": 0, "rs1": 0, "rs2": 0, "imm": 0, "next_pc": 4100, "rd_value": 0, "sp": 32768, "trapped": false},
+        {"seq": 1, "pc": 4100, "kind": "movz", "rd": 0, "rs1": 0, "rs2": 0, "imm": 42, "next_pc": 4104, "rd_value": 42, "sp": 32768, "trapped": false},
+        {"seq": 2, "pc": 4104, "kind": "add_imm", "rd": 1, "rs1": 0, "rs2": 0, "imm": 8, "next_pc": 4108, "rd_value": 50, "sp": 32768, "trapped": false},
+        {"seq": 3, "pc": 4108, "kind": "svc", "rd": 0, "rs1": 0, "rs2": 0, "imm": 0, "next_pc": 4108, "rd_value": 0, "sp": 32768, "trapped": true}
+      ]
+    },
+    {
+      "name": "x86-64-canonical-cr3-pat",
+      "preset": "server-16c-mesh",
+      "arch": "x86-64",
+      "initial_pc": 4198400,
+      "cr3_pa": 16777216,
+      "pat_types": [6, 4, 7, 0, 6, 1, 7, 0],
+      "steps": [
+        {"seq": 0, "pc": 4198400, "kind": "mov_imm", "rd": 0, "rs1": 0, "rs2": 0, "imm": 1024, "next_pc": 4198407, "rd_value": 1024, "sp": 140737488355312, "trapped": false},
+        {"seq": 1, "pc": 4198407, "kind": "add_imm", "rd": 0, "rs1": 0, "rs2": 0, "imm": 256, "next_pc": 4198414, "rd_value": 1280, "sp": 140737488355312, "trapped": false},
+        {"seq": 2, "pc": 4198414, "kind": "syscall", "rd": 0, "rs1": 0, "rs2": 0, "imm": 0, "next_pc": 4198414, "rd_value": 0, "sp": 140737488355312, "trapped": true}
+      ]
+    }
+  ]
+}
