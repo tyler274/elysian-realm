@@ -85,7 +85,10 @@ class SubhostL1Philia093Tests(unittest.TestCase):
         self.assertIn('"audio"', elysian_user_block)
         rattle_text = (ROOT / "nix" / "modules" / "elysian-rattle.nix").read_text(encoding="utf-8")
         antt_text = (ROOT / "nix" / "modules" / "elysian-antt.nix").read_text(encoding="utf-8")
-        self.assertIn('default = "/var/cache/elysian-antt";', rattle_text)
+        self.assertIn(
+            'default = if anttEnabled then anttCfg.cacheDir else "/var/cache/elysian-antt";',
+            rattle_text,
+        )
         self.assertIn('default = "/var/cache/elysian-antt";', antt_text)
         # Atomic ESP file writes.
         self.assertIn("def atomic_copy(", text)
