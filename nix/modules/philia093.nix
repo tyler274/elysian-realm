@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  options,
   ...
 }:
 
@@ -166,28 +167,32 @@ in
   };
 
   config = lib.mkIf cfg.usePhiLia093 {
-    # Explicitly disable Lanzaboote and systemd-boot so only PhiLia093 owns
-    # `system.build.installBootLoader`.
-    boot.lanzaboote.enable = lib.mkForce false;
-    boot.loader.systemd-boot.enable = lib.mkForce false;
+    # Explicitly disable Lanzaboote (when its module is imported) and
+    # systemd-boot so only PhiLia093 owns `system.build.installBootLoader`.
+    boot = {
+      loader.systemd-boot.enable = lib.mkForce false;
 
-    boot.philia093 = {
-      enable = lib.mkDefault true;
-      pkiBundle = lib.mkDefault philiaCfg.pkiBundle;
-      configurationLimit = lib.mkDefault philiaCfg.configurationLimit;
-      menuStyle = lib.mkDefault philiaCfg.menuStyle;
-      blsStrictMode = lib.mkDefault philiaCfg.blsStrictMode;
-      drivers = lib.mkDefault philiaCfg.drivers;
-      extraProfiles = lib.mkDefault philiaCfg.extraProfiles;
-      settings = lib.mkDefault philiaCfg.settings;
+      philia093 = {
+        enable = lib.mkDefault true;
+        pkiBundle = lib.mkDefault philiaCfg.pkiBundle;
+        configurationLimit = lib.mkDefault philiaCfg.configurationLimit;
+        menuStyle = lib.mkDefault philiaCfg.menuStyle;
+        blsStrictMode = lib.mkDefault philiaCfg.blsStrictMode;
+        drivers = lib.mkDefault philiaCfg.drivers;
+        extraProfiles = lib.mkDefault philiaCfg.extraProfiles;
+        settings = lib.mkDefault philiaCfg.settings;
+      }
+      # Avoid nested `lib.mkIf` inside `boot.philia093` so raw `_type = "if"`
+      # values never reach option checks.
+      // lib.optionalAttrs (philiaCfg.package != null) {
+        package = philiaCfg.package;
+      }
+      // lib.optionalAttrs (philiaCfg.efiBinaryPath != null) {
+        efiBinaryPath = philiaCfg.efiBinaryPath;
+      };
     }
-    # Avoid nested `lib.mkIf` inside `boot.philia093` so raw `_type = "if"`
-    # values never reach option checks.
-    // lib.optionalAttrs (philiaCfg.package != null) {
-      package = philiaCfg.package;
-    }
-    // lib.optionalAttrs (philiaCfg.efiBinaryPath != null) {
-      efiBinaryPath = philiaCfg.efiBinaryPath;
+    // lib.optionalAttrs (options.boot ? lanzaboote) {
+      lanzaboote.enable = lib.mkForce false;
     };
   };
 }

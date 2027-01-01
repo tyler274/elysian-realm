@@ -13,7 +13,7 @@
   inputs,
   elyosToolchainOverlay,
   elysianUnamePkg ? null,
-  additionalSpace ? "16384M",
+  additionalSpace ? "98304M",
   modulesPath,
   ...
 }:
@@ -192,7 +192,6 @@ let
 in
 {
   imports = [
-    inputs.lanzaboote.nixosModules.lanzaboote
     inputs.philia093.nixosModules.philia093
     inputs.elymalloc.nixosModules.memoryAllocator
     ./modules/philia093.nix
@@ -227,7 +226,7 @@ in
   # subhost-dev-profile.nix declares `enableGuiIde ? false` as a module arg.
   _module.args.enableGuiIde = lib.mkDefault false;
   # Default extra root disk space for make-disk-image.nix (evalModules ignores `?`).
-  _module.args.additionalSpace = lib.mkDefault "16384M";
+  _module.args.additionalSpace = lib.mkDefault "98304M";
 
   networking.hostName = "elysian-subhost-l1";
   # Synthetic deterministic hostId required by NixOS ZFS tooling (not a host ID).
@@ -832,6 +831,10 @@ in
   nix.settings.experimental-features = [
     "nix-command"
     "flakes"
+  ];
+  nix.settings.trusted-users = [
+    "root"
+    "elysian"
   ];
   # Temporary L1 setting until full Linux namespaces support sandboxed builds
   # on Elysia (tracked in DAB-3469).
