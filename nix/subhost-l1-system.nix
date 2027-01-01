@@ -358,6 +358,8 @@ in
     "d /run/elysian-l1-runner 0700 elysian users -"
     # Remove stale nix-daemon socket left on persistent ext4 across reboot.
     "r! /nix/var/nix/daemon-socket/socket"
+    # Clear stale unsandboxed-build /homeless-shelter directories across boots.
+    "R! /homeless-shelter - - - -"
   ];
 
   systemd.sockets.nix-daemon.socketConfig.RemoveOnStop = true;

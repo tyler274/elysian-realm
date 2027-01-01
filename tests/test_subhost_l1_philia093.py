@@ -102,6 +102,9 @@ class SubhostL1Philia093Tests(unittest.TestCase):
             self.assertIn(mod, text)
         elysian_user_block = text.split("users.users.elysian = {", 1)[1].split("};", 1)[0]
         self.assertIn('"audio"', elysian_user_block)
+        tmpfiles_block = text.split("systemd.tmpfiles.rules = [", 1)[1].split("];", 1)[0]
+        self.assertIn('"r! /nix/var/nix/daemon-socket/socket"', tmpfiles_block)
+        self.assertIn('"R! /homeless-shelter - - - -"', tmpfiles_block)
         rattle_text = (ROOT / "nix" / "modules" / "elysian-rattle.nix").read_text(encoding="utf-8")
         antt_text = (ROOT / "nix" / "modules" / "elysian-antt.nix").read_text(encoding="utf-8")
         self.assertIn(
