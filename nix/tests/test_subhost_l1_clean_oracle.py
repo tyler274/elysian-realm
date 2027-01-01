@@ -58,6 +58,8 @@ class SubhostL1CleanOracleTests(unittest.TestCase):
             "resize)",
             "update-esp)",
             "validate_log_dir",
+            "alloc_log",
+            "mktemp -p",
             "validate_efi_src",
             "validate_boot_gen",
             "pkgs.e2fsprogs",

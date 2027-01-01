@@ -629,6 +629,28 @@ let
             exit 1
             ;;
         esac
+        # Resolve and validate the deepest existing ancestor BEFORE mkdir -p so
+        # an intermediate symlink can never redirect root directory creation.
+        local probe="$d"
+        while [ ! -e "$probe" ] && [ ! -L "$probe" ] && [ "$probe" != "/" ]; do
+          probe="$(dirname "$probe")"
+        done
+        if [ -L "$probe" ] || [ ! -d "$probe" ]; then
+          echo "elysian-subhost-vm-ctl: refusing symlink or non-directory ancestor '$probe' for log-dir '$d'" >&2
+          exit 1
+        fi
+        local resolved_probe
+        resolved_probe="$(realpath -e -- "$probe")"
+        if [ "$resolved_probe" != "$probe" ]; then
+          echo "elysian-subhost-vm-ctl: refusing non-canonical ancestor '$probe' (resolved='$resolved_probe')" >&2
+          exit 1
+        fi
+        local resolved_missing
+        resolved_missing="$(realpath -m -- "$d")"
+        if [ "$resolved_missing" != "$d" ]; then
+          echo "elysian-subhost-vm-ctl: refusing non-canonical log-dir '$d' (resolved='$resolved_missing')" >&2
+          exit 1
+        fi
         if [ -L "$d" ]; then
           echo "elysian-subhost-vm-ctl: refusing symlink log-dir '$d'" >&2
           exit 1
@@ -651,6 +673,11 @@ let
             exit 1
             ;;
         esac
+      }
+
+      alloc_log() {
+        local prefix="$1"
+        mktemp -p "$log_dir" "''${prefix}.XXXXXX.log"
       }
 
       validate_disk_path() {
@@ -841,17 +868,17 @@ let
           attach_loop
           final_rc=0
           if [ "$mode" = "check" ]; then
-            check_log="$log_dir/e2fsck-$ts.log"
+            check_log="$(alloc_log "e2fsck-$ts-check")"
             rc=0
             e2fsck -fn "''${loop_dev}p2" >"$check_log" 2>&1 || rc=$?
             summarize_e2fsck "check" "$check_log" "$rc"
             final_rc="$rc"
           else
-            repair_log="$log_dir/e2fsck-$ts-repair.log"
+            repair_log="$(alloc_log "e2fsck-$ts-repair")"
             repair_rc=0
             e2fsck -fy "''${loop_dev}p2" >"$repair_log" 2>&1 || repair_rc=$?
             summarize_e2fsck "repair" "$repair_log" "$repair_rc"
-            verify_log="$log_dir/e2fsck-$ts-verify.log"
+            verify_log="$(alloc_log "e2fsck-$ts-verify")"
             verify_rc=0
             e2fsck -fn "''${loop_dev}p2" >"$verify_log" 2>&1 || verify_rc=$?
             summarize_e2fsck "verify" "$verify_log" "$verify_rc"
@@ -908,21 +935,23 @@ let
           sgdisk -e -- "$disk_path" >/dev/null
           parted -s -- "$disk_path" resizepart 2 100%
           attach_loop
-          pre_log="$log_dir/e2fsck-$ts-resize-pre.log"
+          pre_log="$(alloc_log "e2fsck-$ts-resize-pre")"
           pre_rc=0
           e2fsck -fy "''${loop_dev}p2" >"$pre_log" 2>&1 || pre_rc=$?
           summarize_e2fsck "resize-pre" "$pre_log" "$pre_rc"
           if [ "$pre_rc" -ge 4 ]; then
+            echo "elysian-subhost-vm-ctl: resize aborted (pre-check rc=$pre_rc); VM remains stopped" >&2
             exit "$pre_rc"
           fi
-          resize_log="$log_dir/resize2fs-$ts.log"
+          resize_log="$(alloc_log "resize2fs-$ts")"
           resize_rc=0
           resize2fs "''${loop_dev}p2" >"$resize_log" 2>&1 || resize_rc=$?
           printf 'resize2fs rc=%s size_gib=%s log=%s\n' "$resize_rc" "$size_gib" "$resize_log"
           if [ "$resize_rc" -ne 0 ]; then
+            echo "elysian-subhost-vm-ctl: resize aborted (resize2fs rc=$resize_rc); VM remains stopped" >&2
             exit "$resize_rc"
           fi
-          verify_log="$log_dir/e2fsck-$ts-resize-verify.log"
+          verify_log="$(alloc_log "e2fsck-$ts-resize-verify")"
           verify_rc=0
           e2fsck -fn "''${loop_dev}p2" >"$verify_log" 2>&1 || verify_rc=$?
           summarize_e2fsck "resize-verify" "$verify_log" "$verify_rc"
@@ -1044,13 +1073,17 @@ let
             toml_tmp="$toml_path.tmp"
             tmp_files+=("$toml_tmp")
             awk -v gen="$boot_gen" '
-              /^\[/ { in_prev = ($0 ~ /^\[actions\.boot-elysia-prev(\.|\])/) }
+              /^[[:space:]]*\[/ { in_prev = ($0 ~ /^[[:space:]]*\[actions\.boot-elysia-prev(\.|\])/) }
               !in_prev {
                 gsub(/init=\/nix\/store\/[0-9a-z]+-nixos-system-[A-Za-z0-9._+-]+/, "init=" gen)
                 gsub(/system=\/nix\/store\/[0-9a-z]+-nixos-system-[A-Za-z0-9._+-]+/, "system=" gen)
               }
               { print }
             ' "$toml_path" >"$toml_tmp"
+            if [ ! -s "$toml_tmp" ]; then
+              echo "elysian-subhost-vm-ctl: refusing empty generated philia093.toml" >&2
+              exit 1
+            fi
             mv -fT -- "$toml_tmp" "$toml_path"
             printf 'update-esp[boot-gen] gen=%s\n' "$boot_gen"
           fi
@@ -1058,7 +1091,7 @@ let
           umount -- "$esp_mnt"
           rmdir -- "$esp_mnt"
           esp_mnt=""
-          p2_log="$log_dir/e2fsck-$ts-esp-p2.log"
+          p2_log="$(alloc_log "e2fsck-$ts-esp-p2")"
           p2_rc=0
           e2fsck -fp "''${loop_dev}p2" >"$p2_log" 2>&1 || p2_rc=$?
           summarize_e2fsck "esp-p2" "$p2_log" "$p2_rc"
