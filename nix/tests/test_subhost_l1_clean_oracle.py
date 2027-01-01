@@ -34,9 +34,38 @@ class SubhostL1CleanOracleTests(unittest.TestCase):
             "KbdInteractiveAuthentication = false;",
             'PermitRootLogin = "prohibit-password";',
             'hashedPassword = "*";',
+            'additionalSpace ? "98304M"',
+            '_module.args.additionalSpace = lib.mkDefault "98304M";',
+            '"r! /nix/var/nix/daemon-socket/socket"',
+            "systemd.sockets.nix-daemon.socketConfig.RemoveOnStop = true;",
+            "nix.settings.trusted-users = [",
         )
         for token in required:
-            self.assertIn(token, text, f"required SSH hardening missing: {token}")
+            self.assertIn(token, text, f"required hardening/config missing: {token}")
+        self.assertNotIn("inputs.lanzaboote.nixosModules.lanzaboote", text)
+
+        philia_text = (REPO_ROOT / "nix" / "modules" / "philia093.nix").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("options,", philia_text)
+        self.assertIn("lib.optionalAttrs (options.boot ? lanzaboote)", philia_text)
+
+        vm_text = (REPO_ROOT / "nix" / "modules" / "elysian-subhost-vm.nix").read_text(
+            encoding="utf-8"
+        )
+        for subcmd in (
+            "fsck)",
+            "resize)",
+            "update-esp)",
+            "validate_log_dir",
+            "validate_efi_src",
+            "validate_boot_gen",
+            "pkgs.e2fsprogs",
+            "pkgs.parted",
+            "pkgs.gptfdisk",
+            "in_prev",
+        ):
+            self.assertIn(subcmd, vm_text, f"missing vm-ctl contract token: {subcmd}")
 
     def test_flake_lock_pins_elysia_m45_19_prereqs(self) -> None:
         lock = json.loads(FLAKE_LOCK.read_text(encoding="utf-8"))

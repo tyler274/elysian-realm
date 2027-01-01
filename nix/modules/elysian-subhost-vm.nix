@@ -531,32 +531,548 @@ let
 
   vmCtlHelper = pkgs.writeShellApplication {
     name = "elysian-subhost-vm-ctl";
-    runtimeInputs = [ pkgs.systemd ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.e2fsprogs
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.gptfdisk
+      pkgs.parted
+      pkgs.systemd
+      pkgs.util-linux
+    ];
     text = ''
       set -euo pipefail
-      if [ "$#" -ne 1 ]; then
-        echo "usage: elysian-subhost-vm-ctl <start|stop|restart|status>" >&2
+      usage() {
+        cat >&2 <<'EOF'
+      usage:
+        elysian-subhost-vm-ctl <start|stop|restart|status>
+        elysian-subhost-vm-ctl fsck [--check|--repair] [--log-dir DIR] [--no-restart]
+        elysian-subhost-vm-ctl resize --size-gib <32..=512> [--log-dir DIR] [--no-restart]
+        elysian-subhost-vm-ctl update-esp [--efi PATH --sha256-efi HEX] [--boot-gen STORE_PATH] [--log-dir DIR] [--no-restart]
+      EOF
         exit 2
+      }
+      if [ "$#" -lt 1 ]; then
+        usage
       fi
-      case "$1" in
+
+      cmd="$1"
+      shift
+
+      disk_path=${lib.escapeShellArg diskPath}
+      state_dir=${lib.escapeShellArg cfg.stateDir}
+      default_log_dir="/agents/elysian/host/tmp"
+      logs_prefix="$state_dir/logs"
+      loop_dev=""
+      esp_mnt=""
+      tmp_files=()
+
+      cleanup() {
+        local f
+        for f in "''${tmp_files[@]:-}"; do
+          if [ -n "$f" ] && [ -e "$f" ]; then
+            rm -f -- "$f" || true
+          fi
+        done
+        if [ -n "$esp_mnt" ]; then
+          if mountpoint -q -- "$esp_mnt" 2>/dev/null; then
+            umount -- "$esp_mnt" || true
+          fi
+          rmdir -- "$esp_mnt" 2>/dev/null || true
+          esp_mnt=""
+        fi
+        if [ -n "$loop_dev" ]; then
+          losetup -d "$loop_dev" || true
+          loop_dev=""
+        fi
+      }
+
+      stop_vm() {
+        systemctl stop elysian-subhost-vm.service ${lib.escapeShellArgs companionUnits} || true
+      }
+
+      start_vm() {
+        ${lib.optionalString (companionUnits != [ ]) ''
+          systemctl restart ${lib.escapeShellArgs companionUnits}
+        ''}
+        ${lib.optionalString (!useElysianVmm && companionUnits != [ ]) ''
+          ${lib.escapeShellArg "${socketWaitScript}/bin/elysian-subhost-wait-sockets"}
+        ''}
+        systemctl start elysian-subhost-vm.service
+      }
+
+      validate_no_unsafe_path() {
+        local p="$1"
+        case "$p" in
+          /*) ;;
+          *)
+            echo "elysian-subhost-vm-ctl: path must be absolute: '$p'" >&2
+            exit 1
+            ;;
+        esac
+        case "$p" in
+          *"/../"*|*"/.."|*"/./"*|*"/."|*"//"*|*"\\"*|*,*|*$'\n'*|*$'\r'*)
+            echo "elysian-subhost-vm-ctl: unsafe segment in path: '$p'" >&2
+            exit 1
+            ;;
+        esac
+      }
+
+      validate_log_dir() {
+        local d="$1"
+        validate_no_unsafe_path "$d"
+        case "$d" in
+          /agents/elysian/host/tmp|/agents/elysian/host/tmp/*|"$logs_prefix"|"$logs_prefix"/*) ;;
+          *)
+            echo "elysian-subhost-vm-ctl: log-dir must be under /agents/elysian/host/tmp or $logs_prefix: '$d'" >&2
+            exit 1
+            ;;
+        esac
+        if [ -L "$d" ]; then
+          echo "elysian-subhost-vm-ctl: refusing symlink log-dir '$d'" >&2
+          exit 1
+        fi
+        if [ -e "$d" ] && [ ! -d "$d" ]; then
+          echo "elysian-subhost-vm-ctl: log-dir is not a directory: '$d'" >&2
+          exit 1
+        fi
+        mkdir -p -- "$d"
+        local resolved
+        resolved="$(realpath -e -- "$d")"
+        if [ "$resolved" != "$d" ]; then
+          echo "elysian-subhost-vm-ctl: refusing non-canonical log-dir '$d' (resolved='$resolved')" >&2
+          exit 1
+        fi
+        case "$resolved" in
+          /agents/elysian/host/tmp|/agents/elysian/host/tmp/*|"$logs_prefix"|"$logs_prefix"/*) ;;
+          *)
+            echo "elysian-subhost-vm-ctl: resolved log-dir outside allowed prefixes: '$resolved'" >&2
+            exit 1
+            ;;
+        esac
+      }
+
+      validate_disk_path() {
+        ${lib.optionalString cfg.requireAgentsPool ''
+          local probe=${lib.escapeShellArg cfg.vmDir}
+          while [ ! -e "$probe" ] && [ "$probe" != "/" ]; do
+            probe="$(dirname "$probe")"
+          done
+          local src
+          src="$(findmnt -n -o SOURCE --target "$probe" || true)"
+          case "$src" in
+            agents/*) ;;
+            *)
+              echo "elysian-subhost-vm-ctl: refusing unmounted agents path (probe='$probe', source='$src')" >&2
+              exit 1
+              ;;
+          esac
+        ''}
+        if [ -L "$disk_path" ] || [ ! -f "$disk_path" ]; then
+          echo "elysian-subhost-vm-ctl: disk image must be a regular non-symlink file: '$disk_path'" >&2
+          exit 1
+        fi
+        local resolved
+        resolved="$(realpath -e -- "$disk_path")"
+        if [ "$resolved" != "$disk_path" ]; then
+          echo "elysian-subhost-vm-ctl: refusing non-canonical disk path '$disk_path' (resolved='$resolved')" >&2
+          exit 1
+        fi
+      }
+
+      validate_efi_src() {
+        local p="$1"
+        validate_no_unsafe_path "$p"
+        case "$p" in
+          /agents/elysian/host/tmp/*|/agents/elysian/host/work/*|/nix/store/*) ;;
+          *)
+            echo "elysian-subhost-vm-ctl: --efi must be under /agents/elysian/host/tmp, /agents/elysian/host/work, or /nix/store: '$p'" >&2
+            exit 1
+            ;;
+        esac
+        if [ -L "$p" ] || [ ! -f "$p" ]; then
+          echo "elysian-subhost-vm-ctl: --efi must be a regular non-symlink file: '$p'" >&2
+          exit 1
+        fi
+        local resolved
+        resolved="$(realpath -e -- "$p")"
+        if [ "$resolved" != "$p" ]; then
+          echo "elysian-subhost-vm-ctl: refusing non-canonical --efi path '$p' (resolved='$resolved')" >&2
+          exit 1
+        fi
+        case "$resolved" in
+          /agents/elysian/host/tmp/*|/agents/elysian/host/work/*|/nix/store/*) ;;
+          *)
+            echo "elysian-subhost-vm-ctl: resolved --efi path outside allowed prefixes: '$resolved'" >&2
+            exit 1
+            ;;
+        esac
+        local sz
+        sz="$(stat -c '%s' -- "$resolved")"
+        if [ "$sz" -eq 0 ] || [ "$sz" -gt 268435456 ]; then
+          echo "elysian-subhost-vm-ctl: --efi file size $sz out of bounds (1..=268435456)" >&2
+          exit 1
+        fi
+        if [ -n "''${PKEXEC_UID:-}" ]; then
+          local caller_gid
+          caller_gid="$(id -g "$PKEXEC_UID")"
+          if ! setpriv --reuid="$PKEXEC_UID" --regid="$caller_gid" --init-groups test -r "$resolved"; then
+            echo "elysian-subhost-vm-ctl: caller uid $PKEXEC_UID cannot read '$resolved'" >&2
+            exit 1
+          fi
+        fi
+      }
+
+      validate_sha256() {
+        local label="$1"
+        local hex="$2"
+        local LC_ALL=C
+        if ! [[ "$hex" =~ ^[0-9a-f]{64}$ ]]; then
+          echo "elysian-subhost-vm-ctl: invalid sha256 digest for $label" >&2
+          exit 1
+        fi
+      }
+
+      validate_boot_gen() {
+        local gen="$1"
+        local LC_ALL=C
+        if ! [[ "$gen" =~ ^/nix/store/[0-9a-z]{32}-nixos-system-[A-Za-z0-9._+-]+$ ]]; then
+          echo "elysian-subhost-vm-ctl: invalid --boot-gen store path: '$gen'" >&2
+          exit 1
+        fi
+      }
+
+      attach_loop() {
+        loop_dev="$(losetup --find --show --partscan -- "$disk_path")"
+        local tries=0
+        while [ ! -b "''${loop_dev}p2" ]; do
+          tries=$((tries + 1))
+          if [ "$tries" -ge 50 ]; then
+            echo "elysian-subhost-vm-ctl: partition ''${loop_dev}p2 did not appear" >&2
+            exit 1
+          fi
+          udevadm settle 2>/dev/null || true
+          sleep 0.1
+        done
+      }
+
+      summarize_e2fsck() {
+        local label="$1"
+        local log_file="$2"
+        local rc="$3"
+        local n_err n_inode n_bmp
+        n_err="$(grep -Eic 'error|corrupt|inconsisten|unexpected|fixed|fault' "$log_file" || true)"
+        n_inode="$(grep -Eic 'inode' "$log_file" || true)"
+        n_bmp="$(grep -Eic 'bitmap' "$log_file" || true)"
+        printf 'e2fsck[%s] rc=%s log=%s error_lines=%s inode_lines=%s bitmap_lines=%s\n' \
+          "$label" "$rc" "$log_file" "$n_err" "$n_inode" "$n_bmp"
+      }
+
+      case "$cmd" in
         start|restart)
+          if [ "$#" -ne 0 ]; then
+            usage
+          fi
           ${lib.optionalString (companionUnits != [ ]) ''
             systemctl restart ${lib.escapeShellArgs companionUnits}
           ''}
           ${lib.optionalString (!useElysianVmm && companionUnits != [ ]) ''
             ${lib.escapeShellArg "${socketWaitScript}/bin/elysian-subhost-wait-sockets"}
           ''}
-          exec systemctl "$1" elysian-subhost-vm.service
+          exec systemctl "$cmd" elysian-subhost-vm.service
           ;;
         stop)
+          if [ "$#" -ne 0 ]; then
+            usage
+          fi
           exec systemctl stop elysian-subhost-vm.service ${lib.escapeShellArgs companionUnits}
           ;;
         status)
+          if [ "$#" -ne 0 ]; then
+            usage
+          fi
           exec systemctl status elysian-subhost-vm.service
           ;;
+        fsck)
+          mode=""
+          log_dir="$default_log_dir"
+          restart=1
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              --check)
+                if [ -n "$mode" ] && [ "$mode" != "check" ]; then
+                  echo "elysian-subhost-vm-ctl: --check and --repair are mutually exclusive" >&2
+                  exit 2
+                fi
+                mode="check"
+                shift
+                ;;
+              --repair)
+                if [ -n "$mode" ] && [ "$mode" != "repair" ]; then
+                  echo "elysian-subhost-vm-ctl: --check and --repair are mutually exclusive" >&2
+                  exit 2
+                fi
+                mode="repair"
+                shift
+                ;;
+              --log-dir)
+                [ "$#" -ge 2 ] || usage
+                log_dir="$2"
+                shift 2
+                ;;
+              --no-restart)
+                restart=0
+                shift
+                ;;
+              *)
+                usage
+                ;;
+            esac
+          done
+          if [ -z "$mode" ]; then
+            mode="check"
+          fi
+          validate_log_dir "$log_dir"
+          validate_disk_path
+          ts="$(date -u +%Y%m%dT%H%M%SZ)"
+          trap cleanup EXIT
+          stop_vm
+          attach_loop
+          final_rc=0
+          if [ "$mode" = "check" ]; then
+            check_log="$log_dir/e2fsck-$ts.log"
+            rc=0
+            e2fsck -fn "''${loop_dev}p2" >"$check_log" 2>&1 || rc=$?
+            summarize_e2fsck "check" "$check_log" "$rc"
+            final_rc="$rc"
+          else
+            repair_log="$log_dir/e2fsck-$ts-repair.log"
+            repair_rc=0
+            e2fsck -fy "''${loop_dev}p2" >"$repair_log" 2>&1 || repair_rc=$?
+            summarize_e2fsck "repair" "$repair_log" "$repair_rc"
+            verify_log="$log_dir/e2fsck-$ts-verify.log"
+            verify_rc=0
+            e2fsck -fn "''${loop_dev}p2" >"$verify_log" 2>&1 || verify_rc=$?
+            summarize_e2fsck "verify" "$verify_log" "$verify_rc"
+            final_rc="$verify_rc"
+          fi
+          cleanup
+          trap - EXIT
+          if [ "$restart" -eq 1 ]; then
+            start_vm
+          fi
+          exit "$final_rc"
+          ;;
+        resize)
+          size_gib=""
+          log_dir="$default_log_dir"
+          restart=1
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              --size-gib)
+                [ "$#" -ge 2 ] || usage
+                size_gib="$2"
+                shift 2
+                ;;
+              --log-dir)
+                [ "$#" -ge 2 ] || usage
+                log_dir="$2"
+                shift 2
+                ;;
+              --no-restart)
+                restart=0
+                shift
+                ;;
+              *)
+                usage
+                ;;
+            esac
+          done
+          if ! [[ "$size_gib" =~ ^[0-9]+$ ]] || [ "$size_gib" -lt 32 ] || [ "$size_gib" -gt 512 ]; then
+            echo "elysian-subhost-vm-ctl: --size-gib must be an integer in 32..=512" >&2
+            exit 2
+          fi
+          validate_log_dir "$log_dir"
+          validate_disk_path
+          cur_bytes="$(stat -c '%s' -- "$disk_path")"
+          target_bytes=$((size_gib * 1073741824))
+          if [ "$target_bytes" -lt "$cur_bytes" ]; then
+            echo "elysian-subhost-vm-ctl: refusing to shrink disk ($target_bytes < $cur_bytes bytes)" >&2
+            exit 1
+          fi
+          ts="$(date -u +%Y%m%dT%H%M%SZ)"
+          trap cleanup EXIT
+          stop_vm
+          truncate -s "''${size_gib}G" -- "$disk_path"
+          sgdisk -e -- "$disk_path" >/dev/null
+          parted -s -- "$disk_path" resizepart 2 100%
+          attach_loop
+          pre_log="$log_dir/e2fsck-$ts-resize-pre.log"
+          pre_rc=0
+          e2fsck -fy "''${loop_dev}p2" >"$pre_log" 2>&1 || pre_rc=$?
+          summarize_e2fsck "resize-pre" "$pre_log" "$pre_rc"
+          if [ "$pre_rc" -ge 4 ]; then
+            exit "$pre_rc"
+          fi
+          resize_log="$log_dir/resize2fs-$ts.log"
+          resize_rc=0
+          resize2fs "''${loop_dev}p2" >"$resize_log" 2>&1 || resize_rc=$?
+          printf 'resize2fs rc=%s size_gib=%s log=%s\n' "$resize_rc" "$size_gib" "$resize_log"
+          if [ "$resize_rc" -ne 0 ]; then
+            exit "$resize_rc"
+          fi
+          verify_log="$log_dir/e2fsck-$ts-resize-verify.log"
+          verify_rc=0
+          e2fsck -fn "''${loop_dev}p2" >"$verify_log" 2>&1 || verify_rc=$?
+          summarize_e2fsck "resize-verify" "$verify_log" "$verify_rc"
+          cleanup
+          trap - EXIT
+          if [ "$restart" -eq 1 ]; then
+            start_vm
+          fi
+          exit "$verify_rc"
+          ;;
+        update-esp)
+          efi=""
+          sha_efi=""
+          boot_gen=""
+          log_dir="$default_log_dir"
+          restart=1
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              --efi)
+                [ "$#" -ge 2 ] || usage
+                efi="$2"
+                shift 2
+                ;;
+              --sha256-efi)
+                [ "$#" -ge 2 ] || usage
+                sha_efi="$2"
+                shift 2
+                ;;
+              --boot-gen)
+                [ "$#" -ge 2 ] || usage
+                boot_gen="$2"
+                shift 2
+                ;;
+              --log-dir)
+                [ "$#" -ge 2 ] || usage
+                log_dir="$2"
+                shift 2
+                ;;
+              --no-restart)
+                restart=0
+                shift
+                ;;
+              *)
+                usage
+                ;;
+            esac
+          done
+          if [ -z "$efi" ] && [ -z "$boot_gen" ]; then
+            echo "elysian-subhost-vm-ctl: update-esp requires --efi and/or --boot-gen" >&2
+            exit 2
+          fi
+          if [ -n "$efi" ] && [ -z "$sha_efi" ]; then
+            echo "elysian-subhost-vm-ctl: --sha256-efi is required with --efi" >&2
+            exit 2
+          fi
+          if [ -z "$efi" ] && [ -n "$sha_efi" ]; then
+            echo "elysian-subhost-vm-ctl: --efi is required with --sha256-efi" >&2
+            exit 2
+          fi
+          if [ -n "$efi" ]; then
+            validate_efi_src "$efi"
+            validate_sha256 "efi" "$sha_efi"
+            pre_sha="$(sha256sum -- "$efi" | awk '{print $1}')"
+            if [ "$pre_sha" != "$sha_efi" ]; then
+              echo "elysian-subhost-vm-ctl: efi sha256 mismatch before mount" >&2
+              exit 1
+            fi
+          fi
+          if [ -n "$boot_gen" ]; then
+            validate_boot_gen "$boot_gen"
+          fi
+          validate_log_dir "$log_dir"
+          validate_disk_path
+          ts="$(date -u +%Y%m%dT%H%M%SZ)"
+          trap cleanup EXIT
+          stop_vm
+          attach_loop
+          if [ ! -b "''${loop_dev}p1" ]; then
+            echo "elysian-subhost-vm-ctl: partition ''${loop_dev}p1 did not appear" >&2
+            exit 1
+          fi
+          esp_mnt="$(mktemp -d /run/elysian-subhost-esp.XXXXXX)"
+          mount -t vfat -o rw,nodev,nosuid,noexec,fmask=0077,dmask=0077 "''${loop_dev}p1" "$esp_mnt"
+          if [ -n "$efi" ]; then
+            efi_dir="$esp_mnt/EFI/elysia"
+            if [ -L "$esp_mnt/EFI" ] || [ -L "$efi_dir" ]; then
+              echo "elysian-subhost-vm-ctl: refusing symlink ESP EFI directory" >&2
+              exit 1
+            fi
+            mkdir -p -- "$efi_dir"
+            efi_cur="$efi_dir/elysia-x86_64.efi"
+            efi_prev="$efi_dir/elysia-x86_64-prev.efi"
+            if [ -L "$efi_cur" ] || [ -L "$efi_prev" ]; then
+              echo "elysian-subhost-vm-ctl: refusing symlink ESP EFI target" >&2
+              exit 1
+            fi
+            efi_tmp="$efi_cur.tmp"
+            prev_tmp="$efi_prev.tmp"
+            tmp_files+=("$efi_tmp" "$prev_tmp")
+            cp --reflink=auto -- "$efi" "$efi_tmp"
+            got_sha="$(sha256sum -- "$efi_tmp" | awk '{print $1}')"
+            if [ "$got_sha" != "$sha_efi" ]; then
+              echo "elysian-subhost-vm-ctl: efi sha256 mismatch on staged copy" >&2
+              exit 1
+            fi
+            if [ -f "$efi_cur" ]; then
+              cp -f -- "$efi_cur" "$prev_tmp"
+              mv -fT -- "$prev_tmp" "$efi_prev"
+            fi
+            mv -fT -- "$efi_tmp" "$efi_cur"
+            printf 'update-esp[efi] sha256=%s\n' "$got_sha"
+          fi
+          if [ -n "$boot_gen" ]; then
+            toml_path="$esp_mnt/EFI/philia093/philia093.toml"
+            if [ -L "$esp_mnt/EFI/philia093" ] || [ -L "$toml_path" ] || [ ! -f "$toml_path" ]; then
+              echo "elysian-subhost-vm-ctl: missing or symlink philia093.toml on ESP" >&2
+              exit 1
+            fi
+            toml_tmp="$toml_path.tmp"
+            tmp_files+=("$toml_tmp")
+            awk -v gen="$boot_gen" '
+              /^\[/ { in_prev = ($0 ~ /^\[actions\.boot-elysia-prev(\.|\])/) }
+              !in_prev {
+                gsub(/init=\/nix\/store\/[0-9a-z]+-nixos-system-[A-Za-z0-9._+-]+/, "init=" gen)
+                gsub(/system=\/nix\/store\/[0-9a-z]+-nixos-system-[A-Za-z0-9._+-]+/, "system=" gen)
+              }
+              { print }
+            ' "$toml_path" >"$toml_tmp"
+            mv -fT -- "$toml_tmp" "$toml_path"
+            printf 'update-esp[boot-gen] gen=%s\n' "$boot_gen"
+          fi
+          sync
+          umount -- "$esp_mnt"
+          rmdir -- "$esp_mnt"
+          esp_mnt=""
+          p2_log="$log_dir/e2fsck-$ts-esp-p2.log"
+          p2_rc=0
+          e2fsck -fp "''${loop_dev}p2" >"$p2_log" 2>&1 || p2_rc=$?
+          summarize_e2fsck "esp-p2" "$p2_log" "$p2_rc"
+          cleanup
+          trap - EXIT
+          if [ "$restart" -eq 1 ]; then
+            start_vm
+          fi
+          if [ "$p2_rc" -ge 4 ]; then
+            exit "$p2_rc"
+          fi
+          ;;
         *)
-          echo "usage: elysian-subhost-vm-ctl <start|stop|restart|status>" >&2
-          exit 2
+          usage
           ;;
       esac
     '';
