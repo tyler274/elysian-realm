@@ -51,8 +51,6 @@ X86_64_V4_FLAGS = ("avx512f", "avx512bw", "avx512cd", "avx512dq", "avx512vl")
 # Oracles named by TYL-356 / Wave 19 that the flake does not define yet.
 ABSENT = (
     "elysian-compat-matrix",
-    "elysian-zswap-bench",
-    "elysian-secprofile-on-off-bench",
 )
 
 
@@ -297,6 +295,20 @@ ORACLES: tuple[Oracle, ...] = (
         ("self-test", "--out", "{tmp}/elysian-scratch-hw-torture.json"),
         kvm=False,
         json_artifact="elysian-scratch-hw-torture.json",
+    ),
+    Oracle(
+        "elysian-zswap-bench",
+        "elysian-zswap-bench",
+        ("--host-probe", "--pressure-mb", "4", "--iterations", "2", "--emit-json", "{tmp}/elysian-zswap-bench.json", "--quiet"),
+        kvm=False,
+        json_artifact="elysian-zswap-bench.json",
+    ),
+    Oracle(
+        "elysian-secprofile-on-off-bench",
+        "elysian-secprofile-on-off-bench",
+        ("--host-probe", "--iterations", "100", "--emit-json", "{tmp}/elysian-secprofile-on-off-bench.json", "--quiet"),
+        kvm=False,
+        json_artifact="elysian-secprofile-on-off-bench.json",
     ),
     Oracle("elysian-abi-oracle", "elysian-abi-oracle", ("--linux-oracle", "--quiet")),
     Oracle("elysian-abi-oracle-capability", "elysian-abi-oracle", ("--capability-sandbox", "--linux-oracle", "--quiet")),
@@ -544,6 +556,83 @@ def _classify_with_artifact(
             skip_verdict="skipped:no-zts-guest",
             skip_msg=f"181-suite live ZTS accounting verified ({inv.get('suite_count')} suites / {inv.get('total_ksh_tests')} scripts); guest execution not run",
         )
+    if oracle.name == "elysian-zswap-bench":
+        if (
+            isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == "elysian-zswap-bench/v1"
+            and isinstance(artifact_payload.get("overall"), dict)
+        ):
+            ov = artifact_payload["overall"].get("verdict")
+            ec = artifact_payload["overall"].get("exit_code")
+            mode = artifact_payload.get("mode")
+            metrics = artifact_payload.get("metrics")
+            if type(ec) is int:
+                if (
+                    rc == 0
+                    and ov == "pass"
+                    and ec == 0
+                    and mode in ("host-probe", "guest-kernel")
+                    and isinstance(metrics, dict)
+                    and type(metrics.get("corrupt_pages")) is int
+                    and metrics.get("corrupt_pages") == 0
+                    and isinstance(metrics.get("samples_ms"), list)
+                    and len(metrics["samples_ms"]) > 0
+                    and all(type(s) in (int, float) and math.isfinite(s) and s >= 0 for s in metrics["samples_ms"])
+                ):
+                    return "pass", None
+                if (
+                    rc == SCAFFOLD_EXIT
+                    and ov == "incomplete"
+                    and ec == SCAFFOLD_EXIT
+                    and mode in ("dry-run", "guest-kernel")
+                ):
+                    return (
+                        "skipped:no-zswap-guest",
+                        "zswap reclaim benchmark validated (incomplete); live reclaim run not executed",
+                    )
+        return "fail", f"elysian-zswap-bench exited {rc} without valid passing reclaim artifact"
+    if oracle.name == "elysian-secprofile-on-off-bench":
+        if (
+            isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == "elysian-secprofile-on-off-bench/v1"
+            and isinstance(artifact_payload.get("overall"), dict)
+        ):
+            ov = artifact_payload["overall"].get("verdict")
+            ec = artifact_payload["overall"].get("exit_code")
+            mode = artifact_payload.get("mode")
+            metrics = artifact_payload.get("metrics")
+            if type(ec) is int:
+                if (
+                    rc == 0
+                    and ov == "pass"
+                    and ec == 0
+                    and mode in ("host-probe", "guest-kernel")
+                    and isinstance(metrics, dict)
+                    and metrics.get("nnp_enabled") is True
+                    and type(metrics.get("baseline_ms")) in (int, float)
+                    and math.isfinite(metrics["baseline_ms"])
+                    and metrics["baseline_ms"] > 0
+                    and type(metrics.get("hardened_ms")) in (int, float)
+                    and math.isfinite(metrics["hardened_ms"])
+                    and metrics["hardened_ms"] > 0
+                    and type(metrics.get("overhead_pct")) in (int, float)
+                    and math.isfinite(metrics["overhead_pct"])
+                    and type(metrics.get("max_overhead_pct")) in (int, float)
+                    and math.isfinite(metrics["max_overhead_pct"])
+                    and metrics["overhead_pct"] <= metrics["max_overhead_pct"]
+                ):
+                    return "pass", None
+                if (
+                    rc == SCAFFOLD_EXIT
+                    and ov == "incomplete"
+                    and ec == SCAFFOLD_EXIT
+                    and mode in ("dry-run", "guest-kernel")
+                ):
+                    return (
+                        "skipped:no-secprofile-guest",
+                        "secprofile ON-vs-OFF benchmark validated (incomplete); live guest run not executed",
+                    )
+        return "fail", f"elysian-secprofile-on-off-bench exited {rc} without valid passing secprofile artifact"
     if oracle.name == "elysian-browser-oracle":
         if (
             isinstance(artifact_payload, dict)

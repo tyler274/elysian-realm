@@ -293,8 +293,104 @@ class AssuranceGateTests(unittest.TestCase):
         )
         self.assertEqual(v_bpf_live, "pass")
 
-        self.assertIn("elysian-zswap-bench", gate.ABSENT)
-        self.assertIn("elysian-secprofile-on-off-bench", gate.ABSENT)
+        self.assertNotIn("elysian-zswap-bench", gate.ABSENT)
+        self.assertNotIn("elysian-secprofile-on-off-bench", gate.ABSENT)
+
+    def test_zswap_bench_is_wired_and_fails_closed(self):
+        by_name = {o.name: o for o in gate.ORACLES}
+        zswap = by_name["elysian-zswap-bench"]
+        self.assertFalse(zswap.kvm)
+        self.assertEqual(zswap.json_artifact, "elysian-zswap-bench.json")
+        self.assertEqual(zswap.env, "ELYSIAN_ASSURANCE_ZSWAP_BENCH_BIN")
+
+        good = {
+            "schema": "elysian-zswap-bench/v1",
+            "mode": "host-probe",
+            "metrics": {"corrupt_pages": 0, "samples_ms": [1.2, 1.5]},
+            "overall": {"verdict": "pass", "exit_code": 0},
+        }
+        self.assertEqual(gate._classify_with_artifact(zswap, 0, "", good), ("pass", None))
+
+        skip_dry = {
+            "schema": "elysian-zswap-bench/v1",
+            "mode": "dry-run",
+            "metrics": None,
+            "overall": {"verdict": "incomplete", "exit_code": 2},
+        }
+        v_skip, _ = gate._classify_with_artifact(zswap, 2, "", skip_dry)
+        self.assertEqual(v_skip, "skipped:no-zswap-guest")
+
+        skip_guest = dict(skip_dry, mode="guest-kernel")
+        v_guest, _ = gate._classify_with_artifact(zswap, 2, "", skip_guest)
+        self.assertEqual(v_guest, "skipped:no-zswap-guest")
+
+        bad_cases = [
+            (0, None),
+            (0, {}),
+            (0, dict(good, schema="wrong/v1")),
+            (0, dict(good, mode="dry-run")),
+            (0, dict(good, overall={"verdict": "pass", "exit_code": False})),
+            (0, dict(good, overall={"verdict": "incomplete", "exit_code": 0})),
+            (0, dict(good, metrics={"corrupt_pages": False, "samples_ms": [1.0]})),
+            (0, dict(good, metrics={"corrupt_pages": 1, "samples_ms": [1.0]})),
+            (0, dict(good, metrics={"corrupt_pages": 0, "samples_ms": []})),
+            (0, dict(good, metrics={"corrupt_pages": 0, "samples_ms": [float("nan")]})),
+            (0, dict(good, metrics={"corrupt_pages": 0, "samples_ms": [True]})),
+            (2, dict(skip_dry, overall={"verdict": "incomplete", "exit_code": True})),
+            (1, good),
+        ]
+        for rc, payload in bad_cases:
+            verdict, _ = gate._classify_with_artifact(zswap, rc, "", payload)
+            self.assertEqual(verdict, "fail", f"expected fail for rc={rc}, payload={payload!r}")
+
+    def test_secprofile_bench_is_wired_and_fails_closed(self):
+        by_name = {o.name: o for o in gate.ORACLES}
+        sec = by_name["elysian-secprofile-on-off-bench"]
+        self.assertFalse(sec.kvm)
+        self.assertEqual(sec.json_artifact, "elysian-secprofile-on-off-bench.json")
+        self.assertEqual(sec.env, "ELYSIAN_ASSURANCE_SECPROFILE_ON_OFF_BENCH_BIN")
+
+        good = {
+            "schema": "elysian-secprofile-on-off-bench/v1",
+            "mode": "host-probe",
+            "metrics": {
+                "baseline_ms": 10.0,
+                "hardened_ms": 11.5,
+                "overhead_pct": 15.0,
+                "max_overhead_pct": 100.0,
+                "nnp_enabled": True,
+            },
+            "overall": {"verdict": "pass", "exit_code": 0},
+        }
+        self.assertEqual(gate._classify_with_artifact(sec, 0, "", good), ("pass", None))
+
+        skip_guest = {
+            "schema": "elysian-secprofile-on-off-bench/v1",
+            "mode": "guest-kernel",
+            "metrics": None,
+            "overall": {"verdict": "incomplete", "exit_code": 2},
+        }
+        v_skip, _ = gate._classify_with_artifact(sec, 2, "", skip_guest)
+        self.assertEqual(v_skip, "skipped:no-secprofile-guest")
+
+        bad_cases = [
+            (0, None),
+            (0, {}),
+            (0, dict(good, schema="wrong/v1")),
+            (0, dict(good, mode="dry-run")),
+            (0, dict(good, overall={"verdict": "pass", "exit_code": False})),
+            (0, dict(good, metrics=dict(good["metrics"], nnp_enabled=1))),
+            (0, dict(good, metrics=dict(good["metrics"], nnp_enabled=False))),
+            (0, dict(good, metrics=dict(good["metrics"], baseline_ms=0.0))),
+            (0, dict(good, metrics=dict(good["metrics"], hardened_ms=float("inf")))),
+            (0, dict(good, metrics=dict(good["metrics"], overhead_pct=120.0))),
+            (0, dict(good, metrics=dict(good["metrics"], max_overhead_pct=True))),
+            (2, dict(skip_guest, mode="host-probe")),
+            (1, good),
+        ]
+        for rc, payload in bad_cases:
+            verdict, _ = gate._classify_with_artifact(sec, rc, "", payload)
+            self.assertEqual(verdict, "fail", f"expected fail for rc={rc}, payload={payload!r}")
 
     def test_asym_sched_oracle_is_wired_and_fails_closed(self):
         by_name = {o.name: o for o in gate.ORACLES}
