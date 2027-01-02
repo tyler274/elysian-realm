@@ -11,6 +11,10 @@ use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Maximum byte size accepted for Batch 7 JSON fixtures and trace bundles (4 MiB).
 pub const MAX_BATCH7_JSON_BYTES: usize = 4 * 1_048_576;
@@ -619,7 +623,11 @@ pub fn atomic_write_no_symlink(path: &Path, text: &str) -> Result<(), String> {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("output");
-    let tmp_path = parent.join(format!(".{name}.tmp.{}", std::process::id()));
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let tmp_path = parent.join(format!(".{name}.tmp.{}.{seq}.{nanos}", std::process::id()));
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -791,6 +799,7 @@ fn json_escape_str(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
     }
@@ -1446,7 +1455,8 @@ fn find_soname_via_ldconfig(soname: &str) -> Option<PathBuf> {
     let text = String::from_utf8_lossy(&out.stdout);
     for line in text.lines() {
         let trimmed = line.trim();
-        if trimmed.starts_with(soname)
+        let first_tok = trimmed.split_whitespace().next();
+        if first_tok == Some(soname)
             && let Some((_, rhs)) = trimmed.split_once("=>")
         {
             let p = PathBuf::from(rhs.trim());

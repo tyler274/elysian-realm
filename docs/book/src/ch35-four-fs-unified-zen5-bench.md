@@ -10,10 +10,9 @@ plus the `#4318` four-point security-invariant preservation audit.
 
 ## 35.1. Suite Architecture & License Firewall
 
-The harness lives in `scripts/bench-4fs-zen5.py` (pure Python standard library,
-zero `shell=True`, zero `/dev/*` writes) with unit tests in
-`scripts/test_bench_4fs_zen5.py` and the recorded baseline in
-`tests/fs-4fs-zen5-baseline.json`.
+The plan/validation harness lives in `crates/xtask/src/batch8.rs`
+(`cargo run --offline -p xtask -- bench-4fs-zen5`, pure safe Rust, zero `/dev/*`
+writes) alongside the recorded baseline in `tests/fs-4fs-zen5-baseline.json`.
 
 | Filesystem | Crate / Source Revision | License Boundary | Status in Baseline |
 | --- | --- | --- | --- |
@@ -74,7 +73,7 @@ Bare-metal NVMe 4-filesystem I/O remains `[hardware-blocked: DAB-638]`.
 
 ## 35.3. Security-Invariant Preservation Audit (`#4318`)
 
-- **Guard equivalence**: `scripts/bench-4fs-zen5.py` is strictly read-only on
+- **Guard equivalence**: `xtask bench-4fs-zen5` is strictly read-only on
   Elysia sources and rejects fabricated timings on `pending_78a` /
   `skipped_tool_missing` entries, negative/NaN latencies, duplicate entries,
   and non-monotonic percentile triples (`p50 <= p95 <= p99`).
@@ -92,11 +91,8 @@ Bare-metal NVMe 4-filesystem I/O remains `[hardware-blocked: DAB-638]`.
 ## 35.4. Reproducing the Baseline
 
 ```sh
-python3 scripts/bench-4fs-zen5.py --mode plan
-python3 scripts/bench-4fs-zen5.py --check-baseline tests/fs-4fs-zen5-baseline.json
-python3 scripts/bench-4fs-zen5.py --mode run --rounds 31 \
-  --elysia-repo /path/to/Elysia \
-  --output tests/fs-4fs-zen5-baseline.json
+cargo run --offline -p xtask -- bench-4fs-zen5 --mode plan
+cargo run --offline -p xtask -- bench-4fs-zen5 --check-baseline tests/fs-4fs-zen5-baseline.json
 ```
 
 Once Track `78A` (`DAB-1393`) adds `crates/fs/fs-bcachefs`, re-run with
