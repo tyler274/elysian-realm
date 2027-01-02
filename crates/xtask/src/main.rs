@@ -11,6 +11,11 @@ use xtask::batch3::{
     validate_elygit_tap_ratchet,
 };
 use xtask::batch4::{audit_elf_binary, validate_ecosystem_matrix, validate_redeploy_playbook};
+use xtask::batch5::{
+    MAX_CUDA_BASELINE_BYTES, build_degraded_soak_report, build_zluda_oracle_report,
+    check_degraded_soak_baseline, evaluate_cuda_conformance_ratchet, load_bounded_json_object,
+    probe_live_gpu, validate_cuda_conformance_baseline,
+};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
@@ -34,6 +39,9 @@ fn usage() {
            verify-ecosystem-matrix [--root PATH] [--matrix PATH]\n\
            verify-redeploy-playbook [--root PATH] [--playbook PATH]\n\
            audit-zero-c-elf [--json] <BINARY...>\n\
+           cuda-conformance-gate [--baseline PATH] [--observed PATH] [--check-baseline] [--probe]\n\
+           run-zluda-differential-oracle [--baseline PATH] [--self-test]\n\
+           run-degraded-soak [--bin PATH] [--write-baseline PATH] [--baseline PATH] [--self-test]\n\
            check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]\n\
            cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]\n\
            elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH [--git BIN] [--write-observed PATH]] [--json]\n\
@@ -751,6 +759,268 @@ fn cmd_audit_zero_c_elf(flags: &[String]) -> Result<(), u8> {
     if all_ok { Ok(()) } else { Err(1) }
 }
 
+fn cmd_cuda_conformance_gate(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut baseline = repo_root.join("tests/cuda-conformance-baseline.json");
+    let mut observed: Option<PathBuf> = None;
+    let mut check_baseline = false;
+    let mut probe = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--baseline" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --baseline requires a path argument");
+                    return Err(2);
+                };
+                baseline = PathBuf::from(v);
+            }
+            "--observed" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --observed requires a path argument");
+                    return Err(2);
+                };
+                observed = Some(PathBuf::from(v));
+            }
+            "--check-baseline" => check_baseline = true,
+            "--probe" => probe = true,
+            other => {
+                eprintln!("ERROR: unknown cuda-conformance-gate flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    if probe {
+        println!("{}", probe_live_gpu().to_json_string(Some(2)));
+        return Ok(());
+    }
+
+    let resolved_base = if baseline.is_absolute() {
+        baseline
+    } else {
+        repo_root.join(baseline)
+    };
+    let base_doc = match load_bounded_json_object(&resolved_base, MAX_CUDA_BASELINE_BYTES) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(1);
+        }
+    };
+
+    if check_baseline {
+        let errs = validate_cuda_conformance_baseline(&base_doc);
+        if !errs.is_empty() {
+            for e in &errs {
+                eprintln!("ERROR: {e}");
+            }
+            return Err(1);
+        }
+        println!(
+            "cuda-conformance-baseline: OK ({})",
+            resolved_base.display()
+        );
+        return Ok(());
+    }
+
+    if let Some(obs_path) = observed {
+        let resolved_obs = if obs_path.is_absolute() {
+            obs_path
+        } else {
+            repo_root.join(obs_path)
+        };
+        let obs_doc = match load_bounded_json_object(&resolved_obs, MAX_CUDA_BASELINE_BYTES) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                return Err(1);
+            }
+        };
+        if let Err(errs) = evaluate_cuda_conformance_ratchet(&base_doc, &obs_doc) {
+            for e in &errs {
+                eprintln!("RATCHET FAIL: {e}");
+            }
+            return Err(1);
+        }
+        println!("cuda-conformance-ratchet: PASS");
+        return Ok(());
+    }
+
+    eprintln!("ERROR: specify --probe, --check-baseline, or --observed <path>");
+    Err(1)
+}
+
+fn cmd_run_zluda_oracle(repo_root: &Path, flags: &[String]) -> Result<(), String> {
+    let mut baseline = repo_root.join("tests/cuda-conformance-baseline.json");
+    let mut self_test = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--baseline" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--baseline requires a path argument".to_string())?;
+                baseline = PathBuf::from(v);
+            }
+            "--self-test" => self_test = true,
+            other => {
+                return Err(format!(
+                    "unknown run-zluda-differential-oracle flag: {other}"
+                ));
+            }
+        }
+    }
+
+    let resolved_base = if baseline.is_absolute() {
+        baseline
+    } else {
+        repo_root.join(baseline)
+    };
+    let (report, host_count, ext_count) = build_zluda_oracle_report(&resolved_base)?;
+    if self_test {
+        let obj = report
+            .as_object()
+            .ok_or_else(|| "zluda oracle report was not an object".to_string())?;
+        if obj.get("userspace_only") != Some(&Json::Bool(true))
+            || obj.get("links_llvm_into_core") != Some(&Json::Bool(false))
+        {
+            return Err("self-test failed: isolation invariants violated".to_string());
+        }
+        if host_count < 5 || ext_count < 6 {
+            return Err(format!(
+                "self-test failed: unexpected baseline counts (host_crates={host_count}, external_suites={ext_count})"
+            ));
+        }
+        let status = obj
+            .get("oracle_status")
+            .and_then(Json::as_str)
+            .unwrap_or("unknown");
+        println!(
+            "zluda-oracle-self-test: OK (oracle_status={status}, host_crates={host_count}, external_suites={ext_count})"
+        );
+        return Ok(());
+    }
+    println!("{}", report.to_json_string(Some(2)));
+    Ok(())
+}
+
+fn cmd_run_degraded_soak(repo_root: &Path, flags: &[String]) -> Result<(), String> {
+    let mut bin_path: Option<PathBuf> = None;
+    let mut write_baseline: Option<PathBuf> = None;
+    let mut baseline: Option<PathBuf> = None;
+    let mut self_test = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--bin" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--bin requires a path argument".to_string())?;
+                bin_path = Some(PathBuf::from(v));
+            }
+            "--write-baseline" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--write-baseline requires a path argument".to_string())?;
+                write_baseline = Some(PathBuf::from(v));
+            }
+            "--baseline" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--baseline requires a path argument".to_string())?;
+                baseline = Some(PathBuf::from(v));
+            }
+            "--self-test" => self_test = true,
+            other => return Err(format!("unknown run-degraded-soak flag: {other}")),
+        }
+    }
+
+    if self_test {
+        let base_path = baseline
+            .map(|p| {
+                if p.is_absolute() {
+                    p
+                } else {
+                    repo_root.join(p)
+                }
+            })
+            .unwrap_or_else(|| repo_root.join("tests/degraded-soak-baseline.json"));
+        let base = load_bounded_json_object(&base_path, MAX_CUDA_BASELINE_BYTES)?;
+        if !check_degraded_soak_baseline(&base, &base).is_empty() {
+            return Err("self-test failed: baseline did not validate against itself".to_string());
+        }
+        let mut bad = base.clone();
+        bad.insert("passed".to_string(), Json::Int(0));
+        bad.insert("pass_bps".to_string(), Json::Int(0));
+        if let Some(Json::Array(items)) = bad.get_mut("scenarios")
+            && let Some(Json::Object(first)) = items.first_mut()
+        {
+            first.insert("passed".to_string(), Json::Bool(false));
+        }
+        let errs = check_degraded_soak_baseline(&bad, &base);
+        if errs.len() != 3 {
+            return Err(format!(
+                "self-test failed: expected 3 regression errors, got {}",
+                errs.len()
+            ));
+        }
+        println!("self-test OK: regression_guard=true");
+        return Ok(());
+    }
+
+    let Some(bin) = bin_path else {
+        return Err("--bin is required unless --self-test is set".to_string());
+    };
+    let report = build_degraded_soak_report(&bin)?;
+    if let Some(out_path) = write_baseline {
+        let resolved_out = if out_path.is_absolute() {
+            out_path
+        } else {
+            repo_root.join(out_path)
+        };
+        let rendered = format!("{}\n", Json::Object(report.clone()).to_json_string(Some(2)));
+        std::fs::write(&resolved_out, rendered)
+            .map_err(|e| format!("write {}: {e}", resolved_out.display()))?;
+    }
+    let total = report
+        .get("total")
+        .and_then(Json::as_non_neg_u64)
+        .unwrap_or(0);
+    let passed = report
+        .get("passed")
+        .and_then(Json::as_non_neg_u64)
+        .unwrap_or(0);
+    let pass_bps = report
+        .get("pass_bps")
+        .and_then(Json::as_non_neg_u64)
+        .unwrap_or(0);
+    println!("degraded-soak: total={total} passed={passed} pass_bps={pass_bps}");
+
+    if let Some(base_path) = baseline {
+        let resolved_base = if base_path.is_absolute() {
+            base_path
+        } else {
+            repo_root.join(base_path)
+        };
+        let base_doc = load_bounded_json_object(&resolved_base, MAX_CUDA_BASELINE_BYTES)?;
+        let errs = check_degraded_soak_baseline(&report, &base_doc);
+        if !errs.is_empty() {
+            for e in &errs {
+                eprintln!("REGRESSION: {e}");
+            }
+            return Err(format!(
+                "degraded-soak baseline failed ({} regression(s))",
+                errs.len()
+            ));
+        }
+        println!("baseline check: PASS (non-regressing)");
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -792,6 +1062,12 @@ fn main() -> ExitCode {
                 Err(code) => ExitCode::from(code),
             };
         }
+        ["cuda-conformance-gate", ..] => {
+            return match cmd_cuda_conformance_gate(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
         _ => {}
     }
 
@@ -810,6 +1086,8 @@ fn main() -> ExitCode {
         ["verify-ledger", ..] => cmd_verify_ledger(&repo_root, &args[1..]),
         ["verify-ecosystem-matrix", ..] => cmd_verify_ecosystem_matrix(&repo_root, &args[1..]),
         ["verify-redeploy-playbook", ..] => cmd_verify_redeploy_playbook(&repo_root, &args[1..]),
+        ["run-zluda-differential-oracle", ..] => cmd_run_zluda_oracle(&repo_root, &args[1..]),
+        ["run-degraded-soak", ..] => cmd_run_degraded_soak(&repo_root, &args[1..]),
         ["proofs", "verify", ..] => cmd_proofs_verify(&repo_root, &args[2..]),
         ["hooks", "install", ..] => cmd_hooks_install(&repo_root, &args[2..]),
         ["-h" | "--help" | "help"] => {

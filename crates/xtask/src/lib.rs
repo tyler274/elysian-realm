@@ -15,6 +15,8 @@ pub mod batch2;
 pub mod batch3;
 /// Pure-Rust ports of `verify-ecosystem-matrix`, `verify-redeploy-playbook`, and `audit-zero-c-elf`.
 pub mod batch4;
+/// Pure-Rust ports of `run-zluda-differential-oracle`, `run-degraded-soak`, and `run-cuda-conformance-gate`.
+pub mod batch5;
 /// Pure-Rust guard checks migrated from Python (`subcrate-readmes`, `flake-no-leaks`, `repo-ownership`).
 pub mod checks;
 /// Minimal strict zero-dependency JSON parser and serializer.
