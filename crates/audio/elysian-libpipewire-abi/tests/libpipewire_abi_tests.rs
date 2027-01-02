@@ -289,3 +289,154 @@ fn ffi_extended_lifecycle_listeners_ring_and_properties() {
     assert!(ffi::pw_properties_get(p, k.as_ptr()).is_null());
     ffi::pw_properties_free(p);
 }
+
+#[test]
+fn check_library_version_and_bounded_cstr_scan() {
+    assert!(ffi::pw_check_library_version(0, 3, 0));
+    assert!(ffi::pw_check_library_version(0, 3, 100));
+    assert!(!ffi::pw_check_library_version(0, 3, 101));
+    assert!(!ffi::pw_check_library_version(0, 4, 0));
+    assert!(!ffi::pw_check_library_version(1, 0, 0));
+    assert!(!ffi::pw_check_library_version(-1, 3, 0));
+    assert!(!ffi::pw_check_library_version(0, -1, 0));
+    assert!(!ffi::pw_check_library_version(0, 3, -1));
+
+    let p = ffi::pw_properties_new(core::ptr::null(), core::ptr::null());
+    assert!(!p.is_null());
+    let val = CString::new("ok").unwrap();
+
+    // Exact ABI_PROP_MAX_BYTES NUL-terminated key succeeds.
+    let mut exact = vec![b'k'; elysian_libpipewire_abi::ABI_PROP_MAX_BYTES];
+    exact.push(0);
+    assert_eq!(
+        ffi::pw_properties_set(p, exact.as_ptr().cast(), val.as_ptr()),
+        0
+    );
+
+    // Unterminated buffer of ABI_PROP_MAX_BYTES + 1 bytes fails closed (-EINVAL)
+    // without scanning past the bound (M59-PW-6).
+    let unterminated = vec![b'u'; elysian_libpipewire_abi::ABI_PROP_MAX_BYTES + 1];
+    assert_eq!(
+        ffi::pw_properties_set(p, unterminated.as_ptr().cast(), val.as_ptr()),
+        -22
+    );
+    ffi::pw_properties_free(p);
+}
+
+#[test]
+fn symbol_version_script_declares_core_and_version_exports() {
+    let map = include_str!("../libpipewire-0.3.map");
+    assert!(map.contains("PIPEWIRE_0 {"));
+    for sym in [
+        "pw_init;",
+        "pw_deinit;",
+        "pw_get_library_version;",
+        "pw_check_library_version;",
+        "pw_main_loop_new;",
+        "pw_thread_loop_new;",
+        "pw_context_connect;",
+        "pw_core_get_registry;",
+        "pw_stream_connect;",
+        "pw_filter_connect;",
+        "pw_properties_set;",
+        "pw_registry_bind;",
+        "pw_proxy_destroy;",
+    ] {
+        assert!(map.contains(sym), "missing symbol {sym} in version script");
+    }
+}
+
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn live_unix_socket_handshake_and_fail_closed_rejections() {
+    use elysian_pipewire_proto::header::{PW_HEADER_BYTES, PwHeader, decode_header, encode_header};
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixListener;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::thread;
+
+    static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
+    let seq = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("elysian-pw-abi-{}-{seq}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let ctx = ffi::pw_context_new(core::ptr::null_mut(), core::ptr::null_mut(), 0);
+    assert!(!ctx.is_null());
+
+    // 1. Absent socket falls back cleanly to in-memory pw_core.
+    let missing = dir.join("missing.sock");
+    let offline_core = ffi::connect_context_with_socket_path(ctx, Some(missing.to_str().unwrap()));
+    assert!(!offline_core.is_null());
+    assert!(!ffi::is_core_live_connected(offline_core));
+    assert_eq!(ffi::pw_core_disconnect(offline_core), 0);
+
+    // 2. Traversal path fails closed.
+    assert!(ffi::connect_context_with_socket_path(ctx, Some("/tmp/../escape.sock")).is_null());
+
+    // 3. Regular file fails closed.
+    let reg_file = dir.join("not-a-sock");
+    std::fs::write(&reg_file, b"x").unwrap();
+    assert!(ffi::connect_context_with_socket_path(ctx, Some(reg_file.to_str().unwrap())).is_null());
+
+    // 4. Symlink fails closed.
+    let sock_path = dir.join("pipewire-0");
+    let listener = UnixListener::bind(&sock_path).unwrap();
+    let link_path = dir.join("link.sock");
+    std::os::unix::fs::symlink(&sock_path, &link_path).unwrap();
+    assert!(
+        ffi::connect_context_with_socket_path(ctx, Some(link_path.to_str().unwrap())).is_null()
+    );
+
+    // 5. Valid daemon completes 16-byte LE Hello handshake and disconnects cleanly.
+    let server = thread::spawn(move || {
+        let (mut conn, _) = listener.accept().unwrap();
+        let mut req = [0u8; PW_HEADER_BYTES];
+        conn.read_exact(&mut req).unwrap();
+        let hdr = decode_header(&req).unwrap();
+        assert_eq!(hdr.id, 0);
+        assert_eq!(hdr.opcode, 1);
+        assert_eq!(hdr.seq, 1);
+        assert_eq!(hdr.n_fds, 0);
+        let ack = encode_header(PwHeader {
+            id: 0,
+            opcode: 1,
+            size: 0,
+            seq: 1,
+            n_fds: 0,
+        })
+        .unwrap();
+        conn.write_all(&ack).unwrap();
+        let mut eof_buf = [0u8; 1];
+        assert_eq!(conn.read(&mut eof_buf).unwrap(), 0);
+    });
+    let live_core = ffi::connect_context_with_socket_path(ctx, Some(sock_path.to_str().unwrap()));
+    assert!(!live_core.is_null());
+    assert!(ffi::is_core_live_connected(live_core));
+    assert_eq!(ffi::pw_core_disconnect(live_core), 0);
+    assert!(!ffi::is_core_live_connected(live_core));
+    server.join().unwrap();
+
+    // 6. Malformed ACK (wrong seq) fails closed.
+    let bad_path = dir.join("bad-ack.sock");
+    let bad_listener = UnixListener::bind(&bad_path).unwrap();
+    let bad_server = thread::spawn(move || {
+        let (mut conn, _) = bad_listener.accept().unwrap();
+        let mut req = [0u8; PW_HEADER_BYTES];
+        conn.read_exact(&mut req).unwrap();
+        let ack = encode_header(PwHeader {
+            id: 0,
+            opcode: 1,
+            size: 0,
+            seq: 99,
+            n_fds: 0,
+        })
+        .unwrap();
+        conn.write_all(&ack).unwrap();
+    });
+    assert!(ffi::connect_context_with_socket_path(ctx, Some(bad_path.to_str().unwrap())).is_null());
+    bad_server.join().unwrap();
+
+    ffi::pw_context_destroy(ctx);
+    let _ = std::fs::remove_dir_all(&dir);
+}
