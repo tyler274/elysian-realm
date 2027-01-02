@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-install-gui (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-install-gui/proofs/lean/InstallGui.lean"
+targets = ["crates/desktop/elysian-install-gui/src/headless.rs"]
+symbols = ["LiveUsbStage"]
+constants = { CAPACITY_POISON_32 = 4294967295, MIN_INSTALL_DISK_BYTES = 17179869184, SECTOR_ALIGN_BYTES = 4096, MAX_PARTITIONS = 8, MAX_MIRROR_URL_LEN = 256, MAX_VOICE_CMD_LEN = 128 }
+binding = "model-bound"

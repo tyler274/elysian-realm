@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/virt/elysian-hw-dbg (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/virt/elysian-hw-dbg/proofs/lean/HwDbg.lean"
+targets = ["crates/virt/elysian-hw-dbg/src/cross_trigger.rs", "crates/virt/elysian-hw-dbg/src/dap.rs", "crates/virt/elysian-hw-dbg/src/discovery.rs"]
+symbols = ["CrossTriggerMatrix", "encode_dap_frame", "is_valid_idcode"]
+constants = { MAX_CTI_CHANNELS = 4, MAX_DAP_FRAME_BYTES = 16384, MAX_TAP_COUNT = 16, MAX_BSDL_CELLS = 512, MAX_FRAME_READBACK_BYTES = 16777216 }
+binding = "model-bound"

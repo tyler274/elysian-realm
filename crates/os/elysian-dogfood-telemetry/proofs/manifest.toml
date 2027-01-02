@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-dogfood-telemetry (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-dogfood-telemetry/proofs/lean/DogfoodTelemetry.lean"
+targets = ["crates/os/elysian-dogfood-telemetry/src/event.rs", "crates/os/elysian-dogfood-telemetry/src/redact.rs"]
+symbols = ["outbound_write_allowed", "telemetry_text_len_ok", "TelemetryEvent"]
+constants = { MAX_TELEMETRY_EVENTS = 256, MAX_TELEMETRY_TEXT_BYTES = 4096 }
+binding = "model-bound"

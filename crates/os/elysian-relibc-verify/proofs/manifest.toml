@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/os/elysian-relibc-verify (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-relibc-verify/proofs/lean/RelibcVerify.lean"
+targets = ["crates/os/elysian-relibc-verify/src/ldso.rs"]
+symbols = ["RelocKind", "validate_relocation", "sanitize_rpath_entry"]
+constants = { PAGE_SIZE_4K = 4096, MAX_RPATH_LEN = 256, MAX_SYMVER_ENTRIES = 1024 }
+binding = "model-bound"

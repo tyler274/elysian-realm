@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/formal/elysian-machine-cert (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-machine-cert/proofs/lean/MachineCert.lean"
+targets = ["crates/formal/elysian-machine-cert/src/lib.rs"]
+symbols = ["CertDomain", "MachineCertError"]
+constants = { CERT_SCHEMA_VERSION = 1, REQUIRED_DOMAINS_COUNT = 6, ALL_DOMAINS_MASK = 63, MAX_CERT_JSON_BYTES = 32768, MAX_LABEL_BYTES = 128 }
+binding = "model-bound"

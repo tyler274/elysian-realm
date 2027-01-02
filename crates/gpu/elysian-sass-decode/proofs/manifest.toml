@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/gpu/elysian-sass-decode (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/gpu/elysian-sass-decode/proofs/lean/SassDecode.lean"
+targets = ["crates/gpu/elysian-sass-decode/src/lib.rs"]
+symbols = ["SassDecodeError"]
+constants = { SASS_INST_BYTES = 16, MAX_DECODE_INSTS = 65536, OPCODE_TAG_IADD3 = 16, OPCODE_TAG_FFMA = 34, OPCODE_TAG_LDG = 48, OPCODE_TAG_SHFL = 64, OPCODE_TAG_EXIT = 83, OPCODE_TAG_WMMA = 96 }
+binding = "model-bound"
