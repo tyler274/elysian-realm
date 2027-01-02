@@ -9,6 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Pure-Rust ports of `verify-l1-dogfood`, `run-win-gdk-oracle`, and `run-m59-dogfood-corpus`.
+pub mod batch10;
 /// Pure-Rust ports of `check-zero-c-deps` and `verify-ledger`.
 pub mod batch2;
 /// Pure-Rust ports of `check-semver`, `cuda-ecosystem-ratchet`, and `elygit-tap-ratchet`.

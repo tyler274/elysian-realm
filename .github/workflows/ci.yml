@@ -48,6 +48,9 @@ jobs:
       - run: cargo run --offline -p xtask -- run-dual-elysia-chaos --skip-live-probe
       - run: cargo run --offline -p xtask -- bench-4fs-zen5 --check-baseline tests/fs-4fs-zen5-baseline.json
       - run: cargo run --offline -p xtask -- profile-l1-runtime --dry-run --format markdown
+      - run: cargo run --offline -p xtask -- verify-l1-dogfood --baseline tests/l1-dogfood-baseline.json
+      - run: cargo run --offline -p xtask -- run-win-gdk-oracle --self-test
+      - run: cargo run --offline -p xtask -- run-m59-dogfood-corpus self-test
       - run: cargo run --offline -p xtask -- cuda-ecosystem-ratchet --baseline formal/cuda-ecosystem-ratchet.json --observed formal/cuda-ecosystem-ratchet.json
       - run: cargo run --offline -p xtask -- elygit-tap-ratchet --baseline formal/elygit-tap-ratchet.json
       - run: cargo build --bin elysian-realm

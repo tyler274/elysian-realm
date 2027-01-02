@@ -40,6 +40,14 @@ use xtask::batch9::{
     parse_raw_l1_snapshot, read_regular_file_bounded, render_openssl_markdown,
     render_profile_markdown, run_smoke_l1_elysia_root,
 };
+use xtask::batch10::{
+    EXIT_FAIL, EXIT_INCOMPLETE, M59_CORPUS_SCHEMA, M59_DEFAULT_TIMEOUT_SECS, M59_DEFAULT_WORK_DIR,
+    M59_SUITES, MAX_BATCH10_JSON_BYTES, RunSuitesOptions, WIN_GDK_DEFAULT_PREFIX,
+    WinGdkReportOptions, build_m59_list_payload, build_win_gdk_report, make_m59_plan,
+    run_m59_self_test, run_m59_suites, run_win_gdk_self_test, select_m59_suites,
+    summarize_l1_dogfood, validate_confined_path, validate_l1_dogfood_baseline, validate_m59_suite,
+    validate_timeout, write_json_report_atomic,
+};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
@@ -77,6 +85,9 @@ fn usage() {
            audit-openssl-symbols (--elf PATH... | --json-input PATH) [--backend rustls-openssl-compat|rustyssl|both] [--format json|markdown] [--output PATH] [--follow-symlinks] [--fail-on-deprecated]\n\
            profile-l1-runtime (--dry-run | --offline-fixture PATH) [--format json|markdown] [--output PATH]\n\
            smoke-l1-elysia-root --philia-efi PATH --elysia-efi PATH --ovmf-code PATH --ovmf-vars PATH [--timeout SECS] [--work-root PATH] --out PATH\n\
+           verify-l1-dogfood [--baseline PATH]\n\
+           run-win-gdk-oracle [--root PATH] [--self-test] [--run-cargo] [--write-baseline PATH] [--baseline PATH] [--larp-bin-dir PATH] [--expected-sha256 HEX] [--prefix PATH]\n\
+           run-m59-dogfood-corpus (list|plan|validate|run|self-test) [OPTIONS]\n\
            check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]\n\
            cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]\n\
            elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH [--git BIN] [--write-observed PATH]] [--json]\n\
@@ -2330,6 +2341,427 @@ fn cmd_smoke_l1_elysia_root(flags: &[String]) -> Result<(), u8> {
     }
 }
 
+fn cmd_verify_l1_dogfood(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut baseline = PathBuf::from("tests/l1-dogfood-baseline.json");
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--baseline" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("verify-l1-dogfood: --baseline requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                baseline = PathBuf::from(v);
+            }
+            other => {
+                eprintln!("verify-l1-dogfood: unknown flag: {other}");
+                return Err(EXIT_INCOMPLETE);
+            }
+        }
+    }
+    let resolved = if baseline.is_absolute() {
+        baseline
+    } else {
+        repo_root.join(baseline)
+    };
+    let doc = match load_bounded_json_object(&resolved, MAX_BATCH10_JSON_BYTES) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("FAIL: {e}");
+            return Err(EXIT_FAIL);
+        }
+    };
+    let errors = validate_l1_dogfood_baseline(&doc);
+    if !errors.is_empty() {
+        for err in &errors {
+            eprintln!("FAIL: {err}");
+        }
+        return Err(EXIT_FAIL);
+    }
+    println!("{}", summarize_l1_dogfood(&doc));
+    Ok(())
+}
+
+fn cmd_run_win_gdk_oracle(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut root = repo_root.to_path_buf();
+    let mut self_test = false;
+    let mut run_cargo = false;
+    let mut write_baseline: Option<PathBuf> = None;
+    let mut baseline: Option<PathBuf> = None;
+    let mut larp_bin_dir = env::var("ELYSIAN_LARP_BIN_DIR").ok();
+    let mut expected_sha256 = env::var("ELYSIAN_LARP_SHA256").ok();
+    let mut prefix = WIN_GDK_DEFAULT_PREFIX.to_string();
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--root" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("run-win-gdk-oracle: --root requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                root = PathBuf::from(v);
+            }
+            "--self-test" => self_test = true,
+            "--run-cargo" => run_cargo = true,
+            "--write-baseline" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("run-win-gdk-oracle: --write-baseline requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                write_baseline = Some(PathBuf::from(v));
+            }
+            "--baseline" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("run-win-gdk-oracle: --baseline requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                baseline = Some(PathBuf::from(v));
+            }
+            "--larp-bin-dir" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("run-win-gdk-oracle: --larp-bin-dir requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                larp_bin_dir = Some(v.clone());
+            }
+            "--expected-sha256" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("run-win-gdk-oracle: --expected-sha256 requires a digest");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                expected_sha256 = Some(v.clone());
+            }
+            "--prefix" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("run-win-gdk-oracle: --prefix requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                prefix = v.clone();
+            }
+            other => {
+                eprintln!("run-win-gdk-oracle: unknown flag: {other}");
+                return Err(EXIT_INCOMPLETE);
+            }
+        }
+    }
+
+    if self_test {
+        return match run_win_gdk_self_test(&root) {
+            Ok(msg) => {
+                println!("{msg}");
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                Err(EXIT_FAIL)
+            }
+        };
+    }
+
+    let report = match build_win_gdk_report(&WinGdkReportOptions {
+        root: &root,
+        larp_bin_dir: larp_bin_dir.as_deref(),
+        expected_sha256: expected_sha256.as_deref(),
+        prefix_path: &prefix,
+        run_cargo,
+    }) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(EXIT_FAIL);
+        }
+    };
+
+    if let Some(base_path) = baseline {
+        let resolved_base = if base_path.is_absolute() {
+            base_path
+        } else {
+            root.join(base_path)
+        };
+        let base_doc = match load_bounded_json_object(&resolved_base, MAX_BATCH10_JSON_BYTES) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                return Err(EXIT_FAIL);
+            }
+        };
+        let cur_m1 = report.get("mode1_synthetic").and_then(Json::as_object);
+        let base_m1 = base_doc.get("mode1_synthetic").and_then(Json::as_object);
+        let cur_count = cur_m1
+            .and_then(|o| o.get("check_count"))
+            .and_then(Json::as_non_neg_u64)
+            .unwrap_or(0);
+        let base_count = base_m1
+            .and_then(|o| o.get("check_count"))
+            .and_then(Json::as_non_neg_u64)
+            .unwrap_or(u64::MAX);
+        let cur_pass = cur_m1.and_then(|o| o.get("status")).and_then(Json::as_str) == Some("pass");
+        if cur_count < base_count || !cur_pass {
+            eprintln!("ERROR: Mode-1 regression vs baseline");
+            return Err(EXIT_FAIL);
+        }
+    }
+
+    if let Some(out_path) = write_baseline {
+        let resolved_out = if out_path.is_absolute() {
+            out_path
+        } else {
+            root.join(out_path)
+        };
+        if let Err(e) = write_json_report_atomic(&resolved_out, &report) {
+            eprintln!("ERROR: {e}");
+            return Err(EXIT_FAIL);
+        }
+        println!("run-win-gdk-oracle: WROTE {}", resolved_out.display());
+        return Ok(());
+    }
+    println!("{}", Json::Object(report).to_json_string(Some(2)));
+    Ok(())
+}
+
+fn cmd_run_m59_dogfood_corpus(repo_root: &Path, args: &[String]) -> Result<(), u8> {
+    let Some((subcmd, rest)) = args.split_first() else {
+        eprintln!(
+            "error: run-m59-dogfood-corpus requires subcommand: list|plan|validate|run|self-test"
+        );
+        return Err(EXIT_INCOMPLETE);
+    };
+
+    let mut root = repo_root.to_path_buf();
+    let mut suite_names: Vec<String> = Vec::new();
+    let mut work_dir = M59_DEFAULT_WORK_DIR.to_string();
+    let mut ext_dir: Option<String> = None;
+    let mut timeout_secs = M59_DEFAULT_TIMEOUT_SECS;
+    let mut dry_run = false;
+    let mut strict = false;
+    let mut as_json = false;
+    let python_bin = "python3";
+
+    let mut iter = rest.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--root" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("error: --root requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                root = PathBuf::from(v);
+            }
+            "--suite" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("error: --suite requires a suite name");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                suite_names.push(v.clone());
+            }
+            "--work-dir" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("error: --work-dir requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                work_dir = v.clone();
+            }
+            "--external-corpus-dir" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("error: --external-corpus-dir requires a path");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                ext_dir = Some(v.clone());
+            }
+            "--timeout" => {
+                let Some(Ok(n)) = iter.next().map(|v| v.parse::<i64>()) else {
+                    eprintln!("error: --timeout must be an integer");
+                    return Err(EXIT_INCOMPLETE);
+                };
+                timeout_secs = n;
+            }
+            "--dry-run" => dry_run = true,
+            "--strict" => strict = true,
+            "--json" => as_json = true,
+            other => {
+                eprintln!("error: unknown run-m59-dogfood-corpus flag: {other}");
+                return Err(EXIT_INCOMPLETE);
+            }
+        }
+    }
+
+    match subcmd.as_str() {
+        "list" => {
+            if as_json {
+                let payload = build_m59_list_payload();
+                println!("{}", Json::Object(payload).to_json_string(Some(2)));
+            } else {
+                for s in &M59_SUITES {
+                    println!(
+                        "{:<22} {:<12} {:<11} {}",
+                        s.name, s.milestone, s.live_status, s.description
+                    );
+                }
+            }
+            Ok(())
+        }
+        "self-test" => match run_m59_self_test(&root, python_bin) {
+            Ok(msg) => {
+                println!("{msg}");
+                Ok(())
+            }
+            Err(errs) => {
+                for e in &errs {
+                    eprintln!("FAIL: {e}");
+                }
+                Err(EXIT_FAIL)
+            }
+        },
+        "plan" | "validate" | "run" => {
+            let safe_work = match validate_confined_path(&work_dir, "work-dir") {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return Err(EXIT_INCOMPLETE);
+                }
+            };
+            let safe_ext = match ext_dir.as_deref() {
+                Some(raw) => match validate_confined_path(raw, "external-corpus-dir") {
+                    Ok(p) => Some(p),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return Err(EXIT_INCOMPLETE);
+                    }
+                },
+                None => None,
+            };
+            let specs = match select_m59_suites(&suite_names) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return Err(EXIT_INCOMPLETE);
+                }
+            };
+            if subcmd == "plan" {
+                let plan =
+                    make_m59_plan(&root, &specs, &safe_work, safe_ext.as_deref(), python_bin);
+                let has_missing = plan
+                    .get("missing_paths")
+                    .and_then(Json::as_array)
+                    .is_some_and(|a| !a.is_empty());
+                if as_json {
+                    println!("{}", Json::Object(plan).to_json_string(Some(2)));
+                } else if let Some(suites) = plan.get("suites").and_then(Json::as_array) {
+                    for item in suites {
+                        if let Some(o) = item.as_object() {
+                            let name = o.get("suite").and_then(Json::as_str).unwrap_or("");
+                            let cmds = o
+                                .get("commands")
+                                .and_then(Json::as_array)
+                                .map_or(0, <[Json]>::len);
+                            let miss = o
+                                .get("missing_paths")
+                                .and_then(Json::as_array)
+                                .map_or(0, <[Json]>::len);
+                            let live = o.get("live_l1_l2").and_then(Json::as_str).unwrap_or("");
+                            println!("{name:<22} cmds={cmds} missing={miss} live={live}");
+                        }
+                    }
+                }
+                return if has_missing { Err(EXIT_FAIL) } else { Ok(()) };
+            }
+            let valid_timeout = match validate_timeout(timeout_secs) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return Err(EXIT_INCOMPLETE);
+                }
+            };
+            if subcmd == "validate" {
+                let reports: Vec<Json> = specs
+                    .iter()
+                    .map(|s| {
+                        Json::Object(validate_m59_suite(
+                            &root,
+                            s,
+                            python_bin,
+                            valid_timeout,
+                            &safe_work,
+                        ))
+                    })
+                    .collect();
+                let all_ok = reports.iter().all(|r| {
+                    r.as_object()
+                        .and_then(|o| o.get("mode1_offline"))
+                        .and_then(Json::as_str)
+                        == Some("pass")
+                });
+                if as_json {
+                    let mut payload = std::collections::BTreeMap::new();
+                    payload.insert(
+                        "schema".to_string(),
+                        Json::Str(M59_CORPUS_SCHEMA.to_string()),
+                    );
+                    payload.insert("action".to_string(), Json::Str("validate".to_string()));
+                    payload.insert("passed".to_string(), Json::Bool(all_ok));
+                    payload.insert(
+                        "mode2_external".to_string(),
+                        Json::Str("skipped_absent".to_string()),
+                    );
+                    payload.insert("suites".to_string(), Json::Array(reports));
+                    println!("{}", Json::Object(payload).to_json_string(Some(2)));
+                } else {
+                    for r in &reports {
+                        if let Some(o) = r.as_object() {
+                            let mode1 = o
+                                .get("mode1_offline")
+                                .and_then(Json::as_str)
+                                .unwrap_or("")
+                                .to_ascii_uppercase();
+                            let name = o.get("suite").and_then(Json::as_str).unwrap_or("");
+                            let m2 = o.get("mode2_external").and_then(Json::as_str).unwrap_or("");
+                            let live = o.get("live_l1_l2").and_then(Json::as_str).unwrap_or("");
+                            let hw = o
+                                .get("silicon_hardware")
+                                .and_then(Json::as_str)
+                                .unwrap_or("");
+                            println!("{mode1:<4} {name:<22} mode2={m2} live={live} hw={hw}");
+                        }
+                    }
+                }
+                return if all_ok { Ok(()) } else { Err(EXIT_FAIL) };
+            }
+            let (report, code) = run_m59_suites(&RunSuitesOptions {
+                root: &root,
+                specs: &specs,
+                work_dir: &safe_work,
+                timeout_secs: valid_timeout,
+                external_corpus_dir: safe_ext.as_deref(),
+                dry_run,
+                strict,
+                python_bin,
+            });
+            if as_json {
+                println!("{}", Json::Object(report).to_json_string(Some(2)));
+            } else if let Some(suites) = report.get("suites").and_then(Json::as_array) {
+                for item in suites {
+                    if let Some(o) = item.as_object() {
+                        let st = o
+                            .get("status")
+                            .and_then(Json::as_str)
+                            .unwrap_or("")
+                            .to_ascii_uppercase();
+                        let name = o.get("suite").and_then(Json::as_str).unwrap_or("");
+                        let live = o.get("live_l1_l2").and_then(Json::as_str).unwrap_or("");
+                        println!("{st:<15} {name:<22} live={live}");
+                    }
+                }
+            }
+            if code == 0 { Ok(()) } else { Err(code) }
+        }
+        other => {
+            eprintln!("error: unknown command: {other}");
+            Err(EXIT_INCOMPLETE)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -2427,6 +2859,24 @@ fn main() -> ExitCode {
         }
         ["smoke-l1-elysia-root", ..] => {
             return match cmd_smoke_l1_elysia_root(&args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["verify-l1-dogfood", ..] => {
+            return match cmd_verify_l1_dogfood(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["run-win-gdk-oracle", ..] => {
+            return match cmd_run_win_gdk_oracle(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["run-m59-dogfood-corpus", ..] => {
+            return match cmd_run_m59_dogfood_corpus(&repo_root, &args[1..]) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(code) => ExitCode::from(code),
             };

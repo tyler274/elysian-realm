@@ -85,6 +85,16 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
 - `cargo run --offline -p xtask -- smoke-l1-elysia-root --philia-efi PATH --elysia-efi PATH --ovmf-code PATH --ovmf-vars PATH [--timeout SECS] [--work-root PATH] --out PATH`
   Runs a headless OVMF + `swtpm` -> PhiLia093 -> Elysia boot smoke test with
   argv-only subprocesses, RAII process/tempdir cleanup, and SHA-256 provenance.
+- `cargo run --offline -p xtask -- verify-l1-dogfood [--baseline PATH]`
+  Validates `tests/l1-dogfood-baseline.json` storage isolation prefixes,
+  `host_secrets_mounted=false`, component completeness, and honest blocked tags.
+- `cargo run --offline -p xtask -- run-win-gdk-oracle [--root PATH] [--self-test] [--run-cargo] [--write-baseline PATH] [--baseline PATH] [--larp-bin-dir PATH] [--expected-sha256 HEX] [--prefix PATH]`
+  Runs the deterministic M39.5 Windows/GDK Mode-1 contract check and confined
+  Mode-2 SHA-256 external binary validator without executing foreign binaries.
+- `cargo run --offline -p xtask -- run-m59-dogfood-corpus (list|plan|validate|run|self-test) [OPTIONS]`
+  Orchestrates the five canonical M59.3 compat, corpus, and autonomous dogfood
+  suites with argv-only execution, path/symlink confinement, sanitized child
+  environments, and in-process `verify-l1-dogfood` and `run-win-gdk-oracle` checks.
 - `cargo run --offline -p xtask -- hooks install [--dry-run] [--force] [--githooks-path]`
   Installs `.git/hooks/pre-commit`, or with `--githooks-path` verifies
   `.githooks/pre-commit` and `.githooks/pre-push` and configures
