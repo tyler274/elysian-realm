@@ -718,32 +718,37 @@ fn is_valid_external_path(ext_body: &str) -> bool {
 }
 
 fn is_safe_local_path(repo_root: &Path, raw_path: &str) -> (bool, bool) {
-    if has_bad_path_chars(raw_path) {
+    if has_bad_path_chars(raw_path) || raw_path.starts_with('/') {
         return (false, false);
     }
-    let rel = Path::new(raw_path);
-    if rel.is_absolute()
-        || rel.components().any(|c| {
-            matches!(
-                c,
-                Component::ParentDir | Component::RootDir | Component::Prefix(_)
-            )
-        })
+    let segs: Vec<&str> = raw_path.split('/').collect();
+    if segs.is_empty()
+        || segs
+            .iter()
+            .any(|seg| seg.is_empty() || *seg == "." || *seg == "..")
     {
         return (false, false);
     }
-    if rel.as_os_str().is_empty() {
+    let rel = Path::new(raw_path);
+    if rel.is_absolute() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
         return (false, false);
     }
     let root_resolved = fs::canonicalize(repo_root).unwrap_or_else(|_| repo_root.to_path_buf());
-    let candidate = repo_root.join(rel);
-    if let Ok(resolved) = fs::canonicalize(&candidate) {
-        if !resolved.starts_with(&root_resolved) {
-            return (false, false);
+    let mut cur = repo_root.to_path_buf();
+    for seg in &segs {
+        cur.push(seg);
+        match fs::symlink_metadata(&cur) {
+            // Reject symlinks (including dangling or parent-directory symlinks) fail-closed.
+            Ok(meta) if meta.file_type().is_symlink() => return (false, false),
+            Ok(_) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return (true, false),
+            Err(_) => return (false, false),
         }
-        return (true, true);
     }
-    (true, false)
+    match fs::canonicalize(&cur) {
+        Ok(resolved) if resolved.starts_with(&root_resolved) => (true, true),
+        _ => (false, false),
+    }
 }
 
 fn split_ledger_row(line: &str) -> Vec<&str> {
@@ -1022,5 +1027,59 @@ mod tests {
         );
         assert!(errs.iter().any(|e| e.contains("duplicate (repo, pr)")));
         assert!(errs.iter().any(|e| e.contains("missing local proof path")));
+    }
+
+    #[test]
+    fn verify_ledger_rejects_symlinks_dangling_dot_bad_external_and_stops_at_table_end() {
+        let outer = TempDir::new("ledger-escape");
+        let root = outer.0.join("repo");
+        fs::create_dir_all(root.join("formal")).expect("formal dir");
+        let secret = outer.0.join("secret.rs");
+        fs::write(&secret, "fn secret() {}\n").expect("secret");
+        fs::write(root.join("formal/ok.rs"), "fn ok() {}\n").expect("ok");
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&secret, root.join("escape.rs")).expect("live symlink");
+            std::os::unix::fs::symlink(outer.0.join("missing.rs"), root.join("dangling.rs"))
+                .expect("dangling symlink");
+        }
+
+        let ledger = root.join("ledger.md");
+        fs::write(
+            &ledger,
+            "| Wave | Linear | Repo | PR | Commit | Proof Path | Status |\n\
+             | --- | --- | --- | --- | --- | --- | --- |\n\
+             | W1 | DAB-100 | elysian-realm | #1 | deadbee | escape.rs | CLOSED |\n\
+             | W2 | DAB-101 | elysian-realm | #2 | deadbee | dangling.rs | CLOSED |\n\
+             | W3 | DAB-102 | Elysia | #3 | cafebabe | external:/abs/path | CLOSED |\n\
+             | W4 | DAB-103 | Elysia | #4 | cafebabe | external:repo/ | CLOSED |\n\
+             | W5 | DAB-104 | Elysia | #5 | cafebabe | external:repo//p.rs | CLOSED |\n\
+             | W6 | DAB-105 | Elysia | #6 | cafebabe | external:repo/./p.rs | CLOSED |\n\
+             | W7 | DAB-106 | Elysia | #7 | cafebabe | external:repo\\p.rs | CLOSED |\n\
+             | W8 | DAB-107 | elysian-realm | #8 | deadbee | . | CLOSED |\n\
+             | W9 | DAB-108 | elysian-realm | #9 | deadbee | formal/ok.rs | CLOSED |\n\
+             \n\
+             ## Unrelated Appendix Table\n\
+             | Foo | Bar |\n\
+             | --- | --- |\n\
+             | baz | qux |\n",
+        )
+        .expect("ledger");
+
+        let errs = validate_ledger(&ledger, &root, false).expect_err("escapes must fail");
+        let joined = errs.join("\n");
+        #[cfg(unix)]
+        {
+            assert!(joined.contains("unsafe local proof path 'escape.rs'"));
+            assert!(joined.contains("unsafe local proof path 'dangling.rs'"));
+        }
+        assert!(joined.contains("invalid external proof path 'external:/abs/path'"));
+        assert!(joined.contains("invalid external proof path 'external:repo/'"));
+        assert!(joined.contains("invalid external proof path 'external:repo//p.rs'"));
+        assert!(joined.contains("invalid external proof path 'external:repo/./p.rs'"));
+        assert!(joined.contains("invalid external proof path 'external:repo\\p.rs'"));
+        assert!(joined.contains("unsafe local proof path '.'"));
+        assert!(!joined.contains("expected 7 columns"));
     }
 }
