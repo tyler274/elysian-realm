@@ -16,7 +16,7 @@ MIRIFLAGS="-Zmiri-tree-borrows -Zmiri-strict-provenance" cargo +nightly miri tes
 RUSTFLAGS="--cfg loom" LOOM_MAX_PREEMPTIONS=2 cargo +nightly test --release -p elysian-cuda-ecosystem --lib loom_tests
 cargo +nightly-2026-08-21 kani -p elysian-cuda-ecosystem -j --output-format=terse --solver cadical
 ./scripts/run-verus.sh formal/verus/cuda_ecosystem_invariants.rs
-python3 -W error -B -m unittest scripts/test_cuda_ecosystem_ratchet.py -v
+cargo test --offline -p xtask batch3::tests::cuda_ecosystem_ratchet
 ```
 
 ## Hardware Scope

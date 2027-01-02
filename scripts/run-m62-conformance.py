@@ -129,7 +129,7 @@ SUITE_SPECS: tuple[SuiteSpec, ...] = (
         required_paths=(
             "Cargo.toml",
             "crates/build/elygit-tap-harness/Cargo.toml",
-            "scripts/elygit_tap_ratchet.py",
+            "crates/xtask/src/batch3.rs",
             "formal/elygit-tap-ratchet.json",
         ),
         description="Zero-C TAP 13/14 parser, upstream Git catalog ratchet, and cutover gate",
@@ -464,13 +464,25 @@ def build_suite_steps(
 
     if suite_id == "elygit-tap-harness":
         root_manifest = str(repo_root / "Cargo.toml")
-        ratchet = str(repo_root / "scripts/elygit_tap_ratchet.py")
         baseline = str(repo_root / "formal/elygit-tap-ratchet.json")
         steps = [
             CommandStep(
                 name="elygit-tap-ratchet",
-                argv=(python_bin, "-W", "error", "-B", ratchet, "--baseline", baseline, "--json"),
-                offline=True,
+                argv=(
+                    cargo_bin,
+                    "run",
+                    "--locked",
+                    "--manifest-path",
+                    root_manifest,
+                    "-p",
+                    "xtask",
+                    "--",
+                    "elygit-tap-ratchet",
+                    "--baseline",
+                    baseline,
+                    "--json",
+                ),
+                requires_cargo=True,
             ),
             CommandStep(
                 name="elygit-tap-crate-test",
@@ -492,11 +504,15 @@ def build_suite_steps(
                 CommandStep(
                     name="elygit-posix-suites",
                     argv=(
-                        python_bin,
-                        "-W",
-                        "error",
-                        "-B",
-                        ratchet,
+                        cargo_bin,
+                        "run",
+                        "--locked",
+                        "--manifest-path",
+                        root_manifest,
+                        "-p",
+                        "xtask",
+                        "--",
+                        "elygit-tap-ratchet",
                         "--baseline",
                         baseline,
                         "--run-posix-suites",
@@ -506,6 +522,7 @@ def build_suite_steps(
                         observed,
                         "--json",
                     ),
+                    requires_cargo=True,
                     requires_elygit=True,
                 )
             )

@@ -152,12 +152,16 @@ class TestM62ConformanceRunner(unittest.TestCase):
             self.assertEqual(rc, 0)
             report = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(report["counts"]["steps_failed"], 0)
-            self.assertGreaterEqual(report["counts"]["steps_passed"], 5)
+            self.assertGreaterEqual(report["counts"]["steps_passed"], 4)
             self.assertGreater(report["counts"]["steps_skipped"], 0)
             by_id = {s["id"]: s for s in report["suites"]}
             self.assertEqual(by_id["elysian-libc-oracle"]["status"], "pass")
             self.assertEqual(
                 by_id["elysian-relibc-verify"]["status"],
+                "skipped:requires-cargo-toolchain",
+            )
+            self.assertEqual(
+                by_id["elygit-tap-harness"]["status"],
                 "skipped:requires-cargo-toolchain",
             )
             self.assertEqual(

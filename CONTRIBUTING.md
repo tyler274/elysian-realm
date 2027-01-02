@@ -81,7 +81,7 @@ Never commit private keys, certificates, or tokens into any repository.
 ## 4. Semantic Versioning 2.0.0 & Releases
 
 - Crates follow [SemVer 2.0.0](https://semver.org/) and stay strictly monotonic
-  against prior `v*` tags (`scripts/check-semver.py`).
+  against prior `v*` tags (`cargo run --locked -p xtask -- check-semver`).
 - `.github/workflows/semver-check.yml` validates SemVer grammar, monotonicity,
   and strict `rustdoc` (`-D warnings -D rustdoc::broken_intra_doc_links`) on
   every pull request.
@@ -97,7 +97,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" \
   cargo doc --no-deps --locked
-python3 -W error -B scripts/check-semver.py --manifest Cargo.toml --allow-equal
+cargo run --locked -p xtask -- check-semver --manifest Cargo.toml --allow-equal
 ```
 
 ## 6. Code of Conduct

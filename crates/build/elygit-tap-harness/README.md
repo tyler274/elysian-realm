@@ -10,7 +10,7 @@ ElyOS self-hosting cutover readiness gate (`M17.5`, `DAB-1054`, `DAB-1049`).
 - `#![warn(missing_docs)]`
 - Zero external runtime dependencies (depends only on `elygit-core`,
   `elygit-merge`, and `elygit-transport`; `loom` is dev-only under `cfg(loom)`).
-- Audited by `scripts/check-zero-c-deps.py`.
+- Audited by `xtask check-zero-c-deps`.
 
 ## Modules
 
@@ -39,6 +39,6 @@ LOOM_MAX_PREEMPTIONS=2 RUSTFLAGS="--cfg loom" \
 MIRIFLAGS="-Zmiri-tree-borrows -Zmiri-strict-provenance" \
   cargo +nightly miri test --locked -p elygit-tap-harness --lib
 cargo +nightly kani -p elygit-tap-harness --solver cadical --output-format=terse -j
-python3 -W error -B -m unittest -v scripts/test_elygit_tap_ratchet.py
-python3 scripts/elygit_tap_ratchet.py --baseline formal/elygit-tap-ratchet.json
+cargo test --offline -p xtask batch3::tests::elygit_tap_ratchet
+cargo run --offline -p xtask -- elygit-tap-ratchet --baseline formal/elygit-tap-ratchet.json
 ```

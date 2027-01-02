@@ -6,6 +6,10 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use xtask::batch2::{check_zero_c_deps_lockfile, check_zero_c_deps_workspace, validate_ledger};
+use xtask::batch3::{
+    SemVerOptions, load_json_object, run_check_semver, run_posix_suites, validate_cuda_ratchet,
+    validate_elygit_tap_ratchet,
+};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
@@ -25,6 +29,9 @@ fn usage() {
            check-repo-ownership [--repo-root PATH]\n\
            check-zero-c-deps [--lockfile PATH] [--workspace-root PATH] [--lockfile-only] [--prefix PFX]\n\
            verify-ledger [--root PATH] [--ledger PATH] [--git-check]\n\
+           check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]\n\
+           cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]\n\
+           elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH [--git BIN] [--write-observed PATH]] [--json]\n\
            proofs verify [--verus] [--lean] [--kani] [--loom] [--miri]\n\
            hooks install [--dry-run] [--force]"
     );
@@ -222,6 +229,265 @@ fn cmd_verify_ledger(repo_root: &Path, flags: &[String]) -> Result<(), String> {
     }
 }
 
+fn cmd_check_semver(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut manifest = PathBuf::from("Cargo.toml");
+    let mut repo = repo_root.to_path_buf();
+    let mut tag: Option<String> = None;
+    let mut prev_version: Option<String> = None;
+    let mut allow_equal = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--manifest" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("xtask error: --manifest requires a path argument");
+                    return Err(1);
+                };
+                manifest = PathBuf::from(v);
+            }
+            "--repo" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("xtask error: --repo requires a path argument");
+                    return Err(1);
+                };
+                repo = PathBuf::from(v);
+            }
+            "--tag" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("xtask error: --tag requires a value");
+                    return Err(1);
+                };
+                tag = Some(v.clone());
+            }
+            "--prev-version" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("xtask error: --prev-version requires a value");
+                    return Err(1);
+                };
+                prev_version = Some(v.clone());
+            }
+            "--allow-equal" => allow_equal = true,
+            other => {
+                eprintln!("xtask error: unknown check-semver flag: {other}");
+                return Err(1);
+            }
+        }
+    }
+    let resolved_manifest = if manifest.is_absolute() {
+        manifest
+    } else {
+        repo.join(manifest)
+    };
+    let opts = SemVerOptions {
+        manifest: &resolved_manifest,
+        repo: &repo,
+        tag: tag.as_deref(),
+        prev_version: prev_version.as_deref(),
+        allow_equal,
+    };
+    match run_check_semver(&opts) {
+        Ok(line) => {
+            println!("{line}");
+            Ok(())
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            Err(1)
+        }
+    }
+}
+
+fn cmd_cuda_ecosystem_ratchet(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut baseline = repo_root.join("formal/cuda-ecosystem-ratchet.json");
+    let mut observed: Option<PathBuf> = None;
+    let mut as_json = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--baseline" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --baseline requires a path argument");
+                    return Err(2);
+                };
+                baseline = PathBuf::from(v);
+            }
+            "--observed" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --observed requires a path argument");
+                    return Err(2);
+                };
+                observed = Some(PathBuf::from(v));
+            }
+            "--json" => as_json = true,
+            other => {
+                eprintln!("ERROR: unknown cuda-ecosystem-ratchet flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+    let Some(obs_path) = observed else {
+        eprintln!("ERROR: --observed is required");
+        return Err(2);
+    };
+    let base_doc = match load_json_object(&baseline) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    };
+    let obs_doc = match load_json_object(&obs_path) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    };
+    let verdict = match validate_cuda_ratchet(&base_doc, &obs_doc) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    };
+    if as_json {
+        println!("{}", verdict.to_json_string());
+    } else {
+        println!("{}", verdict.summary_line());
+        for reg in &verdict.regressions {
+            let obs = reg.observed.as_deref().unwrap_or("None");
+            println!(
+                "  REGRESSION {}/{}@{}: {} -> {obs}",
+                reg.domain, reg.suite_id, reg.backend, reg.baseline
+            );
+        }
+        if verdict.xfail_ceiling_exceeded {
+            println!(
+                "  CEILING EXCEEDED: xfail {} > {}",
+                verdict.counts.xfail, verdict.max_xfail
+            );
+        }
+        if verdict.fail_ceiling_exceeded {
+            println!(
+                "  CEILING EXCEEDED: fail {} > {}",
+                verdict.counts.fail, verdict.max_fail
+            );
+        }
+    }
+    if verdict.ok { Ok(()) } else { Err(1) }
+}
+
+fn cmd_elygit_tap_ratchet(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut baseline = repo_root.join("formal/elygit-tap-ratchet.json");
+    let mut observed: Option<PathBuf> = None;
+    let mut run_posix = false;
+    let mut elygit_bin: Option<PathBuf> = None;
+    let mut git_bin = "git".to_string();
+    let mut write_observed: Option<PathBuf> = None;
+    let mut as_json = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--baseline" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --baseline requires a path argument");
+                    return Err(2);
+                };
+                baseline = PathBuf::from(v);
+            }
+            "--observed" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --observed requires a path argument");
+                    return Err(2);
+                };
+                observed = Some(PathBuf::from(v));
+            }
+            "--run-posix-suites" => run_posix = true,
+            "--elygit" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --elygit requires a path argument");
+                    return Err(2);
+                };
+                elygit_bin = Some(PathBuf::from(v));
+            }
+            "--git" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --git requires a path argument");
+                    return Err(2);
+                };
+                git_bin = v.clone();
+            }
+            "--write-observed" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --write-observed requires a path argument");
+                    return Err(2);
+                };
+                write_observed = Some(PathBuf::from(v));
+            }
+            "--json" => as_json = true,
+            other => {
+                eprintln!("ERROR: unknown elygit-tap-ratchet flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    let base_doc = match load_json_object(&baseline) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    };
+    let obs_doc = if run_posix {
+        let Some(ref bin) = elygit_bin else {
+            eprintln!("ERROR: --run-posix-suites requires --elygit <path>");
+            return Err(2);
+        };
+        let doc = match run_posix_suites(&base_doc, bin, &git_bin) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                return Err(2);
+            }
+        };
+        if let Some(ref out_path) = write_observed
+            && let Err(e) = std::fs::write(out_path, format!("{}\n", doc.to_json_string(Some(2))))
+        {
+            eprintln!("ERROR: cannot write {}: {e}", out_path.display());
+            return Err(2);
+        }
+        doc
+    } else if let Some(ref obs_path) = observed {
+        match load_json_object(obs_path) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                return Err(2);
+            }
+        }
+    } else {
+        base_doc.clone()
+    };
+
+    let verdict = match validate_elygit_tap_ratchet(&base_doc, &obs_doc) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    };
+    if as_json {
+        println!("{}", verdict.to_json_string());
+    } else {
+        println!("{}", verdict.summary_line());
+    }
+    if verdict.ok { Ok(()) } else { Err(1) }
+}
+
 fn cmd_check(repo_root: &Path) -> Result<(), String> {
     let stats = check_all_manifests(repo_root).map_err(|errs| errs.join("\n"))?;
     println!(
@@ -355,12 +621,30 @@ fn main() -> ExitCode {
         }
     };
 
-    let res = match args
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
+    let slice: Vec<&str> = args.iter().map(String::as_str).collect();
+    match slice.as_slice() {
+        ["check-semver", ..] => {
+            return match cmd_check_semver(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["cuda-ecosystem-ratchet", ..] => {
+            return match cmd_cuda_ecosystem_ratchet(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["elygit-tap-ratchet", ..] => {
+            return match cmd_elygit_tap_ratchet(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        _ => {}
+    }
+
+    let res = match slice.as_slice() {
         ["check"] => cmd_check(&repo_root),
         ["check-subcrate-readmes", ..] => {
             parse_root_flag(&args[1..], &repo_root).and_then(|r| cmd_check_subcrate_readmes(&r))

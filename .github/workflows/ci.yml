@@ -34,6 +34,8 @@ jobs:
       - run: cargo run --offline -p xtask -- check-repo-ownership
       - run: cargo run --offline -p xtask -- check-zero-c-deps
       - run: cargo run --offline -p xtask -- verify-ledger
+      - run: cargo run --offline -p xtask -- cuda-ecosystem-ratchet --baseline formal/cuda-ecosystem-ratchet.json --observed formal/cuda-ecosystem-ratchet.json
+      - run: cargo run --offline -p xtask -- elygit-tap-ratchet --baseline formal/elygit-tap-ratchet.json
       - run: cargo build --bin elysian-realm
       - run: python3 -W error -B nix/tests/live_usb_zfs_harness.py --mode plan --elysian-bin target/debug/elysian-realm
       - run: python3 -W error -B nix/tests/live_usb_zfs_harness.py --mode qemu --allow-skip --elysian-bin target/debug/elysian-realm
