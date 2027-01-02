@@ -128,6 +128,15 @@ fn specifier_expansion_blocks_traversal_and_control_bytes() {
         expand_specifiers("%i", &ctx),
         Err(UnitError::UnsafeSpecifierValue('i'))
     );
+    ctx.instance = "alpha".to_string();
+    assert_eq!(
+        expand_specifiers("bad\x1binput", &ctx),
+        Err(UnitError::UnsafeSpecifierValue('\x1b'))
+    );
+    assert_eq!(
+        expand_specifiers("bad\x7finput", &ctx),
+        Err(UnitError::UnsafeSpecifierValue('\x7f'))
+    );
 }
 
 #[test]

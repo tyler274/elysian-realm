@@ -77,6 +77,7 @@
 - [Chapter 60. Rattle, AnTT, and Formal Machine Models (`M50`)](ch60-rattle-antt-and-formal-machine-models.md)
 - [Chapter 61. RISC-V 64 Parity, Formal Machine Model, and Confined `simpipe` Oracle (`M51`)](ch61-riscv64-parity-and-simpipe-oracle.md)
 - [Chapter 62. L1 Dev-Environment Optimization, Self-Update, and Rollback (`M52`)](ch62-l1-dev-env-optimization.md)
+- [Chapter 65. Pure-Rust Systemd Purple-Team Audit & Constrained-RAM Gates (`M55.3`)](ch65-systemd-purple-team-and-ram-gates.md)
 - [Chapter 66. Unified End-to-End Machine-Model Certificate (`M56.3`)](ch66-unified-machine-model-certificate.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
