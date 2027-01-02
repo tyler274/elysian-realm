@@ -39,7 +39,8 @@ sandboxed builds:
 
 Wave `41R.6` (`elysian-realm#116`) adds unbounded Verus proofs for refcount
 bounds, GC root/mark preservation, and evaluator step-budget monotonicity in
-`formal/verus/elysian_realm_invariants.rs`.
+`crates/formal/elysian-milestone-audits/proofs/verus/elysian_realm_invariants.rs`
+(originally `formal/verus/elysian_realm_invariants.rs`, colocated in `#550`).
 
 ## 19.3. Formal Verification & Black-Box Differential Oracle
 

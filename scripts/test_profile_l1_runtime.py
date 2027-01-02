@@ -181,6 +181,31 @@ class ProfileL1RuntimeTests(unittest.TestCase):
             code, _, _ = _run_cli(["--dry-run", "--output", str(sym_out)])
             self.assertEqual(code, 2)
 
+    def test_failed_systemctl_probe_and_non_dict_microbench_return_error(self) -> None:
+        def partial_fail_runner(argv, env, timeout):
+            remote_cmd = argv[-1]
+            if MOD.PING_MARKER in remote_cmd:
+                return subprocess.CompletedProcess(argv, 0, f"{MOD.PING_MARKER}\n".encode(), b"")
+            if remote_cmd == MOD.PROBE_COMMANDS["systemctl_failed"]:
+                return subprocess.CompletedProcess(argv, 1, b"", b"ssh failed")
+            for key, cmd in MOD.PROBE_COMMANDS.items():
+                if remote_cmd == cmd:
+                    return subprocess.CompletedProcess(argv, 0, SAMPLE_RAW[key].encode(), b"")
+            return subprocess.CompletedProcess(argv, 1, b"", b"unexpected cmd")
+
+        code, out, err = _run_cli([], runner=partial_fail_runner)
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertIn("systemctl_failed", report["probe_errors"])
+        self.assertEqual(report["failed_services"]["status"], "error")
+        self.assertIsNone(report["failed_services"]["failed_count"])
+
+        for bad in ("[1, 2, 3]", '"scalar"', "not-json"):
+            parsed = MOD.parse_vfs_microbench(bad)
+            self.assertEqual(parsed["status"], "error")
+            self.assertIsNone(parsed["getpid_avg_ns"])
+            self.assertIsNone(parsed["stat_proc_avg_ns"])
+
 
 if __name__ == "__main__":
     unittest.main()

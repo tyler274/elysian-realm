@@ -5,6 +5,7 @@
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use xtask::batch2::{check_zero_c_deps_lockfile, check_zero_c_deps_workspace, validate_ledger};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
@@ -22,6 +23,8 @@ fn usage() {
            check-subcrate-readmes [--root PATH]\n\
            check-flake-no-leaks [--root PATH]\n\
            check-repo-ownership [--repo-root PATH]\n\
+           check-zero-c-deps [--lockfile PATH] [--workspace-root PATH] [--lockfile-only] [--prefix PFX]\n\
+           verify-ledger [--root PATH] [--ledger PATH] [--git-check]\n\
            proofs verify [--verus] [--lean] [--kani] [--loom] [--miri]\n\
            hooks install [--dry-run] [--force]"
     );
@@ -111,6 +114,114 @@ fn cmd_check_repo_ownership(root: &Path) -> Result<(), String> {
     }
 }
 
+fn cmd_check_zero_c_deps(repo_root: &Path, flags: &[String]) -> Result<(), String> {
+    let mut lockfile: Option<PathBuf> = None;
+    let mut ws_root: Option<PathBuf> = None;
+    let mut lockfile_only = false;
+    let mut prefix = "elygit".to_string();
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--lockfile" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--lockfile requires a path argument".to_string())?;
+                lockfile = Some(PathBuf::from(v));
+            }
+            "--workspace-root" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--workspace-root requires a path argument".to_string())?;
+                ws_root = Some(PathBuf::from(v));
+            }
+            "--lockfile-only" => lockfile_only = true,
+            "--prefix" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--prefix requires a string argument".to_string())?;
+                prefix = v.clone();
+            }
+            other => return Err(format!("unknown check-zero-c-deps flag: {other}")),
+        }
+    }
+
+    let resolved_lock = lockfile
+        .clone()
+        .unwrap_or_else(|| repo_root.join("Cargo.lock"));
+    let resolved_ws = ws_root.unwrap_or_else(|| {
+        resolved_lock
+            .parent()
+            .map_or_else(|| repo_root.to_path_buf(), Path::to_path_buf)
+    });
+
+    let res = if !lockfile_only && resolved_ws.join("Cargo.toml").is_file() {
+        check_zero_c_deps_workspace(&resolved_ws, Some(&resolved_lock), &prefix)
+    } else {
+        check_zero_c_deps_lockfile(&resolved_lock, &prefix)
+    };
+
+    match res {
+        Ok(stats) => {
+            println!(
+                "zero-c-deps: OK (roots={}, closure={}, violations=0)",
+                stats.roots, stats.closure_packages
+            );
+            Ok(())
+        }
+        Err(errs) => {
+            for err in &errs {
+                eprintln!("ERROR: {err}");
+            }
+            Err(format!("zero-c-deps: FAILED ({} error(s))", errs.len()))
+        }
+    }
+}
+
+fn cmd_verify_ledger(repo_root: &Path, flags: &[String]) -> Result<(), String> {
+    let mut root = repo_root.to_path_buf();
+    let mut ledger = PathBuf::from("docs/ledger/waves-1-20-closure.md");
+    let mut git_check = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--root" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--root requires a path argument".to_string())?;
+                root = PathBuf::from(v);
+            }
+            "--ledger" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--ledger requires a path argument".to_string())?;
+                ledger = PathBuf::from(v);
+            }
+            "--git-check" => git_check = true,
+            other => return Err(format!("unknown verify-ledger flag: {other}")),
+        }
+    }
+
+    let resolved_ledger = if ledger.is_absolute() {
+        ledger
+    } else {
+        root.join(ledger)
+    };
+    match validate_ledger(&resolved_ledger, &root, git_check) {
+        Ok(stats) => {
+            println!("verify-ledger: OK ({})", stats.format_summary());
+            Ok(())
+        }
+        Err(errs) => {
+            for err in &errs {
+                eprintln!("verify-ledger: ERROR: {err}");
+            }
+            Err(format!("verify-ledger: FAILED ({} error(s))", errs.len()))
+        }
+    }
+}
+
 fn cmd_check(repo_root: &Path) -> Result<(), String> {
     let stats = check_all_manifests(repo_root).map_err(|errs| errs.join("\n"))?;
     println!(
@@ -133,6 +244,8 @@ fn cmd_check(repo_root: &Path) -> Result<(), String> {
     cmd_check_subcrate_readmes(repo_root)?;
     cmd_check_flake_no_leaks(repo_root)?;
     cmd_check_repo_ownership(repo_root)?;
+    cmd_check_zero_c_deps(repo_root, &[])?;
+    cmd_verify_ledger(repo_root, &[])?;
     Ok(())
 }
 
@@ -258,6 +371,8 @@ fn main() -> ExitCode {
         ["check-repo-ownership", ..] => {
             parse_root_flag(&args[1..], &repo_root).and_then(|r| cmd_check_repo_ownership(&r))
         }
+        ["check-zero-c-deps", ..] => cmd_check_zero_c_deps(&repo_root, &args[1..]),
+        ["verify-ledger", ..] => cmd_verify_ledger(&repo_root, &args[1..]),
         ["proofs", "verify", ..] => cmd_proofs_verify(&repo_root, &args[2..]),
         ["hooks", "install", ..] => cmd_hooks_install(&repo_root, &args[2..]),
         ["-h" | "--help" | "help"] => {

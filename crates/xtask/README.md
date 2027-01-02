@@ -22,6 +22,12 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
 - `cargo run --offline -p xtask -- check-repo-ownership [--repo-root PATH]`
   Enforces `crates/` ownership boundaries against `ALLOWED_REALM_CRATES` and
   `MAX_LEGACY_KERNEL_CRATES` (`0`).
+- `cargo run --offline -p xtask -- check-zero-c-deps [--lockfile PATH] [--workspace-root PATH] [--lockfile-only] [--prefix PFX]`
+  Verifies zero C / `*-sys` / `cc` dependencies in the `elygit*` closure while
+  permitting `loom` strictly under `[target.'cfg(loom)'.dev-dependencies]`.
+- `cargo run --offline -p xtask -- verify-ledger [--root PATH] [--ledger PATH] [--git-check]`
+  Validates `docs/ledger/waves-1-20-closure.md` schema, IDs, uniqueness, and
+  proof paths.
 - `cargo run --offline -p xtask -- proofs verify [--verus] [--lean] [--kani] [--loom] [--miri]`
   Runs the same manifest and ratchet checks, then optionally invokes the
   requested external proof/concurrency tools.
