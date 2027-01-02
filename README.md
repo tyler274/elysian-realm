@@ -45,7 +45,7 @@ for the interactive LiveUSB installer TUI).
 
 ## Companion Book & Papers
 
-- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (Chapters 1-28 and 30-55 plus the [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](docs/book/src/benchmarks-w68-73.md) on `main`; Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
+- ***The Design and Implementation of the Elysian Realm Operating System - As I've Written*** by Tyler Port: [`docs/book/src/SUMMARY.md`](docs/book/src/SUMMARY.md) (`72` chapter files across `ch01`-`ch71` on `main`, including `ch14-hardware-matrix.md` and `ch14-virtualization.md`, plus the [Verified Zen 5 Benchmarks Compendium (Waves 68-73)](docs/book/src/benchmarks-w68-73.md); Foreword, Preface, Appendices, Glossary, Citation Index, Colophon)
 - **Turnkey nested-virt developer environment (`M45`)**: [`docs/guides/nested-dev-environment.md`](docs/guides/nested-dev-environment.md) and [Chapter 55](docs/book/src/ch55-turnkey-nested-dev-environment.md)
 - **Pure-Rust VMM parity, control plane, and audit (`M46`)**: [Chapter 56](docs/book/src/ch56-pure-rust-vmm-parity-and-audit.md), [`docs/security/m46-vmm-parity-audit.md`](docs/security/m46-vmm-parity-audit.md), and [`docs/benchmarks/m46-vmm-parity-zen5.md`](docs/benchmarks/m46-vmm-parity-zen5.md)
 - **Typed `elynix` frontends, Zed LSP, and security/eval audit (`M48`)**: [`docs/security/m48-typed-elynix-security-audit.md`](docs/security/m48-typed-elynix-security-audit.md), [`docs/benchmarks/m48-typed-elynix-eval.md`](docs/benchmarks/m48-typed-elynix-eval.md), and [Chapter 57](docs/book/src/ch57-typed-elynix-frontends-and-lsp.md)
@@ -96,9 +96,9 @@ elysian-realm cpu set-epp --value MODE [--cpus LIST] [--dry-run] [--json]
 elysian-realm oracle list
 elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
 
-# Pure-Rust workspace verification CLI (28 commands post-Batch 9; see crates/xtask/README.md)
+# Pure-Rust workspace verification CLI (31 commands; see crates/xtask/README.md)
 cargo run --offline -p xtask -- check
-cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|check-repo-ownership|check-zero-c-deps|verify-ledger|verify-ecosystem-matrix|verify-redeploy-playbook|audit-zero-c-elf|cuda-conformance-gate|run-zluda-differential-oracle|run-degraded-soak|compare-4fs-zen5|audit-corelibs-symbols|audit-compression-symbols|simpipe-diff-verify|pipewire-abi-oracle|sass-diff-oracle|run-dual-elysia-chaos|bench-4fs-zen5|audit-openssl-symbols|profile-l1-runtime|smoke-l1-elysia-root|check-semver|cuda-ecosystem-ratchet|elygit-tap-ratchet|proofs verify|hooks install>
+cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|check-repo-ownership|check-zero-c-deps|verify-ledger|verify-ecosystem-matrix|verify-redeploy-playbook|audit-zero-c-elf|cuda-conformance-gate|run-zluda-differential-oracle|run-degraded-soak|compare-4fs-zen5|audit-corelibs-symbols|audit-compression-symbols|simpipe-diff-verify|pipewire-abi-oracle|sass-diff-oracle|run-dual-elysia-chaos|bench-4fs-zen5|audit-openssl-symbols|profile-l1-runtime|smoke-l1-elysia-root|verify-l1-dogfood|run-win-gdk-oracle|run-m59-dogfood-corpus|check-semver|cuda-ecosystem-ratchet|elygit-tap-ratchet|proofs verify|hooks install>
 ```
 
 ## Formal Verification & Live Nested-L1 Baseline
@@ -106,14 +106,14 @@ cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|che
 All standalone Verus proofs across the 5-repo stack have been colocated under
 `crates/<domain>/<crate>/proofs/verus/` (`0` detached `formal/verus/*.rs`
 files remain; tombstone [`formal/verus/README.md`](formal/verus/README.md)).
-`xtask` Batch 4-9 reduced non-test scripts in `scripts/` from **`45` to `27`**
-(`22` `.py` + `4` `.sh` + `stale-brand-allowlist.txt`). Current measured
+`xtask` burn-down reduced non-test scripts in `scripts/` from **`45` to `24`**
+(`19` `.py` + `4` `.sh` + `stale-brand-allowlist.txt`). Current measured
 ratchet counts (non-compile scripts on `main`/`master`):
 
 | Repository | Verus `proof fn` | Kani | Loom | Miri | Escapes / `kani::assume` | `#![forbid(unsafe_code)]` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `Elysia@2a152e42` | `1,610` (floor `1,603`) | `1,444` (floor `1,379`) | `246` (floor `239`) | `2,227` + `24` doctests | `0` locked | `140/148` (`94.5%`), `78.2%` LOC |
-| `elysian-realm@0493e28b` | `1,495` (floor `456`) | `1,095` (floor `490`) | `303` (floor `106`) | `PendingLive` | `0` / `0` | `172` manifest fragments |
+| `elysian-realm@390e9c70` | `1,495` (floor `456`) | `1,095` (floor `490`) | `303` (floor `106`) | `PendingLive` | `0` / `0` | `204` manifest fragments |
 
 Live **`Elysia@c9434aba`** metrics inside a **virtualized / nested L1 QEMU/KVM
 guest** (not bare-metal Cyrene): **`c_getpid=60.9 ns`** (`-99.2%` vs
@@ -219,37 +219,38 @@ Real, unmocked QEMU/KVM end-to-end boot-to-desktop capture (`1280x800`, `99.917s
   - `elysian-desktop-showcase.mp4` (`1,628,859` B, H.264/AAC, SHA-256 `13260196e5e3c24dd83f8d8aae312c9b20b54263963494850c4f4804b009af2c`)
   - `elysian-desktop-showcase.webm` (`1,886,400` B, VP9/Opus, SHA-256 `c249650a8e4e42c3f9da596eba60a4e6b314ae0f73de4e2bde44796738294a7c`)
 
-## Stack Status, Unsafe-Code Ratchet & Roadmap (`M23`-`M27`)
+## Stack Releases & Roadmap (`M1`-`M68`)
 
-Live snapshot synced across all 8 ElyOS stack repositories (`DAB-1453`, baseline `elysian-realm/formal/unsafe-ratchet.json` at `a31c3fe2`):
+See [`ROADMAP.md`](ROADMAP.md) for the full milestone roadmap, tracking issues
+(including all companion repositories on [GitHub Project V2 #1](https://github.com/users/tyler274/projects/1)),
+and standing engineering standards.
 
-| Repository | Release / Pin | Subcrate READMEs | `#![forbid(unsafe_code)]` | Unsafe Lines | Missing `SAFETY:` |
-| --- | --- | ---: | ---: | ---: | ---: |
-| [`Elysia`](https://github.com/tyler274/Elysia) | `master` | `134/134` | `120/134` | `11,242` | `844` |
-| [`elysian-realm`](https://github.com/tyler274/elysian-realm) | `main` | `77/77` | `71/77` | `4,371` | `230` |
-| [`PhiLia093`](https://github.com/tyler274/PhiLia093) | `v0.1.0-alpha.4` | `17/17` | `13/17` | `466` | `8` |
-| [`ElyLD`](https://github.com/tyler274/ElyLD) | `v1.1.3` | `22/22` | `13/22` | `283` | `80` |
-| [`ElyMalloc`](https://github.com/tyler274/ElyMalloc) | `v3.8.3` | `13/13` | `1/12` | `16,676` | `1,307` |
+| Repository | Published Release | Next / Active |
+| --- | --- | --- |
+| [`elysian-realm`](https://github.com/tyler274/elysian-realm) | `v0.1.0-alpha.2` | Active `main` (`xtask` `31` commands, `24` non-test scripts, `204` colocated proof manifests) |
+| [`Elysia`](https://github.com/tyler274/Elysia) | `v0.1.0-alpha.4` | Active `master` (XFS v5 `11/11` slices merged, `125.4x` syscall fast path) |
+| [`PhiLia093`](https://github.com/tyler274/PhiLia093) | `v0.1.0-alpha.5` | `v1.0.0` release bump in progress |
+| [`ElyLD`](https://github.com/tyler274/ElyLD) | `v1.2.0` | `v1.3.0` releasing via [ElyLD#57](https://github.com/tyler274/ElyLD/pull/57) |
+| [`ElyMalloc`](https://github.com/tyler274/ElyMalloc) | `v3.8.5` | Published |
 
-*(Companion repos: [`nixos`](https://github.com/tyler274/nixos), [`agent-skills`](https://github.com/tyler274/agent-skills), and [`irontomb`](https://github.com/tyler274/irontomb). Note `ElyMalloc`'s `unsafe-ratchet.json` baseline covers `12` audited crates; all `13` workspace subcrate `Cargo.toml` manifests carry a `README.md`.)*
+*(Companion repos: [`nixos`](https://github.com/tyler274/nixos), [`agent-skills`](https://github.com/tyler274/agent-skills), and [`irontomb`](https://github.com/tyler274/irontomb).)*
 
 ### 4-Filesystem Matrix (`Elysia`)
 
 | Filesystem | License | Status |
 | --- | --- | --- |
 | `elysia-zfs` | `MIT OR Apache-2.0` | Primary RW root/data filesystem |
-| `fs-xfs` | `MIT OR Apache-2.0` | Active (RW v5 promotion tracked in Wave 76A) |
-| `fs-f2fs` | `MIT OR Apache-2.0` | Staged in Wave 77A (`Elysia#175`) |
-| `fs-bcachefs` | `MIT OR Apache-2.0` (clean-room; `bcachefs-tools` standalone `GPL-2.0-only`) | Planned in Wave 78A (`DAB-1393`) |
+| `fs-xfs` | `MIT OR Apache-2.0` | Complete (`11/11` decomposition slices merged plus torture/composition suites) |
+| `fs-f2fs` | `MIT OR Apache-2.0` | Staged in `crates/fs/fs-f2fs` |
+| `fs-bcachefs` | `MIT OR Apache-2.0` (clean-room; `bcachefs-tools` standalone `GPL-2.0-only`) | Staged in `crates/fs/fs-bcachefs` |
 
-### Milestones (`M23`-`M27`)
+### Active & Upcoming Milestones (`M54`-`M68`)
 
-- Tracked on the [Elysian Realm Public Roadmap (Project #1)](https://github.com/users/tyler274/projects/1):
-  - **`M23`**: Self-hosting fixpoint & multi-host zero-touch redeploy
-  - **`M24`**: Cross-vendor CUDA-over-Vulkan AI & GPU conformance
-  - **`M25`**: 4-filesystem parity, `xfstests`, and cross-pollination (`elysia-zfs`, `fs-xfs`, `fs-f2fs`, `fs-bcachefs`)
-  - **`M26`**: Stack-wide unsafe-code burn-down (`elysia-ostd` hoisting) & continuous ratchets
-  - **`M27`**: Pure-Rust forge (`irontomb`/`elygit`), desktop agents (`Skydive`/`Zed`/`ungate`), and Living Book / Whispersync narration
+- **`M54` / `M55`**: Pure-Rust PipeWire and Systemd live integration
+- **`M56`**: Rattle / `simpipe` end-to-end machine model verification
+- **`M57`**: ThinkPad P16 Gen 2 and Surface Pro 11 LiveUSB bring-up
+- **`M65` / `M66`**: Pure-Rust SDDM greeter and Vulkan KWin Wayland compositor
+- **`M67` / `M68`**: Pure-Rust C-library drop-ins, upstream C-ABI conformance, L1+ dogfooding, and Firefox golden oracle
 
 ## License
 
