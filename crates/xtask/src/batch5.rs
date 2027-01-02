@@ -7,6 +7,7 @@
 use crate::mini_json::{Json, parse_json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -90,15 +91,30 @@ fn is_non_empty_str(val: Option<&Json>) -> bool {
         .is_some_and(|s| !s.trim().is_empty())
 }
 
-/// Loads and parses a JSON file strictly as a [`Json::Object`], enforcing `max_bytes`.
+/// Loads and parses a JSON file strictly as a [`Json::Object`], enforcing `max_bytes`
+/// before buffering the full file in memory.
 pub fn load_bounded_json_object(
     path: &Path,
     max_bytes: usize,
 ) -> Result<BTreeMap<String, Json>, String> {
-    if !path.is_file() {
+    let meta =
+        fs::metadata(path).map_err(|e| format!("missing JSON file {}: {e}", path.display()))?;
+    if !meta.is_file() {
         return Err(format!("missing JSON file: {}", path.display()));
     }
-    let raw = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let max_bytes_u64 = u64::try_from(max_bytes).unwrap_or(u64::MAX);
+    if meta.len() > max_bytes_u64 {
+        return Err(format!(
+            "JSON file {} exceeds max byte cap ({} > {max_bytes})",
+            path.display(),
+            meta.len()
+        ));
+    }
+    let file = fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
+    let mut raw = Vec::new();
+    file.take(max_bytes_u64.saturating_add(1))
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("read {}: {e}", path.display()))?;
     if raw.len() > max_bytes {
         return Err(format!(
             "JSON file {} exceeds max byte cap ({} > {max_bytes})",

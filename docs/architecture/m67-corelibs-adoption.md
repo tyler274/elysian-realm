@@ -2,7 +2,7 @@
 
 - **Ticket**: `DAB-3673` (`M67.4`, Wave 34 Track `34C`)
 - **NixOS module**: `nix/modules/elysian-rust-corelibs.nix` (`elysian.rustCorelibs`, `enable = false` default)
-- **Symbol auditor**: `scripts/audit-corelibs-symbols.py` (offline tests: `scripts/test_audit_corelibs_symbols.py`)
+- **Symbol auditor**: `cargo run --offline -p xtask -- audit-corelibs-symbols` (`crates/xtask/src/batch6.rs`)
 - **Parent plan**: `docs/architecture/c-library-closure-reimplementation-plan.md` (`M67.1`, `DAB-3670`)
 
 ## 1. Scope & Upstream Port Mapping
@@ -16,7 +16,7 @@
 | `libuuid.so.1` | `util-linux` | `uuid` crate C-ABI shim | `elysian.rustCorelibs.utilLinux.enableUuid` | `PendingLive` |
 | `libmount.so.1` | `util-linux` | `util-linux` pure-Rust `mount` shim | `elysian.rustCorelibs.utilLinux.enableMount` | `PendingLive` |
 
-No fabricated symbol counts, closure sizes, or runtime benchmark timings are recorded here. All six targets remain `PendingLive` until measured on Cyrene L0 and Elysian L1 via `scripts/audit-corelibs-symbols.py`.
+No fabricated symbol counts, closure sizes, or runtime benchmark timings are recorded here. All six targets remain `PendingLive` until measured on Cyrene L0 and Elysian L1 via `cargo run --offline -p xtask -- audit-corelibs-symbols`.
 
 ## 2. Opt-In NixOS Module (`elysian.rustCorelibs`)
 
@@ -28,13 +28,13 @@ No fabricated symbol counts, closure sizes, or runtime benchmark timings are rec
 ## 3. Running the Symbol-Demand Auditor
 
 ```sh
-# Offline JSON fixture audit (pure stdlib, zero external binaries)
-python3 -W error -B scripts/audit-corelibs-symbols.py \
+# Offline JSON fixture audit (pure safe Rust, zero external binaries)
+cargo run --offline -p xtask -- audit-corelibs-symbols \
   --json-input /agents/elysian/host/tmp/corelibs-fixture.json \
   --format markdown
 
-# Live read-only ELF inspection (shell=False, readelf + nm)
-python3 -W error -B scripts/audit-corelibs-symbols.py \
+# Live read-only ELF inspection (argv-only readelf + nm)
+cargo run --offline -p xtask -- audit-corelibs-symbols \
   --elf /run/current-system/sw/bin/mount \
   --format json \
   --output /agents/elysian/host/tmp/corelibs-symbols.json
@@ -42,7 +42,7 @@ python3 -W error -B scripts/audit-corelibs-symbols.py \
 
 ## 4. Acceptance Gates Before Flipping Any Default
 
-1. **Exact symbol & version parity**: `missing_symbols == []` (`10000` bps) on live `audit-corelibs-symbols.py` captures for Cyrene L0 and Elysian L1 consumers.
+1. **Exact symbol & version parity**: `missing_symbols == []` (`10000` bps) on live `xtask audit-corelibs-symbols` captures for Cyrene L0 and Elysian L1 consumers.
 2. **Differential oracle testing**: XML (entities, DTD rejection, malformed UTF-8, nesting bounds), D-Bus (wire framing, auth, fd limits), and `util-linux` (UUIDv4/v7, probe bounds, mount options) match reference behavior and fail closed on malformed inputs.
 3. **Zero-C & closure verification**: confirm shrinkage via `scripts/audit-c-closures.py` and clean static Rust ELFs via `cargo run --offline -p xtask -- audit-zero-c-elf`.
 4. **Opt-in rollout**: validate on Elysian L1 before considering Cyrene L0 defaults.
