@@ -55,6 +55,8 @@ pub enum CliTool {
     Sysusers,
     /// `systemd-analyze`.
     Analyze,
+    /// `systemd-notify`.
+    SystemdNotify,
 }
 
 impl CliTool {
@@ -73,6 +75,7 @@ impl CliTool {
             "systemd-tmpfiles" => Some(Self::Tmpfiles),
             "systemd-sysusers" => Some(Self::Sysusers),
             "systemd-analyze" => Some(Self::Analyze),
+            "systemd-notify" => Some(Self::SystemdNotify),
             _ => None,
         }
     }
@@ -274,6 +277,7 @@ pub fn dispatch(tool: CliTool, args: &[&str], state: &mut SystemState) -> CliOut
             CliTool::Tmpfiles => dispatch_tmpfiles(args, state),
             CliTool::Sysusers => dispatch_sysusers(args, state),
             CliTool::Analyze => dispatch_analyze(args, state),
+            CliTool::SystemdNotify => dispatch_systemd_notify(args),
         }
     };
     state.latch.leave();
@@ -867,6 +871,13 @@ fn dispatch_sysusers(args: &[&str], state: &mut SystemState) -> CliOutput {
         }
     }
     CliOutput::ok(format!("accounts={created}\n"))
+}
+
+fn dispatch_systemd_notify(args: &[&str]) -> CliOutput {
+    match crate::ipc_client::build_notify_payload(args) {
+        Ok(_) => CliOutput::ok(String::new()),
+        Err(err) => CliOutput::err(EXIT_USAGE, format!("{err}\n")),
+    }
 }
 
 fn dispatch_analyze(args: &[&str], state: &SystemState) -> CliOutput {

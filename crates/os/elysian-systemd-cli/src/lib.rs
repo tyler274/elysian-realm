@@ -8,6 +8,7 @@ use std::fmt;
 
 pub mod cli;
 pub mod dbus;
+pub mod ipc_client;
 pub mod latch;
 pub mod varlink;
 
@@ -23,6 +24,12 @@ pub use dbus::{
     DBUS_ERR_UNKNOWN_METHOD, DBUS_ERR_UNKNOWN_OBJECT, DbusCall, DbusDispatcher, DbusReply,
     HOSTNAMED_IFACE, HOSTNAMED_PATH, LOGIN1_IFACE, LOGIN1_PATH, RESOLVE1_IFACE, RESOLVE1_PATH,
     SYSTEMD1_IFACE, SYSTEMD1_PATH, TIMEDATE1_IFACE, TIMEDATE1_PATH,
+};
+pub use ipc_client::{
+    DEFAULT_IPC_TIMEOUT, DEFAULT_JOURNAL_QUERY_SOCKET, DEFAULT_LOGIND_SOCKET,
+    DEFAULT_SYSTEMD_CONTROL_SOCKET, IpcConfig, IpcError, MAX_IPC_FRAME_BYTES,
+    MAX_UNIX_SUN_PATH_BYTES, build_notify_payload, dispatch_with_ipc, send_ipc_line,
+    send_notify_datagram, validate_socket_path,
 };
 pub use latch::{
     AtomicCliState, CLI_ACTIVE_MASK, CLI_EPOCH_MASK, CLI_EPOCH_SHIFT, CLI_FAULT_BIT,

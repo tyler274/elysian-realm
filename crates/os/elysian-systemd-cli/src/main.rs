@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use elysian_systemd_cli::{CliTool, SystemState, dispatch};
+use elysian_systemd_cli::{CliTool, IpcConfig, SystemState, dispatch_with_ipc};
 
 const EXIT_USAGE: u8 = 2;
 
@@ -23,6 +23,7 @@ const TOOL_NAMES: &[&str] = &[
     "systemd-tmpfiles",
     "systemd-sysusers",
     "systemd-analyze",
+    "systemd-notify",
 ];
 
 fn basename(arg0: &str) -> &str {
@@ -33,7 +34,9 @@ fn basename(arg0: &str) -> &str {
 }
 
 fn print_usage() {
-    println!("Usage: elysian-systemd-cli <tool> [args...] | --list-tools | --version | --help");
+    println!(
+        "Usage: elysian-systemd-cli <tool> [--offline] [args...] | --list-tools | --version | --help"
+    );
     println!("Multicall aliases: {}", TOOL_NAMES.join(", "));
 }
 
@@ -86,8 +89,9 @@ fn main() -> ExitCode {
 
     let hostname = env::var("ELYSIAN_HOSTNAME").unwrap_or_else(|_| "elysia".to_string());
     let mut state = SystemState::new(&hostname);
+    let cfg = IpcConfig::from_env();
     let refs: Vec<&str> = tool_args.iter().map(String::as_str).collect();
-    let output = dispatch(tool, &refs, &mut state);
+    let output = dispatch_with_ipc(tool, &refs, &mut state, &cfg);
     if !output.stdout.is_empty() {
         let _ = io::stdout().write_all(output.stdout.as_bytes());
     }
