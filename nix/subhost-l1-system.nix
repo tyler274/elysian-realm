@@ -226,6 +226,46 @@ in
   config = {
     elysian.dogfoodStack.enable = lib.mkDefault false;
 
+    assertions = [
+      {
+        assertion =
+          let
+            dev = config.elysian.subhostL1.swap.device;
+            ldev = lib.toLower dev;
+            denied = [
+              "/dev"
+              "/etc"
+              "/boot"
+              "/proc"
+              "/sys"
+              "/rpool"
+              "/var/lib/sbctl"
+              "/tmp"
+              "/var/tmp"
+              "/home"
+              "/root"
+              "/nix/store"
+              "/run"
+            ];
+            hasPrefixBoundary = p: ldev == p || lib.hasPrefix "${p}/" ldev;
+          in
+          !config.elysian.subhostL1.swap.enable
+          || (
+            dev != ""
+            && lib.hasPrefix "/" dev
+            && dev != "/"
+            && !(lib.hasSuffix "/" dev)
+            && !(lib.hasInfix "/../" dev)
+            && !(lib.hasSuffix "/.." dev)
+            && !(lib.hasInfix "/./" dev)
+            && !(lib.hasInfix "//" dev)
+            && builtins.match ".*[\t\r\n].*" dev == null
+            && !(lib.any hasPrefixBoundary denied)
+          );
+        message = "elysian.subhostL1.swap.device must be a safe absolute path outside denied prefixes and without traversal.";
+      }
+    ];
+
     swapDevices = lib.mkIf config.elysian.subhostL1.swap.enable [
       {
         device = config.elysian.subhostL1.swap.device;
@@ -382,11 +422,26 @@ in
     "d /agents/elysian/ci 0750 elysian users -"
     "d /agents/elysian/cache-ro 0755 root root -"
     "d /run/elysian-l1-runner 0700 elysian users -"
+    # Pre-create /run/resolvconf before dhcpcd enters its mount namespace (avoids 226/NAMESPACE race).
+    "d /run/resolvconf 0755 root root -"
     # Remove stale nix-daemon socket left on persistent ext4 across reboot.
     "r! /nix/var/nix/daemon-socket/socket"
     # Clear stale unsandboxed-build /homeless-shelter directories across boots.
     "R! /homeless-shelter - - - -"
   ];
+
+  # Order dhcpcd after tmpfiles and resolvconf so /run/resolvconf exists when
+  # PrivateMounts/mount namespacing runs at boot (DAB-3685).
+  systemd.services.dhcpcd = {
+    after = [
+      "systemd-tmpfiles-setup.service"
+      "resolvconf.service"
+    ];
+    wants = [
+      "systemd-tmpfiles-setup.service"
+      "resolvconf.service"
+    ];
+  };
 
   systemd.sockets.nix-daemon.socketConfig.RemoveOnStop = true;
 
