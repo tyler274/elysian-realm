@@ -95,6 +95,7 @@ members = [
   "crates/virt/elysian-nested-virt-oracle",
   "crates/storage/elysian-nfs-rdma-harness",
   "crates/gpu/elysian-onnx-cuda-conformance",
+  "crates/compat/elysian-openssl-abi",
   "crates/os/elysian-oracle",
   "crates/os/elysian-pam-systemd-abi",
   "crates/audio/elysian-pipewire-daemon",

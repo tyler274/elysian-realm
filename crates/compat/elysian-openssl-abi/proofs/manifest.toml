@@ -1,0 +1,19 @@
+# Colocated proof-to-code manifest for crates/compat/elysian-openssl-abi (DAB-3672).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/compat/elysian-openssl-abi/proofs/lean/ElysianOpensslAbi.lean"
+targets = ["crates/compat/elysian-openssl-abi/src/lib.rs"]
+symbols = [
+  "CENSUS_UNIQUE_SYMBOLS",
+  "CENSUS_LIBSSL_SYMBOLS",
+  "CENSUS_LIBCRYPTO_SYMBOLS",
+  "CENSUS_LIBPAM_SYMBOLS",
+  "CENSUS_DEPRECATED_SYMBOLS",
+  "ERR_RING_CAPACITY",
+  "BIO_MAX_BUFFER_BYTES",
+  "MAX_ALPN_PROTOCOLS",
+  "MAX_CIPHER_SUITES",
+]
+constants = { CENSUS_UNIQUE_SYMBOLS = 534, CENSUS_LIBSSL_SYMBOLS = 125, CENSUS_LIBCRYPTO_SYMBOLS = 407, CENSUS_LIBPAM_SYMBOLS = 2, CENSUS_DEPRECATED_SYMBOLS = 14, ERR_RING_CAPACITY = 64, BIO_MAX_BUFFER_BYTES = 65536, MAX_ALPN_PROTOCOLS = 16, MAX_CIPHER_SUITES = 32 }
+binding = "model-bound"
