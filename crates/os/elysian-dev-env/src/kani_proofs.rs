@@ -192,3 +192,31 @@ fn kani_control_dir_perms_rejects_symlink_and_open_modes() {
     assert_eq!(ok, !is_symlink && (mode & 0o777) == 0o700);
     assert!(crate::policy::SSH_CONTROL_PERSIST_SECS == 60);
 }
+
+#[kani::proof]
+fn kani_deploy_efi_validation_bounds_and_hex() {
+    let wait_secs: u64 = kani::any();
+    assert_eq!(
+        crate::commands::is_valid_deploy_wait_secs(wait_secs),
+        wait_secs >= 1 && wait_secs <= crate::commands::MAX_DEPLOY_WAIT_SECS
+    );
+
+    let efi_bytes: u64 = kani::any();
+    assert_eq!(
+        crate::commands::validate_deploy_efi_size(efi_bytes).is_ok(),
+        efi_bytes >= crate::commands::MIN_DEPLOY_EFI_BYTES
+            && efi_bytes <= crate::boot_update::MAX_BOOT_IMAGE_BYTES
+    );
+
+    let b: u8 = kani::any();
+    assert_eq!(
+        crate::commands::is_lower_hex_byte(b),
+        b.is_ascii_digit() || (b'a'..=b'f').contains(&b)
+    );
+
+    let magic: [u8; 2] = kani::any();
+    assert_eq!(
+        crate::commands::has_pe_mz_magic(&magic),
+        magic[0] == b'M' && magic[1] == b'Z'
+    );
+}

@@ -27,4 +27,5 @@ for the turnkey Elysian developer environment (`DAB-1846`, `M45.2`).
 - `elysian-dev-env restart [--helper PATH] [--dry-run]`
 - `elysian-dev-env status [--state-dir DIR] [--runtime-dir DIR]`
 - `elysian-dev-env l1-update [--flake REF] [--dry-run]`
+- `elysian-dev-env deploy-efi --efi PATH [--sha256 HEX] [--no-reboot] [--wait-secs N] [--dry-run]`
 - `elysian-dev-env l2-chaos [--scenario SCENARIO] [--target PATH] [--dry-run]`
