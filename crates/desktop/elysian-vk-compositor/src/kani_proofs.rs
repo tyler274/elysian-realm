@@ -1,6 +1,7 @@
 //! Isolated O(1) assume-free Kani proofs for `elysian-vk-compositor`.
 
 use crate::FRAME_BUDGET_US;
+use crate::bench::compute_damage_reduction_bps;
 use crate::budget::is_within_frame_budget;
 use crate::damage::needs_full_repaint;
 use crate::extensions::{VkApiVersion, VkExtensionSet, check_device_capabilities};
@@ -92,5 +93,18 @@ fn kani_effective_visual_bounds_contains_node_and_shadow() {
                 assert!(eff.width == u32::MAX || eff.height == u32::MAX);
             }
         }
+    }
+}
+
+#[kani::proof]
+fn kani_damage_reduction_bps_bounded() {
+    let output_area: u64 = kani::any();
+    let damage_area: u64 = kani::any();
+    let bps = compute_damage_reduction_bps(output_area, damage_area);
+    assert!(bps <= 10_000);
+    if output_area == 0 || damage_area >= output_area {
+        assert_eq!(bps, 0);
+    } else if damage_area == 0 {
+        assert_eq!(bps, 10_000);
     }
 }
