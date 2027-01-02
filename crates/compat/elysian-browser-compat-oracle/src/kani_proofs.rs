@@ -1,6 +1,10 @@
 //! Zero-`kani::assume` formal verification proofs for
 //! `elysian-browser-compat-oracle` (`DAB-262`, `DAB-257`).
 
+use crate::firefox_golden::{
+    DogfoodProvenance, GOLDEN_PORTAL_REQUIRED_MASK, MAX_PASS_RATE_BPS, PortalCoverage,
+    WasmJitCheck, pass_rate_bps,
+};
 use crate::ipc_gate::{MAX_GPU_IPC_BYTES, gpu_ipc_message_allowed};
 use crate::macos_macho::{
     DarwinBrowserCapabilities, MAX_MACHO_NCMDS, MachoArch, arch_compatible,
@@ -197,4 +201,52 @@ fn kani_zswap_used_ratio_bounded_no_overflow() {
     let total: u64 = kani::any();
     let bps = used_ratio_bps(used, total);
     assert!(bps <= MAX_ZSWAP_RATIO_BPS);
+}
+
+#[kani::proof]
+fn kani_firefox_golden_pass_rate_bounded_no_overflow() {
+    let passed: u64 = kani::any();
+    let total: u64 = kani::any();
+    let bps = pass_rate_bps(passed, total);
+    assert!(bps <= MAX_PASS_RATE_BPS);
+    if total == 0 {
+        assert_eq!(bps, 0);
+    }
+}
+
+#[kani::proof]
+fn kani_firefox_golden_provenance_fail_closed() {
+    let prov = DogfoodProvenance {
+        elyld_linked: kani::any(),
+        gnu_ld_fallback: kani::any(),
+        elymalloc_mapped: kani::any(),
+        elymalloc_probe_ok: kani::any(),
+    };
+    if prov.is_pass() {
+        assert!(prov.elyld_linked);
+        assert!(!prov.gnu_ld_fallback);
+        assert!(prov.elymalloc_mapped);
+        assert!(prov.elymalloc_probe_ok);
+    }
+}
+
+#[kani::proof]
+fn kani_firefox_golden_wx_and_portals_fail_closed() {
+    let jit = WasmJitCheck {
+        strict_wx_enforced: kani::any(),
+        jit_rw_active: kani::any(),
+        jit_rx_active: kani::any(),
+        shared_array_buffer_ok: kani::any(),
+        simd128_ok: kani::any(),
+    };
+    if jit.is_pass() {
+        assert!(jit.strict_wx_enforced);
+        assert!(!(jit.jit_rw_active && jit.jit_rx_active));
+        assert!(jit.shared_array_buffer_ok && jit.simd128_ok);
+    }
+    let portals = PortalCoverage::from_bits(kani::any());
+    assert_eq!(
+        portals.is_complete(),
+        (portals.bits() & GOLDEN_PORTAL_REQUIRED_MASK) == GOLDEN_PORTAL_REQUIRED_MASK
+    );
 }
