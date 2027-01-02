@@ -37,6 +37,16 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
 - `cargo run --offline -p xtask -- audit-zero-c-elf [--json] <BINARY...>`
   Parses little-endian ELF64 headers offline and fails if `PT_INTERP` or any
   forbidden C runtime `DT_NEEDED` library is present.
+- `cargo run --offline -p xtask -- cuda-conformance-gate [--baseline PATH] [--observed PATH] [--check-baseline] [--probe]`
+  Validates `tests/cuda-conformance-baseline.json`, enforces the non-regressing
+  CUDA-over-Vulkan conformance ratchet (explicit integer `failed` required), and
+  probes host Vulkan ICDs read-only.
+- `cargo run --offline -p xtask -- run-zluda-differential-oracle [--baseline PATH] [--self-test]`
+  Validates the CUDA baseline strictly and reports userspace-only ZLUDA oracle
+  readiness and Vulkan ICD discovery without linking LLVM or C++.
+- `cargo run --offline -p xtask -- run-degraded-soak [--bin PATH] [--write-baseline PATH] [--baseline PATH] [--self-test]`
+  Runs `elysian-degraded-soak run` via argv-only `Command` and enforces
+  non-regressing baseline checks against `tests/degraded-soak-baseline.json`.
 - `cargo run --offline -p xtask -- check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]`
   Validates SemVer 2.0.0 syntax, optional release tag parity, monotonicity vs
   the highest `v*` git tag, and Conventional Commit bump guidance.
