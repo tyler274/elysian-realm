@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/gpu/elysian-cuda-p2p-oracle (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/gpu/elysian-cuda-p2p-oracle/proofs/lean/CudaP2pOracle.lean"
+targets = ["crates/gpu/elysian-cuda-p2p-oracle/src/cuda_conformance.rs", "crates/gpu/elysian-cuda-p2p-oracle/src/diff_oracle.rs"]
+symbols = ["GpuDeviceSpec", "percentile_index_bps", "summarize_sorted_latencies"]
+constants = { CUDA_ALLOC_ALIGN = 256, MAX_CUDA_ALLOCS = 32, MAX_CUDA_STREAMS = 8, BPS_SCALE = 10000 }
+binding = "model-bound"

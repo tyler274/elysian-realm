@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elysian-stage4-bench (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elysian-stage4-bench/proofs/lean/Stage4Bench.lean"
+targets = ["crates/build/elysian-stage4-bench/src/histogram.rs", "crates/build/elysian-stage4-bench/src/pmu.rs"]
+symbols = ["LatencyHistogram", "pmu_counter_delta_48bit", "compute_pmu_metrics"]
+constants = { BUCKET_COUNT = 65, PMU_48BIT_MASK = 281474976710655 }
+binding = "model-bound"

@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/eda/elysian-eda-view (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/eda/elysian-eda-view/proofs/lean/EdaView.lean"
+targets = ["crates/eda/elysian-eda-view/src/latch.rs", "crates/eda/elysian-eda-view/src/floorplan.rs"]
+symbols = ["ViewportPhase", "ViewportSnapshot", "RenderBatch"]
+constants = { MAX_RENDER_COMMANDS = 4096, VIEW_PHASE_SHIFT = 8, VIEW_PHASE_MASK = 255, VIEW_PHASE_DETACHED = 0, VIEW_PHASE_MOUNTED = 1, VIEW_PHASE_STREAMING = 2, VIEW_PHASE_LOST_SURFACE = 3, VIEW_PHASE_FAULTED = 4 }
+binding = "model-bound"

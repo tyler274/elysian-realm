@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/formal/elysian-proof-referee (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/formal/elysian-proof-referee/proofs/lean/ProofReferee.lean"
+targets = ["crates/formal/elysian-proof-referee/src/json.rs", "crates/formal/elysian-proof-referee/src/ndjson.rs"]
+symbols = ["JsonValue", "JsonError", "Expr"]
+constants = { MAX_JSON_DEPTH = 128, MAX_EXPR_DEPTH = 256 }
+binding = "model-bound"
