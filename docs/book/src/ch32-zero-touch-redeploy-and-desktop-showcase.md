@@ -36,8 +36,8 @@ and physical `Elysia` trials use one-shot `--bootnext` with automatic rollback.
 through companion workloads (`14`-`16`), validated offline with:
 
 ```sh
-python3 -W error -B scripts/verify-redeploy-playbook.py
-python3 -W error -B -m unittest -v scripts/test_verify_redeploy_playbook.py
+cargo run --offline -p xtask -- verify-redeploy-playbook
+cargo test --offline -p xtask batch4
 ```
 
 Stages `08-cyrene-desktop`, `09-laptop-profile`, and `10-arm64-profile` are

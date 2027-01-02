@@ -676,6 +676,9 @@ pub fn parse_elf64_link_info(data: &[u8]) -> Result<Elf64LinkInfo, String> {
             for n_off in needed_offs {
                 let idx =
                     usize::try_from(n_off).map_err(|_| "DT_NEEDED offset overflow".to_string())?;
+                if idx >= strtab.len() {
+                    return Err("DT_NEEDED offset out of bounds".to_string());
+                }
                 let tail = strtab
                     .get(idx..)
                     .ok_or_else(|| "DT_NEEDED offset out of bounds".to_string())?;
@@ -946,6 +949,17 @@ mod tests {
         let mut bad_phent = make_elf64(Some(b"/interp"), &[]);
         bad_phent[54..56].copy_from_slice(&8u16.to_le_bytes());
         assert!(parse_elf64_link_info(&bad_phent).is_err());
+
+        // Exact boundary n_off == strtab.len() must fail closed (not push empty string).
+        let mut oob_needed = make_elf64(None, &[b"libc.so.6"]);
+        // strtab is b"\0libc.so.6\0" (11 bytes) right after 64B ehdr + 2*56B phdrs (offset 176).
+        // First DT_DYNAMIC entry is (DT_NEEDED=1, n_off=1) at offset 176 + 11 = 187.
+        let dyn_off = 64 + 2 * 56 + 11;
+        oob_needed[dyn_off + 8..dyn_off + 16].copy_from_slice(&11u64.to_le_bytes());
+        assert_eq!(
+            parse_elf64_link_info(&oob_needed),
+            Err("DT_NEEDED offset out of bounds".to_string())
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

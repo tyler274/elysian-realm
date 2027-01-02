@@ -7,8 +7,8 @@ verified merged SHAs, proof-manifest coverage, and CI/self-host profiles.
 Validate offline with:
 
 ```sh
-python3 -W error -B scripts/verify-ecosystem-matrix.py
-python3 -W error -B -m unittest -v scripts/test_verify_ecosystem_matrix.py
+cargo run --offline -p xtask -- verify-ecosystem-matrix
+cargo test --offline -p xtask batch4
 ```
 
 ## Schema

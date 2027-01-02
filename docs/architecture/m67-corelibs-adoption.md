@@ -44,5 +44,5 @@ python3 -W error -B scripts/audit-corelibs-symbols.py \
 
 1. **Exact symbol & version parity**: `missing_symbols == []` (`10000` bps) on live `audit-corelibs-symbols.py` captures for Cyrene L0 and Elysian L1 consumers.
 2. **Differential oracle testing**: XML (entities, DTD rejection, malformed UTF-8, nesting bounds), D-Bus (wire framing, auth, fd limits), and `util-linux` (UUIDv4/v7, probe bounds, mount options) match reference behavior and fail closed on malformed inputs.
-3. **Zero-C & closure verification**: confirm shrinkage via `scripts/audit-c-closures.py` and clean static Rust ELFs via `scripts/audit-zero-c-elf.py`.
+3. **Zero-C & closure verification**: confirm shrinkage via `scripts/audit-c-closures.py` and clean static Rust ELFs via `cargo run --offline -p xtask -- audit-zero-c-elf`.
 4. **Opt-in rollout**: validate on Elysian L1 before considering Cyrene L0 defaults.
