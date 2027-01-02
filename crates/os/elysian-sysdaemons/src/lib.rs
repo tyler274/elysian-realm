@@ -6,6 +6,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+/// Execution, IPC, and DNS stub responder backends for `elysian-sysdaemons`.
+pub mod exec;
+
 #[cfg(kani)]
 mod kani_proofs;
 
