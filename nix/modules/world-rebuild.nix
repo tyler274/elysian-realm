@@ -16,6 +16,13 @@
 let
   cfg = config.elysian.worldRebuild;
 
+  substitutersList = [
+    "https://cache.nixos.org"
+  ]
+  ++ lib.optionals (cfg.cachedPackages != [ ] && cfg.enableCudaSubstituter) [
+    "https://cache.nixos-cuda.org"
+  ];
+
   isForbiddenEntry =
     entry:
     let
@@ -71,7 +78,8 @@ let
         let
           prevScope = prev.${scopeName};
           patchSet = lib.foldl' (
-            acc: e: lib.recursiveUpdate acc (lib.setAttrByPath e.rest (lib.getAttrFromPath e.path cacheablePkgs))
+            acc: e:
+            lib.recursiveUpdate acc (lib.setAttrByPath e.rest (lib.getAttrFromPath e.path cacheablePkgs))
           ) { } entries;
           applyScope =
             scope:
@@ -80,10 +88,7 @@ let
               override = overrideArgs: applyScope (scope.override overrideArgs);
             };
         in
-        if prevScope ? overrideScope then
-          applyScope prevScope
-        else
-          lib.recursiveUpdate prevScope patchSet
+        if prevScope ? overrideScope then applyScope prevScope else lib.recursiveUpdate prevScope patchSet
       ) groupedNested;
 
       pythonOverrides = lib.optionalAttrs (pythonEntries != [ ]) {
@@ -91,7 +96,8 @@ let
           (
             _: _:
             lib.foldl' (
-              acc: e: lib.recursiveUpdate acc (lib.setAttrByPath e.rest (lib.getAttrFromPath e.path cacheablePkgs))
+              acc: e:
+              lib.recursiveUpdate acc (lib.setAttrByPath e.rest (lib.getAttrFromPath e.path cacheablePkgs))
             ) { } pythonEntries
           )
         ];
@@ -206,6 +212,16 @@ in
       default = true;
       description = "Include cache.nixos-cuda.org in substituters when cachedPackages is non-empty.";
     };
+
+    overrideSubstituters = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Whether to replace host-configured nix.settings.substituters using
+        lib.mkForce. Defaults to false so local or private binary caches are
+        preserved via lib.mkDefault (M59-NIX-1).
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -233,12 +249,8 @@ in
     };
 
     nix.settings = {
-      substituters = lib.mkForce (
-        [ "https://cache.nixos.org" ]
-        ++ lib.optionals (cfg.cachedPackages != [ ] && cfg.enableCudaSubstituter) [
-          "https://cache.nixos-cuda.org"
-        ]
-      );
+      substituters =
+        if cfg.overrideSubstituters then lib.mkForce substitutersList else lib.mkDefault substitutersList;
       narinfo-cache-negative-ttl = 86400;
     };
   };

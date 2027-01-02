@@ -1,10 +1,11 @@
 //! Authenticated Unix-socket control RPC protocol and bounded server.
 
-use std::fs::{self, OpenOptions};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::backend::is_safe_rpc_socket_path;
@@ -353,12 +354,76 @@ pub struct RpcServer {
     auth: RpcAuthPolicy,
 }
 
+struct StageDirGuard {
+    dir: PathBuf,
+    sock: PathBuf,
+}
+
+impl Drop for StageDirGuard {
+    fn drop(&mut self) {
+        if let Ok(meta) = fs::symlink_metadata(&self.sock)
+            && meta.file_type().is_socket()
+        {
+            let _ = fs::remove_file(&self.sock);
+        }
+        let _ = fs::remove_dir(&self.dir);
+    }
+}
+
+fn create_staging_dir(
+    parent: &Path,
+    file_name: &std::ffi::OsStr,
+) -> Result<StageDirGuard, RpcError> {
+    static STAGE_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = STAGE_SEQ.fetch_add(1, Ordering::Relaxed);
+    for attempt in 0..32u32 {
+        let dir = parent.join(format!(".s{seq:x}-{attempt:x}"));
+        match DirBuilder::new().mode(0o700).create(&dir) {
+            Ok(()) => {
+                let sock = dir.join(file_name);
+                let guard = StageDirGuard { dir, sock };
+                let smeta =
+                    fs::symlink_metadata(&guard.dir).map_err(|_| RpcError::InvalidSocketPath)?;
+                if smeta.file_type().is_symlink()
+                    || !smeta.file_type().is_dir()
+                    || (smeta.permissions().mode() & 0o077) != 0
+                {
+                    return Err(RpcError::InvalidSocketPath);
+                }
+                let sock_str = guard.sock.to_str().ok_or(RpcError::InvalidSocketPath)?;
+                if sock_str.len() >= crate::backend::MAX_RPC_SOCKET_BYTES {
+                    return Err(RpcError::InvalidSocketPath);
+                }
+                return Ok(guard);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err(RpcError::Io),
+        }
+    }
+    Err(RpcError::Io)
+}
+
+fn check_target_socket_slot(path: &Path) -> Result<(), RpcError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+                return Err(RpcError::InvalidSocketPath);
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(RpcError::InvalidSocketPath),
+    }
+}
+
 impl RpcServer {
-    /// Binds a Unix stream socket at `path` with strict `0600` permissions.
+    /// Binds a Unix stream socket with strict `0600` permissions before it
+    /// becomes visible at `path` (`M59-VMM-4`).
     ///
-    /// Refuses symlinks and non-socket existing files, and enforces the parent
-    /// directory has no world access bits (`mode & 0o007 == 0`) so no local
-    /// unprivileged user can connect before `chmod 0600` completes.
+    /// Creates a private `0700` staging directory inside `path`'s verified
+    /// parent (`mode & 0o007 == 0`), binds the socket there, applies `0600`,
+    /// re-checks `path` with `symlink_metadata`, and atomically renames the
+    /// socket into place. Staging state is always cleaned up on exit.
     /// If `skip_prefix_check` is `false`, requires `/run/elysian-subhost/` or
     /// `/agents/elysian/vms/`.
     pub fn bind(
@@ -373,26 +438,32 @@ impl RpcServer {
         if !skip_prefix_check && !is_safe_rpc_socket_path(path_str) {
             return Err(RpcError::InvalidSocketPath);
         }
-        if let Some(parent) = path.parent() {
-            let pmeta = fs::symlink_metadata(parent).map_err(|_| RpcError::InvalidSocketPath)?;
-            if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
-                return Err(RpcError::InvalidSocketPath);
-            }
-            if (pmeta.permissions().mode() & 0o007) != 0 {
-                return Err(RpcError::InvalidSocketPath);
-            }
+        let file_name = path.file_name().ok_or(RpcError::InvalidSocketPath)?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or(RpcError::InvalidSocketPath)?;
+        let pmeta = fs::symlink_metadata(parent).map_err(|_| RpcError::InvalidSocketPath)?;
+        if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
+            return Err(RpcError::InvalidSocketPath);
         }
-        if let Ok(meta) = fs::symlink_metadata(path) {
-            if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
-                return Err(RpcError::InvalidSocketPath);
-            }
-            fs::remove_file(path).map_err(|_| RpcError::Io)?;
+        if (pmeta.permissions().mode() & 0o007) != 0 {
+            return Err(RpcError::InvalidSocketPath);
         }
-        let listener = UnixListener::bind(path).map_err(|_| RpcError::Io)?;
-        if fs::set_permissions(path, fs::Permissions::from_mode(0o600)).is_err() {
-            let _ = fs::remove_file(path);
+        check_target_socket_slot(path)?;
+
+        let stage = create_staging_dir(parent, file_name)?;
+        let listener = UnixListener::bind(&stage.sock).map_err(|_| RpcError::Io)?;
+        fs::set_permissions(&stage.sock, fs::Permissions::from_mode(0o600))
+            .map_err(|_| RpcError::Io)?;
+        let smeta = fs::symlink_metadata(&stage.sock).map_err(|_| RpcError::Io)?;
+        if !smeta.file_type().is_socket() || (smeta.permissions().mode() & 0o777) != 0o600 {
             return Err(RpcError::Io);
         }
+        check_target_socket_slot(path)?;
+        fs::rename(&stage.sock, path).map_err(|_| RpcError::Io)?;
+        drop(stage);
+
         Ok(Self {
             listener,
             socket_path: path.to_path_buf(),
@@ -453,5 +524,97 @@ impl Drop for RpcServer {
         {
             let _ = fs::remove_file(&self.socket_path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+    use std::thread;
+
+    const TEST_TOKEN: &str = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20";
+
+    fn stage_entries(dir: &Path) -> Vec<String> {
+        fs::read_dir(dir)
+            .expect("read dir")
+            .filter_map(|e| e.ok())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n.starts_with(".s"))
+            .collect()
+    }
+
+    #[test]
+    fn atomic_staged_bind_cleans_up_and_preserves_non_sockets() {
+        let base = std::env::temp_dir().join(format!("vmm-rpc-stage-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&base)
+            .expect("create base");
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o700)).expect("chmod 0700");
+
+        let token_path = base.join("rpc.token");
+        fs::write(&token_path, format!("{TEST_TOKEN}\n")).expect("write token");
+        fs::set_permissions(&token_path, fs::Permissions::from_mode(0o600)).expect("chmod 0600");
+        let auth = RpcAuthPolicy::load_from_file(&token_path).expect("load auth");
+
+        // Regular file and symlink at target must be refused with zero leftover staging dirs.
+        let regular = base.join("regular");
+        fs::write(&regular, b"keep").expect("write regular");
+        assert_eq!(
+            RpcServer::bind(&regular, auth.clone(), true).err(),
+            Some(RpcError::InvalidSocketPath)
+        );
+        assert_eq!(fs::read(&regular).expect("regular kept"), b"keep");
+        assert!(stage_entries(&base).is_empty());
+
+        let link = base.join("sock.link");
+        symlink(&regular, &link).expect("symlink");
+        assert_eq!(
+            RpcServer::bind(&link, auth.clone(), true).err(),
+            Some(RpcError::InvalidSocketPath)
+        );
+        assert!(
+            fs::symlink_metadata(&link)
+                .expect("link kept")
+                .file_type()
+                .is_symlink()
+        );
+        assert!(stage_entries(&base).is_empty());
+
+        // Atomic bind + stale socket replacement must expose 0600 socket and clean staging dir.
+        let sock = base.join("vmm.sock");
+        let first = RpcServer::bind(&sock, auth.clone(), true).expect("first bind");
+        assert!(stage_entries(&base).is_empty());
+        drop(first);
+
+        let _stale = UnixListener::bind(&sock).expect("create stale socket");
+        let server = RpcServer::bind(&sock, auth, true).expect("atomic replace bind");
+        assert!(stage_entries(&base).is_empty());
+        let meta = fs::symlink_metadata(&sock).expect("stat socket");
+        assert!(meta.file_type().is_socket());
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+
+        let client_sock = sock.clone();
+        let client = thread::spawn(move || {
+            let mut stream = UnixStream::connect(&client_sock).expect("connect renamed socket");
+            stream
+                .write_all(format!("{TEST_TOKEN} PING\n").as_bytes())
+                .expect("write ping");
+            stream.flush().expect("flush");
+            let mut line = String::new();
+            BufReader::new(stream).read_line(&mut line).expect("read");
+            line
+        });
+        let mut vmm =
+            ElysianVmm::new(crate::backend::VmmConfig::default(), 1, 0, None).expect("init vmm");
+        server.serve_one(&mut vmm).expect("serve ping");
+        assert!(client.join().expect("join").starts_with("OK PONG "));
+
+        drop(server);
+        assert!(!sock.exists());
+        let _ = fs::remove_dir_all(&base);
     }
 }
