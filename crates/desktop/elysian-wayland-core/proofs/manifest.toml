@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-wayland-core (DAB-3666).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-wayland-core/proofs/lean/ElysianWaylandCore.lean"
+targets = ["crates/desktop/elysian-wayland-core/src/lib.rs"]
+symbols = ["WL_HEADER_BYTES", "MAX_WL_MSG_BYTES", "MAX_WL_FDS_PER_MSG", "MAX_WL_OBJECTS"]
+constants = { WL_HEADER_BYTES = 8, MAX_WL_MSG_BYTES = 65536, MAX_WL_FDS_PER_MSG = 16, MAX_WL_OBJECTS = 1024 }
+binding = "model-bound"

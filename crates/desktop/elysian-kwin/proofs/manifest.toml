@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-kwin (DAB-3669).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-kwin/proofs/lean/ElysianKwin.lean"
+targets = ["crates/desktop/elysian-kwin/src/lib.rs"]
+symbols = ["MAX_WORKSPACE_WINDOWS", "MAX_VIRTUAL_DESKTOPS", "MAX_WINDOW_RULES"]
+constants = { MAX_WORKSPACE_WINDOWS = 256, MAX_VIRTUAL_DESKTOPS = 16, MAX_WINDOW_RULES = 128 }
+binding = "model-bound"

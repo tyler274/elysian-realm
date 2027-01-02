@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-dm (DAB-3663).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-dm/proofs/lean/ElysianDm.lean"
+targets = ["crates/desktop/elysian-dm/src/lib.rs"]
+symbols = ["MAX_SOCKET_PATH_BYTES", "MAX_AUTH_ATTEMPTS", "MAX_SESSIONS"]
+constants = { MAX_SOCKET_PATH_BYTES = 107, MAX_AUTH_ATTEMPTS = 5, MAX_SESSIONS = 32 }
+binding = "model-bound"

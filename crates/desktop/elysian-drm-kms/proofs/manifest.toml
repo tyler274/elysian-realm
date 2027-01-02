@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-drm-kms (DAB-3667).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-drm-kms/proofs/lean/ElysianDrmKms.lean"
+targets = ["crates/desktop/elysian-drm-kms/src/lib.rs"]
+symbols = ["MAX_KMS_CRTC", "MAX_KMS_PLANES", "MAX_EDID_BYTES"]
+constants = { MAX_KMS_CRTC = 8, MAX_KMS_PLANES = 32, MAX_EDID_BYTES = 512 }
+binding = "model-bound"

@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-vk-compositor (DAB-3668).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-vk-compositor/proofs/lean/ElysianVkCompositor.lean"
+targets = ["crates/desktop/elysian-vk-compositor/src/lib.rs"]
+symbols = ["MAX_DAMAGE_RECTS", "MAX_SWAPCHAIN_IMAGES", "FRAME_BUDGET_US"]
+constants = { MAX_DAMAGE_RECTS = 64, MAX_SWAPCHAIN_IMAGES = 8, FRAME_BUDGET_US = 500 }
+binding = "model-bound"

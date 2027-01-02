@@ -885,6 +885,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-dm"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "elysian-dogfood-harness"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -898,6 +902,10 @@ version = "0.1.0"
 dependencies = [
  "loom",
 ]
+
+[[package]]
+name = "elysian-drm-kms"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "elysian-dx12-runtime"
@@ -1074,6 +1082,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-greeter"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "elysian-hotswap-audit"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1130,6 +1142,10 @@ dependencies = [
 
 [[package]]
 name = "elysian-journald"
+version = "0.1.0-alpha.1"
+
+[[package]]
+name = "elysian-kwin"
 version = "0.1.0-alpha.1"
 
 [[package]]
@@ -1697,6 +1713,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-vk-compositor"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "elysian-vmm"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1744,6 +1764,10 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "loom",
 ]
+
+[[package]]
+name = "elysian-wayland-core"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "elysian-win-abi"
