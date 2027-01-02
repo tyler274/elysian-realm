@@ -3,6 +3,15 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod auth;
+pub mod config;
+pub mod ipc;
+pub mod seat;
+pub mod sessions;
+
+#[cfg(kani)]
+mod kani_proofs;
+
 /// Maximum Unix domain socket path byte length (sun_path minus NUL).
 pub const MAX_SOCKET_PATH_BYTES: usize = 107;
 /// Maximum consecutive failed authentication attempts before rate-limit backoff.
