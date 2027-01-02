@@ -23,6 +23,7 @@ fn main() -> ExitCode {
     let mut validate_only = false;
     let mut run_rpc = false;
     let mut seed_keys_file: Option<String> = None;
+    let mut fault_budget: u32 = 0;
 
     let mut i = 0;
     while i < args.len() {
@@ -167,6 +168,14 @@ fn main() -> ExitCode {
             "--vhost-vsock" => {
                 cfg.vhost_vsock_enabled = true;
             }
+            "--fault-budget" => {
+                i += 1;
+                let Some(val) = args.get(i).and_then(|s| s.parse::<u32>().ok()) else {
+                    eprintln!("elysian-vmm: invalid --fault-budget");
+                    return ExitCode::from(2);
+                };
+                fault_budget = val;
+            }
             "--debug-exit-port" => {
                 i += 1;
                 let Some(raw) = args.get(i) else {
@@ -244,7 +253,7 @@ fn main() -> ExitCode {
     let mut vmm = match ElysianVmm::new(
         cfg.clone(),
         0x45_4C_59_53_49_41_00_01,
-        16,
+        fault_budget,
         seed_raw.as_deref(),
     ) {
         Ok(v) => v,
