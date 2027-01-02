@@ -330,7 +330,10 @@ fn resolved_unix_ipc_roundtrip() {
     });
 
     assert_eq!(send_ipc(&sock, "PING"), "PONG");
-    assert_eq!(send_ipc(&sock, "INSERT db.elyos.local 10.0.0.5 60000"), "OK");
+    assert_eq!(
+        send_ipc(&sock, "INSERT db.elyos.local 10.0.0.5 60000"),
+        "OK"
+    );
     assert_eq!(send_ipc(&sock, "QUERY db.elyos.local"), "OK 10.0.0.5");
     assert_eq!(send_ipc(&sock, "STATS"), "OK entries=1");
     assert_eq!(send_ipc(&sock, "EVICT"), "OK entries=1");

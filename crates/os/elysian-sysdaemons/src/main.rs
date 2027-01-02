@@ -58,8 +58,8 @@ fn run_tmpfiles(args: &[String]) -> Result<(), String> {
         i += 1;
     }
     let cfg_path = config.ok_or_else(|| "tmpfiles requires --config <path>".to_string())?;
-    let text = fs::read_to_string(&cfg_path)
-        .map_err(|e| format!("read {}: {e}", cfg_path.display()))?;
+    let text =
+        fs::read_to_string(&cfg_path).map_err(|e| format!("read {}: {e}", cfg_path.display()))?;
     let rules = parse_tmpfiles(&text).map_err(|e| e.to_string())?;
     let report = execute_tmpfiles(&root, &rules, action)?;
     println!(
@@ -84,8 +84,8 @@ fn run_sysusers(args: &[String]) -> Result<(), String> {
         i += 1;
     }
     let cfg_path = config.ok_or_else(|| "sysusers requires --config <path>".to_string())?;
-    let text = fs::read_to_string(&cfg_path)
-        .map_err(|e| format!("read {}: {e}", cfg_path.display()))?;
+    let text =
+        fs::read_to_string(&cfg_path).map_err(|e| format!("read {}: {e}", cfg_path.display()))?;
     let specs = parse_sysusers(&text).map_err(|e| e.to_string())?;
     let report = apply_sysusers(&root, &specs, dry_run)?;
     println!(
@@ -223,11 +223,9 @@ fn dispatch(argv: &[String]) -> Result<(), String> {
         "elysian-resolved" | "resolved" => run_resolved(&argv[1..]),
         _ => {
             let Some(applet) = argv.get(1) else {
-                return Err(
-                    "usage: elysian-sysdaemons \
+                return Err("usage: elysian-sysdaemons \
                      <tmpfiles|sysusers|hostnamed|timedated|resolved> [args]"
-                        .to_string(),
-                );
+                    .to_string());
             };
             match applet.as_str() {
                 "--help" | "-h" => {

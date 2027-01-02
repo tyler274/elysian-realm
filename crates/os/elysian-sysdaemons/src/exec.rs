@@ -2,9 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 #[cfg(unix)]
 use std::io::{BufRead, BufReader, Read};
-use std::io::{self, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, UdpSocket};
 #[cfg(unix)]
 use std::os::unix::fs::{FileTypeExt, PermissionsExt, symlink as unix_symlink};
@@ -138,7 +138,10 @@ fn check_ancestors_no_symlink(root: &Path, segs: &[String]) -> Result<(), String
                     return Err(format!("symlink ancestor rejected: {}", cur.display()));
                 }
                 if !meta.file_type().is_dir() {
-                    return Err(format!("non-directory ancestor rejected: {}", cur.display()));
+                    return Err(format!(
+                        "non-directory ancestor rejected: {}",
+                        cur.display()
+                    ));
                 }
             }
             Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -247,7 +250,10 @@ fn atomic_write_file(path: &Path, data: &[u8], mode: Option<u32>) -> Result<(), 
 fn clear_dir_contents(dir: &Path) -> Result<usize, String> {
     let meta = fs::symlink_metadata(dir).map_err(|e| format!("stat {}: {e}", dir.display()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
-        return Err(format!("refusing to clean non-directory: {}", dir.display()));
+        return Err(format!(
+            "refusing to clean non-directory: {}",
+            dir.display()
+        ));
     }
     let mut removed = 0usize;
     for entry in fs::read_dir(dir).map_err(|e| format!("read_dir {}: {e}", dir.display()))? {
@@ -536,8 +542,8 @@ fn read_existing_db_lines(path: &Path) -> Result<Vec<String>, String> {
                     path.display()
                 ));
             }
-            let text = fs::read_to_string(path)
-                .map_err(|e| format!("read {}: {e}", path.display()))?;
+            let text =
+                fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
             Ok(text
                 .lines()
                 .filter(|l| !l.is_empty())
@@ -678,8 +684,9 @@ pub fn apply_sysusers(
                             g
                         }
                     };
-                    passwd_lines
-                        .push(format!("{user}:x:{u}:{gid}:{user}:/nonexistent:/sbin/nologin"));
+                    passwd_lines.push(format!(
+                        "{user}:x:{u}:{gid}:{user}:/nonexistent:/sbin/nologin"
+                    ));
                     existing_users.insert(user.clone(), u);
                 }
                 if !existing_groups.contains_key(group) {
@@ -888,7 +895,8 @@ pub fn bind_safe_unix_listener(path: &Path) -> Result<UnixListener, String> {
     if let Ok(meta) = fs::symlink_metadata(path)
         && meta.file_type().is_socket()
     {
-        fs::remove_file(path).map_err(|e| format!("remove stale socket {}: {e}", path.display()))?;
+        fs::remove_file(path)
+            .map_err(|e| format!("remove stale socket {}: {e}", path.display()))?;
     }
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
@@ -989,7 +997,9 @@ pub fn serve_resolved_unix(
     for conn in listener.incoming() {
         let stream = conn.map_err(|e| format!("accept resolved ipc: {e}"))?;
         let now_ms = start.elapsed().as_millis() as u64;
-        handle_ipc_stream(stream, |line| handle_resolved_ipc_command(cache, line, now_ms));
+        handle_ipc_stream(stream, |line| {
+            handle_resolved_ipc_command(cache, line, now_ms)
+        });
         handled += 1;
         if max_requests.is_some_and(|limit| handled >= limit) {
             break;
