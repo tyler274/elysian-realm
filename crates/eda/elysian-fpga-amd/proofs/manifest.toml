@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/eda/elysian-fpga-amd (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/eda/elysian-fpga-amd/proofs/lean/FpgaAmd.lean"
+targets = ["crates/eda/elysian-fpga-amd/src/far.rs", "crates/eda/elysian-fpga-amd/src/devices.rs"]
+symbols = ["encode_7series_far", "decode_7series_far", "encode_usplus_far", "amd_device_spec"]
+constants = { FAR_7SERIES_RESERVED_MASK = 0xFC000000, FAR_USPLUS_RESERVED_MASK = 0xFC000000, FAR_VERSAL_RESERVED_MASK = 0xF8000000, AMD_IDCODE_MASK = 0x0FFFFFFF }
+binding = "model-bound"

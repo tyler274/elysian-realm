@@ -1,0 +1,8 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-cache (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-cache/proofs/lean/ElynixCache.lean"
+targets = ["crates/build/elynix/elynix-cache/src/dedup.rs", "crates/build/elynix/elynix-cache/src/protocol.rs"]
+symbols = ["DedupTable", "CacheInfo", "is_valid_priority", "is_valid_store_dir"]
+binding = "model-bound"

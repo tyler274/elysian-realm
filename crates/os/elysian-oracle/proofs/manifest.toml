@@ -1,0 +1,8 @@
+# Colocated proof-to-code manifest for crates/os/elysian-oracle (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/os/elysian-oracle/proofs/lean/ElysianOracle.lean"
+targets = ["crates/os/elysian-oracle/src/lib.rs", "crates/os/elysian-oracle/src/swap_gate.rs"]
+symbols = ["CheckKind", "CheckResult", "SwapStressReport", "evaluate_swap_deadlock_gate"]
+binding = "model-bound"

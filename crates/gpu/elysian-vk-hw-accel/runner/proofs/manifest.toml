@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/gpu/elysian-vk-hw-accel/runner (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/gpu/elysian-vk-hw-accel/runner/proofs/lean/VkRunner.lean"
+targets = ["crates/gpu/elysian-vk-hw-accel/runner/src/main.rs"]
+symbols = ["VkApplicationInfo", "VkInstanceCreateInfo", "VkExtensionProperties"]
+constants = { VK_SUCCESS = 0, VK_TRUE = 1, RTLD_NOW = 2, RTLD_LOCAL = 0, STYPE_APPLICATION_INFO = 0 }
+binding = "model-bound"

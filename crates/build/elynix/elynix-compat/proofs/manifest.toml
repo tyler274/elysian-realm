@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-compat (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-compat/proofs/lean/ElynixCompat.lean"
+targets = ["crates/build/elynix/elynix-compat/src/store_path.rs", "crates/build/elynix/elynix-compat/src/base32.rs"]
+symbols = ["StorePath", "StorePathError", "is_nix_base32_char"]
+constants = { MAX_STORE_PATH_NAME_LEN = 211, STORE_PATH_HASH_LEN = 32 }
+binding = "model-bound"
