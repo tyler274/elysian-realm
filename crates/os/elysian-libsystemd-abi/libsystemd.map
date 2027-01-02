@@ -34,6 +34,7 @@ LIBSYSTEMD_209 {
         sd_journal_reliable_fd;
         sd_journal_test_cursor;
         sd_journal_print_str;
+        sd_journal_send_str;
         sd_pid_get_session;
         sd_pid_get_unit;
         sd_pid_get_slice;

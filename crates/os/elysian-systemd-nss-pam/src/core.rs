@@ -5,6 +5,15 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(unix)]
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+#[cfg(unix)]
+use std::os::unix::fs::FileTypeExt;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
+#[cfg(unix)]
+use std::time::Duration;
+
 #[cfg(not(all(test, loom)))]
 use core::sync::atomic::{AtomicU64, Ordering};
 #[cfg(all(test, loom))]
@@ -48,6 +57,12 @@ pub const MAX_GROUP_MEMBERS: usize = 64;
 pub const MAX_PAM_HANDLES: usize = 256;
 /// Maximum length of a single account/gecos/dir/shell string field.
 pub const MAX_NSS_FIELD_BYTES: usize = 255;
+/// Environment variable specifying the optional live `elysian-logind` Unix stream socket.
+pub const ELYSIAN_LOGIND_SOCKET_ENV: &str = "ELYSIAN_LOGIND_SOCKET";
+/// Maximum accepted Unix domain socket path length (`sun_path` minus NUL terminator).
+pub const MAX_UNIX_SOCKET_PATH_BYTES: usize = 107;
+/// Maximum response line length accepted from `elysian-logind` IPC (`CWE-400`).
+pub const MAX_LOGIND_REPLY_BYTES: usize = 256;
 
 /// Inclusive lower bound for systemd dynamic UID/GID range.
 pub const DYNAMIC_UID_MIN: u32 = 61_184;
@@ -160,6 +175,183 @@ pub fn format_runtime_dir(uid: u32) -> String {
     format!("/run/user/{uid}")
 }
 
+/// Validates an absolute filesystem Unix domain socket path before connecting.
+pub fn validate_unix_socket_path(path: &str) -> Result<(), &'static str> {
+    if path.is_empty() || path.len() > MAX_UNIX_SOCKET_PATH_BYTES {
+        return Err("invalid unix socket path length");
+    }
+    if !path.starts_with('/') {
+        return Err("unix socket path must be absolute");
+    }
+    if path.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err("control byte in unix socket path");
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn is_valid_seat_name(seat: &str) -> bool {
+    !seat.is_empty()
+        && seat.len() <= 64
+        && seat
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+#[cfg(unix)]
+enum SocketConnectError {
+    Unavailable,
+    Rejected(&'static str),
+}
+
+#[cfg(unix)]
+fn connect_logind_socket(path: &str) -> Result<UnixStream, SocketConnectError> {
+    validate_unix_socket_path(path).map_err(SocketConnectError::Rejected)?;
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e)
+            if matches!(
+                e.kind(),
+                ErrorKind::NotFound | ErrorKind::PermissionDenied | ErrorKind::Unsupported
+            ) =>
+        {
+            return Err(SocketConnectError::Unavailable);
+        }
+        Err(_) => return Err(SocketConnectError::Rejected("logind socket stat failed")),
+    };
+    let ft = meta.file_type();
+    if ft.is_symlink() || !ft.is_socket() {
+        return Err(SocketConnectError::Rejected(
+            "logind socket path is not a socket",
+        ));
+    }
+    let stream = match UnixStream::connect(path) {
+        Ok(s) => s,
+        Err(e)
+            if matches!(
+                e.kind(),
+                ErrorKind::NotFound
+                    | ErrorKind::ConnectionRefused
+                    | ErrorKind::PermissionDenied
+                    | ErrorKind::Unsupported
+            ) =>
+        {
+            return Err(SocketConnectError::Unavailable);
+        }
+        Err(_) => return Err(SocketConnectError::Rejected("logind socket connect failed")),
+    };
+    let timeout = Some(Duration::from_millis(250));
+    let _ = stream.set_read_timeout(timeout);
+    let _ = stream.set_write_timeout(timeout);
+    Ok(stream)
+}
+
+#[cfg(unix)]
+fn send_logind_command_on(mut stream: UnixStream, cmd: &str) -> Result<String, &'static str> {
+    stream
+        .write_all(cmd.as_bytes())
+        .map_err(|_| "logind write failed")?;
+    stream.flush().map_err(|_| "logind flush failed")?;
+    let mut reader = BufReader::new(stream).take((MAX_LOGIND_REPLY_BYTES as u64) + 1);
+    let mut line = String::new();
+    let n = reader
+        .read_line(&mut line)
+        .map_err(|_| "logind read failed")?;
+    if n == 0 {
+        return Err("empty logind reply");
+    }
+    if line.len() > MAX_LOGIND_REPLY_BYTES {
+        return Err("logind reply too large");
+    }
+    Ok(line.trim_end_matches(['\r', '\n']).to_string())
+}
+
+#[cfg(unix)]
+fn parse_open_session_reply(reply: &str) -> Result<u64, &'static str> {
+    let rest = reply
+        .strip_prefix("OK ")
+        .ok_or("logind rejected create-session")?;
+    let sid = rest
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| "invalid logind session id")?;
+    if sid == 0 {
+        return Err("zero logind session id");
+    }
+    Ok(sid)
+}
+
+#[cfg(unix)]
+fn parse_close_session_reply(reply: &str) -> Result<(), &'static str> {
+    if reply == "OK" || reply.starts_with("OK ") {
+        Ok(())
+    } else {
+        Err("logind rejected terminate-session")
+    }
+}
+
+/// Requests session creation over a live `elysian-logind` Unix stream socket.
+///
+/// Wire protocol: sends `create-session <uid> <seat> tty\n` and expects `OK <sid>\n`.
+#[cfg(unix)]
+pub fn logind_ipc_open_session(path: &str, uid: u32, seat: &str) -> Result<u64, &'static str> {
+    if !is_valid_seat_name(seat) {
+        return Err("invalid seat name");
+    }
+    let stream = connect_logind_socket(path).map_err(|e| match e {
+        SocketConnectError::Unavailable => "logind socket unavailable",
+        SocketConnectError::Rejected(msg) => msg,
+    })?;
+    let reply = send_logind_command_on(stream, &format!("create-session {uid} {seat} tty\n"))?;
+    parse_open_session_reply(&reply)
+}
+
+/// Requests session termination over a live `elysian-logind` Unix stream socket.
+///
+/// Wire protocol: sends `terminate-session <sid> <uid>\n` and expects `OK\n`.
+#[cfg(unix)]
+pub fn logind_ipc_close_session(path: &str, sid: u64, uid: u32) -> Result<(), &'static str> {
+    if sid == 0 {
+        return Err("zero logind session id");
+    }
+    let stream = connect_logind_socket(path).map_err(|e| match e {
+        SocketConnectError::Unavailable => "logind socket unavailable",
+        SocketConnectError::Rejected(msg) => msg,
+    })?;
+    let reply = send_logind_command_on(stream, &format!("terminate-session {sid} {uid}\n"))?;
+    parse_close_session_reply(&reply)
+}
+
+#[cfg(all(unix, not(miri)))]
+fn try_open_logind_ipc(path: &str, uid: u32, seat: &str) -> Result<Option<u64>, ()> {
+    if !is_valid_seat_name(seat) {
+        return Err(());
+    }
+    let stream = match connect_logind_socket(path) {
+        Ok(s) => s,
+        Err(SocketConnectError::Unavailable) => return Ok(None),
+        Err(SocketConnectError::Rejected(_)) => return Err(()),
+    };
+    let reply = send_logind_command_on(stream, &format!("create-session {uid} {seat} tty\n"))
+        .map_err(|_| ())?;
+    parse_open_session_reply(&reply).map(Some).map_err(|_| ())
+}
+
+#[cfg(not(all(unix, not(miri))))]
+fn try_open_logind_ipc(_path: &str, _uid: u32, _seat: &str) -> Result<Option<u64>, ()> {
+    Ok(None)
+}
+
+#[cfg(all(unix, not(miri)))]
+fn try_close_logind_ipc(path: &str, sid: u64, uid: u32) -> bool {
+    logind_ipc_close_session(path, sid, uid).is_ok()
+}
+
+#[cfg(not(all(unix, not(miri))))]
+fn try_close_logind_ipc(_path: &str, _sid: u64, _uid: u32) -> bool {
+    false
+}
+
 /// Stored NSS `passwd` entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PasswdRecord {
@@ -208,6 +400,8 @@ pub struct NssPamRuntime {
     group_by_name: BTreeMap<String, GroupRecord>,
     gid_to_name: BTreeMap<u32, String>,
     logind: LogindManager,
+    logind_socket: Option<String>,
+    ipc_sessions: BTreeMap<usize, (String, u64)>,
     pam_handles: BTreeMap<usize, PamHandleState>,
     next_handle_id: usize,
     latch: AtomicNssPamState,
@@ -225,9 +419,36 @@ impl NssPamRuntime {
             group_by_name: BTreeMap::new(),
             gid_to_name: BTreeMap::new(),
             logind,
+            logind_socket: None,
+            ipc_sessions: BTreeMap::new(),
             pam_handles: BTreeMap::new(),
             next_handle_id: 1,
             latch: AtomicNssPamState::new(),
+        }
+    }
+
+    /// Configures an explicit `elysian-logind` Unix stream socket override.
+    pub fn set_logind_socket(&mut self, path: Option<String>) -> Result<(), &'static str> {
+        if let Some(ref p) = path {
+            validate_unix_socket_path(p)?;
+        }
+        self.logind_socket = path;
+        Ok(())
+    }
+
+    fn effective_logind_socket(&self) -> Option<String> {
+        if let Some(ref p) = self.logind_socket {
+            return Some(p.clone());
+        }
+        #[cfg(all(unix, not(miri)))]
+        {
+            std::env::var(ELYSIAN_LOGIND_SOCKET_ENV)
+                .ok()
+                .filter(|s| !s.is_empty())
+        }
+        #[cfg(not(all(unix, not(miri))))]
+        {
+            None
         }
     }
 
@@ -390,11 +611,18 @@ impl NssPamRuntime {
     /// Destroy a PAM handle slot, closing any still-open session first.
     pub fn destroy_pam_handle(&mut self, id: usize) -> i32 {
         let Some(state) = self.pam_handles.remove(&id) else {
+            self.ipc_sessions.remove(&id);
             return PAM_SERVICE_ERR;
         };
+        let ipc = self.ipc_sessions.remove(&id);
         if let Some(sid) = state.session_id {
             self.latch.close_one();
-            if self.logind.terminate_session(sid, state.uid, true).is_err() {
+            let closed = if let Some((sock, remote_sid)) = ipc {
+                try_close_logind_ipc(&sock, remote_sid, state.uid)
+            } else {
+                self.logind.terminate_session(sid, state.uid, true).is_ok()
+            };
+            if !closed {
                 self.latch.latch_fault();
                 return PAM_SESSION_ERR;
             }
@@ -403,47 +631,84 @@ impl NssPamRuntime {
     }
 
     /// Open a `logind` session for handle `id` and populate `XDG_RUNTIME_DIR` + `XDG_SESSION_ID`.
+    ///
+    /// When [`ELYSIAN_LOGIND_SOCKET_ENV`] (or [`Self::set_logind_socket`]) points to a live
+    /// Unix stream socket, session creation uses IPC; otherwise it falls back to the in-memory
+    /// `LogindManager`.
     pub fn open_pam_session(&mut self, id: usize) -> i32 {
         if !self.latch.try_open() {
             return PAM_SESSION_ERR;
         }
+        let uid = match self.pam_handles.get(&id) {
+            Some(handle) if handle.session_id.is_none() => handle.uid,
+            _ => {
+                self.latch.close_one();
+                return PAM_SESSION_ERR;
+            }
+        };
+        let sock_opt = self.effective_logind_socket();
+        let mut ipc_sock: Option<String> = None;
+        let remote_sid = if let Some(sock) = sock_opt.as_deref() {
+            match try_open_logind_ipc(sock, uid, "seat0") {
+                Ok(Some(rsid)) => {
+                    ipc_sock = Some(sock.to_string());
+                    Some(rsid)
+                }
+                Ok(None) => None,
+                Err(()) => {
+                    self.latch.close_one();
+                    return PAM_SESSION_ERR;
+                }
+            }
+        } else {
+            None
+        };
+        let sid = match remote_sid {
+            Some(rsid) => rsid,
+            None => match self.logind.open_session(uid, "seat0", SessionKind::Tty) {
+                Ok(local_sid) => local_sid,
+                Err(_) => {
+                    self.latch.close_one();
+                    return PAM_SESSION_ERR;
+                }
+            },
+        };
         let Some(handle) = self.pam_handles.get_mut(&id) else {
             self.latch.close_one();
             return PAM_SESSION_ERR;
         };
-        if handle.session_id.is_some() {
-            self.latch.close_one();
-            return PAM_SESSION_ERR;
-        }
-        let Ok(sid) = self
-            .logind
-            .open_session(handle.uid, "seat0", SessionKind::Tty)
-        else {
-            self.latch.close_one();
-            return PAM_SESSION_ERR;
-        };
         handle.session_id = Some(sid);
-        handle.env.insert(
-            "XDG_RUNTIME_DIR".to_string(),
-            format_runtime_dir(handle.uid),
-        );
+        handle
+            .env
+            .insert("XDG_RUNTIME_DIR".to_string(), format_runtime_dir(uid));
         handle
             .env
             .insert("XDG_SESSION_ID".to_string(), sid.to_string());
+        if let Some(sock) = ipc_sock {
+            self.ipc_sessions.insert(id, (sock, sid));
+        }
         PAM_SUCCESS
     }
 
     /// Close the active `logind` session bound to handle `id`.
     pub fn close_pam_session(&mut self, id: usize) -> i32 {
-        let Some(handle) = self.pam_handles.get_mut(&id) else {
-            return PAM_SESSION_ERR;
+        let (uid, sid) = {
+            let Some(handle) = self.pam_handles.get_mut(&id) else {
+                return PAM_SESSION_ERR;
+            };
+            let Some(sid) = handle.session_id.take() else {
+                return PAM_SESSION_ERR;
+            };
+            handle.env.clear();
+            (handle.uid, sid)
         };
-        let Some(sid) = handle.session_id.take() else {
-            return PAM_SESSION_ERR;
-        };
-        handle.env.clear();
         self.latch.close_one();
-        if self.logind.terminate_session(sid, handle.uid, true).is_ok() {
+        let closed = if let Some((sock, remote_sid)) = self.ipc_sessions.remove(&id) {
+            try_close_logind_ipc(&sock, remote_sid, uid)
+        } else {
+            self.logind.terminate_session(sid, uid, true).is_ok()
+        };
+        if closed {
             PAM_SUCCESS
         } else {
             self.latch.latch_fault();

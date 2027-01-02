@@ -6,13 +6,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
 #[cfg(unix)]
-use std::io::{PipeReader, PipeWriter};
+use std::io::{ErrorKind, PipeReader, PipeWriter};
 #[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(unix)]
+use std::os::unix::fs::FileTypeExt;
+#[cfg(unix)]
+use std::os::unix::net::UnixDatagram;
+#[cfg(unix)]
+use std::time::Duration;
 
 use elysian_systemd_client::{
-    AtomicClientState, ClientError, JournalClient, LoginSnapshot, NotifyClient, SdBus, SdEvent,
-    is_valid_bus_name, is_valid_journal_key,
+    AtomicClientState, ClientError, JournalClient, JournalPriority, LoginSnapshot,
+    MAX_JOURNAL_FIELD_BYTES, MAX_JOURNAL_FIELDS, NotifyClient, SdBus, SdEvent, is_valid_bus_name,
+    is_valid_journal_key, parse_notify_state,
 };
 
 /// Maximum concurrent handles per kind (`journal`, `bus`, `event`, `source`) (`CWE-400`).
@@ -23,6 +30,14 @@ pub const MAX_BUS_OWNED_NAMES: usize = 64;
 pub const MAX_JOURNAL_MATCHES: usize = 64;
 /// Default `sd_journal` data threshold matching systemd (`64 KiB`).
 pub const DEFAULT_JOURNAL_DATA_THRESHOLD: usize = 65_536;
+/// Environment variable naming the `sd_notify` Unix domain datagram socket.
+pub const NOTIFY_SOCKET_ENV: &str = "NOTIFY_SOCKET";
+/// Environment variable naming the optional native journald Unix datagram socket.
+pub const ELYSIAN_JOURNAL_SOCKET_ENV: &str = "ELYSIAN_JOURNAL_SOCKET";
+/// Maximum accepted Unix domain socket path length (`sun_path` minus NUL terminator).
+pub const MAX_UNIX_SOCKET_PATH_BYTES: usize = 107;
+/// Maximum serialized native journald datagram payload size in bytes (`CWE-400`).
+pub const MAX_JOURNAL_DATAGRAM_BYTES: usize = 65_536;
 
 /// Negative POSIX `ENOENT` return value matching `libsystemd`.
 pub const SD_ERR_NOENT: i32 = -2;
@@ -192,9 +207,240 @@ fn ensure_wake_fd(slot: &mut Option<(PipeReader, PipeWriter)>) -> Result<i32, i3
         return Ok(reader.as_raw_fd());
     }
     let pair = std::io::pipe().map_err(|_| SD_ERR_IO)?;
+    #[cfg(unix)]
     let fd = pair.0.as_raw_fd();
     *slot = Some(pair);
     Ok(fd)
+}
+
+/// Outcome of attempting to deliver a datagram to an optional Unix socket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatagramSendStatus {
+    /// Datagram delivered to the configured socket endpoint.
+    Sent,
+    /// Environment variable was unset or no listener was present.
+    Skipped,
+}
+
+/// Validates a filesystem (`/...`) or Linux abstract (`@...`) Unix socket path.
+pub fn validate_datagram_socket_path(path: &str) -> Result<(), i32> {
+    if path.is_empty() || path.len() > MAX_UNIX_SOCKET_PATH_BYTES {
+        return Err(SD_ERR_INVAL);
+    }
+    if path.as_bytes().contains(&0) {
+        return Err(SD_ERR_INVAL);
+    }
+    if path.starts_with('/') {
+        if path.bytes().any(|b| b < 0x20 || b == 0x7f) {
+            return Err(SD_ERR_INVAL);
+        }
+        return Ok(());
+    }
+    if path.starts_with('@') && path.len() > 1 {
+        return Ok(());
+    }
+    Err(SD_ERR_INVAL)
+}
+
+/// Parses newline-separated `KEY=VALUE` journal fields into validated pairs.
+pub fn parse_journal_fields_text(text: &str) -> Result<Vec<(&str, &str)>, i32> {
+    if text.is_empty() {
+        return Err(SD_ERR_INVAL);
+    }
+    if text.as_bytes().contains(&0) {
+        return Err(SD_ERR_INVAL);
+    }
+    let mut pairs = Vec::new();
+    for line in text.split('\n') {
+        if line.is_empty() {
+            continue;
+        }
+        let Some((key, val)) = line.split_once('=') else {
+            return Err(SD_ERR_INVAL);
+        };
+        if !is_valid_journal_key(key) {
+            return Err(SD_ERR_INVAL);
+        }
+        if val.len() > MAX_JOURNAL_FIELD_BYTES {
+            return Err(SD_ERR_NOMEM);
+        }
+        if pairs.len() >= MAX_JOURNAL_FIELDS {
+            return Err(SD_ERR_NOMEM);
+        }
+        pairs.push((key, val));
+    }
+    if pairs.is_empty() {
+        return Err(SD_ERR_INVAL);
+    }
+    Ok(pairs)
+}
+
+/// Encodes structured journal fields into native systemd journald datagram framing.
+///
+/// Single-line values serialize as `KEY=VALUE\n`. Values containing `\n` serialize
+/// as `KEY\n<u64 LE length><VALUE>\n`. A `PRIORITY=<n>\n` line is prepended when
+/// the caller did not already include a `PRIORITY` field.
+pub fn format_journal_datagram(
+    priority: JournalPriority,
+    fields: &[(&str, &str)],
+) -> Result<Vec<u8>, i32> {
+    if fields.len() > MAX_JOURNAL_FIELDS {
+        return Err(SD_ERR_NOMEM);
+    }
+    let mut out = Vec::new();
+    let has_priority = fields.iter().any(|(k, _)| *k == "PRIORITY");
+    if !has_priority {
+        let prio_line = format!("PRIORITY={}\n", priority as u8);
+        out.extend_from_slice(prio_line.as_bytes());
+    }
+    for &(key, val) in fields {
+        if !is_valid_journal_key(key) {
+            return Err(SD_ERR_INVAL);
+        }
+        if val.len() > MAX_JOURNAL_FIELD_BYTES {
+            return Err(SD_ERR_NOMEM);
+        }
+        if val.as_bytes().contains(&0) {
+            return Err(SD_ERR_INVAL);
+        }
+        let extra = if val.as_bytes().contains(&b'\n') {
+            key.len()
+                .saturating_add(1)
+                .saturating_add(8)
+                .saturating_add(val.len())
+                .saturating_add(1)
+        } else {
+            key.len()
+                .saturating_add(1)
+                .saturating_add(val.len())
+                .saturating_add(1)
+        };
+        if out.len().saturating_add(extra) > MAX_JOURNAL_DATAGRAM_BYTES {
+            return Err(SD_ERR_NOBUFS);
+        }
+        if val.as_bytes().contains(&b'\n') {
+            out.extend_from_slice(key.as_bytes());
+            out.push(b'\n');
+            out.extend_from_slice(&(val.len() as u64).to_le_bytes());
+            out.extend_from_slice(val.as_bytes());
+            out.push(b'\n');
+        } else {
+            out.extend_from_slice(key.as_bytes());
+            out.push(b'=');
+            out.extend_from_slice(val.as_bytes());
+            out.push(b'\n');
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(unix)]
+fn send_unix_datagram(socket_path: &str, bytes: &[u8]) -> Result<DatagramSendStatus, i32> {
+    validate_datagram_socket_path(socket_path)?;
+    let sock = UnixDatagram::unbound().map_err(|_| SD_ERR_IO)?;
+    let _ = sock.set_write_timeout(Some(Duration::from_millis(250)));
+    let send_res = if let Some(name) = socket_path.strip_prefix('@') {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            use std::os::linux::net::SocketAddrExt;
+            let addr = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes())
+                .map_err(|_| SD_ERR_INVAL)?;
+            sock.send_to_addr(bytes, &addr)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        {
+            let _ = name;
+            return Err(SD_ERR_OPNOTSUPP);
+        }
+    } else {
+        let meta = match std::fs::symlink_metadata(socket_path) {
+            Ok(m) => m,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(DatagramSendStatus::Skipped),
+            Err(_) => return Err(SD_ERR_IO),
+        };
+        let ft = meta.file_type();
+        if ft.is_symlink() || !ft.is_socket() {
+            return Err(SD_ERR_INVAL);
+        }
+        sock.send_to(bytes, socket_path)
+    };
+    match send_res {
+        Ok(n) if n == bytes.len() => Ok(DatagramSendStatus::Sent),
+        Ok(_) => Err(SD_ERR_IO),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => {
+            Ok(DatagramSendStatus::Skipped)
+        }
+        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+            Err(SD_ERR_AGAIN)
+        }
+        Err(_) => Err(SD_ERR_IO),
+    }
+}
+
+/// Validates and sends an `sd_notify` payload to an explicit Unix datagram socket.
+pub fn send_notify_datagram(socket_path: &str, payload: &str) -> Result<DatagramSendStatus, i32> {
+    let _ = parse_notify_state(payload).map_err(client_err_to_errno)?;
+    #[cfg(unix)]
+    {
+        send_unix_datagram(socket_path, payload.as_bytes())
+    }
+    #[cfg(not(unix))]
+    {
+        validate_datagram_socket_path(socket_path)?;
+        Ok(DatagramSendStatus::Skipped)
+    }
+}
+
+/// Formats and sends structured journal fields to an explicit Unix datagram socket.
+pub fn send_journal_datagram(
+    socket_path: &str,
+    priority: JournalPriority,
+    fields: &[(&str, &str)],
+) -> Result<DatagramSendStatus, i32> {
+    let wire = format_journal_datagram(priority, fields)?;
+    #[cfg(unix)]
+    {
+        send_unix_datagram(socket_path, &wire)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = wire;
+        validate_datagram_socket_path(socket_path)?;
+        Ok(DatagramSendStatus::Skipped)
+    }
+}
+
+/// Sends an `sd_notify` payload to `$NOTIFY_SOCKET` when configured.
+pub fn send_notify_env_datagram(payload: &str) -> Result<DatagramSendStatus, i32> {
+    #[cfg(all(unix, not(miri)))]
+    {
+        if let Some(path) = std::env::var(NOTIFY_SOCKET_ENV)
+            .ok()
+            .filter(|s| !s.is_empty())
+        {
+            return send_notify_datagram(&path, payload);
+        }
+    }
+    let _ = payload;
+    Ok(DatagramSendStatus::Skipped)
+}
+
+/// Sends structured journal fields to `$ELYSIAN_JOURNAL_SOCKET` when configured.
+pub fn send_journal_env_datagram(
+    priority: JournalPriority,
+    fields: &[(&str, &str)],
+) -> Result<DatagramSendStatus, i32> {
+    #[cfg(all(unix, not(miri)))]
+    {
+        if let Some(path) = std::env::var(ELYSIAN_JOURNAL_SOCKET_ENV)
+            .ok()
+            .filter(|s| !s.is_empty())
+        {
+            return send_journal_datagram(&path, priority, fields);
+        }
+    }
+    let _ = (priority, fields);
+    Ok(DatagramSendStatus::Skipped)
 }
 
 /// Global safe runtime backing the `libsystemd.so.0` C-ABI handle IDs.

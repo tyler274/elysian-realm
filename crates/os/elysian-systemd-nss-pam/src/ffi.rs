@@ -318,7 +318,7 @@ pub unsafe extern "C" fn _nss_systemd_getpwnam_r(
     let Ok(uname) = (unsafe { read_c_str_bounded(name, MAX_NSS_FIELD_BYTES) }) else {
         // SAFETY: Forwarded with caller `errnop` contract.
         unsafe { set_errno(errnop, ERRNO_INVAL) };
-        return NSS_STATUS_NOTFOUND;
+        return NSS_STATUS_UNAVAIL;
     };
     with_rt(NSS_STATUS_UNAVAIL, |rt| match rt.passwd_by_name(uname) {
         // SAFETY: `pwd`, `buffer`, `buflen`, `errnop` satisfy caller preconditions.
@@ -373,7 +373,7 @@ pub unsafe extern "C" fn _nss_systemd_getgrnam_r(
     let Ok(gname) = (unsafe { read_c_str_bounded(name, MAX_NSS_FIELD_BYTES) }) else {
         // SAFETY: Forwarded with caller `errnop` contract.
         unsafe { set_errno(errnop, ERRNO_INVAL) };
-        return NSS_STATUS_NOTFOUND;
+        return NSS_STATUS_UNAVAIL;
     };
     with_rt(NSS_STATUS_UNAVAIL, |rt| match rt.group_by_name(gname) {
         // SAFETY: `grp`, `buffer`, `buflen`, `errnop` satisfy caller preconditions.
@@ -430,7 +430,7 @@ pub unsafe extern "C" fn _nss_systemd_initgroups_dyn(
     let Ok(uname) = (unsafe { read_c_str_bounded(user, MAX_NSS_FIELD_BYTES) }) else {
         // SAFETY: Forwarded with caller `errnop` contract.
         unsafe { set_errno(errnop, ERRNO_INVAL) };
-        return NSS_STATUS_NOTFOUND;
+        return NSS_STATUS_UNAVAIL;
     };
     with_rt(NSS_STATUS_UNAVAIL, |rt| {
         let extra = rt.supplementary_gids(uname, group);
