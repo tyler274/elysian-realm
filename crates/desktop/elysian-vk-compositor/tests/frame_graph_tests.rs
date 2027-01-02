@@ -223,3 +223,81 @@ fn zero_alloc_frame_ring_budgeter_enforces_timeline_and_budget() {
     assert_eq!(sum.p95_schedule_us, FRAME_BUDGET_US + 120);
     assert_eq!(sum.last_timeline_value, 3);
 }
+
+#[test]
+fn shadow_only_damage_and_offscreen_shadow_still_emit_drop_shadow() {
+    let output = Rect::new(0, 0, 1920, 1080);
+    let mut scene = SceneGraph::new();
+    // Node body ends at y=200; shadow reaches y=236.
+    let node = SceneNode {
+        id: 7,
+        bounds: Rect::new(100, 100, 200, 100),
+        z_order: 5,
+        blend: BlendMode::Opaque,
+        color_space: ColorSpace::Srgb,
+        effect: SurfaceEffect {
+            shadow_radius_px: 16,
+            shadow_offset_x: 0,
+            shadow_offset_y: 20,
+            ..SurfaceEffect::default()
+        },
+        damaged: false,
+    };
+    scene.push(node);
+    // Node body is off-screen (right edge -10), but offset+blur shadow spills to x=30.
+    let offscreen_with_shadow = SceneNode {
+        id: 8,
+        bounds: Rect::new(-210, 100, 200, 100),
+        z_order: 6,
+        blend: BlendMode::Opaque,
+        color_space: ColorSpace::Srgb,
+        effect: SurfaceEffect {
+            shadow_radius_px: 10,
+            shadow_offset_x: 30,
+            shadow_offset_y: 0,
+            ..SurfaceEffect::default()
+        },
+        damaged: false,
+    };
+    scene.push(offscreen_with_shadow);
+
+    let mut damage = DamageRegion::new();
+    let shadow_slice = Rect::new(120, 210, 100, 20);
+    let offscreen_shadow_slice = Rect::new(0, 100, 30, 100);
+    damage.add(shadow_slice);
+    damage.add(offscreen_shadow_slice);
+    assert!(node.bounds.intersect(shadow_slice).is_none());
+
+    let graph = plan_frame_graph(&scene, output, &damage, false, true);
+    assert_eq!(graph.culled_nodes, 0);
+    assert_eq!(graph.undamaged_skipped, 0);
+    assert_eq!(graph.passes.len(), 2);
+    assert_eq!(graph.passes[0].surface_id, 7);
+    assert_eq!(
+        graph.passes[0].pipeline,
+        PipelineKind::DropShadow { radius_px: 16 }
+    );
+    assert_eq!(graph.passes[0].rects, vec![shadow_slice]);
+    assert_eq!(graph.passes[1].surface_id, 8);
+    assert_eq!(
+        graph.passes[1].pipeline,
+        PipelineKind::DropShadow { radius_px: 10 }
+    );
+    assert_eq!(graph.passes[1].rects, vec![offscreen_shadow_slice]);
+
+    // Shadow must never occlude an opaque node behind it.
+    let mut behind_scene = SceneGraph::new();
+    behind_scene.push(SceneNode {
+        id: 1,
+        bounds: Rect::new(120, 210, 40, 20),
+        z_order: 1,
+        blend: BlendMode::Opaque,
+        color_space: ColorSpace::Srgb,
+        effect: SurfaceEffect::default(),
+        damaged: true,
+    });
+    behind_scene.push(node);
+    let (visible, culled) = cull_front_to_back(&behind_scene, output);
+    assert_eq!(culled, 0);
+    assert_eq!(visible.len(), 2);
+}
