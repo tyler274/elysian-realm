@@ -99,6 +99,13 @@ let
       rustCorelibs = hasRustCorelibs;
       rustMediaParsers = hasRustMediaParsers;
     };
+    showcase = {
+      enable = cfg.showcase.enable;
+      youtubeUrl = cfg.showcase.youtubeUrl;
+      enableNetwork = cfg.showcase.enableNetwork;
+      maxWebpBytes = cfg.showcase.maxWebpBytes;
+      webpOutputName = cfg.showcase.webpOutputName;
+    };
   };
 in
 {
@@ -198,6 +205,34 @@ in
       ];
       description = "Daemon process names expected live in `/proc` during dogfood verification.";
     };
+
+    showcase = {
+      enable = lib.mkEnableOption "5-scene Boot-to-YouTube showcase capture metadata (DAB-3764)";
+
+      youtubeUrl = lib.mkOption {
+        type = lib.types.str;
+        default = "https://www.youtube.com/watch?v=RUe2BDz6RO4";
+        description = "Target HTTPS YouTube URL for Scene 5 Firefox playback.";
+      };
+
+      enableNetwork = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether the showcase capture VM enables user-mode virtio-net for YouTube playback.";
+      };
+
+      maxWebpBytes = lib.mkOption {
+        type = lib.types.int;
+        default = 8388608;
+        description = "Strict byte ceiling (< 8 MiB) for the encoded 24-bit animated WebP showcase asset.";
+      };
+
+      webpOutputName = lib.mkOption {
+        type = lib.types.str;
+        default = "elysian-boot-to-youtube.webp";
+        description = "Output filename for the animated WebP asset.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -226,6 +261,18 @@ in
         assertion = lib.all (name: builtins.match "[A-Za-z0-9._-]{1,64}" name != null) cfg.expectedDaemons;
         message = "elysian.dogfoodStack.expectedDaemons entries must match [A-Za-z0-9._-]{1,64}.";
       }
+      {
+        assertion =
+          !cfg.showcase.enable
+          || (
+            lib.hasPrefix "https://" cfg.showcase.youtubeUrl
+            && !(hasControlChars cfg.showcase.youtubeUrl)
+            && cfg.showcase.maxWebpBytes > 0
+            && cfg.showcase.maxWebpBytes <= 8388608
+            && builtins.match "[A-Za-z0-9._-]+\\.webp" cfg.showcase.webpOutputName != null
+          );
+        message = "elysian.dogfoodStack.showcase requires an https:// youtubeUrl, maxWebpBytes in 1..8388608, and a safe *.webp output filename.";
+      }
     ];
 
     elysian.pipewireLive.enable = lib.mkDefault cfg.enablePipewire;
@@ -253,6 +300,10 @@ in
     // lib.optionalAttrs cfg.enableFirefoxOracle {
       ELYSIAN_FIREFOX_GOLDEN_ORACLE = "1";
       MOZ_ENABLE_WAYLAND = "1";
+    }
+    // lib.optionalAttrs cfg.showcase.enable {
+      ELYSIAN_SHOWCASE_YOUTUBE_URL = cfg.showcase.youtubeUrl;
+      ELYSIAN_SHOWCASE_MAX_WEBP_BYTES = toString cfg.showcase.maxWebpBytes;
     };
 
     environment.etc."elysian-dogfood/stack-manifest.json" = {

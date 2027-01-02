@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Encode captured QEMU frames + real guest WAV into H.264 MP4, VP9 WebM, and PNG poster."""
+"""Encode captured QEMU frames + real guest WAV into H.264 MP4, VP9 WebM, < 8 MiB animated WebP, and PNG poster."""
 
 from __future__ import annotations
 
@@ -17,12 +17,20 @@ if str(HERE) not in sys.path:
 
 from media_utils import (  # noqa: E402
     MANIFEST_SCHEMA,
-    analyze_wav,
+    MANIFEST_SCHEMA_V2,
+    MAX_WEBP_BYTES,
+    WEBP_PRESETS,
     build_concat_script,
+    build_readiness_gap_report,
+    build_webp_ffmpeg_argv,
     check_safe_output_path,
+    check_webp_size_budget,
     compute_frame_motion,
+    select_webp_preset,
     sha256_file,
     validate_manifest,
+    validate_manifest_v2,
+    analyze_wav,
 )
 
 DEFAULT_FFMPEG = "/nix/store/7bkyv5w5fwijn8mgsqdqpmcd88gvr520-ffmpeg-9.0.2-bin/bin/ffmpeg"
@@ -59,15 +67,65 @@ def probe_media(ffprobe: str, media_path: Path) -> dict[str, Any]:
     return json.loads(res.stdout)
 
 
+def encode_animated_webp(
+    ffmpeg: str,
+    concat_file: Path,
+    webp_path: Path,
+    target_dur: str,
+    *,
+    max_bytes: int = MAX_WEBP_BYTES,
+    runner: Any = subprocess.run,
+) -> dict[str, Any]:
+    """Encode a 24-bit animated WebP via libwebp, stepping down presets until < max_bytes."""
+    last_budget: dict[str, Any] = {}
+    for attempt in range(len(WEBP_PRESETS)):
+        preset = select_webp_preset(attempt)
+        argv = build_webp_ffmpeg_argv(
+            ffmpeg,
+            concat_file,
+            webp_path,
+            width=preset["width"],
+            height=preset["height"],
+            fps=preset["fps"],
+            quality=preset["quality"],
+            compression_level=preset["compression_level"],
+            loop=0,
+            target_dur=target_dur,
+        )
+        runner(argv, check=True)
+        budget = check_webp_size_budget(webp_path, max_bytes=max_bytes)
+        last_budget = budget
+        if budget["within_budget"]:
+            return {
+                "filename": webp_path.name,
+                "bytes": budget["bytes"],
+                "max_bytes": max_bytes,
+                "within_budget": True,
+                "is_webp": budget["is_webp"],
+                "sha256": sha256_file(webp_path),
+                "preset_attempt": attempt,
+                **preset,
+            }
+    raise RuntimeError(
+        f"animated WebP could not fit under {max_bytes} bytes after {len(WEBP_PRESETS)} presets "
+        f"(last={last_budget.get('bytes', 0)} bytes, is_webp={last_budget.get('is_webp', False)})"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture-dir", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--manifest-out", type=Path, required=True)
     parser.add_argument("--poster-out", type=Path, default=None)
+    parser.add_argument("--readiness-in", type=Path, default=None)
+    parser.add_argument("--readiness-out", type=Path, default=None)
     parser.add_argument("--ffmpeg", default=None)
     parser.add_argument("--ffprobe", default=None)
     parser.add_argument("--prefix", default="elysian-desktop-showcase")
+    parser.add_argument("--max-webp-bytes", type=int, default=MAX_WEBP_BYTES)
+    parser.add_argument("--skip-webp", action="store_true")
+    parser.add_argument("--schema-version", choices=("auto", "v1", "v2"), default="auto")
     args = parser.parse_args()
 
     capture_dir = args.capture_dir.resolve()
@@ -91,13 +149,14 @@ def main() -> int:
 
     mp4_path = out_dir / f"{args.prefix}.mp4"
     webm_path = out_dir / f"{args.prefix}.webm"
+    webp_path = out_dir / f"{args.prefix}.webp"
     poster_path = out_dir / f"{args.prefix}-poster.png"
 
     # Align captured guest WAV (emitted only while audio streams are active) to
-    # the start of video_playback so Scenes 2 & 3 carry real synchronized audio.
+    # the start of video_playback / firefox_youtube_playback so playback scenes carry real audio.
     audio_offset_s = 0.0
     for scene in timeline.get("scenes", []):
-        if scene.get("name") == "video_playback":
+        if scene.get("name") in ("video_playback", "firefox_youtube_playback"):
             audio_offset_s = max(0.0, float(scene.get("start_s", 0.0)))
             break
 
@@ -207,9 +266,16 @@ def main() -> int:
         check=True,
     )
 
-    # Prefer scene4-ide or scene1-desktop screenshot for a sharp poster.
+    # Prefer crisp desktop/YouTube screenshot for the poster.
     chosen_poster_src = None
-    for candidate in ("scene4-ide.png", "scene2-video.png", "scene1-desktop.png"):
+    for candidate in (
+        "scene5-youtube.png",
+        "scene4-kwin-portals.png",
+        "scene4-ide.png",
+        "scene3-greeter.png",
+        "scene2-video.png",
+        "scene1-desktop.png",
+    ):
         p = capture_dir / candidate
         if p.is_file():
             chosen_poster_src = p
@@ -223,6 +289,16 @@ def main() -> int:
     if args.poster_out is not None:
         args.poster_out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(poster_path, args.poster_out)
+
+    webp_meta: dict[str, Any] | None = None
+    if not args.skip_webp:
+        webp_meta = encode_animated_webp(
+            ffmpeg,
+            concat_file,
+            webp_path,
+            target_dur,
+            max_bytes=args.max_webp_bytes,
+        )
 
     mp4_probe = probe_media(ffprobe, mp4_path)
     webm_probe = probe_media(ffprobe, webm_path)
@@ -249,23 +325,53 @@ def main() -> int:
             meta["streams"] = streams
         return meta
 
-    manifest = {
-        "schema": MANIFEST_SCHEMA,
-        "title": "Elysian Realm End-to-End Boot-to-Desktop Showcase",
+    readiness_gaps: dict[str, Any]
+    if args.readiness_in is not None and args.readiness_in.is_file():
+        readiness_gaps = json.loads(args.readiness_in.read_text(encoding="utf-8"))
+    elif (capture_dir / "readiness_gaps.json").is_file():
+        readiness_gaps = json.loads((capture_dir / "readiness_gaps.json").read_text(encoding="utf-8"))
+    else:
+        readiness_gaps = build_readiness_gap_report()
+
+    if args.readiness_out is not None:
+        args.readiness_out.parent.mkdir(parents=True, exist_ok=True)
+        args.readiness_out.write_text(json.dumps(readiness_gaps, indent=2) + "\n", encoding="utf-8")
+
+    use_v2 = (
+        args.schema_version == "v2"
+        or (args.schema_version == "auto" and webp_meta is not None and len(timeline.get("scenes", [])) >= 5)
+    )
+    assets: dict[str, Any] = {
+        "mp4": asset_meta(mp4_path, mp4_probe),
+        "webm": asset_meta(webm_path, webm_probe),
+        "poster": asset_meta(poster_path),
+    }
+    if webp_meta is not None:
+        assets["webp"] = webp_meta
+
+    manifest: dict[str, Any] = {
+        "schema": MANIFEST_SCHEMA_V2 if use_v2 else MANIFEST_SCHEMA,
+        "title": (
+            "Elysian Realm 5-Scene Boot-to-YouTube Showcase"
+            if use_v2
+            else "Elysian Realm End-to-End Boot-to-Desktop Showcase"
+        ),
         "capture_method": "qemu-kvm-qmp-screendump-and-ich9-hda-wav",
         "audio_offset_s": round(audio_offset_s, 3),
         "scenes": timeline["scenes"],
         "notes": timeline.get("notes", {}),
         "video": motion_stats,
         "audio": audio_stats,
-        "assets": {
-            "mp4": asset_meta(mp4_path, mp4_probe),
-            "webm": asset_meta(webm_path, webm_probe),
-            "poster": asset_meta(poster_path),
-        },
+        "assets": assets,
     }
+    if use_v2:
+        manifest["readiness_gaps"] = readiness_gaps
 
-    errors = validate_manifest(manifest)
+    errors = (
+        validate_manifest_v2(manifest, max_webp_bytes=args.max_webp_bytes)
+        if use_v2
+        else validate_manifest(manifest)
+    )
     args.manifest_out.parent.mkdir(parents=True, exist_ok=True)
     args.manifest_out.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(manifest, indent=2), flush=True)

@@ -32,12 +32,27 @@ for _p in (HERE, E2E_DIR, SOAK_DIR, HID_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-import examples_full_stack_e2e as e2e  # noqa: E402
-import live_bringup as lb  # noqa: E402
-from elysian_cyrene_vm_e2e_soak import validate_ephemeral_path  # noqa: E402
-from hid_app_e2e import build_display_args, user_app_launch_script, wayland_socket_script  # noqa: E402
-from media_utils import check_safe_output_path  # noqa: E402
-from qmp_helper import QmpClient  # noqa: E402
+from media_utils import (  # noqa: E402
+    SHOWCASE_SCENES_V2,
+    YOUTUBE_SHOWCASE_URL,
+    build_readiness_gap_report,
+    check_safe_output_path,
+    validate_showcase_url,
+)
+
+
+def _load_live_helpers() -> tuple[Any, ...]:
+    import examples_full_stack_e2e as e2e  # noqa: PLC0415
+    import live_bringup as lb  # noqa: PLC0415
+    from elysian_cyrene_vm_e2e_soak import validate_ephemeral_path  # noqa: PLC0415
+    from hid_app_e2e import (  # noqa: PLC0415
+        build_display_args,
+        user_app_launch_script,
+        wayland_socket_script,
+    )
+    from qmp_helper import QmpClient  # noqa: PLC0415
+
+    return e2e, lb, validate_ephemeral_path, build_display_args, user_app_launch_script, wayland_socket_script, QmpClient
 
 
 class FrameRecorder(threading.Thread):
@@ -62,7 +77,8 @@ class FrameRecorder(threading.Thread):
         self._stop.set()
 
     def run(self) -> None:
-        client: QmpClient | None = None
+        *_, qmp_cls = _load_live_helpers()
+        client: Any = None
         logged_err = False
         try:
             while not self._stop.is_set():
@@ -76,7 +92,7 @@ class FrameRecorder(threading.Thread):
                 ppm = self.frames_dir / f"frame_{seq:06d}.ppm"
                 try:
                     if client is None:
-                        client = QmpClient(str(self.qmp_sock), timeout_sec=5.0)
+                        client = qmp_cls(str(self.qmp_sock), timeout_sec=5.0)
                         client.connect()
                     client.execute("screendump", {"filename": str(ppm)})
                     if ppm.is_file() and ppm.stat().st_size > 16:
@@ -117,8 +133,12 @@ def build_showcase_qemu_argv(
     audio_wav: Path,
     mem_mib: int = 6144,
     cpus: int = 4,
+    enable_net: bool = False,
+    display_args: list[str] | None = None,
 ) -> list[str]:
-    return [
+    if display_args is None:
+        display_args = ["-display", "none"]
+    argv = [
         "qemu-system-x86_64",
         "-M",
         "q35,smm=on",
@@ -136,7 +156,7 @@ def build_showcase_qemu_argv(
         str(mem_mib),
         "-nodefaults",
         "-no-reboot",
-        *build_display_args(None),
+        *display_args,
         "-device",
         "virtio-gpu-pci,xres=1280,yres=800,max_hostmem=1073741824",
         "-audiodev",
@@ -184,6 +204,147 @@ def build_showcase_qemu_argv(
         "-device",
         "virtio-blk-pci,drive=showcase,serial=ELYSIAN-SHOWCASE",
     ]
+    if enable_net:
+        argv.extend(
+            [
+                "-netdev",
+                "user,id=net0",
+                "-device",
+                "virtio-net-pci,netdev=net0",
+            ]
+        )
+    return argv
+
+
+def build_youtube_5scene_plan(
+    youtube_url: str = YOUTUBE_SHOWCASE_URL,
+    *,
+    greeter_bin: str | None = None,
+    kwin_bin: str | None = None,
+    firefox_bin: str | None = None,
+) -> list[dict[str, Any]]:
+    """Return canonical 5-scene Boot-to-YouTube capture plan metadata."""
+    validated_url = validate_showcase_url(youtube_url)
+    details = {
+        "philia_boot_menu": {
+            "component": "PhiLia093",
+            "menu_timeout_s": 6,
+            "artwork": True,
+        },
+        "zfs_elysia_boot": {
+            "component": "Elysia OpenZFS root",
+            "verify_markers": ["ELYSIAN_L1_BOOT_OK", "rpool"],
+        },
+        "elysian_greeter_vulkan": {
+            "component": greeter_bin or "elysian-greeter",
+            "renderer": "vulkan",
+            "fallback": "sddm",
+        },
+        "kwin_pipewire_portals": {
+            "component": kwin_bin or "elysian-kwin",
+            "audio": "pipewire",
+            "portals": "elysian-xdg-portal",
+        },
+        "firefox_youtube_playback": {
+            "component": firefox_bin or "firefox",
+            "url": validated_url,
+            "wayland_env": {"MOZ_ENABLE_WAYLAND": "1"},
+        },
+    }
+    return [
+        {"index": idx + 1, "name": name, "title": title, **details[name]}
+        for idx, (name, title) in enumerate(SHOWCASE_SCENES_V2)
+    ]
+
+
+def probe_showcase_readiness(
+    *,
+    youtube_url: str = YOUTUBE_SHOWCASE_URL,
+    greeter_bin: str | None = None,
+    kwin_bin: str | None = None,
+    firefox_bin: str | None = None,
+) -> dict[str, Any]:
+    """Probe local host readiness for encoding and launching the 5-scene showcase."""
+    ffmpeg_bin = shutil.which("ffmpeg")
+    ffprobe_bin = shutil.which("ffprobe")
+    libwebp_ok = False
+    if ffmpeg_bin:
+        try:
+            enc = subprocess.run(
+                [ffmpeg_bin, "-hide_banner", "-encoders"],
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            libwebp_ok = "libwebp" in enc.stdout
+        except (OSError, subprocess.TimeoutExpired):
+            libwebp_ok = False
+
+    observed: dict[str, dict[str, Any]] = {
+        "philia_artwork": {
+            "status": "PendingLive",
+            "detail": "PhiLia093 menu artwork verified during live OVMF capture",
+        },
+        "zfs_elysia_kernel": {
+            "status": "PendingLive",
+            "detail": "OpenZFS Elysia boot verified inside live KVM guest",
+        },
+        "elysian_greeter_vulkan": {
+            "status": "Ready" if (greeter_bin and Path(greeter_bin).is_file()) else "PendingLive",
+            "detail": (
+                f"greeter binary supplied: {greeter_bin}"
+                if (greeter_bin and Path(greeter_bin).is_file())
+                else "elysian-greeter Vulkan guest binary not yet attached"
+            ),
+        },
+        "elysian_kwin_wayland": {
+            "status": "Ready" if (kwin_bin and Path(kwin_bin).is_file()) else "PendingLive",
+            "detail": (
+                f"compositor binary supplied: {kwin_bin}"
+                if (kwin_bin and Path(kwin_bin).is_file())
+                else "elysian-kwin Wayland guest binary not yet attached"
+            ),
+        },
+        "pipewire_audio": {
+            "status": "PendingLive",
+            "detail": "PipeWire live graph verified inside booted guest session",
+        },
+        "xdg_portals": {
+            "status": "PendingLive",
+            "detail": "elysian-xdg-portal --self-check verified inside guest session",
+        },
+        "firefox_youtube": {
+            "status": "Ready" if (firefox_bin and Path(firefox_bin).is_file()) else "PendingLive",
+            "detail": (
+                f"firefox binary supplied for {youtube_url}"
+                if (firefox_bin and Path(firefox_bin).is_file())
+                else f"guest Firefox playback pending for {youtube_url}"
+            ),
+        },
+        "ffmpeg_ffprobe": {
+            "status": "Ready" if (ffmpeg_bin and ffprobe_bin) else "Missing",
+            "detail": (
+                f"ffmpeg={ffmpeg_bin}, ffprobe={ffprobe_bin}"
+                if (ffmpeg_bin and ffprobe_bin)
+                else "ffmpeg/ffprobe not found on PATH"
+            ),
+        },
+        "libwebp_encoder": {
+            "status": "Ready" if libwebp_ok else ("Missing" if ffmpeg_bin else "PendingLive"),
+            "detail": (
+                "ffmpeg libwebp encoder available for < 8 MiB animated WebP"
+                if libwebp_ok
+                else "ffmpeg libwebp encoder not detected"
+            ),
+        },
+        "kvm_device": {
+            "status": "Ready" if os.path.exists("/dev/kvm") else "Missing",
+            "detail": "/dev/kvm present" if os.path.exists("/dev/kvm") else "/dev/kvm absent",
+        },
+    }
+    return build_readiness_gap_report(observed, target_url=youtube_url)
 
 
 def _run_as_user(con: lb.QemuConsole, user: str, wsock: str, unit: str, cmd: str, timeout_s: float = 40.0) -> str:
@@ -204,6 +365,9 @@ def _run_as_user(con: lb.QemuConsole, user: str, wsock: str, unit: str, cmd: str
 
 
 def run_capture(args: argparse.Namespace) -> dict[str, Any]:
+    e2e, lb, validate_ephemeral_path, build_display_args, user_app_launch_script, wayland_socket_script, QmpClient = (
+        _load_live_helpers()
+    )
     e2e._ensure_kvm()
     out_dir = args.out_dir.resolve()
     check_safe_output_path(out_dir)
@@ -257,6 +421,7 @@ def run_capture(args: argparse.Namespace) -> dict[str, Any]:
         shutil.copyfile(enrolled_vars, vars_boot)
         qmp_sock = work / "qmp.sock"
         qmp_rec_sock = work / "qmp-rec.sock"
+        youtube_mode = args.mode == "youtube-5scene"
         argv = build_showcase_qemu_argv(
             ovmf_code=Path(args.ovmf_code),
             ovmf_vars=vars_boot,
@@ -268,6 +433,8 @@ def run_capture(args: argparse.Namespace) -> dict[str, Any]:
             elysia_combined=Path(args.elysia_rootfs_combined),
             bundle_squashfs=Path(args.bundle_squashfs),
             audio_wav=audio_wav,
+            enable_net=youtube_mode,
+            display_args=build_display_args(None),
         )
 
         recorder = FrameRecorder(qmp_rec_sock, frames_dir, interval_s=args.frame_interval)
@@ -518,25 +685,93 @@ def run_capture(args: argparse.Namespace) -> dict[str, Any]:
     return timeline
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out-dir", type=Path, required=True)
-    parser.add_argument("--philia-efi", required=True)
-    parser.add_argument("--elysia-efi", required=True)
-    parser.add_argument("--desktop-kernel", required=True)
-    parser.add_argument("--desktop-initrd", required=True)
-    parser.add_argument("--desktop-kernel-params", required=True)
-    parser.add_argument("--elysia-rootfs-combined", required=True)
-    parser.add_argument("--uki-stub", required=True)
-    parser.add_argument("--ovmf-code", required=True)
-    parser.add_argument("--ovmf-vars", required=True)
-    parser.add_argument("--rpool-image", type=Path, required=True)
-    parser.add_argument("--bundle-squashfs", type=Path, required=True)
+    parser.add_argument("--mode", choices=("youtube-5scene", "legacy-4scene"), default="youtube-5scene")
+    parser.add_argument("--youtube-url", default=YOUTUBE_SHOWCASE_URL)
+    parser.add_argument("--dry-run", action="store_true", help="Emit 5-scene plan and readiness-gap JSON without KVM/QEMU")
+    parser.add_argument("--readiness-out", type=Path, default=None)
+    parser.add_argument("--greeter-bin", default=None)
+    parser.add_argument("--kwin-bin", default=None)
+    parser.add_argument("--firefox-bin", default=None)
+    parser.add_argument("--out-dir", type=Path, default=None)
+    parser.add_argument("--philia-efi", default=None)
+    parser.add_argument("--elysia-efi", default=None)
+    parser.add_argument("--desktop-kernel", default=None)
+    parser.add_argument("--desktop-initrd", default=None)
+    parser.add_argument("--desktop-kernel-params", default=None)
+    parser.add_argument("--elysia-rootfs-combined", default=None)
+    parser.add_argument("--uki-stub", default=None)
+    parser.add_argument("--ovmf-code", default=None)
+    parser.add_argument("--ovmf-vars", default=None)
+    parser.add_argument("--rpool-image", type=Path, default=None)
+    parser.add_argument("--bundle-squashfs", type=Path, default=None)
     parser.add_argument("--mpv-bin", default=None)
     parser.add_argument("--zed-bin", default=None)
     parser.add_argument("--frame-interval", type=float, default=0.25)
-    args = parser.parse_args()
-    run_capture(args)
+    args = parser.parse_args(argv)
+
+    validated_url = validate_showcase_url(args.youtube_url)
+    if args.dry_run:
+        readiness = probe_showcase_readiness(
+            youtube_url=validated_url,
+            greeter_bin=args.greeter_bin,
+            kwin_bin=args.kwin_bin,
+            firefox_bin=args.firefox_bin,
+        )
+        plan = {
+            "schema": "elysian-showcase-plan/v2",
+            "ticket": "DAB-3764",
+            "mode": args.mode,
+            "youtube_url": validated_url,
+            "scenes": build_youtube_5scene_plan(
+                validated_url,
+                greeter_bin=args.greeter_bin,
+                kwin_bin=args.kwin_bin,
+                firefox_bin=args.firefox_bin,
+            ),
+            "readiness_gaps": readiness,
+        }
+        rendered = json.dumps(plan, indent=2) + "\n"
+        if args.readiness_out is not None:
+            check_safe_output_path(args.readiness_out)
+            args.readiness_out.parent.mkdir(parents=True, exist_ok=True)
+            args.readiness_out.write_text(json.dumps(readiness, indent=2) + "\n", encoding="utf-8")
+        if args.out_dir is not None:
+            check_safe_output_path(args.out_dir)
+            args.out_dir.mkdir(parents=True, exist_ok=True)
+            (args.out_dir / "plan.json").write_text(rendered, encoding="utf-8")
+        print(rendered, end="", flush=True)
+        return 0
+
+    required = (
+        "out_dir",
+        "philia_efi",
+        "elysia_efi",
+        "desktop_kernel",
+        "desktop_initrd",
+        "desktop_kernel_params",
+        "elysia_rootfs_combined",
+        "uki_stub",
+        "ovmf_code",
+        "ovmf_vars",
+        "rpool_image",
+        "bundle_squashfs",
+    )
+    missing = [name for name in required if getattr(args, name) is None]
+    if missing:
+        parser.error("missing required arguments for live capture: " + ", ".join(missing))
+    timeline = run_capture(args)
+    if args.readiness_out is not None:
+        readiness = probe_showcase_readiness(
+            youtube_url=validated_url,
+            greeter_bin=args.greeter_bin,
+            kwin_bin=args.kwin_bin,
+            firefox_bin=args.firefox_bin,
+        )
+        args.readiness_out.parent.mkdir(parents=True, exist_ok=True)
+        args.readiness_out.write_text(json.dumps(readiness, indent=2) + "\n", encoding="utf-8")
+        timeline["readiness_gaps"] = readiness
     return 0
 
 
