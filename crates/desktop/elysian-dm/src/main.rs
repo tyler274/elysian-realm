@@ -21,7 +21,7 @@ use elysian_dm::sessions::{SessionKind, is_safe_exec_line, is_valid_session_id, 
 use elysian_dm::{MAX_AUTH_ATTEMPTS, MAX_SESSIONS};
 
 const DEFAULT_RUNTIME_DIR: &str = "/run/elysian-dm";
-const DEFAULT_SOCKET_NAME: &str = "elysian-dm.sock";
+const DEFAULT_SOCKET_NAME: &str = "dm.sock";
 const DEFAULT_THEME: &str = "elysian-realm";
 
 enum CliAction {
@@ -201,12 +201,23 @@ impl CliOptions {
             }
         }
         if let Some(wp) = &self.wallpaper
-            && (!wp.starts_with('/') || wp.contains("..") || wp.contains('\0'))
+            && !is_safe_wallpaper_path(wp)
         {
             return Err(format!("invalid --wallpaper path: {wp}"));
         }
         Ok(())
     }
+}
+
+fn is_safe_wallpaper_path(raw: &str) -> bool {
+    raw.starts_with('/')
+        && !raw.ends_with('/')
+        && !raw.bytes().any(|b| b < 0x20 || b == 0x7f)
+        && !raw.contains('\\')
+        && !raw.contains("//")
+        && !raw.contains("/./")
+        && !raw.ends_with("/.")
+        && !raw.split('/').any(|seg| seg == "..")
 }
 
 fn next_value(iter: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, String> {
@@ -345,6 +356,12 @@ mod tests {
             vec!["--runtime-dir", "/nix/store/x"],
             vec!["--autologin-user", "root"],
             vec!["--compositor", "kwin; id"],
+            vec!["--wallpaper", "relative/bg.png"],
+            vec!["--wallpaper", "/share//bg.png"],
+            vec!["--wallpaper", "/share/./bg.png"],
+            vec!["--wallpaper", "/share/bg.png/."],
+            vec!["--wallpaper", "/share/..\\bg.png"],
+            vec!["--wallpaper", "/share/bad\nname.png"],
             vec!["--vt", "0"],
             vec!["--max-accepts", "0"],
             vec!["--max-clients", "0"],
@@ -354,5 +371,15 @@ mod tests {
                     .is_err()
             );
         }
+
+        let action = CliOptions::from_env_and_args(|_| None, ["--check-config".to_owned()])
+            .expect("default cli");
+        let CliAction::Run(defaults) = action else {
+            panic!("expected Run");
+        };
+        assert_eq!(defaults.socket_name, "dm.sock");
+        assert!(is_safe_wallpaper_path(
+            "/run/current-system/sw/share/wallpapers/elysia.png"
+        ));
     }
 }

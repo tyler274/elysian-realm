@@ -300,6 +300,7 @@ in
       after = [
         "systemd-tmpfiles-setup.service"
         "systemd-user-sessions.service"
+        "elysian-pipewire.service"
       ];
       conflicts = [ "getty@tty${toString cfg.vt}.service" ];
       wantedBy = [ "graphical.target" ];

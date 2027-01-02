@@ -407,6 +407,8 @@ in
       );
 
     environment.variables = {
+      PIPEWIRE_RUNTIME_DIR = cfg.runtimeDir;
+      PIPEWIRE_LATENCY = "${toString cfg.quantumFrames}/${toString cfg.sampleRateHz}";
       ELYSIAN_PW_RUNTIME_DIR = cfg.runtimeDir;
       ELYSIAN_PW_SOCKET_NAME = cfg.socketName;
       ELYSIAN_PW_SOCKET_PATH = socketPath;

@@ -243,7 +243,7 @@ in
 
     controlSocketName = lib.mkOption {
       type = lib.types.str;
-      default = "kwin-control.sock";
+      default = "control.sock";
       description = "Control IPC Unix domain socket basename served inside runtimeDir.";
     };
 
@@ -330,6 +330,8 @@ in
     };
 
     environment.variables = {
+      WAYLAND_DISPLAY = cfg.socketName;
+      XDG_SESSION_TYPE = "wayland";
       ELYSIAN_KWIN_RUNTIME_DIR = cfg.runtimeDir;
       ELYSIAN_KWIN_WAYLAND_SOCKET = waylandSocketPath;
       ELYSIAN_KWIN_CONTROL_SOCKET = controlSocketPath;

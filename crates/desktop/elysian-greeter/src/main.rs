@@ -26,6 +26,8 @@ fn print_help() {
          \x20 --width N             Viewport width in pixels (default: 1920)\n\
          \x20 --height N            Viewport height in pixels (default: 1080)\n\
          \x20 --scale-percent N     HiDPI scale factor 100..=300 (default: 100)\n\
+         \x20 --vulkan              Prefer Vulkan rendering backend\n\
+         \x20 --no-vulkan           Disable Vulkan backend (software fallback)\n\
          \x20 --high-contrast       Enable high-contrast accessibility palette\n\
          \x20 --headless-verify     Emit and verify one headless frame without display\n\
          \x20 --self-check          Emit structured JSON headless self-check report\n\
@@ -57,6 +59,7 @@ struct CliConfig {
     width: u32,
     height: u32,
     scale_percent: u16,
+    vulkan_enabled: bool,
     high_contrast: bool,
     headless_verify: bool,
     self_check: bool,
@@ -64,13 +67,35 @@ struct CliConfig {
     show_help: bool,
 }
 
-fn parse_args() -> Result<CliConfig, String> {
+fn parse_bool_env(name: &str, raw: &str) -> Result<bool, String> {
+    match raw {
+        "1" | "true" | "TRUE" | "yes" => Ok(true),
+        "0" | "false" | "FALSE" | "no" => Ok(false),
+        other => Err(format!("invalid {name} value: {other}")),
+    }
+}
+
+fn parse_args_from<I>(
+    env_lookup: impl Fn(&str) -> Option<String>,
+    args: I,
+) -> Result<CliConfig, String>
+where
+    I: IntoIterator<Item = String>,
+{
+    let dm_socket = env_lookup("ELYSIAN_DM_SOCKET_PATH")
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| PathBuf::from(DEFAULT_DM_SOCKET_PATH), PathBuf::from);
+    let vulkan_enabled = match env_lookup("ELYSIAN_GREETER_VULKAN") {
+        Some(raw) if !raw.is_empty() => parse_bool_env("ELYSIAN_GREETER_VULKAN", &raw)?,
+        _ => true,
+    };
     let mut cfg = CliConfig {
-        dm_socket: PathBuf::from(DEFAULT_DM_SOCKET_PATH),
+        dm_socket,
         theme_dir: None,
         width: 1920,
         height: 1080,
         scale_percent: 100,
+        vulkan_enabled,
         high_contrast: false,
         headless_verify: false,
         self_check: false,
@@ -78,7 +103,7 @@ fn parse_args() -> Result<CliConfig, String> {
         show_help: false,
     };
 
-    let mut args = env::args().skip(1);
+    let mut args = args.into_iter();
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "-h" | "--help" => cfg.show_help = true,
@@ -87,6 +112,8 @@ fn parse_args() -> Result<CliConfig, String> {
             "--width" => cfg.width = parse_u32_arg(&mut args, &flag)?,
             "--height" => cfg.height = parse_u32_arg(&mut args, &flag)?,
             "--scale-percent" => cfg.scale_percent = parse_u16_arg(&mut args, &flag)?,
+            "--vulkan" => cfg.vulkan_enabled = true,
+            "--no-vulkan" => cfg.vulkan_enabled = false,
             "--high-contrast" => cfg.high_contrast = true,
             "--headless-verify" => cfg.headless_verify = true,
             "--self-check" => cfg.self_check = true,
@@ -95,6 +122,10 @@ fn parse_args() -> Result<CliConfig, String> {
         }
     }
     Ok(cfg)
+}
+
+fn parse_args() -> Result<CliConfig, String> {
+    parse_args_from(|k| env::var(k).ok(), env::args().skip(1))
 }
 
 fn main() -> ExitCode {
@@ -141,9 +172,10 @@ fn main() -> ExitCode {
     }
     if cfg.check_config {
         println!(
-            "elysian-greeter: config valid (theme={}, socket={})",
+            "elysian-greeter: config valid (theme={}, socket={}, vulkan={})",
             theme.name,
-            cfg.dm_socket.display()
+            cfg.dm_socket.display(),
+            cfg.vulkan_enabled
         );
         return ExitCode::SUCCESS;
     }
@@ -167,19 +199,69 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         println!(
-            "elysian-greeter: headless verify OK (commands={}, glyphs={}, scale={}%, timeout_ms={})",
+            "elysian-greeter: headless verify OK (commands={}, glyphs={}, scale={}%, vulkan={}, timeout_ms={})",
             list.commands.len(),
             atlas.entries.len(),
             layout.scale_percent,
+            cfg.vulkan_enabled,
             DEFAULT_DM_TIMEOUT.as_millis()
         );
         return ExitCode::SUCCESS;
     }
 
     println!(
-        "elysian-greeter: initialized (theme={}, dm_socket={})",
+        "elysian-greeter: initialized (theme={}, dm_socket={}, vulkan={})",
         theme.name,
-        cfg.dm_socket.display()
+        cfg.dm_socket.display(),
+        cfg.vulkan_enabled
     );
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_fallbacks_and_cli_overrides_work() {
+        let cfg = parse_args_from(
+            |k| match k {
+                "ELYSIAN_DM_SOCKET_PATH" => Some("/run/custom-dm/dm.sock".to_owned()),
+                "ELYSIAN_GREETER_VULKAN" => Some("0".to_owned()),
+                _ => None,
+            },
+            Vec::<String>::new(),
+        )
+        .expect("env fallback");
+        assert_eq!(cfg.dm_socket, PathBuf::from("/run/custom-dm/dm.sock"));
+        assert!(!cfg.vulkan_enabled);
+
+        let overridden = parse_args_from(
+            |k| match k {
+                "ELYSIAN_DM_SOCKET_PATH" => Some("/run/custom-dm/dm.sock".to_owned()),
+                "ELYSIAN_GREETER_VULKAN" => Some("0".to_owned()),
+                _ => None,
+            },
+            [
+                "--dm-socket".to_owned(),
+                "/run/elysian-dm/dm.sock".to_owned(),
+                "--vulkan".to_owned(),
+            ],
+        )
+        .expect("cli override");
+        assert_eq!(
+            overridden.dm_socket,
+            PathBuf::from("/run/elysian-dm/dm.sock")
+        );
+        assert!(overridden.vulkan_enabled);
+
+        let invalid = parse_args_from(
+            |k| match k {
+                "ELYSIAN_GREETER_VULKAN" => Some("maybe".to_owned()),
+                _ => None,
+            },
+            Vec::<String>::new(),
+        );
+        assert!(invalid.is_err());
+    }
 }

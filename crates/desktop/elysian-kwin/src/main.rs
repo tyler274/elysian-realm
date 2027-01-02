@@ -23,11 +23,15 @@ mod unix_main {
     const POLL_INTERVAL: Duration = Duration::from_millis(16);
     const IO_TIMEOUT: Duration = Duration::from_secs(2);
     const ENV_WINDOW_RULES: &str = "ELYSIAN_KWIN_WINDOW_RULES";
+    const ENV_WAYLAND_SOCKET: &str = "ELYSIAN_KWIN_WAYLAND_SOCKET";
+    const ENV_CONTROL_SOCKET: &str = "ELYSIAN_KWIN_CONTROL_SOCKET";
 
     #[derive(Clone, Debug)]
     struct Config {
         wayland_socket: PathBuf,
+        wayland_socket_explicit: bool,
         control_socket: PathBuf,
+        control_socket_explicit: bool,
         rules_path: Option<PathBuf>,
         rules_dir: Option<PathBuf>,
         output_size: (u32, u32),
@@ -40,7 +44,9 @@ mod unix_main {
         fn default() -> Self {
             Self {
                 wayland_socket: PathBuf::from("/run/elysian-kwin/wayland-0"),
+                wayland_socket_explicit: false,
                 control_socket: PathBuf::from("/run/elysian-kwin/control.sock"),
+                control_socket_explicit: false,
                 rules_path: None,
                 rules_dir: None,
                 output_size: (1920, 1080),
@@ -111,10 +117,12 @@ mod unix_main {
                 "--wayland-socket" => {
                     cfg.wayland_socket =
                         PathBuf::from(next_arg(&args, &mut i, "--wayland-socket")?);
+                    cfg.wayland_socket_explicit = true;
                 }
                 "--control-socket" => {
                     cfg.control_socket =
                         PathBuf::from(next_arg(&args, &mut i, "--control-socket")?);
+                    cfg.control_socket_explicit = true;
                 }
                 "--rules" => {
                     cfg.rules_path = Some(PathBuf::from(next_arg(&args, &mut i, "--rules")?));
@@ -145,10 +153,33 @@ mod unix_main {
         Ok(Some(cfg))
     }
 
+    fn apply_env_fallbacks(cfg: &mut Config, env_lookup: impl Fn(&str) -> Option<String>) {
+        if !cfg.wayland_socket_explicit
+            && let Some(val) = env_lookup(ENV_WAYLAND_SOCKET)
+            && !val.is_empty()
+        {
+            cfg.wayland_socket = PathBuf::from(val);
+        }
+        if !cfg.control_socket_explicit
+            && let Some(val) = env_lookup(ENV_CONTROL_SOCKET)
+            && !val.is_empty()
+        {
+            cfg.control_socket = PathBuf::from(val);
+        }
+        if cfg.rules_path.is_none()
+            && let Some(val) = env_lookup(ENV_WINDOW_RULES)
+            && !val.is_empty()
+        {
+            cfg.rules_path = Some(PathBuf::from(val));
+        }
+    }
+
     pub fn run() -> Result<(), KwinError> {
-        let Some(cfg) = parse_args()? else {
+        let Some(mut cfg) = parse_args()? else {
             return Ok(());
         };
+
+        apply_env_fallbacks(&mut cfg, |k| std::env::var(k).ok());
 
         validate_socket_path(&cfg.wayland_socket)?;
         validate_socket_path(&cfg.control_socket)?;
@@ -156,13 +187,6 @@ mod unix_main {
             return Err(KwinError::InvalidConfig(
                 "wayland and control sockets must be distinct",
             ));
-        }
-
-        if cfg.rules_path.is_none()
-            && let Some(env_val) = std::env::var_os(ENV_WINDOW_RULES)
-            && !env_val.is_empty()
-        {
-            cfg.rules_path = Some(PathBuf::from(env_val));
         }
 
         let rules = match &cfg.rules_path {
@@ -237,6 +261,46 @@ mod unix_main {
         }
 
         Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn env_fallbacks_preserve_explicit_cli_sockets() {
+            let mut cfg = Config::default();
+            apply_env_fallbacks(&mut cfg, |k| match k {
+                ENV_WAYLAND_SOCKET => Some("/run/alt/wayland-1".to_owned()),
+                ENV_CONTROL_SOCKET => Some("/run/alt/control.sock".to_owned()),
+                ENV_WINDOW_RULES => Some("/etc/elysian-kwin/window-rules.json".to_owned()),
+                _ => None,
+            });
+            assert_eq!(cfg.wayland_socket, PathBuf::from("/run/alt/wayland-1"));
+            assert_eq!(cfg.control_socket, PathBuf::from("/run/alt/control.sock"));
+            assert_eq!(
+                cfg.rules_path,
+                Some(PathBuf::from("/etc/elysian-kwin/window-rules.json"))
+            );
+
+            let mut explicit = Config {
+                wayland_socket: PathBuf::from("/run/cli/wayland-0"),
+                wayland_socket_explicit: true,
+                control_socket: PathBuf::from("/run/cli/control.sock"),
+                control_socket_explicit: true,
+                ..Config::default()
+            };
+            apply_env_fallbacks(&mut explicit, |k| match k {
+                ENV_WAYLAND_SOCKET => Some("/run/alt/wayland-1".to_owned()),
+                ENV_CONTROL_SOCKET => Some("/run/alt/control.sock".to_owned()),
+                _ => None,
+            });
+            assert_eq!(explicit.wayland_socket, PathBuf::from("/run/cli/wayland-0"));
+            assert_eq!(
+                explicit.control_socket,
+                PathBuf::from("/run/cli/control.sock")
+            );
+        }
     }
 }
 
