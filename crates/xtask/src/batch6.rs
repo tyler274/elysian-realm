@@ -712,11 +712,10 @@ pub fn evaluate_corelibs_coverage(raw_libs: &[Json]) -> Result<BTreeMap<String, 
         let demanded_len = data.demanded.len() as u64;
         let missing_len = missing.len() as u64;
         let covered_len = demanded_len.saturating_sub(missing_len);
-        let coverage_bps = if demanded_len == 0 {
-            10_000
-        } else {
-            covered_len.saturating_mul(10_000) / demanded_len
-        };
+        let coverage_bps = covered_len
+            .saturating_mul(10_000)
+            .checked_div(demanded_len)
+            .unwrap_or(10_000);
         let status = if missing.is_empty() {
             "complete"
         } else {
@@ -758,11 +757,10 @@ pub fn evaluate_corelibs_coverage(raw_libs: &[Json]) -> Result<BTreeMap<String, 
         results.push(Json::Object(row));
     }
 
-    let overall_bps = if total_demanded == 0 {
-        if any_non_pending { 10_000 } else { 0 }
-    } else {
-        total_covered.saturating_mul(10_000) / total_demanded
-    };
+    let overall_bps = total_covered
+        .saturating_mul(10_000)
+        .checked_div(total_demanded)
+        .unwrap_or(if any_non_pending { 10_000 } else { 0 });
 
     let mut report = BTreeMap::new();
     report.insert(
