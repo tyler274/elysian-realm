@@ -9,6 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Pure-Rust ports of `check-zero-c-deps` and `verify-ledger`.
+pub mod batch2;
 /// Pure-Rust guard checks migrated from Python (`subcrate-readmes`, `flake-no-leaks`, `repo-ownership`).
 pub mod checks;
 

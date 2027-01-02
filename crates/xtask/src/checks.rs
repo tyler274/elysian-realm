@@ -485,11 +485,36 @@ fn has_expose_daemon_default_true(text: &str) -> bool {
         let after_key = &text[start + pos + key.len()..];
         let trimmed = after_key.trim_start();
         if let Some(after_eq) = trimmed.strip_prefix('=') {
+            // Restrict search to this option's own `{ ... }` block (or up to `;` if scalar).
+            let mut scope_end = after_eq.len();
+            let mut depth = 0usize;
+            let mut saw_brace = false;
+            for (i, ch) in after_eq.char_indices() {
+                match ch {
+                    '{' => {
+                        saw_brace = true;
+                        depth += 1;
+                    }
+                    '}' if saw_brace => {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            scope_end = i;
+                            break;
+                        }
+                    }
+                    ';' if !saw_brace => {
+                        scope_end = i;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            let scoped = &after_eq[..scope_end];
             let mut dstart = 0usize;
-            while let Some(dpos) = after_eq[dstart..].find("default") {
+            while let Some(dpos) = scoped[dstart..].find("default") {
                 let d_abs = dstart + dpos;
-                let left_ok = d_abs == 0 || !is_word_byte(after_eq.as_bytes()[d_abs - 1]);
-                let after_def = &after_eq[d_abs + "default".len()..];
+                let left_ok = d_abs == 0 || !is_word_byte(scoped.as_bytes()[d_abs - 1]);
+                let after_def = &scoped[d_abs + "default".len()..];
                 if left_ok
                     && let Some(after_def_eq) = after_def.trim_start().strip_prefix('=')
                     && let Some(after_true) = after_def_eq.trim_start().strip_prefix("true")
@@ -834,6 +859,14 @@ mod tests {
                 .iter()
                 .any(|e| e.contains("hardcoded_personal_home"))
         );
+
+        fs::write(
+            &clean,
+            "exposeHostNixDaemon = lib.mkOption {\n  default = false;\n};\n\
+             otherOption = lib.mkOption {\n  default = true;\n};\n",
+        )
+        .expect("scoped false");
+        assert!(check_flake_no_leaks(root).is_ok());
 
         fs::write(
             &clean,

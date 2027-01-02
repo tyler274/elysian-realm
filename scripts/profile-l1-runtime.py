@@ -273,7 +273,9 @@ def parse_systemd_blame(text: str) -> list[dict[str, Any]]:
     return units
 
 
-def parse_systemctl_failed(text: str) -> dict[str, Any]:
+def parse_systemctl_failed(text: str, *, probe_failed: bool = False) -> dict[str, Any]:
+    if probe_failed:
+        return {"status": "error", "failed_count": None, "failed_units": []}
     stripped = text.strip()
     if "PENDING_UNAVAILABLE" in stripped:
         return {"status": "PendingLive", "failed_count": None, "failed_units": []}
@@ -361,7 +363,12 @@ def parse_vfs_microbench(text: str) -> dict[str, Any]:
     stripped = text.strip()
     if not stripped or "PENDING_NO_PYTHON3" in stripped:
         return {"status": "PendingLive", "getpid_avg_ns": None, "stat_proc_avg_ns": None}
-    parsed = json.loads(stripped.splitlines()[-1])
+    try:
+        parsed = json.loads(stripped.splitlines()[-1])
+    except json.JSONDecodeError:
+        return {"status": "error", "getpid_avg_ns": None, "stat_proc_avg_ns": None}
+    if not isinstance(parsed, dict):
+        return {"status": "error", "getpid_avg_ns": None, "stat_proc_avg_ns": None}
     return {
         "status": "ok",
         "getpid_avg_ns": parsed.get("getpid_avg_ns"),
@@ -369,8 +376,14 @@ def parse_vfs_microbench(text: str) -> dict[str, Any]:
     }
 
 
-def parse_raw_snapshot(raw: dict[str, str], *, provenance: str) -> dict[str, Any]:
+def parse_raw_snapshot(
+    raw: dict[str, str],
+    *,
+    provenance: str,
+    probe_errors: dict[str, str] | None = None,
+) -> dict[str, Any]:
     uname_raw = raw.get("uname", "").strip()
+    systemctl_failed = bool(probe_errors and "systemctl_failed" in probe_errors)
     return {
         "schema_version": SCHEMA_VERSION,
         "provenance": provenance,
@@ -378,7 +391,10 @@ def parse_raw_snapshot(raw: dict[str, str], *, provenance: str) -> dict[str, Any
         "uname": uname_raw or None,
         "boot_timing": parse_systemd_analyze(raw.get("systemd_analyze", "")),
         "slowest_units": parse_systemd_blame(raw.get("systemd_blame", "")),
-        "failed_services": parse_systemctl_failed(raw.get("systemctl_failed", "")),
+        "failed_services": parse_systemctl_failed(
+            raw.get("systemctl_failed", ""),
+            probe_failed=systemctl_failed,
+        ),
         "meminfo_kb": parse_proc_meminfo(raw.get("proc_meminfo", "")),
         "vmstat": parse_proc_vmstat(raw.get("proc_vmstat", "")),
         "proc_stat": parse_proc_stat(raw.get("proc_stat", "")),
@@ -469,7 +485,7 @@ def collect_live_profile(
             errors[key] = f"rc={res.returncode}: {res.stderr.decode('utf-8', errors='replace').strip()[:160]}"
             raw[key] = ""
 
-    report = parse_raw_snapshot(raw, provenance="live_probe")
+    report = parse_raw_snapshot(raw, provenance="live_probe", probe_errors=errors)
     if errors:
         report["probe_errors"] = errors
     return report, EXIT_OK

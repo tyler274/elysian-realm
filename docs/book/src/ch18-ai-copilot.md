@@ -91,7 +91,8 @@ that:
 - **`voice_daemon.rs`**: local offline daemon wire codec framing requests and
   audio responses without network access.
 
-In Wave 41 (`41R.6`, `elysian-realm#116`), `formal/verus/elysian_realm_invariants.rs`
+In Wave 41 (`41R.6`, `elysian-realm#116`), `crates/formal/elysian-milestone-audits/proofs/verus/elysian_realm_invariants.rs`
+(originally `formal/verus/elysian_realm_invariants.rs`, colocated in `#550`)
 adds an unbounded Verus proof (`lemma_copilot_license_and_consent_fail_closed`)
 verifying fail-closed licensing and voice-consent enforcement.
 
