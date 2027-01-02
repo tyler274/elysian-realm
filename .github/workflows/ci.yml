@@ -92,6 +92,11 @@ jobs:
           python3 -W error -B scripts/simpipe_diff_verify.py --self-test
           python3 -W error -B scripts/simpipe_diff_verify.py --traces tests/fixtures/simpipe_diff_traces.json
           python3 -W error -B -m unittest -v scripts/test_simpipe_diff_verify.py
+      - name: Check M62.1 live-L1 conformance runner
+        run: |
+          python3 -W error -B -m unittest -v scripts/test_run_m62_conformance.py
+          python3 -W error -B scripts/run-m62-conformance.py plan --work-dir "${{ runner.temp }}/m62-conformance" --with-formal
+          python3 -W error -B scripts/run-m62-conformance.py self-test --work-dir "${{ runner.temp }}/m62-conformance"
 
   miri:
     name: Miri (Tree Borrows)
