@@ -552,7 +552,10 @@ fn unix_datagram_notify_and_journal_roundtrip() {
     symlink(&notify_path, &link_path).expect("create symlink");
 
     let link_str = link_path.to_str().expect("utf8 link path");
-    assert_eq!(send_notify_datagram(link_str, "READY=1\n"), Err(SD_ERR_INVAL));
+    assert_eq!(
+        send_notify_datagram(link_str, "READY=1\n"),
+        Err(SD_ERR_INVAL)
+    );
 
     let notify_str = notify_path.to_str().expect("utf8 notify path");
     assert_eq!(
@@ -573,7 +576,10 @@ fn unix_datagram_notify_and_journal_roundtrip() {
         Ok(DatagramSendStatus::Sent)
     );
     let jlen = journal_rx.recv(&mut buf).expect("recv journal");
-    assert_eq!(&buf[..jlen], b"PRIORITY=6\nMESSAGE=hello-dgram\nCODE_LINE=42\n");
+    assert_eq!(
+        &buf[..jlen],
+        b"PRIORITY=6\nMESSAGE=hello-dgram\nCODE_LINE=42\n"
+    );
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {

@@ -360,13 +360,7 @@ fn m55_4_malformed_lookup_names_return_unavail_with_einval() {
             let mut size: isize = gids.len() as isize;
             assert_eq!(
                 _nss_systemd_initgroups_dyn(
-                    ptr_in,
-                    61333,
-                    &mut start,
-                    &mut size,
-                    &mut gptr,
-                    4,
-                    &mut err
+                    ptr_in, 61333, &mut start, &mut size, &mut gptr, 4, &mut err
                 ),
                 NSS_STATUS_UNAVAIL
             );
@@ -429,14 +423,19 @@ fn live_logind_socket_open_and_close_roundtrip() {
     let hid = rt.create_pam_handle("svc-ipc").expect("create handle");
 
     let link_str = link_path.to_str().expect("utf8 link path").to_string();
-    rt.set_logind_socket(Some(link_str)).expect("valid path syntax");
+    rt.set_logind_socket(Some(link_str))
+        .expect("valid path syntax");
     assert_eq!(rt.open_pam_session(hid), PAM_SESSION_ERR);
 
     let sock_str = sock_path.to_str().expect("utf8 sock path").to_string();
-    rt.set_logind_socket(Some(sock_str)).expect("valid path syntax");
+    rt.set_logind_socket(Some(sock_str))
+        .expect("valid path syntax");
     assert_eq!(rt.open_pam_session(hid), PAM_SUCCESS);
     assert_eq!(rt.pam_getenv(hid, "XDG_SESSION_ID"), Some("42"));
-    assert_eq!(rt.pam_getenv(hid, "XDG_RUNTIME_DIR"), Some("/run/user/61555"));
+    assert_eq!(
+        rt.pam_getenv(hid, "XDG_RUNTIME_DIR"),
+        Some("/run/user/61555")
+    );
     assert_eq!(rt.close_pam_session(hid), PAM_SUCCESS);
     assert_eq!(rt.destroy_pam_handle(hid), PAM_SUCCESS);
 
