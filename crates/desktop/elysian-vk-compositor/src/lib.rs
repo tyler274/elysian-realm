@@ -3,6 +3,15 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod budget;
+pub mod damage;
+pub mod extensions;
+pub mod geometry;
+pub mod scene;
+
+#[cfg(kani)]
+mod kani_proofs;
+
 /// Maximum tracked damage rectangles per swapchain frame.
 pub const MAX_DAMAGE_RECTS: usize = 64;
 /// Maximum swapchain images tracked by the damage age ring.
