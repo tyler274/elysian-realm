@@ -83,6 +83,8 @@ let
     waylandSocketPath
     "--control-socket"
     controlSocketPath
+    "--rules"
+    "/etc/elysian-kwin/window-rules.json"
   ];
 
   desktopEntryText = ''
@@ -298,8 +300,11 @@ in
       }
     ];
 
+    # Sticky bit (1770) allows unprivileged video-group session users to create
+    # their own 0700 subdirectories/sockets without deleting others' entries.
+    # Session clients should still prefer XDG_RUNTIME_DIR when present.
     systemd.tmpfiles.rules = [
-      "d ${cfg.runtimeDir} 0750 root video -"
+      "d ${cfg.runtimeDir} 1770 root video -"
     ];
 
     services.displayManager.sessionPackages = [ sessionPackage ];
