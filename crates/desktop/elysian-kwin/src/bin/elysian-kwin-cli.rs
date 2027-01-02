@@ -10,6 +10,13 @@ mod unix_cli {
     use elysian_kwin::{ControlCommand, KwinError, send_control_command};
 
     const DEFAULT_SOCKET: &str = "/run/elysian-kwin/control.sock";
+    const ENV_CONTROL_SOCKET: &str = "ELYSIAN_KWIN_CONTROL_SOCKET";
+
+    fn default_socket_from(env_lookup: impl Fn(&str) -> Option<String>) -> PathBuf {
+        env_lookup(ENV_CONTROL_SOCKET)
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| PathBuf::from(DEFAULT_SOCKET), PathBuf::from)
+    }
 
     fn print_usage() {
         eprintln!(
@@ -28,7 +35,7 @@ mod unix_cli {
 
     pub fn run() -> Result<(), KwinError> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let mut socket = PathBuf::from(DEFAULT_SOCKET);
+        let mut socket = default_socket_from(|k| std::env::var(k).ok());
         let mut i = 0usize;
         while i < args.len() {
             match args[i].as_str() {
@@ -59,6 +66,26 @@ mod unix_cli {
             Ok(())
         } else {
             Err(KwinError::InvalidCommand("compositor returned error reply"))
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn default_socket_honors_env_override() {
+            assert_eq!(
+                default_socket_from(|_| None),
+                PathBuf::from("/run/elysian-kwin/control.sock")
+            );
+            assert_eq!(
+                default_socket_from(|k| match k {
+                    ENV_CONTROL_SOCKET => Some("/run/alt/control.sock".to_owned()),
+                    _ => None,
+                }),
+                PathBuf::from("/run/alt/control.sock")
+            );
         }
     }
 }

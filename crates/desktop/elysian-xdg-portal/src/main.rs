@@ -21,6 +21,44 @@ struct CliArgs {
     self_check: bool,
 }
 
+const FORBIDDEN_ALLOWED_ROOT_PREFIXES: [&str; 7] = [
+    "/etc",
+    "/boot",
+    "/dev",
+    "/proc",
+    "/sys",
+    "/rpool",
+    "/var/lib/sbctl",
+];
+
+fn validate_allowed_root(raw: &str) -> Result<PathBuf, String> {
+    if raw.is_empty()
+        || !raw.starts_with('/')
+        || raw.bytes().any(|b| b < 0x20 || b == 0x7f)
+        || raw.contains('\\')
+        || raw.contains("//")
+        || raw.contains("/./")
+        || raw.ends_with("/.")
+        || raw.split('/').any(|seg| seg == "..")
+    {
+        return Err(format!("unsafe --allowed-root: {raw}"));
+    }
+    let low = raw.to_ascii_lowercase();
+    let norm = low.trim_end_matches('/');
+    for forbidden in FORBIDDEN_ALLOWED_ROOT_PREFIXES {
+        if norm == forbidden
+            || (norm.len() > forbidden.len()
+                && norm.starts_with(forbidden)
+                && norm.as_bytes().get(forbidden.len()) == Some(&b'/'))
+        {
+            return Err(format!(
+                "forbidden --allowed-root prefix {forbidden}: {raw}"
+            ));
+        }
+    }
+    Ok(PathBuf::from(raw))
+}
+
 fn parse_args<I>(mut args: I) -> Result<Option<CliArgs>, String>
 where
     I: Iterator<Item = String>,
@@ -58,11 +96,7 @@ where
                 let dir = args
                     .next()
                     .ok_or_else(|| "missing value for --allowed-root".to_string())?;
-                let p = PathBuf::from(&dir);
-                if !p.is_absolute() || dir.contains("..") {
-                    return Err(format!("unsafe --allowed-root: {dir}"));
-                }
-                cfg.allowed_roots.push(p);
+                cfg.allowed_roots.push(validate_allowed_root(&dir)?);
             }
             "--logind-socket" => {
                 let s = args
@@ -131,6 +165,39 @@ fn main() -> ExitCode {
         Err(err) => {
             eprintln!("elysian-xdg-portal: {err}");
             ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allowed_root_validation_rejects_traversal_and_host_roots() {
+        assert!(validate_allowed_root("/home/alice").is_ok());
+        assert!(validate_allowed_root("/agents/elysian/host/work").is_ok());
+        for bad in [
+            "",
+            "relative/dir",
+            "/tmp/../etc",
+            "/boot/efi",
+            "/etc/nixos",
+            "/dev/null",
+            "/PROC/self",
+            "/sys/kernel",
+            "/rpool/safe",
+            "/var/lib/sbctl/keys",
+            "/agents//double",
+            "/agents/./dot",
+            "/agents/sub/.",
+            "/agents/back\\slash",
+            "/agents/bad\nname",
+        ] {
+            assert!(
+                validate_allowed_root(bad).is_err(),
+                "expected reject for {bad:?}"
+            );
         }
     }
 }
