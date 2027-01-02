@@ -196,7 +196,8 @@ class TestFlakeConsolidation(unittest.TestCase):
 
     def test_zero_leak_closure_guard(self) -> None:
         res = subprocess.run(
-            [sys.executable, "-B", str(REPO_ROOT / "scripts" / "check_flake_no_leaks.py")],
+            ["cargo", "run", "--offline", "-p", "xtask", "--", "check-flake-no-leaks"],
+            cwd=REPO_ROOT,
             capture_output=True,
             text=True,
             check=False,

@@ -10,8 +10,18 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
   Runs dual-mode proof manifest discovery (`formal/proof-manifest.toml`,
   `formal/proof-manifest.d/*.toml`, and `crates/**/proofs/manifest.toml`),
   verifies referenced proof files and target paths exist on disk, validates
-  `formal/proof-ratchet.json`, verifies subcrate `README.md` presence, and
-  checks for unexpected `kani::assume` / Verus escapes outside `crates/xtask/`.
+  `formal/proof-ratchet.json`, checks for unexpected `kani::assume` / Verus
+  escapes outside `crates/xtask/`, and runs `check-subcrate-readmes`,
+  `check-flake-no-leaks`, and `check-repo-ownership`.
+- `cargo run --offline -p xtask -- check-subcrate-readmes [--root PATH]`
+  Verifies every `[package]` `Cargo.toml` under `PATH` has a non-empty README
+  without U+2014 em dashes.
+- `cargo run --offline -p xtask -- check-flake-no-leaks [--root PATH]`
+  Scans `nix/modules` and `nix/overlays` for forbidden serials, key paths,
+  credential literals, and unsafe daemon defaults.
+- `cargo run --offline -p xtask -- check-repo-ownership [--repo-root PATH]`
+  Enforces `crates/` ownership boundaries against `ALLOWED_REALM_CRATES` and
+  `MAX_LEGACY_KERNEL_CRATES` (`0`).
 - `cargo run --offline -p xtask -- proofs verify [--verus] [--lean] [--kani] [--loom] [--miri]`
   Runs the same manifest and ratchet checks, then optionally invokes the
   requested external proof/concurrency tools.

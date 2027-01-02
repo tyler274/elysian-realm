@@ -9,6 +9,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Pure-Rust guard checks migrated from Python (`subcrate-readmes`, `flake-no-leaks`, `repo-ownership`).
+pub mod checks;
+
 /// Summary statistics from dual-mode manifest discovery and validation.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ManifestStats {
@@ -247,10 +250,10 @@ pub fn parse_manifest_entries(toml_text: &str) -> Result<Vec<ManifestEntry>, Str
         if line.starts_with('[') && !in_targets_array {
             // Sub-tables such as `[entry.constants]` stop target parsing;
             // unrelated tables end the current `[[entry]]` so keys cannot bleed.
-            if !line.starts_with("[entry.") {
-                if let Some(entry) = current.take() {
-                    entries.push(entry);
-                }
+            if !line.starts_with("[entry.")
+                && let Some(entry) = current.take()
+            {
+                entries.push(entry);
             }
             continue;
         }
