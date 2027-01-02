@@ -1,0 +1,25 @@
+LIBJACK_0 {
+    global:
+        jack_client_open;
+        jack_client_close;
+        jack_port_register;
+        jack_port_name;
+        jack_port_flags;
+        jack_port_is_mine;
+        jack_get_sample_rate;
+        jack_set_sample_rate;
+        jack_get_buffer_size;
+        jack_set_buffer_size;
+        jack_connect;
+        jack_disconnect;
+        jack_set_process_callback;
+        jack_activate;
+        jack_deactivate;
+        jack_midi_get_event_count;
+        jack_midi_clear_buffer;
+        jack_transport_start;
+        jack_transport_stop;
+        jack_transport_query;
+    local:
+        *;
+};
