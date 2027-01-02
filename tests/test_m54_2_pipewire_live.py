@@ -45,6 +45,10 @@ let
       ({{ options = {{
             assertions = lib.mkOption {{ type = lib.types.listOf (lib.types.attrsOf lib.types.unspecified); default = []; }};
             environment.variables = lib.mkOption {{ type = lib.types.attrsOf lib.types.str; default = {{}}; }};
+            environment.etc = lib.mkOption {{ type = lib.types.attrsOf lib.types.unspecified; default = {{}}; }};
+            environment.systemPackages = lib.mkOption {{ type = lib.types.listOf lib.types.unspecified; default = []; }};
+            users.groups = lib.mkOption {{ type = lib.types.attrsOf lib.types.unspecified; default = {{}}; }};
+            users.users = lib.mkOption {{ type = lib.types.attrsOf lib.types.unspecified; default = {{}}; }};
             systemd.tmpfiles.rules = lib.mkOption {{ type = lib.types.listOf lib.types.str; default = []; }};
             systemd.services = lib.mkOption {{ type = lib.types.attrsOf lib.types.unspecified; default = {{}}; }};
           }};
@@ -94,6 +98,10 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
             let c = (eval { }).config; in {
               enable = c.elysian.pipewireLive.enable;
               env = c.environment.variables;
+              etc = c.environment.etc;
+              pkgs = c.environment.systemPackages;
+              groups = c.users.groups;
+              users = c.users.users;
               tmpfiles = c.systemd.tmpfiles.rules;
               services = c.systemd.services;
               assertions = map (a: a.assertion) c.assertions;
@@ -102,6 +110,10 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
         )
         self.assertFalse(data["enable"])
         self.assertEqual(data["env"], {})
+        self.assertEqual(data["etc"], {})
+        self.assertEqual(data["pkgs"], [])
+        self.assertEqual(data["groups"], {})
+        self.assertEqual(data["users"], {})
         self.assertEqual(data["tmpfiles"], [])
         self.assertEqual(data["services"], {})
         self.assertEqual(data["assertions"], [])
@@ -123,6 +135,7 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
               };
             }).config; in {
               env = c.environment.variables;
+              user = c.users.users.elysian-pipewire;
               tmpfiles = c.systemd.tmpfiles.rules;
               service = c.systemd.services.elysian-pipewire;
               failed = map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
@@ -130,9 +143,13 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
             """
         )
         self.assertEqual(data["failed"], [])
-        self.assertEqual(data["tmpfiles"], ["d /run/elysian-pipewire 0750 root audio -"])
+        self.assertTrue(data["user"]["isSystemUser"])
+        self.assertEqual(data["user"]["group"], "elysian-pipewire")
+        self.assertEqual(data["user"]["extraGroups"], ["audio"])
+        self.assertEqual(data["tmpfiles"], ["d /run/elysian-pipewire 0750 elysian-pipewire audio -"])
         svc = data["service"]
         self.assertIn("elysian-pipewire-daemon", svc["serviceConfig"]["ExecStart"])
+        self.assertEqual(svc["serviceConfig"]["User"], "elysian-pipewire")
         self.assertEqual(svc["serviceConfig"]["Group"], "audio")
         self.assertTrue(svc["serviceConfig"]["NoNewPrivileges"])
         self.assertEqual(svc["serviceConfig"]["ProtectSystem"], "strict")
@@ -156,10 +173,18 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
             in {
               badDirRel = failedFor { runtimeDir = "run/pw"; };
               badDirEtc = failedFor { runtimeDir = "/ETC/pw"; };
+              badDirTmp = failedFor { runtimeDir = "/tmp"; };
+              badDirTmpSub = failedFor { runtimeDir = "/TMP/pw"; };
+              badDirVarTmp = failedFor { runtimeDir = "/var/tmp/pw"; };
+              badDirHome = failedFor { runtimeDir = "/home/user/pw"; };
+              badDirRoot = failedFor { runtimeDir = "/ROOT/pw"; };
+              badDirNixStore = failedFor { runtimeDir = "/nix/store/abc-pw"; };
               badDirSlash = failedFor { runtimeDir = "/run/pw/"; };
               badSocketDot = failedFor { socketName = ".pipewire-0"; };
               badSocketDash = failedFor { socketName = "-pipewire-0"; };
               badSocketSlash = failedFor { socketName = "sub/pipewire-0"; };
+              badCliNoPkg = failedFor { enableCliSymlinks = true; };
+              badPulseSocket = failedFor { enablePulseCompat = true; pulseSocketName = "../bad"; };
               sunPathOverflow = failedFor {
                 runtimeDir = "/run/" + builtins.concatStringsSep "" (builtins.genList (_: "a") 95);
                 socketName = "pipewire-0";
@@ -169,6 +194,13 @@ class M54PipewireLiveModuleTests(unittest.TestCase):
         )
         for name, count in cases.items():
             self.assertGreaterEqual(count, 1, f"expected assertion failure for {name}")
+        allowed = eval_module_json(
+            """
+            let c = (eval { elysian.pipewireLive = { enable = true; runtimeDir = "/run/tmpfs-audio"; }; }).config;
+            in map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions)
+            """
+        )
+        self.assertEqual(allowed, [])
 
 
 if __name__ == "__main__":

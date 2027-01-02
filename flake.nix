@@ -556,6 +556,8 @@
         elysianVgsp = ./nix/modules/elysian-vgsp.nix;
         elysianPipewireLive = ./nix/modules/elysian-pipewire-live.nix;
         elysianSystemd = ./nix/modules/elysian-systemd.nix;
+        elysianGreeter = ./nix/modules/elysian-greeter.nix;
+        elysianKwin = ./nix/modules/elysian-kwin.nix;
         winCompatRuntime = ./nix/modules/win-compat-runtime.nix;
         elysianRattle = ./nix/modules/elysian-rattle.nix;
         elysianAntt = ./nix/modules/elysian-antt.nix;
