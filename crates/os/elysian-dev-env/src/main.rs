@@ -306,6 +306,83 @@ fn json_opt_bool(val: Option<bool>) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SelfUpdateOutcome {
+    marker_sha: Option<String>,
+    reboot_disconnect_observed: bool,
+    disconnect_note: Option<&'static str>,
+}
+
+fn evaluate_self_update_output(
+    exit_code: Option<i32>,
+    stdout: &[u8],
+    stderr: &[u8],
+    local_sha: &str,
+    reboot: bool,
+) -> Result<SelfUpdateOutcome, String> {
+    let upd_stdout = String::from_utf8_lossy(stdout);
+    let marker_sha = parse_update_marker(&upd_stdout);
+    if let Some(m) = marker_sha.as_deref()
+        && m != local_sha
+    {
+        return Err(String::from(
+            "elysian-l1-self-update reported unexpected sha256",
+        ));
+    }
+    // During --reboot, sshd may drop with rc=255 before buffered stdout flushes.
+    // Proceed to the SSH readiness poll and rely on post-reboot verification
+    // (uname -v change or ESP SHA-256 match) as the authoritative check.
+    let reboot_disconnect_observed = reboot && exit_code == Some(255);
+    if reboot_disconnect_observed {
+        let note = if marker_sha.is_some() {
+            "marker matched"
+        } else {
+            "no marker before disconnect"
+        };
+        return Ok(SelfUpdateOutcome {
+            marker_sha,
+            reboot_disconnect_observed: true,
+            disconnect_note: Some(note),
+        });
+    }
+    if exit_code != Some(0) {
+        let status_label = match exit_code {
+            Some(code) => format!("rc={code}"),
+            None => String::from("terminated by signal"),
+        };
+        let detail = brief_err(if stderr.is_empty() { stdout } else { stderr });
+        return Err(format!(
+            "elysian-l1-self-update failed ({status_label}): {detail}"
+        ));
+    }
+    Ok(SelfUpdateOutcome {
+        marker_sha,
+        reboot_disconnect_observed: false,
+        disconnect_note: None,
+    })
+}
+
+fn verify_deploy_efi_post_state(
+    reboot: bool,
+    uname_changed: bool,
+    marker_sha: Option<&str>,
+    local_sha: &str,
+    boot_efi_matched: Option<bool>,
+) -> Result<(), String> {
+    if reboot {
+        if !uname_changed && boot_efi_matched != Some(true) {
+            return Err(String::from(
+                "post-reboot verification failed: uname -v unchanged and boot EFI sha256 not matched",
+            ));
+        }
+    } else if marker_sha != Some(local_sha) && boot_efi_matched != Some(true) {
+        return Err(String::from(
+            "no-reboot update did not confirm installed EFI sha256",
+        ));
+    }
+    Ok(())
+}
+
 fn brief_err(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let collapsed = text.trim().replace('\n', " ");
@@ -844,7 +921,7 @@ fn run(args: &[String]) -> Result<(), String> {
                      \"planned_remote_commands\":[\"uname -v\",\"{}\",\
                      \"sha256sum -- {REMOTE_DEPLOY_EFI_STAGE_PATH}\",\
                      \"sudo -n {REMOTE_SELF_UPDATE_BIN} --kernel-efi {REMOTE_DEPLOY_EFI_STAGE_PATH}{reboot_flag}\"],\
-                     \"post_uname_v\":null,\"pre_uname_v\":null,\"reboot_requested\":{reboot},\
+                     \"post_uname_v\":null,\"pre_uname_v\":null,\"reboot_disconnect_observed\":false,\"reboot_requested\":{reboot},\
                      \"remote_stage_sha256\":null,\"status\":\"ok\",\"uname_changed\":false}}",
                     json_escape(&opts.efi),
                     json_escape(REMOTE_EFI_UPLOAD_CMD),
@@ -914,28 +991,19 @@ fn run(args: &[String]) -> Result<(), String> {
             let upd_out = capture_spec(
                 &build_remote_efi_self_update_cmd(&target, reboot).map_err(policy_err)?,
             )?;
-            let upd_stdout = String::from_utf8_lossy(&upd_out.stdout);
-            let marker_sha = parse_update_marker(&upd_stdout);
-            let reboot_disconnect_ok = reboot
-                && upd_out.status.code() == Some(255)
-                && marker_sha.as_deref() == Some(local_sha.as_str());
-            if !upd_out.status.success() && !reboot_disconnect_ok {
-                return Err(format!(
-                    "elysian-l1-self-update failed ({}): {}",
-                    upd_out.status,
-                    brief_err(if upd_out.stderr.is_empty() {
-                        &upd_out.stdout
-                    } else {
-                        &upd_out.stderr
-                    })
-                ));
-            }
-            if let Some(ref m) = marker_sha
-                && m != &local_sha
-            {
-                return Err(String::from(
-                    "elysian-l1-self-update reported unexpected sha256",
-                ));
+            let upd_outcome = evaluate_self_update_output(
+                upd_out.status.code(),
+                &upd_out.stdout,
+                &upd_out.stderr,
+                &local_sha,
+                reboot,
+            )?;
+            let marker_sha = upd_outcome.marker_sha;
+            let reboot_disconnect_observed = upd_outcome.reboot_disconnect_observed;
+            if let Some(note) = upd_outcome.disconnect_note {
+                eprintln!(
+                    "elysian-dev-env: expected SSH rc=255 during reboot ({note}); polling readiness"
+                );
             }
 
             let mut post_uname: Option<String> = None;
@@ -994,19 +1062,13 @@ fn run(args: &[String]) -> Result<(), String> {
                 boot_efi_sha = Some(parsed_boot);
             }
 
-            if reboot {
-                if !uname_changed && boot_efi_matched != Some(true) {
-                    return Err(String::from(
-                        "post-reboot verification failed: uname -v unchanged and boot EFI sha256 not matched",
-                    ));
-                }
-            } else if marker_sha.as_deref() != Some(local_sha.as_str())
-                && boot_efi_matched != Some(true)
-            {
-                return Err(String::from(
-                    "no-reboot update did not confirm installed EFI sha256",
-                ));
-            }
+            verify_deploy_efi_post_state(
+                reboot,
+                uname_changed,
+                marker_sha.as_deref(),
+                &local_sha,
+                boot_efi_matched,
+            )?;
 
             let elyld_out =
                 capture_spec(&build_remote_elyld_probe_cmd(&target).map_err(policy_err)?)?;
@@ -1026,7 +1088,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 "{{\"boot_efi_sha256\":{},\"boot_efi_sha256_matched\":{},\
                  \"dry_run\":false,\"efi_bytes\":{len},\"efi_path\":\"{}\",\
                  \"elyld_probe_ok\":true,\"local_sha256\":\"{local_sha}\",\
-                 \"post_uname_v\":{},\"pre_uname_v\":\"{}\",\"reboot_requested\":{reboot},\
+                 \"post_uname_v\":{},\"pre_uname_v\":\"{}\",\"reboot_disconnect_observed\":{reboot_disconnect_observed},\"reboot_requested\":{reboot},\
                  \"remote_stage_sha256\":\"{stage_sha}\",\"status\":\"ok\",\
                  \"uname_changed\":{uname_changed},\"update_marker_sha256\":{}}}",
                 json_opt_str(boot_efi_sha.as_deref()),
@@ -1117,5 +1179,141 @@ fn main() -> ExitCode {
             eprintln!("elysian-dev-env: {msg}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use elysian_dev_env::commands::REMOTE_UPDATE_MARKER_PREFIX;
+
+    fn sample_sha(fill: char) -> String {
+        std::iter::repeat_n(fill, 64).collect()
+    }
+
+    #[test]
+    fn reboot_255_without_marker_is_expected_disconnect() {
+        let local = sample_sha('a');
+        let outcome = evaluate_self_update_output(
+            Some(255),
+            b"",
+            b"Connection to 127.0.0.1 closed by remote host.",
+            &local,
+            true,
+        )
+        .expect("reboot rc=255 without marker should continue to polling");
+        assert_eq!(outcome.marker_sha, None);
+        assert!(outcome.reboot_disconnect_observed);
+        assert_eq!(outcome.disconnect_note, Some("no marker before disconnect"));
+    }
+
+    #[test]
+    fn reboot_255_with_matching_marker_is_expected_disconnect() {
+        let local = sample_sha('a');
+        let stdout = format!("{REMOTE_UPDATE_MARKER_PREFIX}{local}\n");
+        let outcome = evaluate_self_update_output(
+            Some(255),
+            stdout.as_bytes(),
+            b"Connection closed",
+            &local,
+            true,
+        )
+        .expect("reboot rc=255 with matching marker should continue to polling");
+        assert_eq!(outcome.marker_sha.as_deref(), Some(local.as_str()));
+        assert!(outcome.reboot_disconnect_observed);
+        assert_eq!(outcome.disconnect_note, Some("marker matched"));
+    }
+
+    #[test]
+    fn reboot_0_with_matching_marker_records_no_disconnect() {
+        let local = sample_sha('a');
+        let stdout = format!("{REMOTE_UPDATE_MARKER_PREFIX}{local}\n");
+        let outcome = evaluate_self_update_output(Some(0), stdout.as_bytes(), b"", &local, true)
+            .expect("reboot rc=0 with matching marker should succeed");
+        assert_eq!(outcome.marker_sha.as_deref(), Some(local.as_str()));
+        assert!(!outcome.reboot_disconnect_observed);
+        assert_eq!(outcome.disconnect_note, None);
+    }
+
+    #[test]
+    fn mismatched_marker_is_always_rejected() {
+        let local = sample_sha('a');
+        let wrong = sample_sha('c');
+        let stdout = format!("{REMOTE_UPDATE_MARKER_PREFIX}{wrong}\n");
+        for (code, reboot) in [(Some(255), true), (Some(0), true), (Some(0), false)] {
+            let err = evaluate_self_update_output(code, stdout.as_bytes(), b"", &local, reboot)
+                .expect_err("mismatched marker must fail closed");
+            assert!(
+                err.contains("unexpected sha256"),
+                "unexpected error for code={code:?}, reboot={reboot}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn reboot_nonzero_non_255_and_signal_fail_closed() {
+        let local = sample_sha('a');
+        let err = evaluate_self_update_output(Some(1), b"", b"boot is not mounted", &local, true)
+            .expect_err("rc=1 must fail immediately");
+        assert!(err.contains("rc=1"), "missing rc=1 in error: {err}");
+        assert!(
+            err.contains("boot is not mounted"),
+            "missing stderr detail in error: {err}"
+        );
+
+        let err_stdout = evaluate_self_update_output(Some(2), b"stdout failure", b"", &local, true)
+            .expect_err("rc=2 with stdout error must fail immediately");
+        assert!(err_stdout.contains("rc=2"), "missing rc=2: {err_stdout}");
+        assert!(
+            err_stdout.contains("stdout failure"),
+            "missing stdout fallback detail: {err_stdout}"
+        );
+
+        let err_sig = evaluate_self_update_output(None, b"", b"", &local, true)
+            .expect_err("signal termination must fail immediately");
+        assert!(
+            err_sig.contains("terminated by signal"),
+            "unexpected signal error: {err_sig}"
+        );
+    }
+
+    #[test]
+    fn no_reboot_255_fails_closed_even_with_matching_marker() {
+        let local = sample_sha('a');
+        let stdout = format!("{REMOTE_UPDATE_MARKER_PREFIX}{local}\n");
+        let err = evaluate_self_update_output(
+            Some(255),
+            stdout.as_bytes(),
+            b"Connection dropped",
+            &local,
+            false,
+        )
+        .expect_err("--no-reboot rc=255 must fail closed");
+        assert!(err.contains("rc=255"), "missing rc=255 in error: {err}");
+    }
+
+    #[test]
+    fn post_state_verification_remains_fail_closed() {
+        let local = sample_sha('a');
+        assert!(verify_deploy_efi_post_state(true, true, None, &local, None).is_ok());
+        assert!(verify_deploy_efi_post_state(true, false, None, &local, Some(true)).is_ok());
+
+        for boot_match in [None, Some(false)] {
+            let err = verify_deploy_efi_post_state(true, false, None, &local, boot_match)
+                .expect_err("reboot with unchanged uname and unmatched boot efi must fail");
+            assert!(
+                err.contains("post-reboot verification failed"),
+                "unexpected post-reboot error: {err}"
+            );
+        }
+
+        assert!(verify_deploy_efi_post_state(false, false, Some(&local), &local, None).is_ok());
+        assert!(verify_deploy_efi_post_state(false, false, None, &local, Some(true)).is_ok());
+        let err = verify_deploy_efi_post_state(false, false, None, &local, None)
+            .expect_err("no-reboot without marker or boot match must fail");
+        assert!(
+            err.contains("no-reboot update did not confirm"),
+            "unexpected no-reboot error: {err}"
+        );
     }
 }
