@@ -605,10 +605,10 @@ pub fn build_openssl_report(
                     openssl_versions.insert(ver.to_string());
                 }
                 let key = (name.to_string(), ver.to_string());
-                if !unique_syms.contains_key(&key) {
+                unique_syms.entry(key).or_insert_with(|| {
                     *bucket_counts.entry(bucket.to_string()).or_insert(0) += 1;
-                    unique_syms.insert(key, sym.clone());
-                }
+                    sym.clone()
+                });
                 if sym.get("deprecated") == Some(&Json::Bool(true)) {
                     deprecated.insert(name.to_string());
                 }
