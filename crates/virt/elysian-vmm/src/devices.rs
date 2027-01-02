@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
-use std::os::unix::fs::{FileExt, FileTypeExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
@@ -249,7 +249,8 @@ impl BlockBackend for FileBlockDisk {
         if end > self.capacity_sectors {
             return Err(BlockError::OutOfBounds);
         }
-        const CHUNK_SECTORS: u64 = 128;
+        // Cap stack buffer to 8 KiB (16 * 512 B) for small-stack worker threads.
+        const CHUNK_SECTORS: u64 = 16;
         let zeros = [0u8; (CHUNK_SECTORS as usize) * SECTOR_SIZE];
         let mut remaining = u64::from(num_sectors);
         let mut offset = lba
@@ -457,6 +458,15 @@ impl SwtpmChannel {
         let path_str = socket_path.to_str().ok_or(DeviceError::InvalidPath)?;
         if !is_safe_rpc_socket_path(path_str) {
             return Err(DeviceError::InvalidPath);
+        }
+        if let Some(parent) = socket_path.parent() {
+            let pmeta = fs::symlink_metadata(parent).map_err(|_| DeviceError::InvalidPath)?;
+            if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
+                return Err(DeviceError::InvalidPath);
+            }
+            if (pmeta.permissions().mode() & 0o007) != 0 {
+                return Err(DeviceError::InvalidPath);
+            }
         }
         let meta = fs::symlink_metadata(socket_path).map_err(|_| DeviceError::InvalidFile)?;
         if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
@@ -758,6 +768,8 @@ mod tests {
         let dir =
             Path::new("/agents/elysian/vms").join(format!("swtpm-test-{}", std::process::id()));
         if fs::create_dir_all(&dir).is_ok() {
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+                .expect("chmod 0700 swtpm dir");
             let sock = dir.join("swtpm.sock");
             let _ = fs::remove_file(&sock);
             let listener = UnixListener::bind(&sock).expect("bind swtpm mock");
@@ -784,6 +796,14 @@ mod tests {
             assert_eq!(
                 SwtpmChannel::connect(&regular, Duration::from_secs(1)).unwrap_err(),
                 DeviceError::InvalidFile
+            );
+            let world_dir = dir.join("world-readable");
+            fs::create_dir(&world_dir).expect("mkdir world");
+            fs::set_permissions(&world_dir, fs::Permissions::from_mode(0o755)).expect("chmod 0755");
+            assert_eq!(
+                SwtpmChannel::connect(&world_dir.join("swtpm.sock"), Duration::from_secs(1))
+                    .unwrap_err(),
+                DeviceError::InvalidPath
             );
             let _ = fs::remove_dir_all(&dir);
         }

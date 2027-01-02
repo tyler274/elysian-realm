@@ -408,6 +408,7 @@ fn device_wiring_manifest_and_flush_end_to_end() {
         vec!["--disk-image", "/etc/nixos/disk.raw", "--validate-config"],
         vec!["--swtpm-socket", "/tmp/swtpm.sock", "--validate-config"],
         vec!["--debug-exit-port", "0", "--validate-config"],
+        vec!["--fault-budget", "invalid", "--validate-config"],
     ] {
         let bad = Command::new(bin)
             .args(bad_args)
@@ -415,4 +416,9 @@ fn device_wiring_manifest_and_flush_end_to_end() {
             .expect("run elysian-vmm invalid device cli");
         assert!(!bad.status.success());
     }
+    let ok_budget = Command::new(bin)
+        .args(["--fault-budget", "0", "--validate-config"])
+        .output()
+        .expect("run elysian-vmm fault budget zero");
+    assert!(ok_budget.status.success());
 }
