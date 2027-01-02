@@ -67,6 +67,45 @@ pub struct SceneNode {
     pub damaged: bool,
 }
 
+impl SceneNode {
+    /// Return the node's offset and blur-expanded drop-shadow rectangle, if
+    /// shadows are enabled and the node bounds are non-empty.
+    ///
+    /// Uses saturating arithmetic so extreme coordinates or radii never overflow.
+    #[must_use]
+    pub const fn shadow_rect(&self) -> Option<Rect> {
+        if self.effect.shadow_radius_px == 0 || self.bounds.is_empty() {
+            return None;
+        }
+        let r_i32 = self.effect.shadow_radius_px as i32;
+        let r_u32 = self.effect.shadow_radius_px as u32;
+        let pad = r_u32.saturating_mul(2);
+        Some(Rect::new(
+            self.bounds
+                .x
+                .saturating_add(self.effect.shadow_offset_x as i32)
+                .saturating_sub(r_i32),
+            self.bounds
+                .y
+                .saturating_add(self.effect.shadow_offset_y as i32)
+                .saturating_sub(r_i32),
+            self.bounds.width.saturating_add(pad),
+            self.bounds.height.saturating_add(pad),
+        ))
+    }
+
+    /// Return the union of `self.bounds` and its drop-shadow rectangle (when
+    /// enabled). Used for output culling and damage intersection without
+    /// expanding opaque occlusion bounds.
+    #[must_use]
+    pub const fn effective_visual_bounds(&self) -> Rect {
+        match self.shadow_rect() {
+            Some(shadow) => self.bounds.bounding_union(shadow),
+            None => self.bounds,
+        }
+    }
+}
+
 /// Ordered scene graph evaluated front-to-back during occlusion culling.
 #[derive(Clone, Debug, Default)]
 pub struct SceneGraph {
@@ -189,30 +228,44 @@ pub fn cull_front_to_back(scene: &SceneGraph, output: Rect) -> (Vec<VisibleSurfa
     let mut culled_nodes = 0usize;
 
     for node in ordered {
-        let Some(clipped) = node.bounds.intersect(output) else {
+        if node.effective_visual_bounds().intersect(output).is_none() {
             culled_nodes += 1;
             continue;
-        };
-        let mut remaining = vec![clipped];
-        for &occ in &occluders {
-            let mut next = Vec::with_capacity(remaining.len());
-            for r in remaining {
-                let (parts, count) = r.subtract(occ);
-                for part in parts.into_iter().take(count).flatten() {
-                    next.push(part);
+        }
+        let remaining = if let Some(clipped) = node.bounds.intersect(output) {
+            let mut rem = vec![clipped];
+            for &occ in &occluders {
+                let mut next = Vec::with_capacity(rem.len());
+                for r in rem {
+                    let (parts, count) = r.subtract(occ);
+                    for part in parts.into_iter().take(count).flatten() {
+                        next.push(part);
+                    }
+                }
+                rem = next;
+                if rem.is_empty() {
+                    break;
                 }
             }
-            remaining = next;
-            if remaining.is_empty() {
-                break;
+            if !rem.is_empty()
+                && node.blend == BlendMode::Opaque
+                && node.effect.rounded_radius_px == 0
+            {
+                // Only unrounded opaque surface bodies occlude lower layers;
+                // translucent shadows must never be added to `occluders`.
+                occluders.push(clipped);
             }
-        }
-        if remaining.is_empty() {
+            rem
+        } else {
+            Vec::new()
+        };
+        let shadow_visible = node
+            .shadow_rect()
+            .and_then(|s| s.intersect(output))
+            .is_some();
+        if remaining.is_empty() && !shadow_visible {
             culled_nodes += 1;
             continue;
-        }
-        if node.blend == BlendMode::Opaque && node.effect.rounded_radius_px == 0 {
-            occluders.push(clipped);
         }
         visible.push(VisibleSurface {
             node,
@@ -247,6 +300,11 @@ pub fn plan_frame_graph(
     let mut undamaged_skipped = 0usize;
 
     for surface in visible {
+        let n = surface.node;
+        if !frame_damage.intersects(n.effective_visual_bounds()) {
+            undamaged_skipped += 1;
+            continue;
+        }
         let mut touched = Vec::new();
         for vr in &surface.visible_rects {
             for dr in frame_damage.rects() {
@@ -255,12 +313,19 @@ pub fn plan_frame_graph(
                 }
             }
         }
-        if touched.is_empty() {
+        let mut shadow_rects = Vec::new();
+        if let Some(shadow_rect) = n.shadow_rect().and_then(|s| s.intersect(output)) {
+            for dr in frame_damage.rects() {
+                if let Some(hit) = shadow_rect.intersect(*dr) {
+                    shadow_rects.push(hit);
+                }
+            }
+        }
+        if touched.is_empty() && shadow_rects.is_empty() {
             undamaged_skipped += 1;
             continue;
         }
-        let n = surface.node;
-        if n.effect.blur_passes > 0 {
+        if n.effect.blur_passes > 0 && !touched.is_empty() {
             passes.push(DrawPass {
                 surface_id: n.id,
                 pipeline: PipelineKind::KawaseBlur {
@@ -270,35 +335,20 @@ pub fn plan_frame_graph(
                 descriptor_buffer: use_descriptor_buffer,
             });
         }
-        if n.effect.shadow_radius_px > 0 {
-            let shadow_rect = Rect::new(
-                n.bounds
-                    .x
-                    .saturating_add(i32::from(n.effect.shadow_offset_x)),
-                n.bounds
-                    .y
-                    .saturating_add(i32::from(n.effect.shadow_offset_y)),
-                n.bounds.width,
-                n.bounds.height,
-            );
-            let mut shadow_rects = Vec::new();
-            for dr in frame_damage.rects() {
-                if let Some(hit) = shadow_rect.intersect(*dr) {
-                    shadow_rects.push(hit);
-                }
-            }
-            if !shadow_rects.is_empty() {
-                passes.push(DrawPass {
-                    surface_id: n.id,
-                    pipeline: PipelineKind::DropShadow {
-                        radius_px: n.effect.shadow_radius_px,
-                    },
-                    rects: shadow_rects,
-                    descriptor_buffer: use_descriptor_buffer,
-                });
-            }
+        if n.effect.shadow_radius_px > 0 && !shadow_rects.is_empty() {
+            passes.push(DrawPass {
+                surface_id: n.id,
+                pipeline: PipelineKind::DropShadow {
+                    radius_px: n.effect.shadow_radius_px,
+                },
+                rects: shadow_rects,
+                descriptor_buffer: use_descriptor_buffer,
+            });
         }
 
+        if touched.is_empty() {
+            continue;
+        }
         let base_pipeline = if n.effect.rounded_radius_px > 0 {
             PipelineKind::RoundedRectSdf {
                 radius_px: n.effect.rounded_radius_px,

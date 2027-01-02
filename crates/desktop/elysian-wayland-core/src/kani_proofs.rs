@@ -26,11 +26,14 @@ fn kani_header_roundtrip_exact() {
         size,
     };
     if let Ok(encoded) = hdr.encode() {
-        let decoded = WlHeader::decode(&encoded).expect("valid encoded header must decode");
-        assert_eq!(decoded, hdr);
-        assert!(usize::from(decoded.size) <= MAX_WL_MSG_BYTES);
-        assert!(decoded.object_id != 0);
-        assert!((decoded.size & 3) == 0);
+        let decoded = WlHeader::decode(&encoded);
+        assert!(decoded.is_ok());
+        if let Ok(decoded) = decoded {
+            assert_eq!(decoded, hdr);
+            assert!(usize::from(decoded.size) <= MAX_WL_MSG_BYTES);
+            assert!(decoded.object_id != 0);
+            assert!((decoded.size & 3) == 0);
+        }
     }
 }
 
