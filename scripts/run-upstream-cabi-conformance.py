@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Upstream C-ABI conformance orchestrator with ElyLD/ElyMalloc provenance gating (DAB-3675).
 
-Coordinates upstream C test suites against Elysian Realm Rust drop-in libraries across:
-- openssl3 (evp_test, sslapitest, curl, openssh)
+Coordinates upstream C test suites and in-tree Elysian Realm C-ABI facade suites across:
+- openssl3 (evp_test, sslapitest, curl, openssh, elysian-openssl-abi)
 - compression (zlib, bzip2, zstd, xz)
-- systemd (libsystemd, libudev, systemctl, journalctl)
-- pipewire (pw-test, pactl, jack)
+- systemd (libsystemd, libudev, systemctl, journalctl, elysian-libsystemd-abi)
+- pipewire (pw-test, pactl, jack, elysian-libpipewire-abi)
 - wayland_corelibs (wayland-tests, libxkbcommon, libxml2, dbus, fontations, harfrust, rav1d)
 
 Uses pure Python 3 stdlib with shell=False for any live invocation and enforces
@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -28,14 +29,24 @@ from typing import Any
 
 SCHEMA_VERSION = "cabi-conformance-ratchet/v1"
 REPORT_SCHEMA_VERSION = "cabi-conformance-report/v1"
+REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RATCHET_PATH = Path("formal/cabi-conformance-ratchet.json")
 ALLOWED_STATUSES = ("PendingLive", "executed")
 DISALLOWED_LINKERS = ("ld.bfd", "ld.lld", "gnu ld", "gold", "lld ", "mold")
+DEFAULT_PENDING_FLOOR: dict[str, Any] = {
+    "status": "PendingLive",
+    "min_passed": 0,
+    "min_pass_rate_pct": 0.0,
+    "max_failed": None,
+}
+_SYMBOL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
+_LINE_COMMENT_RE = re.compile(r"//[^\n]*")
 
 
 @dataclass(frozen=True)
 class SuiteSpec:
-    """Static definition of a single upstream C-ABI conformance suite."""
+    """Static definition of a single C-ABI conformance suite."""
 
     suite_id: str
     group: str
@@ -44,6 +55,10 @@ class SuiteSpec:
     probe_argv: tuple[str, ...]
     requires_elyld: bool = True
     requires_elymalloc: bool = True
+    version_script: str | None = None
+    expected_sonames: tuple[str, ...] = ()
+    census_ref: str | None = None
+    in_tree: bool = False
 
 
 SUITES: tuple[SuiteSpec, ...] = (
@@ -87,7 +102,44 @@ SUITES: tuple[SuiteSpec, ...] = (
     SuiteSpec("rav1d", "wayland_corelibs", "DAB-3674", "rav1d", ("rav1d-conformance",)),
 )
 
-SUITE_BY_ID: dict[str, SuiteSpec] = {s.suite_id: s for s in SUITES}
+IN_TREE_CABI_SUITES: tuple[SuiteSpec, ...] = (
+    SuiteSpec(
+        "elysian-openssl-abi",
+        "openssl3",
+        "DAB-3672",
+        "crates/compat/elysian-openssl-abi (OPENSSL_3.0.0..3.5.0, 534-symbol census)",
+        ("cargo", "test", "-p", "elysian-openssl-abi", "--locked"),
+        expected_sonames=("libssl.so.3", "libcrypto.so.3"),
+        census_ref=(
+            "m67-openssl-symbol-census.json: OPENSSL_3.0.0..3.5.0 "
+            "(534 symbols; Cyrene L0: 79 binaries, Elysian L1: 29 binaries)"
+        ),
+        in_tree=True,
+    ),
+    SuiteSpec(
+        "elysian-libpipewire-abi",
+        "pipewire",
+        "DAB-3660",
+        "crates/audio/elysian-libpipewire-abi (libpipewire-0.3.map)",
+        ("cargo", "test", "-p", "elysian-libpipewire-abi", "--locked"),
+        version_script="crates/audio/elysian-libpipewire-abi/libpipewire-0.3.map",
+        expected_sonames=("libpipewire-0.3.so.0",),
+        in_tree=True,
+    ),
+    SuiteSpec(
+        "elysian-libsystemd-abi",
+        "systemd",
+        "DAB-3662",
+        "crates/os/elysian-libsystemd-abi (libsystemd.so.0)",
+        ("cargo", "test", "-p", "elysian-libsystemd-abi", "--locked"),
+        version_script="crates/os/elysian-libsystemd-abi/libsystemd.map",
+        expected_sonames=("libsystemd.so.0",),
+        in_tree=True,
+    ),
+)
+
+ALL_SUITES: tuple[SuiteSpec, ...] = SUITES + IN_TREE_CABI_SUITES
+SUITE_BY_ID: dict[str, SuiteSpec] = {s.suite_id: s for s in ALL_SUITES}
 KNOWN_GROUPS: tuple[str, ...] = ("openssl3", "compression", "systemd", "pipewire", "wayland_corelibs")
 
 
@@ -239,6 +291,115 @@ def verify_provenance(
     return not errors, errors
 
 
+def parse_version_script_exports(path: Path) -> list[str]:
+    """Parse global exported symbol names from a GNU linker version script (.map).
+
+    Refuses symlinks, '..' path traversal, missing files, duplicate symbols, and
+    malformed visibility blocks without invoking external subprocesses.
+    """
+    if ".." in path.parts:
+        raise ValueError(f"version script path must not contain '..' traversal: {path}")
+    if path.is_symlink():
+        raise ValueError(f"refusing symlink version script path: {path}")
+    if not path.is_file():
+        raise ValueError(f"version script not found: {path}")
+
+    raw = path.read_text(encoding="utf-8")
+    cleaned = _LINE_COMMENT_RE.sub("", _BLOCK_COMMENT_RE.sub("", raw))
+
+    exports: list[str] = []
+    seen: set[str] = set()
+    brace_depth = 0
+    visibility: str | None = None
+    token_buf: list[str] = []
+
+    def _flush_symbol() -> None:
+        raw_sym = "".join(token_buf).strip()
+        token_buf.clear()
+        if not raw_sym or visibility != "global" or raw_sym == "*":
+            return
+        if not _SYMBOL_RE.match(raw_sym):
+            raise ValueError(f"invalid symbol name {raw_sym!r} in {path}")
+        if raw_sym in seen:
+            raise ValueError(f"duplicate global symbol {raw_sym!r} in {path}")
+        seen.add(raw_sym)
+        exports.append(raw_sym)
+
+    for ch in cleaned:
+        if ch == "{":
+            token_buf.clear()
+            brace_depth += 1
+            visibility = None
+        elif ch == "}":
+            if brace_depth == 0:
+                raise ValueError(f"unmatched '}}' in version script {path}")
+            _flush_symbol()
+            brace_depth -= 1
+            visibility = None
+        elif ch == ":":
+            label = "".join(token_buf).strip()
+            token_buf.clear()
+            if brace_depth >= 1 and label in ("global", "local"):
+                visibility = label
+            elif brace_depth >= 1 and label:
+                raise ValueError(f"unsupported visibility label {label!r} in {path}")
+        elif ch == ";":
+            if brace_depth >= 1:
+                _flush_symbol()
+            else:
+                token_buf.clear()
+        elif ch.isspace():
+            if token_buf and token_buf[-1] != " ":
+                token_buf.append(" ")
+        else:
+            token_buf.append(ch)
+
+    if brace_depth != 0:
+        raise ValueError(f"unclosed '{{' in version script {path}")
+    return exports
+
+
+def _inspect_version_script_count(spec: SuiteSpec, repo_root: Path = REPO_ROOT) -> int | None:
+    if spec.version_script is None:
+        return None
+    full_path = repo_root / spec.version_script
+    if full_path.is_symlink():
+        raise ValueError(f"refusing symlink version script path: {full_path}")
+    if not full_path.exists():
+        return None
+    return len(parse_version_script_exports(full_path))
+
+
+def _suite_floor(ratchet: dict[str, Any], spec: SuiteSpec) -> dict[str, Any]:
+    suites = ratchet["suites"]
+    if spec.suite_id in suites:
+        return suites[spec.suite_id]
+    if spec.in_tree:
+        return {
+            "group": spec.group,
+            **DEFAULT_PENDING_FLOOR,
+        }
+    raise KeyError(f"missing ratchet entry for suite: {spec.suite_id}")
+
+
+def _validate_ratchet_entry(spec: SuiteSpec, entry: Any) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(entry, dict):
+        return [f"missing ratchet entry for suite: {spec.suite_id}"]
+    if entry.get("group") != spec.group:
+        errors.append(f"suite {spec.suite_id}: group {entry.get('group')!r} != {spec.group!r}")
+    if entry.get("status") not in ALLOWED_STATUSES:
+        errors.append(f"suite {spec.suite_id}: invalid status {entry.get('status')!r}")
+    if not _is_nonneg_int(entry.get("min_passed")):
+        errors.append(f"suite {spec.suite_id}: min_passed must be a non-negative integer")
+    if not _is_valid_pct(entry.get("min_pass_rate_pct")):
+        errors.append(f"suite {spec.suite_id}: min_pass_rate_pct must be in 0..=100")
+    max_failed = entry.get("max_failed")
+    if max_failed is not None and not _is_nonneg_int(max_failed):
+        errors.append(f"suite {spec.suite_id}: max_failed must be null or non-negative integer")
+    return errors
+
+
 def validate_ratchet(doc: Any) -> list[str]:
     """Validate formal/cabi-conformance-ratchet.json structure and bounds."""
     errors: list[str] = []
@@ -255,25 +416,11 @@ def validate_ratchet(doc: Any) -> list[str]:
         return errors
 
     for spec in SUITES:
-        entry = suites.get(spec.suite_id)
-        if not isinstance(entry, dict):
-            errors.append(f"missing ratchet entry for suite: {spec.suite_id}")
-            continue
-        if entry.get("group") != spec.group:
-            errors.append(
-                f"suite {spec.suite_id}: group {entry.get('group')!r} != {spec.group!r}"
-            )
-        if entry.get("status") not in ALLOWED_STATUSES:
-            errors.append(
-                f"suite {spec.suite_id}: invalid status {entry.get('status')!r}"
-            )
-        if not _is_nonneg_int(entry.get("min_passed")):
-            errors.append(f"suite {spec.suite_id}: min_passed must be a non-negative integer")
-        if not _is_valid_pct(entry.get("min_pass_rate_pct")):
-            errors.append(f"suite {spec.suite_id}: min_pass_rate_pct must be in 0..=100")
-        max_failed = entry.get("max_failed")
-        if max_failed is not None and not _is_nonneg_int(max_failed):
-            errors.append(f"suite {spec.suite_id}: max_failed must be null or non-negative integer")
+        errors.extend(_validate_ratchet_entry(spec, suites.get(spec.suite_id)))
+
+    for spec in IN_TREE_CABI_SUITES:
+        if spec.suite_id in suites:
+            errors.extend(_validate_ratchet_entry(spec, suites[spec.suite_id]))
 
     for extra in suites:
         if extra not in SUITE_BY_ID:
@@ -289,7 +436,7 @@ def select_suites(group: str | None, suite_ids: list[str] | None) -> list[SuiteS
             raise ValueError(f"unknown suite id(s): {', '.join(unknown)}")
         selected = [SUITE_BY_ID[sid] for sid in suite_ids]
     else:
-        selected = list(SUITES)
+        selected = list(ALL_SUITES)
     if group is not None:
         if group not in KNOWN_GROUPS:
             raise ValueError(f"unknown group {group!r}; expected one of {', '.join(KNOWN_GROUPS)}")
@@ -297,35 +444,47 @@ def select_suites(group: str | None, suite_ids: list[str] | None) -> list[SuiteS
     return selected
 
 
-def build_dry_run_report(ratchet: dict[str, Any], selected: list[SuiteSpec]) -> dict[str, Any]:
+def build_dry_run_report(
+    ratchet: dict[str, Any],
+    selected: list[SuiteSpec],
+    repo_root: Path = REPO_ROOT,
+) -> dict[str, Any]:
     rows = []
     for spec in selected:
-        floor = ratchet["suites"][spec.suite_id]
-        rows.append(
-            {
-                "suite_id": spec.suite_id,
-                "group": spec.group,
-                "ticket": spec.ticket,
-                "dropin": spec.dropin,
-                "command": list(spec.probe_argv),
-                "status": "DryRun",
-                "floor_status": floor["status"],
-                "min_passed": floor["min_passed"],
-                "min_pass_rate_pct": floor["min_pass_rate_pct"],
-                "requires_elyld": bool(ratchet["require_elyld_provenance"] and spec.requires_elyld),
-                "requires_elymalloc": bool(
-                    ratchet["require_elymalloc_provenance"] and spec.requires_elymalloc
-                ),
-                "provenance_ok": None,
-                "errors": [],
-            }
-        )
+        floor = _suite_floor(ratchet, spec)
+        row: dict[str, Any] = {
+            "suite_id": spec.suite_id,
+            "group": spec.group,
+            "ticket": spec.ticket,
+            "dropin": spec.dropin,
+            "in_tree": spec.in_tree,
+            "command": list(spec.probe_argv),
+            "status": "DryRun",
+            "floor_status": floor["status"],
+            "min_passed": floor["min_passed"],
+            "min_pass_rate_pct": floor["min_pass_rate_pct"],
+            "requires_elyld": bool(ratchet["require_elyld_provenance"] and spec.requires_elyld),
+            "requires_elymalloc": bool(
+                ratchet["require_elymalloc_provenance"] and spec.requires_elymalloc
+            ),
+            "provenance_ok": None,
+            "errors": [],
+        }
+        if spec.expected_sonames:
+            row["expected_sonames"] = list(spec.expected_sonames)
+        if spec.version_script is not None:
+            row["version_script"] = spec.version_script
+            row["version_script_exports"] = _inspect_version_script_count(spec, repo_root=repo_root)
+        if spec.census_ref is not None:
+            row["census_ref"] = spec.census_ref
+        rows.append(row)
     return {
         "schema": REPORT_SCHEMA_VERSION,
         "mode": "dry-run",
         "verdict": "DRY_RUN_OK",
         "totals": {
             "selected": len(rows),
+            "in_tree": sum(1 for r in rows if r["in_tree"]),
             "executed": 0,
             "pending_live": sum(1 for r in rows if r["floor_status"] == "PendingLive"),
             "failed": 0,
@@ -353,7 +512,7 @@ def evaluate_fixture(
     pending_count = 0
 
     for spec in selected:
-        floor = ratchet["suites"][spec.suite_id]
+        floor = _suite_floor(ratchet, spec)
         res = results_map.get(spec.suite_id)
         errors: list[str] = []
         status = "PendingLive"
@@ -419,22 +578,28 @@ def evaluate_fixture(
         if status == "FAIL":
             failed_count += 1
 
-        rows.append(
-            {
-                "suite_id": spec.suite_id,
-                "group": spec.group,
-                "ticket": spec.ticket,
-                "dropin": spec.dropin,
-                "status": status,
-                "passed": passed,
-                "failed": failed,
-                "pass_rate_pct": round(pass_rate_pct, 2),
-                "min_passed": floor["min_passed"],
-                "min_pass_rate_pct": floor["min_pass_rate_pct"],
-                "provenance_ok": provenance_ok,
-                "errors": errors,
-            }
-        )
+        row: dict[str, Any] = {
+            "suite_id": spec.suite_id,
+            "group": spec.group,
+            "ticket": spec.ticket,
+            "dropin": spec.dropin,
+            "in_tree": spec.in_tree,
+            "status": status,
+            "passed": passed,
+            "failed": failed,
+            "pass_rate_pct": round(pass_rate_pct, 2),
+            "min_passed": floor["min_passed"],
+            "min_pass_rate_pct": floor["min_pass_rate_pct"],
+            "provenance_ok": provenance_ok,
+            "errors": errors,
+        }
+        if spec.expected_sonames:
+            row["expected_sonames"] = list(spec.expected_sonames)
+        if spec.version_script is not None:
+            row["version_script"] = spec.version_script
+        if spec.census_ref is not None:
+            row["census_ref"] = spec.census_ref
+        rows.append(row)
 
     verdict = "PASS" if failed_count == 0 else "FAIL"
     return {
@@ -443,6 +608,7 @@ def evaluate_fixture(
         "verdict": verdict,
         "totals": {
             "selected": len(rows),
+            "in_tree": sum(1 for r in rows if r["in_tree"]),
             "executed": executed_count,
             "pending_live": pending_count,
             "failed": failed_count,
@@ -457,9 +623,17 @@ def run_live_probes(
     timeout_s: int,
     require_live: bool,
 ) -> dict[str, Any]:
-    """Execute read-only argv-list probes for installed upstream test binaries (shell=False)."""
+    """Execute read-only argv-list probes for installed upstream test binaries (shell=False).
+
+    In-tree Rust C-ABI crate suites stay PendingLive here because live verification
+    must execute against cdylib artifacts linked with ElyLD and ElyMalloc rather than
+    inspecting the host cargo binary.
+    """
     results: dict[str, Any] = {}
     for spec in selected:
+        if spec.in_tree:
+            results[spec.suite_id] = {"status": "PendingLive"}
+            continue
         exe = shutil.which(spec.probe_argv[0])
         if exe is None:
             results[spec.suite_id] = {"status": "PendingLive"}
@@ -536,6 +710,23 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"| `{prov_text}` "
             f"| {_escape_md(detail)} |"
         )
+    in_tree_rows = [row for row in report["suites"] if row.get("in_tree")]
+    if in_tree_rows:
+        lines.extend(["", "## In-Tree C-ABI Targets", ""])
+        for row in in_tree_rows:
+            details: list[str] = []
+            sonames = row.get("expected_sonames")
+            if sonames:
+                details.append("sonames=" + ", ".join(f"`{_escape_md(s)}`" for s in sonames))
+            version_script = row.get("version_script")
+            if version_script:
+                export_count = row.get("version_script_exports")
+                count_suffix = f" ({export_count} global symbols)" if export_count is not None else ""
+                details.append(f"version_script=`{_escape_md(version_script)}`{count_suffix}")
+            census_ref = row.get("census_ref")
+            if census_ref:
+                details.append(f"census={_escape_md(census_ref)}")
+            lines.append(f"- **`{_escape_md(row['suite_id'])}`**: " + "; ".join(details))
     return "\n".join(lines) + "\n"
 
 
