@@ -198,6 +198,7 @@ in
     ./modules/uutils-coreutils.nix
     ./modules/elysian-pipewire-live.nix
     ./modules/elysian-systemd.nix
+    ./modules/elysian-dogfood-stack.nix
     ./modules/win-compat-runtime.nix
     ./modules/elysian-rattle.nix
     ./modules/elysian-antt.nix
@@ -205,6 +206,32 @@ in
     ./subhost-dev-profile.nix
     (modulesPath + "/profiles/qemu-guest.nix")
   ];
+
+  options.elysian.subhostL1.swap = {
+    enable = lib.mkEnableOption "opt-in L1 swapfile at /var/lib/elysian-swapfile";
+
+    sizeMB = lib.mkOption {
+      type = lib.types.ints.between 256 65536;
+      default = 4096;
+      description = "Swapfile size in MiB when elysian.subhostL1.swap.enable is true.";
+    };
+
+    device = lib.mkOption {
+      type = lib.types.str;
+      default = "/var/lib/elysian-swapfile";
+      description = "Absolute path for the opt-in L1 swapfile.";
+    };
+  };
+
+  config = {
+    elysian.dogfoodStack.enable = lib.mkDefault false;
+
+    swapDevices = lib.mkIf config.elysian.subhostL1.swap.enable [
+      {
+        device = config.elysian.subhostL1.swap.device;
+        size = config.elysian.subhostL1.swap.sizeMB;
+      }
+    ];
 
   # ElyOS toolchain overlay (DAB-781 / DAB-1898): ElyMalloc, ElyLD, and
   # ElyLD-linked selfhostCore without replacing the global stdenv.
@@ -462,8 +489,9 @@ in
             echo "ERROR: authorized_keys contains control bytes" >&2
             exit 1
           fi
-          # Allow only plain ssh-ed25519 / sk-ssh-ed25519 public keys with no options.
-          if [[ "$line" =~ ^(ssh-ed25519|sk-ssh-ed25519@openssh\.com)\ [A-Za-z0-9+/=]+(\ [A-Za-z0-9._@:+-]+)?$ ]]; then
+          # Allow only plain ssh-ed25519 / sk-ssh-ed25519 public keys with no options
+          # (aligned with elysian-subhost-enroll-key; multi-word comments allowed).
+          if [[ "$line" =~ ^(ssh-ed25519|sk-ssh-ed25519@openssh\.com)\ [A-Za-z0-9+/]{20,}={0,2}(\ [A-Za-z0-9._@:+-][A-Za-z0-9._@:+ -]*)?$ ]]; then
             printf '%s\n' "$line" >> "$validated"
             count=$((count + 1))
           else
@@ -477,8 +505,12 @@ in
           msg="ELYSIAN_L1_SEED keys_installed=$count"
           echo "$msg"
           [[ -w /dev/console ]] && echo "$msg" >/dev/console || true
+        else
+          echo "ELYSIAN_L1_SEED keys_installed=0"
         fi
         rm -f "$validated"
+      else
+        echo "ELYSIAN_L1_SEED keys_installed=0"
       fi
 
       src_pat="$mnt/runner.pat"
@@ -644,6 +676,7 @@ in
       "elysian-l1-seed.service"
     ];
     path = [
+      pkgs.coreutils
       pkgs.gnugrep
       pkgs.elyld-ld
       pkgs.elyld
@@ -656,6 +689,8 @@ in
       StandardError = "journal";
     };
     script = ''
+      set -euo pipefail
+      export PATH="/run/current-system/sw/bin:$PATH"
       kvm_ok=0
       nested_ok=0
       elymalloc_ok=0
@@ -665,12 +700,12 @@ in
         kvm_ok=1
       fi
       if [[ -r /sys/module/kvm_amd/parameters/nested ]]; then
-        val="$(</sys/module/kvm_amd/parameters/nested)"
+        val="$(cat /sys/module/kvm_amd/parameters/nested 2>/dev/null || true)"
         if [[ "$val" == "1" || "$val" == "Y" || "$val" == "y" ]]; then
           nested_ok=1
         fi
       fi
-      if elysia-elyld-probe --require-elymalloc; then
+      if command -v elysia-elyld-probe >/dev/null 2>&1 && elysia-elyld-probe --require-elymalloc >/dev/null 2>&1; then
         elymalloc_ok=1
       fi
       if command -v ld.elyld >/dev/null 2>&1 && command -v elyld >/dev/null 2>&1; then
@@ -866,4 +901,5 @@ in
   };
 
   system.stateVersion = "25.11";
+  };
 }

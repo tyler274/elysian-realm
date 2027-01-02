@@ -1659,6 +1659,18 @@ let
     "-device"
     "vfio-pci,host=${bdf}"
   ]) (lib.optionals cfg.hardwarePassthrough.enable cfg.hardwarePassthrough.vfioBdfs)
+  ++ lib.optionals cfg.enableVirtioGpu [
+    "-device"
+    "virtio-gpu-pci"
+  ]
+  ++ lib.optionals cfg.enableAudio [
+    "-audiodev"
+    "none,id=aud0"
+    "-device"
+    "ich9-intel-hda"
+    "-device"
+    "hda-duplex,audiodev=aud0"
+  ]
   ++ cfg.extraQemuArgs;
 
   directMutableLauncher = pkgs.writeShellApplication {
@@ -1950,6 +1962,18 @@ in
       type = lib.types.listOf lib.types.str;
       default = lib.optionals cfg.requireAgentsPool [ "agents-pool.service" ];
       description = "Systemd units required before preparing or starting the L1 sub-host VM.";
+    };
+
+    enableVirtioGpu = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Attach a virtual virtio-gpu-pci display adapter to the L1 QEMU guest.";
+    };
+
+    enableAudio = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Attach a headless Intel HDA duplex audio device (-audiodev none) to the L1 QEMU guest.";
     };
 
     extraQemuArgs = lib.mkOption {
