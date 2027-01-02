@@ -110,3 +110,11 @@ targets = ["crates/formal/elysian-milestone-audits/src/m51/mod.rs"]
 symbols = ["pa_is_page_aligned", "mem_map_ptr_consistent", "align_reloc_in_bounds", "AtomicM51AuditState"]
 constants = { RISCV64_PAGE_ALIGN_MASK = 4095 }
 binding = "model-bound"
+
+# --- historical cross-crate umbrella proof (DAB-655, DAB-759, DAB-3501) ---
+
+[[entry]]
+proof = "crates/formal/elysian-milestone-audits/proofs/verus/elysian_realm_invariants.rs"
+targets = ["src/privilege.rs", "src/ssh/policy.rs"]
+symbols = ["ALL_ACTIONS", "Action"]
+binding = "model-bound"
