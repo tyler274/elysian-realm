@@ -456,3 +456,148 @@ fn abi_null_error_closed_bus_and_version_map_parity() {
         assert!(exported.contains(sym), "missing export {sym} in src/ffi.rs");
     }
 }
+
+#[test]
+fn journal_send_dispatch_and_datagram_validation() {
+    use elysian_libsystemd_abi::core::{
+        DatagramSendStatus, SD_ERR_INVAL, dispatch_journal_send, format_journal_datagram,
+        parse_journal_fields_text, send_journal_datagram, validate_datagram_socket_path,
+    };
+
+    assert!(validate_datagram_socket_path("").is_err());
+    assert!(validate_datagram_socket_path("relative.sock").is_err());
+    assert!(validate_datagram_socket_path("@").is_err());
+    assert!(validate_datagram_socket_path("/run/systemd/notify\0bad").is_err());
+    assert!(validate_datagram_socket_path("/run/systemd/notify").is_ok());
+    assert!(validate_datagram_socket_path("@elysian-notify").is_ok());
+
+    let pairs = parse_journal_fields_text("MESSAGE=hi\nSYSLOG_IDENTIFIER=svc\n").expect("pairs");
+    assert_eq!(pairs, vec![("MESSAGE", "hi"), ("SYSLOG_IDENTIFIER", "svc")]);
+    assert_eq!(parse_journal_fields_text("bad_key=1"), Err(SD_ERR_INVAL));
+    assert_eq!(parse_journal_fields_text("NOEQUALS"), Err(SD_ERR_INVAL));
+
+    let wire = format_journal_datagram(
+        JournalPriority::Warning,
+        &[("MESSAGE", "line1\nline2"), ("UNIT", "demo.service")],
+    )
+    .expect("format");
+    let mut expected = Vec::new();
+    expected.extend_from_slice(b"PRIORITY=4\n");
+    expected.extend_from_slice(b"MESSAGE\n");
+    expected.extend_from_slice(&(11u64).to_le_bytes());
+    expected.extend_from_slice(b"line1\nline2\n");
+    expected.extend_from_slice(b"UNIT=demo.service\n");
+    assert_eq!(wire, expected);
+
+    assert_eq!(
+        dispatch_journal_send(JournalPriority::Info, "bad_key=x"),
+        SD_ERR_INVAL
+    );
+    assert_eq!(
+        dispatch_journal_send(
+            JournalPriority::Info,
+            "MESSAGE=ok\nSYSLOG_IDENTIFIER=unit-test\n"
+        ),
+        0
+    );
+
+    assert_eq!(
+        send_journal_datagram(
+            "/nonexistent/elysian-missing.sock",
+            JournalPriority::Info,
+            &[("MESSAGE", "skip")],
+        ),
+        Ok(DatagramSendStatus::Skipped)
+    );
+}
+
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn unix_datagram_notify_and_journal_roundtrip() {
+    use std::os::unix::fs::symlink;
+    use std::os::unix::net::UnixDatagram;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
+
+    use elysian_libsystemd_abi::core::{
+        DatagramSendStatus, SD_ERR_INVAL, send_journal_datagram, send_notify_datagram,
+    };
+
+    struct TempDirGuard(PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("els-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let _guard = TempDirGuard(dir.clone());
+
+    let notify_path = dir.join("n.sock");
+    let journal_path = dir.join("j.sock");
+    let link_path = dir.join("l.sock");
+
+    let notify_rx = UnixDatagram::bind(&notify_path).expect("bind notify socket");
+    notify_rx
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .expect("timeout");
+    let journal_rx = UnixDatagram::bind(&journal_path).expect("bind journal socket");
+    journal_rx
+        .set_read_timeout(Some(Duration::from_secs(2)))
+        .expect("timeout");
+    symlink(&notify_path, &link_path).expect("create symlink");
+
+    let link_str = link_path.to_str().expect("utf8 link path");
+    assert_eq!(
+        send_notify_datagram(link_str, "READY=1\n"),
+        Err(SD_ERR_INVAL)
+    );
+
+    let notify_str = notify_path.to_str().expect("utf8 notify path");
+    assert_eq!(
+        send_notify_datagram(notify_str, "READY=1\nSTATUS=live\n"),
+        Ok(DatagramSendStatus::Sent)
+    );
+    let mut buf = [0u8; 512];
+    let nlen = notify_rx.recv(&mut buf).expect("recv notify");
+    assert_eq!(&buf[..nlen], b"READY=1\nSTATUS=live\n");
+
+    let journal_str = journal_path.to_str().expect("utf8 journal path");
+    assert_eq!(
+        send_journal_datagram(
+            journal_str,
+            JournalPriority::Info,
+            &[("MESSAGE", "hello-dgram"), ("CODE_LINE", "42")],
+        ),
+        Ok(DatagramSendStatus::Sent)
+    );
+    let jlen = journal_rx.recv(&mut buf).expect("recv journal");
+    assert_eq!(
+        &buf[..jlen],
+        b"PRIORITY=6\nMESSAGE=hello-dgram\nCODE_LINE=42\n"
+    );
+
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        use std::os::linux::net::SocketAddrExt;
+        use std::os::unix::net::SocketAddr;
+
+        let abs_name = format!("elysian-notify-{}-{n}", std::process::id());
+        let addr = SocketAddr::from_abstract_name(abs_name.as_bytes()).expect("abstract addr");
+        let abs_rx = UnixDatagram::bind_addr(&addr).expect("bind abstract notify");
+        abs_rx
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("timeout");
+        let abs_str = format!("@{abs_name}");
+        assert_eq!(
+            send_notify_datagram(&abs_str, "WATCHDOG=1\n"),
+            Ok(DatagramSendStatus::Sent)
+        );
+        let alen = abs_rx.recv(&mut buf).expect("recv abstract notify");
+        assert_eq!(&buf[..alen], b"WATCHDOG=1\n");
+    }
+}

@@ -14,7 +14,8 @@ use elysian_systemd_client::{
 use crate::core::{
     AbiRuntime, SD_ERR_BADF, SD_ERR_FAULT, SD_ERR_INVAL, SD_ERR_NOBUFS, SD_ERR_NOENT, SD_EVENT_OFF,
     SD_EVENT_ON, SD_EVENT_ONESHOT, bus_error_name_for_errno, bus_error_name_to_errno,
-    client_err_to_errno, global_runtime, normalize_bus_error_errno,
+    client_err_to_errno, dispatch_journal_print, dispatch_pid_notify, global_runtime,
+    normalize_bus_error_errno,
 };
 use crate::id128::{
     SD_ID128_STRING_MAX, SD_ID128_UUID_STRING_MAX, SdId128, derive_app_specific_id128,
@@ -164,6 +165,11 @@ pub unsafe extern "C" fn sd_notify(unset_environment: c_int, state: *const c_cha
 
 /// Exports `sd_pid_notify(pid, unset_environment, state)` (`LIBSYSTEMD_214`).
 ///
+/// When `NOTIFY_SOCKET` is set, forwards the validated payload over a real Unix
+/// domain datagram socket outside the runtime mutex; otherwise preserves the
+/// in-memory fallback returning `1`. Note: variadic `sd_notifyf` is omitted on
+/// stable MSRV 1.89 because C variadics require nightly `#![feature(c_variadic)]`.
+///
 /// # Safety
 /// `state` must be `NULL` or a valid NUL-terminated string within [`MAX_NOTIFY_BYTES`].
 #[unsafe(no_mangle)]
@@ -180,16 +186,7 @@ pub unsafe extern "C" fn sd_pid_notify(
         Ok(s) => s,
         Err(rc) => return rc,
     };
-    with_rt(|rt| {
-        match rt
-            .notify
-            .sd_pid_notify(pid as u32, unset_environment != 0, text)
-        {
-            Ok(true) => 1,
-            Ok(false) => 0,
-            Err(e) => client_err_to_errno(e),
-        }
-    })
+    dispatch_pid_notify(pid as u32, unset_environment != 0, text)
 }
 
 /// Exports `sd_notify_barrier(unset_environment, timeout_usec)` (`LIBSYSTEMD_246`).
@@ -522,6 +519,11 @@ pub extern "C" fn sd_journal_seek_tail(j: *mut SdJournalHandle) -> c_int {
 
 /// Exports `sd_journal_print_str(priority, msg)` (non-variadic safe companion).
 ///
+/// When `ELYSIAN_JOURNAL_SOCKET` is set, also emits a native journald datagram
+/// outside the runtime mutex. Note: variadic `sd_journal_print` and
+/// `sd_journal_send` are omitted on stable MSRV 1.89 because C variadics
+/// require nightly `#![feature(c_variadic)]`.
+///
 /// # Safety
 /// `msg` must be `NULL` or a valid NUL-terminated UTF-8 string within [`MAX_NOTIFY_BYTES`].
 #[unsafe(no_mangle)]
@@ -534,16 +536,7 @@ pub unsafe extern "C" fn sd_journal_print_str(priority: c_int, msg: *const c_cha
         Ok(s) => s,
         Err(rc) => return rc,
     };
-    with_rt(|rt| {
-        if let Some((_, j)) = rt.journals.iter_mut().next() {
-            match j.print(prio, text) {
-                Ok(_) => 0,
-                Err(e) => client_err_to_errno(e),
-            }
-        } else {
-            0
-        }
-    })
+    dispatch_journal_print(prio, text)
 }
 
 /// Exports `sd_journal_get_data(j, field, data, length)`.

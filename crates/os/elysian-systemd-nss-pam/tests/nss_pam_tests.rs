@@ -5,9 +5,9 @@ use core::ptr;
 use std::ffi::CString;
 
 use elysian_systemd_nss_pam::core::{
-    ERRNO_RANGE, GroupRecord, NSS_STATUS_NOTFOUND, NSS_STATUS_SUCCESS, NSS_STATUS_TRYAGAIN,
-    NSS_STATUS_UNAVAIL, NssPamRuntime, PAM_IGNORE, PAM_SESSION_ERR, PAM_SUCCESS, PasswdRecord,
-    format_runtime_dir,
+    ERRNO_INVAL, ERRNO_RANGE, GroupRecord, MAX_NSS_FIELD_BYTES, NSS_STATUS_NOTFOUND,
+    NSS_STATUS_SUCCESS, NSS_STATUS_TRYAGAIN, NSS_STATUS_UNAVAIL, NssPamRuntime, PAM_IGNORE,
+    PAM_SESSION_ERR, PAM_SUCCESS, PasswdRecord, format_runtime_dir,
 };
 use elysian_systemd_nss_pam::ffi::{
     _nss_systemd_getgrgid_r, _nss_systemd_getgrnam_r, _nss_systemd_getpwnam_r,
@@ -310,4 +310,141 @@ fn fault_latch_blocks_mutations_handle_creation_and_nss_lookups() {
     assert_eq!(rt.close_pam_session(hid), PAM_SUCCESS);
     assert_eq!(rt.destroy_pam_handle(hid), PAM_SUCCESS);
     assert_eq!(rt.latch().snapshot(), (true, 0));
+}
+
+#[test]
+fn m55_4_malformed_lookup_names_return_unavail_with_einval() {
+    let unterminated = [b'a' as c_char; MAX_NSS_FIELD_BYTES + 2];
+    let bad_utf8 = [0xffu8 as c_char, 0];
+    let bad_inputs: [*const c_char; 3] = [ptr::null(), unterminated.as_ptr(), bad_utf8.as_ptr()];
+
+    let mut pwd = Passwd {
+        pw_name: ptr::null_mut(),
+        pw_passwd: ptr::null_mut(),
+        pw_uid: 0,
+        pw_gid: 0,
+        pw_gecos: ptr::null_mut(),
+        pw_dir: ptr::null_mut(),
+        pw_shell: ptr::null_mut(),
+    };
+    let mut grp = Group {
+        gr_name: ptr::null_mut(),
+        gr_passwd: ptr::null_mut(),
+        gr_gid: 0,
+        gr_mem: ptr::null_mut(),
+    };
+    let mut buf = [0 as c_char; 128];
+    let mut gids = [0u32; 4];
+
+    // SAFETY: Each pointer is NULL, a bounded non-NUL buffer exceeding
+    // MAX_NSS_FIELD_BYTES + 1, or a valid NUL-terminated non-UTF-8 byte pair.
+    unsafe {
+        for ptr_in in bad_inputs {
+            let mut err: c_int = 0;
+            assert_eq!(
+                _nss_systemd_getpwnam_r(ptr_in, &mut pwd, buf.as_mut_ptr(), buf.len(), &mut err),
+                NSS_STATUS_UNAVAIL
+            );
+            assert_eq!(err, ERRNO_INVAL);
+
+            err = 0;
+            assert_eq!(
+                _nss_systemd_getgrnam_r(ptr_in, &mut grp, buf.as_mut_ptr(), buf.len(), &mut err),
+                NSS_STATUS_UNAVAIL
+            );
+            assert_eq!(err, ERRNO_INVAL);
+
+            err = 0;
+            let mut gptr = gids.as_mut_ptr();
+            let mut start: isize = 0;
+            let mut size: isize = gids.len() as isize;
+            assert_eq!(
+                _nss_systemd_initgroups_dyn(
+                    ptr_in, 61333, &mut start, &mut size, &mut gptr, 4, &mut err
+                ),
+                NSS_STATUS_UNAVAIL
+            );
+            assert_eq!(err, ERRNO_INVAL);
+        }
+    }
+}
+
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn live_logind_socket_open_and_close_roundtrip() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::fs::symlink;
+    use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct TempDirGuard(PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("enp-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let _guard = TempDirGuard(dir.clone());
+
+    let sock_path = dir.join("s.sock");
+    let link_path = dir.join("l.sock");
+    let listener = UnixListener::bind(&sock_path).expect("bind logind mock socket");
+    symlink(&sock_path, &link_path).expect("create symlink");
+
+    let server = std::thread::spawn(move || {
+        let mut seen = Vec::new();
+        for reply in ["OK 42\n", "OK\n"] {
+            let (mut stream, _) = listener.accept().expect("accept client");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("read command");
+            stream.write_all(reply.as_bytes()).expect("write reply");
+            stream.flush().expect("flush reply");
+            seen.push(line);
+        }
+        seen
+    });
+
+    let mut rt = NssPamRuntime::new();
+    rt.register_passwd(PasswdRecord {
+        name: "svc-ipc".to_string(),
+        uid: 61555,
+        gid: 61555,
+        gecos: "IPC test".to_string(),
+        dir: "/nonexistent".to_string(),
+        shell: "/usr/sbin/nologin".to_string(),
+    })
+    .expect("register passwd");
+    let hid = rt.create_pam_handle("svc-ipc").expect("create handle");
+
+    let link_str = link_path.to_str().expect("utf8 link path").to_string();
+    rt.set_logind_socket(Some(link_str))
+        .expect("valid path syntax");
+    assert_eq!(rt.open_pam_session(hid), PAM_SESSION_ERR);
+
+    let sock_str = sock_path.to_str().expect("utf8 sock path").to_string();
+    rt.set_logind_socket(Some(sock_str))
+        .expect("valid path syntax");
+    assert_eq!(rt.open_pam_session(hid), PAM_SUCCESS);
+    assert_eq!(rt.pam_getenv(hid, "XDG_SESSION_ID"), Some("42"));
+    assert_eq!(
+        rt.pam_getenv(hid, "XDG_RUNTIME_DIR"),
+        Some("/run/user/61555")
+    );
+    assert_eq!(rt.close_pam_session(hid), PAM_SUCCESS);
+    assert_eq!(rt.destroy_pam_handle(hid), PAM_SUCCESS);
+
+    let seen = server.join().expect("server thread");
+    assert_eq!(
+        seen,
+        vec![
+            "create-session 61555 seat0 tty\n".to_string(),
+            "terminate-session 42 61555\n".to_string(),
+        ]
+    );
 }
