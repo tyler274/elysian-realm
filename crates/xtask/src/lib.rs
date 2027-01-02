@@ -21,6 +21,8 @@ pub mod batch5;
 pub mod batch6;
 /// Pure-Rust ports of `audit-compression-symbols`, `simpipe_diff_verify`, and `pipewire_abi_oracle`.
 pub mod batch7;
+/// Pure-Rust ports of `sass_diff_oracle`, `run-dual-elysia-chaos`, and `bench-4fs-zen5`.
+pub mod batch8;
 /// Pure-Rust guard checks migrated from Python (`subcrate-readmes`, `flake-no-leaks`, `repo-ownership`).
 pub mod checks;
 /// Minimal strict zero-dependency JSON parser and serializer.

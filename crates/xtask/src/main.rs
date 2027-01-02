@@ -29,6 +29,11 @@ use xtask::batch7::{
     parse_nm_defined_symbols, parse_readelf_dynamic_needed, parse_readelf_symbols, run_readelf,
     run_simpipe_self_test, validate_pipewire_report, verify_simpipe_trace_bundle,
 };
+use xtask::batch8::{
+    SASS_MAX_INPUT_BYTES, ZEN5_DEFAULT_ROUNDS, build_4fs_plan, check_4fs_baseline_file,
+    evaluate_sass_synthetic_fixture, probe_sass_tool, run_dual_elysia_chaos,
+    run_sass_external_tool, validate_chaos_path, validate_sass_path,
+};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
@@ -60,6 +65,9 @@ fn usage() {
            audit-compression-symbols (--json-input PATH | --elf PATH) [--soname SONAME] [--demand-elf PATH] [--format json|markdown] [--fail-on-missing] [--output PATH]\n\
            simpipe-diff-verify (--self-test | --traces PATH)\n\
            pipewire-abi-oracle [--root PATH] [--self-test] [--write-baseline PATH] [--baseline PATH] [--compare-so LIB=PATH]...\n\
+           sass-diff-oracle [--synthetic-fixture PATH] [--baseline-out PATH] [--probe-only] [--exec-oracle cuobjdump|nvdisasm --input-cubin PATH]\n\
+           run-dual-elysia-chaos [--virtual-disk PATH] [--output PATH] [--skip-live-probe]\n\
+           bench-4fs-zen5 [--mode plan] [--rounds N] [--output PATH] [--check-baseline PATH]\n\
            check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]\n\
            cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]\n\
            elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH [--git BIN] [--write-observed PATH]] [--json]\n\
@@ -1731,6 +1739,288 @@ fn cmd_pipewire_abi_oracle(repo_root: &Path, flags: &[String]) -> Result<(), Str
     Ok(())
 }
 
+fn cmd_sass_diff_oracle(flags: &[String]) -> Result<(), u8> {
+    let mut synthetic_fixture = "tests/fixtures/sass_diff_synthetic.json".to_string();
+    let mut baseline_out: Option<String> = None;
+    let mut probe_only = false;
+    let mut exec_oracle: Option<String> = None;
+    let mut input_cubin: Option<String> = None;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--synthetic-fixture" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("sass-diff-oracle: --synthetic-fixture requires a path");
+                    return Err(2);
+                };
+                synthetic_fixture = v.clone();
+            }
+            "--baseline-out" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("sass-diff-oracle: --baseline-out requires a path");
+                    return Err(2);
+                };
+                baseline_out = Some(v.clone());
+            }
+            "--probe-only" => probe_only = true,
+            "--exec-oracle" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("sass-diff-oracle: --exec-oracle requires cuobjdump or nvdisasm");
+                    return Err(2);
+                };
+                exec_oracle = Some(v.clone());
+            }
+            "--input-cubin" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("sass-diff-oracle: --input-cubin requires a path");
+                    return Err(2);
+                };
+                input_cubin = Some(v.clone());
+            }
+            other => {
+                eprintln!("sass-diff-oracle: unknown flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    if probe_only {
+        let mut map = std::collections::BTreeMap::new();
+        for tool in ["cuobjdump", "nvdisasm"] {
+            match probe_sass_tool(tool) {
+                Ok(entry) => {
+                    map.insert(tool.to_string(), Json::Object(entry));
+                }
+                Err(e) => {
+                    eprintln!("sass-diff-oracle: {e}");
+                    return Err(2);
+                }
+            }
+        }
+        println!("{}", Json::Object(map).to_json_string(Some(2)));
+        return Ok(());
+    }
+
+    if let Some(tool) = exec_oracle {
+        let Some(cubin) = input_cubin else {
+            eprintln!("sass-diff-oracle: --input-cubin is required with --exec-oracle");
+            return Err(2);
+        };
+        let res = match run_sass_external_tool(&tool, &cubin) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("sass-diff-oracle: {e}");
+                return Err(2);
+            }
+        };
+        let status = res.get("status").and_then(Json::as_str).unwrap_or("");
+        let ok = status == "ok" || status == "env-blocked";
+        println!("{}", Json::Object(res).to_json_string(Some(2)));
+        return if ok { Ok(()) } else { Err(1) };
+    }
+
+    let report = match evaluate_sass_synthetic_fixture(&synthetic_fixture) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("sass-diff-oracle: {e}");
+            return Err(2);
+        }
+    };
+    let rendered = format!("{}\n", Json::Object(report.clone()).to_json_string(Some(2)));
+    if let Some(out_raw) = baseline_out {
+        let safe = match validate_sass_path(&out_raw, false, SASS_MAX_INPUT_BYTES) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("sass-diff-oracle: {e}");
+                return Err(2);
+            }
+        };
+        if let Err(e) = atomic_write_no_symlink(&safe, &rendered) {
+            eprintln!("sass-diff-oracle: {e}");
+            return Err(2);
+        }
+    } else {
+        print!("{rendered}");
+    }
+    let failed = report
+        .get("synthetic_suite")
+        .and_then(Json::as_object)
+        .and_then(|s| s.get("cases_failed"))
+        .and_then(Json::as_non_neg_u64)
+        .unwrap_or(1);
+    if failed == 0 { Ok(()) } else { Err(1) }
+}
+
+fn cmd_run_dual_elysia_chaos(flags: &[String]) -> Result<(), u8> {
+    let mut virtual_disk = "virtual/l2-scratch.qcow2".to_string();
+    let mut output: Option<String> = None;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--virtual-disk" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("run-dual-elysia-chaos: --virtual-disk requires a path");
+                    return Err(2);
+                };
+                virtual_disk = v.clone();
+            }
+            "--output" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("run-dual-elysia-chaos: --output requires a path");
+                    return Err(2);
+                };
+                output = Some(v.clone());
+            }
+            "--skip-live-probe" => {}
+            other => {
+                eprintln!("run-dual-elysia-chaos: unknown flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    let report = match run_dual_elysia_chaos(&virtual_disk) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("run-dual-elysia-chaos: {e}");
+            return Err(2);
+        }
+    };
+    let rendered = format!("{}\n", Json::Object(report.clone()).to_json_string(Some(2)));
+    if let Some(out_raw) = output {
+        let safe = match validate_chaos_path(&out_raw, true) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("run-dual-elysia-chaos: {e}");
+                return Err(2);
+            }
+        };
+        if let Err(e) = atomic_write_no_symlink(&safe, &rendered) {
+            eprintln!("run-dual-elysia-chaos: {e}");
+            return Err(2);
+        }
+    } else {
+        print!("{rendered}");
+    }
+    let failed = report
+        .get("totals")
+        .and_then(Json::as_object)
+        .and_then(|t| t.get("scenarios_failed"))
+        .and_then(Json::as_non_neg_u64)
+        .unwrap_or(1);
+    let deny_ok = report
+        .get("denylist_guards")
+        .and_then(Json::as_object)
+        .and_then(|d| d.get("status"))
+        .and_then(Json::as_str)
+        == Some("pass");
+    if failed == 0 && deny_ok {
+        Ok(())
+    } else {
+        Err(1)
+    }
+}
+
+fn cmd_bench_4fs_zen5(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut mode = "plan".to_string();
+    let mut rounds = ZEN5_DEFAULT_ROUNDS;
+    let mut output: Option<PathBuf> = None;
+    let mut check_baseline: Option<PathBuf> = None;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--mode" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --mode requires plan or run");
+                    return Err(2);
+                };
+                mode = v.clone();
+            }
+            "--rounds" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --rounds requires an integer");
+                    return Err(2);
+                };
+                let Ok(n) = v.parse::<i64>() else {
+                    eprintln!("ERROR: invalid --rounds value: {v}");
+                    return Err(2);
+                };
+                rounds = n;
+            }
+            "--output" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --output requires a path");
+                    return Err(2);
+                };
+                output = Some(PathBuf::from(v));
+            }
+            "--check-baseline" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --check-baseline requires a path");
+                    return Err(2);
+                };
+                check_baseline = Some(PathBuf::from(v));
+            }
+            other => {
+                eprintln!("ERROR: unknown bench-4fs-zen5 flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    if let Some(base_path) = check_baseline {
+        let resolved = if base_path.is_absolute() {
+            base_path
+        } else {
+            repo_root.join(base_path)
+        };
+        return match check_4fs_baseline_file(&resolved) {
+            Ok(count) => {
+                println!("baseline: OK ({count} entries)");
+                Ok(())
+            }
+            Err(errs) => {
+                for e in &errs {
+                    eprintln!("ERROR: {e}");
+                }
+                Err(1)
+            }
+        };
+    }
+
+    if rounds < 1 {
+        eprintln!("ERROR: --rounds must be >= 1");
+        return Err(2);
+    }
+    if mode != "plan" {
+        eprintln!(
+            "ERROR: live '--mode run' requires dedicated hardware execution; use '--mode plan' or '--check-baseline'"
+        );
+        return Err(2);
+    }
+    let rendered = format!(
+        "{}\n",
+        Json::Object(build_4fs_plan(rounds)).to_json_string(Some(2))
+    );
+    if let Some(out_path) = output {
+        let resolved = if out_path.is_absolute() {
+            out_path
+        } else {
+            repo_root.join(out_path)
+        };
+        if let Err(e) = atomic_write_no_symlink(&resolved, &rendered) {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    } else {
+        print!("{rendered}");
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -1792,6 +2082,24 @@ fn main() -> ExitCode {
         }
         ["audit-compression-symbols", ..] => {
             return match cmd_audit_compression_symbols(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["sass-diff-oracle", ..] => {
+            return match cmd_sass_diff_oracle(&args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["run-dual-elysia-chaos", ..] => {
+            return match cmd_run_dual_elysia_chaos(&args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["bench-4fs-zen5", ..] => {
+            return match cmd_bench_4fs_zen5(&repo_root, &args[1..]) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(code) => ExitCode::from(code),
             };

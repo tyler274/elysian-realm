@@ -66,6 +66,15 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
 - `cargo run --offline -p xtask -- pipewire-abi-oracle [--root PATH] [--self-test] [--write-baseline PATH] [--baseline PATH] [--compare-so LIB=PATH]...`
   Verifies `pw_*` / `jack_*` C-ABI exports, LP64 SPA/JACK struct layouts, crate
   parity contracts, and optional read-only upstream/candidate `.so` exports.
+- `cargo run --offline -p xtask -- sass-diff-oracle [--synthetic-fixture PATH] [--baseline-out PATH] [--probe-only] [--exec-oracle cuobjdump|nvdisasm --input-cubin PATH]`
+  Validates clean-room synthetic SASS differential fixtures and optionally
+  probes user-installed external disassemblers (`[env-blocked]` when absent).
+- `cargo run --offline -p xtask -- run-dual-elysia-chaos [--virtual-disk PATH] [--output PATH] [--skip-live-probe]`
+  Runs six deterministic virtual-model degraded-hardware chaos scenarios and
+  verifies M28.6 host-storage / PCI denylist rejections.
+- `cargo run --offline -p xtask -- bench-4fs-zen5 [--mode plan] [--rounds N] [--output PATH] [--check-baseline PATH]`
+  Generates read-only 4-FS Zen 5 benchmark plans (`device_writes: forbidden`)
+  and validates `tests/fs-4fs-zen5-baseline.json` fail-closed.
 - `cargo run --offline -p xtask -- hooks install [--dry-run] [--force] [--githooks-path]`
   Installs `.git/hooks/pre-commit`, or with `--githooks-path` verifies
   `.githooks/pre-commit` and `.githooks/pre-push` and configures
