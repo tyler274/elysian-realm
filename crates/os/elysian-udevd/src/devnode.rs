@@ -1,6 +1,10 @@
 //! Symlink-safe `/dev` node and `/dev/disk/by-{label,uuid}/*` planner.
 
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(unix)]
+use std::fs;
+#[cfg(unix)]
+use std::path::Path;
 
 use crate::UdevError;
 use crate::uevent::MAX_DEVPATH_BYTES;
@@ -233,4 +237,111 @@ impl DevnodePlan {
     pub fn symlink_count(&self) -> usize {
         self.symlinks.len()
     }
+
+    /// Iterates over all planned device nodes in deterministic path order.
+    pub fn nodes(&self) -> impl Iterator<Item = &DeviceNodeSpec> {
+        self.nodes.values()
+    }
+
+    /// Iterates over all planned symlinks in deterministic path order.
+    pub fn symlinks(&self) -> impl Iterator<Item = &SymlinkSpec> {
+        self.symlinks.values()
+    }
+}
+
+/// Computes the relative symlink target from `link_rel`'s parent directory to
+/// `target_rel` under the same `/dev` root (for example
+/// `("disk/by-label/root", "nvme0n1p1")` -> `"../../nvme0n1p1"`).
+pub fn relative_dev_symlink_target(link_rel: &str, target_rel: &str) -> Result<String, UdevError> {
+    validate_devnode_path(link_rel)?;
+    validate_devnode_path(target_rel)?;
+    let parent_depth = link_rel.bytes().filter(|&b| b == b'/').count();
+    let mut out = String::with_capacity(parent_depth * 3 + target_rel.len());
+    for _ in 0..parent_depth {
+        out.push_str("../");
+    }
+    out.push_str(target_rel);
+    Ok(out)
+}
+
+/// Materializes all symlinks in `plan` strictly beneath `dev_root` without
+/// following symlink ancestors or overwriting non-symlink entries.
+///
+/// Returns the number of symlinks created or updated.
+#[cfg(unix)]
+pub fn apply_symlinks_under(plan: &DevnodePlan, dev_root: &Path) -> Result<usize, UdevError> {
+    use std::os::unix::fs::{DirBuilderExt, symlink};
+
+    let root_meta = fs::symlink_metadata(dev_root).map_err(|e| UdevError::Io(e.to_string()))?;
+    if root_meta.file_type().is_symlink() || !root_meta.file_type().is_dir() {
+        return Err(UdevError::InvalidPath(
+            "dev root must be a real directory (not a symlink)",
+        ));
+    }
+
+    let mut updated = 0usize;
+    let pid = std::process::id();
+    for spec in plan.symlinks() {
+        let rel_target = relative_dev_symlink_target(&spec.link_rel, &spec.target_rel)?;
+        let segments: Vec<&str> = spec.link_rel.split('/').collect();
+        let mut cur = dev_root.to_path_buf();
+        for &seg in &segments[..segments.len().saturating_sub(1)] {
+            cur.push(seg);
+            match fs::symlink_metadata(&cur) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() {
+                        return Err(UdevError::InvalidPath(
+                            "refusing to traverse symlink ancestor under dev root",
+                        ));
+                    }
+                    if !meta.file_type().is_dir() {
+                        return Err(UdevError::Conflict(
+                            "symlink parent path collides with non-directory",
+                        ));
+                    }
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    fs::DirBuilder::new()
+                        .mode(0o755)
+                        .create(&cur)
+                        .map_err(|e| UdevError::Io(e.to_string()))?;
+                }
+                Err(err) => return Err(UdevError::Io(err.to_string())),
+            }
+        }
+
+        let leaf = segments[segments.len() - 1];
+        let link_path = cur.join(leaf);
+        match fs::symlink_metadata(&link_path) {
+            Ok(meta) => {
+                if !meta.file_type().is_symlink() {
+                    return Err(UdevError::Conflict(
+                        "refusing to overwrite non-symlink under dev root",
+                    ));
+                }
+                if let Ok(existing_target) = fs::read_link(&link_path)
+                    && existing_target == Path::new(&rel_target)
+                {
+                    continue;
+                }
+                let tmp_name = format!(".elysian-udevd-tmp-{pid}-{updated}");
+                let tmp_path = cur.join(tmp_name);
+                if fs::symlink_metadata(&tmp_path).is_ok() {
+                    let _ = fs::remove_file(&tmp_path);
+                }
+                symlink(&rel_target, &tmp_path).map_err(|e| UdevError::Io(e.to_string()))?;
+                if let Err(err) = fs::rename(&tmp_path, &link_path) {
+                    let _ = fs::remove_file(&tmp_path);
+                    return Err(UdevError::Io(err.to_string()));
+                }
+                updated += 1;
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                symlink(&rel_target, &link_path).map_err(|e| UdevError::Io(e.to_string()))?;
+                updated += 1;
+            }
+            Err(err) => return Err(UdevError::Io(err.to_string())),
+        }
+    }
+    Ok(updated)
 }

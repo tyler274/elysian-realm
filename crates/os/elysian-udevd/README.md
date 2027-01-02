@@ -26,7 +26,13 @@ dependencies, and zero C dependencies.
   single-word `AtomicUdevLatch` (`#[cfg(all(test, loom))]`) with an absorbing
   fault bit.
 - `hwdb`: bounded in-memory modalias property store with deterministic prefix
-  and glob matching.
+  and glob matching, plus declarative HWDB file loader (`load_hwdb_file`).
+- `elysian-udevd` binary (`src/main.rs`): hardened Unix daemon and CLI
+  supporting `--sys-root`, `--dev-root`, `--rules-dir`, `--hwdb`,
+  `--control-socket`, `--monitor-socket`, `--coldplug-once`, `--check-rules`,
+  and `--max-requests`. Serves `PING`, `SETTLE`, `TRIGGER`, `INFO`, and
+  `SHUTDOWN` on the control socket and `libudev\0`-framed live uevents on the
+  monitor socket.
 
 ## Verification
 

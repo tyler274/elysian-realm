@@ -13,6 +13,10 @@ publish = false
 name = "elysian_udevd"
 path = "src/lib.rs"
 
+[[bin]]
+name = "elysian-udevd"
+path = "src/main.rs"
+
 [target.'cfg(loom)'.dev-dependencies]
 loom = "0.7"
 

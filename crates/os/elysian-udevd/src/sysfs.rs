@@ -206,6 +206,11 @@ impl ColdplugEnumerator {
         self.devices.get(devpath)
     }
 
+    /// Iterates over all registered devices in deterministic devpath order.
+    pub fn devices(&self) -> impl Iterator<Item = &SysfsDevice> {
+        self.devices.values()
+    }
+
     /// Emits synthetic `add` uevents ordered deterministically by parent depth
     /// ascending, then lexicographic `devpath`.
     pub fn synthesize_coldplug(&self, start_seq: u64) -> Result<Vec<Uevent>, UdevError> {

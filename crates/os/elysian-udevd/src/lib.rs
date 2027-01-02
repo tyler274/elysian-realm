@@ -20,11 +20,16 @@ mod kani_proofs;
 #[cfg(all(test, loom))]
 mod loom_tests;
 
+#[cfg(unix)]
+pub use devnode::apply_symlinks_under;
 pub use devnode::{
     DEVNODE_MODE_MASK, DeviceNodeSpec, DevnodePlan, SymlinkSpec, escape_disk_token, major, makedev,
-    minor, validate_devnode_path,
+    minor, relative_dev_symlink_target, validate_devnode_path,
 };
-pub use hwdb::{HwdbEntry, HwdbStore, MAX_HWDB_ENTRIES, MAX_HWDB_PROPS};
+pub use hwdb::{
+    HwdbEntry, HwdbStore, MAX_HWDB_ENTRIES, MAX_HWDB_FILE_BYTES, MAX_HWDB_PROPS, load_hwdb_file,
+    parse_hwdb_text,
+};
 pub use monitor::{
     AtomicUdevLatch, LATCH_FAULT_BIT, LATCH_RUNNING_BIT, LATCH_SEQ_MASK, MAX_SUBSCRIBER_QUEUE,
     MAX_SUBSCRIBERS, MonitorFilter, MonitorSubscription, UdevMonitorHub,
@@ -32,7 +37,7 @@ pub use monitor::{
 pub use rules::{
     AssignOp, MAX_DEVLINKS, MAX_ENV_OVERRIDES, MAX_GLOB_STEPS, MAX_RULE_TOKENS, MAX_RULES,
     MAX_RULES_BYTES, MAX_TAGS, MatchOp, Rule, RuleAssign, RuleMatch, RuleOutcome, RuleSet,
-    glob_match_bounded,
+    glob_match_bounded, load_rules_dir,
 };
 pub use sysfs::{
     ColdplugEnumerator, MAX_COLDPLUG_DEVICES, MAX_SYMLINK_DEPTH, MAX_SYSATTR_BYTES, MAX_SYSATTRS,
