@@ -28,6 +28,15 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
 - `cargo run --offline -p xtask -- verify-ledger [--root PATH] [--ledger PATH] [--git-check]`
   Validates `docs/ledger/waves-1-20-closure.md` schema, IDs, uniqueness, and
   proof paths.
+- `cargo run --offline -p xtask -- check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]`
+  Validates SemVer 2.0.0 syntax, optional release tag parity, monotonicity vs
+  the highest `v*` git tag, and Conventional Commit bump guidance.
+- `cargo run --offline -p xtask -- cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]`
+  Enforces the shrink-only CUDA ecosystem conformance ratchet (exit `0` pass,
+  `1` violation, `2` schema error).
+- `cargo run --offline -p xtask -- elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH] [--json]`
+  Enforces the shrink-only ElyGit TAP / `t/*.sh` conformance ratchet (exit `0`
+  pass, `1` violation, `2` schema error).
 - `cargo run --offline -p xtask -- proofs verify [--verus] [--lean] [--kani] [--loom] [--miri]`
   Runs the same manifest and ratchet checks, then optionally invokes the
   requested external proof/concurrency tools.

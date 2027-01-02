@@ -11,8 +11,12 @@ use std::process::Command;
 
 /// Pure-Rust ports of `check-zero-c-deps` and `verify-ledger`.
 pub mod batch2;
+/// Pure-Rust ports of `check-semver`, `cuda-ecosystem-ratchet`, and `elygit-tap-ratchet`.
+pub mod batch3;
 /// Pure-Rust guard checks migrated from Python (`subcrate-readmes`, `flake-no-leaks`, `repo-ownership`).
 pub mod checks;
+/// Minimal strict zero-dependency JSON parser and serializer.
+pub mod mini_json;
 
 /// Summary statistics from dual-mode manifest discovery and validation.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

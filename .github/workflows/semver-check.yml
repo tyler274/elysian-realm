@@ -24,18 +24,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.12"
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Validate SemVer 2.0.0 & monotonicity
         run: |
-          python3 -W error -B scripts/check-semver.py --self-test
-          python3 -W error -B scripts/check-semver.py --manifest Cargo.toml --allow-equal
-
-      - name: Install stable Rust toolchain
-        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+          cargo test --locked -p xtask batch3::tests::semver
+          cargo run --locked -p xtask -- check-semver --manifest Cargo.toml --allow-equal
 
       - name: Build RustDoc with warnings and broken intra-doc links denied
         env:
