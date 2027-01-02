@@ -38,6 +38,10 @@ fn with_rt_u32<F: FnOnce(&mut crate::core::JackAbiRuntime) -> u32>(f: F) -> u32 
 }
 
 /// Opens a new client and returns its integer handle ID (`>= 1`), or `0` on failure.
+///
+/// `_name` is intentionally not dereferenced so this crate maintains zero
+/// `unsafe { ... }` blocks (`formal/unsafe-ratchet.json`). Callers holding a
+/// byte slice should validate names with [`crate::core::scan_cstr_bounded`].
 #[unsafe(no_mangle)]
 pub extern "C" fn jack_client_open(_name: *const c_char, _options: c_int) -> u32 {
     with_rt_u32(|rt| match rt.client_open() {
@@ -62,6 +66,10 @@ pub extern "C" fn jack_client_close(client_handle: u32) -> c_int {
 }
 
 /// Registers a port for `client_handle` and returns its port handle ID (`>= 1`), or `0`.
+///
+/// `_port_name` is intentionally not dereferenced so this crate maintains zero
+/// `unsafe { ... }` blocks (`formal/unsafe-ratchet.json`). Callers holding a
+/// byte slice should validate names with [`crate::core::scan_cstr_bounded`].
 #[unsafe(no_mangle)]
 pub extern "C" fn jack_port_register(
     client_handle: u32,

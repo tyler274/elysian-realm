@@ -59,6 +59,29 @@ const _: () = {
     assert!(offset_of!(JackMidiEvent, buffer) == 2 * size_of::<usize>());
 };
 
+/// Maximum byte length accepted for bounded C-string inputs (excluding NUL).
+pub const JACK_MAX_CSTR_BYTES: usize = 256;
+
+/// Pure-safe bounded NUL-terminated UTF-8 C-string scanner.
+///
+/// Scans at most `max_len.min(JACK_MAX_CSTR_BYTES) + 1` bytes looking for a
+/// NUL terminator, rejecting unterminated buffers, oversized strings, invalid
+/// UTF-8, and ASCII control bytes.
+#[must_use]
+pub fn scan_cstr_bounded(bytes: &[u8], max_len: usize) -> Option<&str> {
+    let cap = max_len.min(JACK_MAX_CSTR_BYTES);
+    let window = &bytes[..bytes.len().min(cap.saturating_add(1))];
+    let nul_pos = window.iter().position(|&b| b == 0)?;
+    if nul_pos > cap {
+        return None;
+    }
+    let slice = &window[..nul_pos];
+    if slice.iter().any(|&b| b < 0x20 || b == 0x7F) {
+        return None;
+    }
+    core::str::from_utf8(slice).ok()
+}
+
 /// Validates a JACK cycle buffer size (power-of-two in `[16, 8192]`).
 #[inline]
 #[must_use]

@@ -4,9 +4,9 @@ use core::ffi::{c_int, c_void};
 use core::mem::{align_of, offset_of, size_of};
 
 use elysian_libjack_abi::core::{
-    AtomicJackAbiLatch, JACK_DEFAULT_BUFFER_SIZE, JACK_DEFAULT_SAMPLE_RATE, JACK_PORT_IS_INPUT,
-    JACK_PORT_IS_OUTPUT, JACK_PORT_IS_TERMINAL, JACK_PORT_TYPE_MIDI, JackAbiRuntime, JackMidiEvent,
-    validate_buffer_size, validate_sample_rate,
+    AtomicJackAbiLatch, JACK_DEFAULT_BUFFER_SIZE, JACK_DEFAULT_SAMPLE_RATE, JACK_MAX_CSTR_BYTES,
+    JACK_PORT_IS_INPUT, JACK_PORT_IS_OUTPUT, JACK_PORT_IS_TERMINAL, JACK_PORT_TYPE_MIDI,
+    JackAbiRuntime, JackMidiEvent, scan_cstr_bounded, validate_buffer_size, validate_sample_rate,
 };
 use elysian_libjack_abi::ffi::{
     jack_activate, jack_client_close, jack_client_open, jack_connect, jack_deactivate,
@@ -127,4 +127,36 @@ fn jack_layout_ownership_and_rate_buffer_bounds() {
     assert_eq!(jack_port_flags(p), 0);
     assert_eq!(jack_port_is_mine(c1, p), 0);
     assert_eq!(jack_client_close(c2), 0);
+}
+
+#[test]
+fn jack_bounded_cstr_scanner_and_transport_midi_wrappers() {
+    assert_eq!(scan_cstr_bounded(b"synth_out\0", 64), Some("synth_out"));
+    assert_eq!(scan_cstr_bounded(b"\0", 64), Some(""));
+    assert_eq!(scan_cstr_bounded(b"no_nul", 64), None);
+    assert_eq!(scan_cstr_bounded(b"too_long\0", 4), None);
+    assert_eq!(scan_cstr_bounded(b"bad\nctrl\0", 64), None);
+    assert_eq!(scan_cstr_bounded(&[0xFF, 0xFE, 0], 64), None);
+
+    let mut huge = vec![b'a'; JACK_MAX_CSTR_BYTES + 2];
+    huge[JACK_MAX_CSTR_BYTES + 1] = 0;
+    assert_eq!(scan_cstr_bounded(&huge, JACK_MAX_CSTR_BYTES * 2), None);
+
+    let c = jack_client_open(b"client\0".as_ptr().cast(), 0);
+    assert!(c > 0);
+    let midi = jack_port_register(
+        c,
+        b"midi_out\0".as_ptr().cast(),
+        JACK_PORT_IS_OUTPUT | JACK_PORT_TYPE_MIDI,
+    );
+    assert!(midi > 0);
+    assert_eq!(jack_midi_get_event_count(0), 0);
+    assert_eq!(jack_midi_clear_buffer(0), -1);
+    assert_eq!(jack_midi_get_event_count(midi), 0);
+    assert_eq!(jack_midi_clear_buffer(midi), 0);
+    jack_transport_start();
+    assert_eq!(jack_transport_query(), 2);
+    jack_transport_stop();
+    assert_eq!(jack_transport_query(), 0);
+    assert_eq!(jack_client_close(c), 0);
 }
