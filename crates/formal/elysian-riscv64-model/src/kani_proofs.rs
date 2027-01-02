@@ -149,3 +149,187 @@ fn kani_hwprobe_unknown_key_fails_closed() {
         assert_eq!(pair.value, 0);
     }
 }
+
+#[kani::proof]
+fn kani_rv64m_encode_decode_roundtrip() {
+    use crate::mafd::{
+        DecodedRv64M, MafdClass, MulDivOp, MulDivWOp, classify_mafd_insn, decode_rv64m,
+        encode_rv64m, encode_rv64m_w,
+    };
+
+    let op_idx: u8 = kani::any();
+    let rd = Rv64Reg::new(kani::any::<u8>() & 0x1f).unwrap();
+    let rs1 = Rv64Reg::new(kani::any::<u8>() & 0x1f).unwrap();
+    let rs2 = Rv64Reg::new(kani::any::<u8>() & 0x1f).unwrap();
+    let wide: bool = kani::any();
+    if wide {
+        let op = match op_idx & 0x7 {
+            0 => MulDivOp::Mul,
+            1 => MulDivOp::Mulh,
+            2 => MulDivOp::Mulhsu,
+            3 => MulDivOp::Mulhu,
+            4 => MulDivOp::Div,
+            5 => MulDivOp::Divu,
+            6 => MulDivOp::Rem,
+            _ => MulDivOp::Remu,
+        };
+        let insn = encode_rv64m(op, rd, rs1, rs2);
+        assert_eq!(classify_mafd_insn(insn), MafdClass::Rv64M);
+        assert_eq!(
+            decode_rv64m(insn),
+            Ok(DecodedRv64M::Wide { op, rd, rs1, rs2 })
+        );
+    } else {
+        let op = match op_idx % 5 {
+            0 => MulDivWOp::Mulw,
+            1 => MulDivWOp::Divw,
+            2 => MulDivWOp::Divuw,
+            3 => MulDivWOp::Remw,
+            _ => MulDivWOp::Remuw,
+        };
+        let insn = encode_rv64m_w(op, rd, rs1, rs2);
+        assert_eq!(classify_mafd_insn(insn), MafdClass::Rv64M);
+        assert_eq!(
+            decode_rv64m(insn),
+            Ok(DecodedRv64M::Word { op, rd, rs1, rs2 })
+        );
+    }
+}
+
+#[kani::proof]
+fn kani_rv64m_w_sign_extended_and_div_edges() {
+    use crate::mafd::{MulDivWOp, exec_rv64m_w};
+
+    let op_idx: u8 = kani::any();
+    let op = match op_idx % 5 {
+        0 => MulDivWOp::Mulw,
+        1 => MulDivWOp::Divw,
+        2 => MulDivWOp::Divuw,
+        3 => MulDivWOp::Remw,
+        _ => MulDivWOp::Remuw,
+    };
+    let hi_l: u32 = kani::any();
+    let hi_r: u32 = kani::any();
+    let lo_l: u32 = kani::any();
+    let lo_r: u32 = kani::any();
+    let lhs = (u64::from(hi_l) << 32) | u64::from(lo_l);
+    let rhs = (u64::from(hi_r) << 32) | u64::from(lo_r);
+    let res = exec_rv64m_w(op, lhs, rhs);
+    let expected_sext = (res as u32 as i32) as i64 as u64;
+    assert_eq!(res, expected_sext);
+    // Upper 32 bits of operands never affect OP-32 results.
+    assert_eq!(res, exec_rv64m_w(op, u64::from(lo_l), u64::from(lo_r)));
+    if lo_r == 0 {
+        match op {
+            MulDivWOp::Divw | MulDivWOp::Divuw => assert_eq!(res, u64::MAX),
+            MulDivWOp::Remw | MulDivWOp::Remuw => {
+                assert_eq!(res, (lo_l as i32) as i64 as u64);
+            }
+            MulDivWOp::Mulw => assert_eq!(res, 0),
+        }
+    }
+}
+
+#[kani::proof]
+fn kani_rv64a_encode_decode_roundtrip() {
+    use crate::mafd::{
+        AmoOp, AmoWidth, DecodedRv64A, MafdClass, classify_mafd_insn, decode_rv64a, encode_rv64a,
+    };
+
+    let op_idx: u8 = kani::any();
+    let op = match op_idx % 11 {
+        0 => AmoOp::Lr,
+        1 => AmoOp::Sc,
+        2 => AmoOp::Swap,
+        3 => AmoOp::Add,
+        4 => AmoOp::Xor,
+        5 => AmoOp::And,
+        6 => AmoOp::Or,
+        7 => AmoOp::Min,
+        8 => AmoOp::Max,
+        9 => AmoOp::Minu,
+        _ => AmoOp::Maxu,
+    };
+    let width = if kani::any::<bool>() {
+        AmoWidth::Word
+    } else {
+        AmoWidth::Double
+    };
+    let decoded = DecodedRv64A {
+        op,
+        width,
+        aq: kani::any(),
+        rl: kani::any(),
+        rd: Rv64Reg::new(kani::any::<u8>() & 0x1f).unwrap(),
+        rs1: Rv64Reg::new(kani::any::<u8>() & 0x1f).unwrap(),
+        rs2: Rv64Reg::new(kani::any::<u8>() & 0x1f).unwrap(),
+    };
+    match encode_rv64a(decoded) {
+        Ok(insn) => {
+            assert!(!matches!(op, AmoOp::Lr) || decoded.rs2.index() == 0);
+            assert_eq!(classify_mafd_insn(insn), MafdClass::Rv64A);
+            assert_eq!(decode_rv64a(insn), Ok(decoded));
+        }
+        Err(ModelError::InvalidEncoding) => {
+            assert!(matches!(op, AmoOp::Lr) && decoded.rs2.index() != 0);
+        }
+        Err(_) => unreachable!(),
+    }
+}
+
+#[kani::proof]
+fn kani_rv64a_lr_sc_single_use_and_align() {
+    use crate::mafd::{AmoWidth, ReservationSlot};
+
+    let lr_addr: u64 = kani::any();
+    let sc_addr: u64 = kani::any();
+    let lr_width = if kani::any::<bool>() {
+        AmoWidth::Word
+    } else {
+        AmoWidth::Double
+    };
+    let sc_width = if kani::any::<bool>() {
+        AmoWidth::Word
+    } else {
+        AmoWidth::Double
+    };
+    let mut slot = ReservationSlot::new();
+    let lr_res = slot.load_reserve(lr_addr, lr_width);
+    let sc_res = slot.store_conditional(sc_addr, sc_width);
+    if let Ok(sc_val) = sc_res {
+        let should_succeed =
+            lr_res.is_ok() && lr_addr == sc_addr && (lr_width as u8) == (sc_width as u8);
+        assert_eq!(sc_val, if should_succeed { 0 } else { 1 });
+        // Second SC must always fail once the reservation is consumed.
+        assert_eq!(slot.store_conditional(sc_addr, sc_width), Ok(1));
+    }
+}
+
+#[kani::proof]
+fn kani_rv64fd_nan_boxing_and_canonical_qnan() {
+    use crate::mafd::{
+        CANONICAL_QNAN_F32, CANONICAL_QNAN_F64, NAN_BOX_F32_MASK, box_f32, canonicalize_f32,
+        canonicalize_f64, is_nan_f32, is_nan_f64, unbox_f32,
+    };
+
+    let bits32: u32 = kani::any();
+    assert_eq!(unbox_f32(box_f32(bits32)), bits32);
+    let raw64: u64 = kani::any();
+    if (raw64 & NAN_BOX_F32_MASK) != NAN_BOX_F32_MASK {
+        assert_eq!(unbox_f32(raw64), CANONICAL_QNAN_F32);
+    }
+    let c32 = canonicalize_f32(bits32);
+    assert_eq!(canonicalize_f32(c32), c32);
+    if is_nan_f32(bits32) {
+        assert_eq!(c32, CANONICAL_QNAN_F32);
+    } else {
+        assert_eq!(c32, bits32);
+    }
+    let c64 = canonicalize_f64(raw64);
+    assert_eq!(canonicalize_f64(c64), c64);
+    if is_nan_f64(raw64) {
+        assert_eq!(c64, CANONICAL_QNAN_F64);
+    } else {
+        assert_eq!(c64, raw64);
+    }
+}

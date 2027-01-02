@@ -38,10 +38,12 @@ pub use isa::{
 };
 pub use latch::{AtomicRiscv64Latch, RISCV64_EPOCH_STEP, RISCV64_FAULT_BIT, RISCV64_READY_BIT};
 pub use mafd::{
-    AmoOp, AmoWidth, CANONICAL_QNAN_F32, CANONICAL_QNAN_F64, FUNCT7_MULDIV, FpuState, MafdClass,
-    MulDivOp, NAN_BOX_F32_MASK, OPCODE_AMO, OPCODE_OP, OPCODE_OP_32, OPCODE_OP_FP, ReservationSlot,
-    box_f32, classify_mafd_insn, encode_rv64m, exec_amo_rmw, exec_rv64m, fclass_d, fclass_s,
-    unbox_f32, validate_amo_align, validate_frm,
+    AmoOp, AmoWidth, CANONICAL_QNAN_F32, CANONICAL_QNAN_F64, DecodedRv64A, DecodedRv64M,
+    FUNCT7_MULDIV, FpuState, MafdClass, MulDivOp, MulDivWOp, NAN_BOX_F32_MASK, OPCODE_AMO,
+    OPCODE_OP, OPCODE_OP_32, OPCODE_OP_FP, ReservationSlot, box_f32, canonicalize_f32,
+    canonicalize_f64, classify_mafd_insn, decode_rv64a, decode_rv64m, encode_rv64a, encode_rv64m,
+    encode_rv64m_w, exec_amo_rmw, exec_amo_rmw_w, exec_rv64m, exec_rv64m_w, fclass_d, fclass_s,
+    is_nan_f32, is_nan_f64, unbox_f32, validate_amo_align, validate_frm,
 };
 pub use mmu::{
     MAX_ASID, MAX_PA_BITS, MAX_PPN_BITS, MemAccess, PAGE_SIZE, PTE_A, PTE_D, PTE_G, PTE_R, PTE_U,

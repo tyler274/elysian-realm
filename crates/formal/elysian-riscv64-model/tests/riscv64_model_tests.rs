@@ -623,4 +623,175 @@ fn rv64_mafd_execution_classification_and_nan_boxing() {
     fpu.set_frm(2).unwrap();
     fpu.or_fflags(0x03);
     assert_eq!(fpu.fcsr(), (2 << 5) | 0x03);
+    assert_eq!(fpu.frm(), 2);
+    assert_eq!(fpu.fflags(), 0x03);
+    fpu.clear_fflags();
+    assert_eq!(fpu.frm(), 2);
+    assert_eq!(fpu.fflags(), 0);
+    fpu.reset_fcsr();
+    assert_eq!(fpu.fcsr(), 0);
+}
+
+#[test]
+fn rv64_mafd_word_ops_codecs_and_canonical_nans() {
+    use elysian_riscv64_model::{
+        AmoOp, AmoWidth, CANONICAL_QNAN_F32, CANONICAL_QNAN_F64, DecodedRv64A, DecodedRv64M,
+        MafdClass, MulDivOp, MulDivWOp, OPCODE_OP_32, canonicalize_f32, canonicalize_f64,
+        classify_mafd_insn, decode_rv64a, decode_rv64m, encode_rv64a, encode_rv64m, encode_rv64m_w,
+        exec_amo_rmw_w, exec_rv64m_w, is_nan_f32, is_nan_f64,
+    };
+
+    let r1 = Rv64Reg::new(1).unwrap();
+    let r2 = Rv64Reg::new(2).unwrap();
+    let r3 = Rv64Reg::new(3).unwrap();
+    let x0 = Rv64Reg::new(0).unwrap();
+
+    // RV64M wide & *W encode/decode roundtrips and reserved OP-32 rejection.
+    let mul = encode_rv64m(MulDivOp::Mulhsu, r3, r1, r2);
+    assert_eq!(
+        decode_rv64m(mul),
+        Ok(DecodedRv64M::Wide {
+            op: MulDivOp::Mulhsu,
+            rd: r3,
+            rs1: r1,
+            rs2: r2,
+        })
+    );
+    for op in [
+        MulDivWOp::Mulw,
+        MulDivWOp::Divw,
+        MulDivWOp::Divuw,
+        MulDivWOp::Remw,
+        MulDivWOp::Remuw,
+    ] {
+        let word = encode_rv64m_w(op, r3, r1, r2);
+        assert_eq!(classify_mafd_insn(word), MafdClass::Rv64M);
+        assert_eq!(
+            decode_rv64m(word),
+            Ok(DecodedRv64M::Word {
+                op,
+                rd: r3,
+                rs1: r1,
+                rs2: r2,
+            })
+        );
+    }
+    // funct3 = 1 on OP-32 with funct7 = 0x01 is reserved.
+    assert_eq!(
+        decode_rv64m((0x01 << 25) | (1 << 12) | OPCODE_OP_32),
+        Err(ModelError::InvalidEncoding)
+    );
+    assert_eq!(decode_rv64m(INSN_NOP), Err(ModelError::InvalidEncoding));
+
+    // RV64M *W execution edge cases (sign extension, div-by-zero, i32::MIN / -1).
+    let junk = 0xdead_beef_0000_0000u64;
+    assert_eq!(
+        exec_rv64m_w(MulDivWOp::Mulw, junk | 0xffff_ffff, 2),
+        (-2i64) as u64
+    );
+    assert_eq!(exec_rv64m_w(MulDivWOp::Divw, 7, 0), u64::MAX);
+    assert_eq!(exec_rv64m_w(MulDivWOp::Divuw, 7, 0), u64::MAX);
+    assert_eq!(
+        exec_rv64m_w(MulDivWOp::Remw, junk | 0xffff_fffd, 0),
+        (-3i64) as u64
+    );
+    assert_eq!(
+        exec_rv64m_w(MulDivWOp::Remuw, 0x8000_0001, 0),
+        0xffff_ffff_8000_0001
+    );
+    assert_eq!(
+        exec_rv64m_w(
+            MulDivWOp::Divw,
+            i32::MIN as u32 as u64,
+            (-1i32) as u32 as u64
+        ),
+        0xffff_ffff_8000_0000
+    );
+    assert_eq!(
+        exec_rv64m_w(
+            MulDivWOp::Remw,
+            i32::MIN as u32 as u64,
+            (-1i32) as u32 as u64
+        ),
+        0
+    );
+    assert_eq!(
+        exec_rv64m_w(MulDivWOp::Divuw, 0x8000_0000, 1),
+        0xffff_ffff_8000_0000
+    );
+
+    // RV64A encode/decode roundtrips, aq/rl bits, LR rs2==x0 rule, and AMO*.W sign extension.
+    let lr = DecodedRv64A {
+        op: AmoOp::Lr,
+        width: AmoWidth::Double,
+        aq: true,
+        rl: false,
+        rd: r3,
+        rs1: r1,
+        rs2: x0,
+    };
+    let lr_insn = encode_rv64a(lr).unwrap();
+    assert_eq!(classify_mafd_insn(lr_insn), MafdClass::Rv64A);
+    assert_eq!(decode_rv64a(lr_insn), Ok(lr));
+
+    let bad_lr = DecodedRv64A { rs2: r2, ..lr };
+    assert_eq!(encode_rv64a(bad_lr), Err(ModelError::InvalidEncoding));
+    assert_eq!(
+        decode_rv64a(lr_insn | (1 << 20)),
+        Err(ModelError::InvalidEncoding)
+    );
+    assert_eq!(decode_rv64a(0x0000_102f), Err(ModelError::InvalidEncoding));
+    assert_eq!(decode_rv64a(0xf800_202f), Err(ModelError::InvalidEncoding));
+
+    for op in [
+        AmoOp::Sc,
+        AmoOp::Swap,
+        AmoOp::Add,
+        AmoOp::Xor,
+        AmoOp::And,
+        AmoOp::Or,
+        AmoOp::Min,
+        AmoOp::Max,
+        AmoOp::Minu,
+        AmoOp::Maxu,
+    ] {
+        let d = DecodedRv64A {
+            op,
+            width: AmoWidth::Word,
+            aq: true,
+            rl: true,
+            rd: r3,
+            rs1: r1,
+            rs2: r2,
+        };
+        let insn = encode_rv64a(d).unwrap();
+        assert_eq!(decode_rv64a(insn), Ok(d));
+    }
+    assert_eq!(
+        exec_amo_rmw_w(AmoOp::Add, 0xffff_fffe, 5),
+        (3, 0xffff_ffff_ffff_fffe)
+    );
+    assert_eq!(
+        exec_amo_rmw_w(AmoOp::Min, 0xffff_fffb, 3),
+        (0xffff_fffb, 0xffff_ffff_ffff_fffb)
+    );
+    assert_eq!(
+        exec_amo_rmw_w(AmoOp::Maxu, 0x8000_0000, 1),
+        (0x8000_0000, 0xffff_ffff_8000_0000)
+    );
+
+    // RV64 F/D NaN canonicalization.
+    let snan32 = 0x7f80_0001u32;
+    let snan64 = 0x7ff0_0000_0000_0001u64;
+    assert!(is_nan_f32(snan32));
+    assert!(!is_nan_f32(0x7f80_0000));
+    assert_eq!(canonicalize_f32(snan32), CANONICAL_QNAN_F32);
+    assert_eq!(canonicalize_f32(0x8000_0000), 0x8000_0000);
+    assert!(is_nan_f64(snan64));
+    assert!(!is_nan_f64(0x7ff0_0000_0000_0000));
+    assert_eq!(canonicalize_f64(snan64), CANONICAL_QNAN_F64);
+    assert_eq!(
+        canonicalize_f64(0xfff0_0000_0000_0000),
+        0xfff0_0000_0000_0000
+    );
 }
