@@ -281,6 +281,54 @@ class SubhostL1Philia093Tests(unittest.TestCase):
         missing = self.smoke.verify_elysia_serial("Boot Menu:\n  [0] Elysia (Default)\n")
         self.assertGreaterEqual(len(missing), 3)
 
+    def test_l1_readiness_seed_swap_dogfood_and_av_flags(self) -> None:
+        text = SUBHOST_NIX.read_text(encoding="utf-8")
+        vm_text = (ROOT / "nix" / "modules" / "elysian-subhost-vm.nix").read_text(
+            encoding="utf-8"
+        )
+
+        # Readiness PATH includes coreutils + /run/current-system/sw/bin and guards sysfs.
+        readiness = text.split("systemd.services.elysian-l1-readiness = {", 1)[1].split(
+            "hardware.graphics.enable", 1
+        )[0]
+        self.assertIn("pkgs.coreutils", readiness)
+        self.assertIn('export PATH="/run/current-system/sw/bin:$PATH"', readiness)
+        self.assertIn("cat /sys/module/kvm_amd/parameters/nested 2>/dev/null || true", readiness)
+        self.assertIn("command -v elysia-elyld-probe >/dev/null 2>&1", readiness)
+
+        # Seed authorized_keys regex matches elysian-subhost-enroll-key verbatim.
+        seed_regex = r"^(ssh-ed25519|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/]{20,}={0,2}( [A-Za-z0-9._@:+-][A-Za-z0-9._@:+ -]*)?$"
+        self.assertIn(seed_regex, vm_text)
+        self.assertIn(
+            r"^(ssh-ed25519|sk-ssh-ed25519@openssh\.com)\ [A-Za-z0-9+/]{20,}={0,2}(\ [A-Za-z0-9._@:+-][A-Za-z0-9._@:+ -]*)?$",
+            text,
+        )
+        self.assertIn('echo "ELYSIAN_L1_SEED keys_installed=0"', text)
+
+        import re
+
+        compiled = re.compile(seed_regex)
+        fake_key = "A" * 44
+        self.assertIsNotNone(compiled.fullmatch(f"ssh-ed25519 {fake_key} user@host multi word comment"))
+        self.assertIsNotNone(compiled.fullmatch(f"sk-ssh-ed25519@openssh.com {fake_key}= laptop"))
+        self.assertIsNone(compiled.fullmatch(f'command="/bin/sh" ssh-ed25519 {fake_key} bad'))
+        self.assertIsNone(compiled.fullmatch(f"ssh-rsa {fake_key} rsa"))
+        self.assertIsNone(compiled.fullmatch(f"ssh-ed25519 {fake_key} bad\x07ctrl"))
+
+        # Opt-in swap + dogfood stack hook.
+        self.assertIn("./modules/elysian-dogfood-stack.nix", text)
+        self.assertIn("elysian.dogfoodStack.enable = lib.mkDefault false;", text)
+        self.assertIn("options.elysian.subhostL1.swap = {", text)
+        self.assertIn("default = 4096;", text)
+        self.assertIn('default = "/var/lib/elysian-swapfile";', text)
+
+        # Opt-in QEMU virtio-gpu and Intel HDA audio flags (default false).
+        self.assertIn("enableVirtioGpu = lib.mkOption {", vm_text)
+        self.assertIn('"virtio-gpu-pci"', vm_text)
+        self.assertIn("enableAudio = lib.mkOption {", vm_text)
+        self.assertIn('"ich9-intel-hda"', vm_text)
+        self.assertIn('"hda-duplex,audiodev=aud0"', vm_text)
+
 
 if __name__ == "__main__":
     unittest.main()
