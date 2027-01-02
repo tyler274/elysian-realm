@@ -80,3 +80,35 @@ Run the offline verification tests with:
 ```sh
 python3 -W error -B -m unittest discover -s scripts/desktop-showcase-video -p 'test_*.py' -v
 ```
+
+## 32.4. Five-Scene Boot-to-YouTube Showcase & Animated WebP Architecture (`DAB-3764`)
+
+Wave 56 (`56E`, `DAB-3764`) upgrades the `scripts/desktop-showcase-video/`
+capture pipeline from the historical four-scene `DAB-1214` demo (§32.3) to a
+five-scene Boot-to-YouTube showcase paired with a structured readiness-gap JSON
+report:
+
+| # | Scene | Target Capture | Status |
+| --- | --- | --- | --- |
+| 1 | `philia093_menu` | `PhiLia093` UEFI Secure Boot menu with boot artwork | Pending live capture |
+| 2 | `zfs_elysia_boot` | OpenZFS `rpool` boot into `Elysia` | Pending live capture |
+| 3 | `greeter_vulkan` | `elysian-greeter` Vulkan login and session handoff | Pending live capture |
+| 4 | `kwin_pipewire_portals` | `elysian-kwin` Wayland compositor, PipeWire audio, and XDG portals | Pending live capture |
+| 5 | `firefox_youtube_playback` | Firefox playing `https://www.youtube.com/watch?v=RUe2BDz6RO4` | Pending live capture |
+
+### Media Encoding & GitHub Embedding Matrix
+
+Large raw video binaries are never committed to git. The upgraded encoder
+produces four complementary assets alongside the readiness-gap report:
+
+| Asset | Codec / Format | Target Size & Role | Status |
+| --- | --- | --- | --- |
+| Animated WebP preview | `libwebp` (24-bit color) | `< 8 MiB` target for inline README preview without LFS bloat | Pending live capture |
+| MP4 video | H.264 / AAC (`.mp4`) | External release asset or optional GitHub `user-attachments` `<video>` embed | Pending live capture |
+| WebM video | VP9 / Opus (`.webm`) | External release / archival open-codec asset | Pending live capture |
+| Static poster | PNG (`.png`) | Lightweight in-repo fallback thumbnail (`assets/demos/elysian-desktop-showcase-poster.png`) | Historical v1 on `main` |
+| Readiness-gap report | JSON | Machine-readable list of desktop/greeter/KWin/portal gaps blocking live capture | Pending live capture |
+
+When uploading an optional MP4 to GitHub `user-attachments`, keep the animated
+WebP (`< 8 MiB`) and PNG poster as durable documentation targets so README
+rendering does not depend on opaque attachment URLs alone.

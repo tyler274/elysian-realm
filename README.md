@@ -218,6 +218,7 @@ Real, unmocked QEMU/KVM end-to-end boot-to-desktop capture (`1280x800`, `99.917s
 - **Recorded media assets (published outside git):**
   - `elysian-desktop-showcase.mp4` (`1,628,859` B, H.264/AAC, SHA-256 `13260196e5e3c24dd83f8d8aae312c9b20b54263963494850c4f4804b009af2c`)
   - `elysian-desktop-showcase.webm` (`1,886,400` B, VP9/Opus, SHA-256 `c249650a8e4e42c3f9da596eba60a4e6b314ae0f73de4e2bde44796738294a7c`)
+- **Planned 5-scene Boot-to-YouTube & animated WebP embedding (`DAB-3764`, Pending live capture):** Wave 56 adds a 5-scene showcase (`PhiLia093` menu with artwork -> ZFS `Elysia` -> `elysian-greeter` Vulkan -> `elysian-kwin` + PipeWire + XDG portals -> Firefox YouTube playback), a 24-bit `libwebp` animated WebP preview targeting `< 8 MiB` for inline README rendering, optional GitHub `user-attachments` `<video>` MP4 embeds alongside H.264/AAC `.mp4` and VP9/Opus `.webm` release assets, and a structured readiness-gap JSON report. See [Chapter 32](docs/book/src/ch32-zero-touch-redeploy-and-desktop-showcase.md).
 
 ## Stack Releases & Roadmap (`M1`-`M68`)
 
