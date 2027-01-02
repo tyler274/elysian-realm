@@ -16,14 +16,16 @@ Never write `N/0`, which ambiguously reads like a fraction or skipped denominato
 
 | Tool | Scope | Pass Criterion |
 | --- | --- | --- |
-| **Verus** | Unbounded inductive/SMT invariants (`formal/verus/*.rs`) | `N verified (0 errors)`, zero `assume`/`admit`/`external_body` |
+| **Verus** | Unbounded inductive/SMT invariants (`crates/<domain>/<crate>/proofs/verus/*.rs`; `0` detached `formal/verus/*.rs` files remain) | `N verified (0 errors)`, zero `assume`/`admit`/`external_body` |
 | **Kani / CBMC** | Bounded bit-precise model checking (`src/kani_proofs.rs`) | `0` failures, zero `kani::assume` calls |
 | **Loom DPOR** | Concurrent `Atomic*` / `Ordering::*` interleavings (`src/loom_tests.rs`) | `100%` pass under `LOOM_MAX_PREEMPTIONS=2 --release` |
 | **Miri** | Memory safety, provenance, and leak detection | Tree Borrows + strict-provenance, leak checking **ON**, `0` leaks |
 
 ## 3. Proof-Ratchet Files
 
-Each repository tracks monotonic proof counts in `formal/proof-ratchet.json` and validates drift with `scripts/check-proof-drift.py` (drop-in manifests live under `formal/proof-manifest.d/*.toml` with `unbound=0`).
+Each repository tracks monotonic proof counts in `formal/proof-ratchet.json` and validates drift with `scripts/check-proof-drift.py` (per-crate manifests live under `crates/<domain>/<crate>/proofs/manifest.toml` alongside legacy drop-in fragments in `formal/proof-manifest.d/*.toml`, with `unbound=0`).
+
+At the Wave 46 sync (`Elysia@2a152e42`, `elysian-realm@bbda3cb2`), all 5 stack repositories hold `0` detached `formal/verus/*.rs` files and `0` `kani::assume(` escapes locked (`Elysia`: `verus=1,610`, `kani=1,444`, `loom=246`, `miri=2,227` + `24` doctests, `forbid=140/148` = `94.5%` crates / `78.2%` LOC; `elysian-realm`: `verus=1,495`, `kani=1,095`, `loom=303`, `manifest_d=172`, `verus_escapes=0`, `kani_assumes=0`).
 
 For stack-wide cumulative totals across all five repositories (once `DAB-1276` lands), run:
 

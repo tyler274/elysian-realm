@@ -54,7 +54,7 @@ for the interactive LiveUSB installer TUI).
 - **Rattle, AnTT, formal machine models, audit, and Zen 5 benchmarks (`M50`)**: [`docs/security/m50-rattle-antt-machine-models-audit.md`](docs/security/m50-rattle-antt-machine-models-audit.md), [`docs/benchmarks/m50-rattle-antt-vs-rustc-lean.md`](docs/benchmarks/m50-rattle-antt-vs-rustc-lean.md), and [Chapter 60](docs/book/src/ch60-rattle-antt-and-formal-machine-models.md)
 - **RISC-V 64 parity, formal machine model, confined `simpipe` oracle, audit, and Zen 5 benchmarks (`M51`)**: [`docs/security/m51-riscv64-and-simpipe-oracle-audit.md`](docs/security/m51-riscv64-and-simpipe-oracle-audit.md), [`docs/benchmarks/m51-riscv64-simpipe-and-qemu.md`](docs/benchmarks/m51-riscv64-simpipe-and-qemu.md), and [Chapter 61](docs/book/src/ch61-riscv64-parity-and-simpipe-oracle.md)
 - **L1 dev-environment optimization, self-update, rollback, and live QEMU/KVM benchmarks (`M52`)**: [`docs/benchmarks/m52-l1-dev-env-optimization.md`](docs/benchmarks/m52-l1-dev-env-optimization.md) and [Chapter 62](docs/book/src/ch62-l1-dev-env-optimization.md)
-- **Companion arXiv-ready paper drafts (P1–P8)**: [`docs/papers/`](docs/papers/)
+- **Companion arXiv-ready paper drafts (P1-P8)**: [`docs/papers/`](docs/papers/)
 
 ## CLI Overview
 
@@ -95,7 +95,31 @@ elysian-realm cpu set-epp --value MODE [--cpus LIST] [--dry-run] [--json]
 # OS stack oracles
 elysian-realm oracle list
 elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
+
+# Pure-Rust workspace verification CLI (11 commands; see crates/xtask/README.md)
+cargo run --offline -p xtask -- check
+cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|check-repo-ownership|check-zero-c-deps|verify-ledger|check-semver|cuda-ecosystem-ratchet|elygit-tap-ratchet|proofs verify|hooks install>
 ```
+
+## Formal Verification & Live Nested-L1 Baseline
+
+All standalone Verus proofs across the 5-repo stack have been colocated under
+`crates/<domain>/<crate>/proofs/verus/` (`0` detached `formal/verus/*.rs`
+files remain; tombstone [`formal/verus/README.md`](formal/verus/README.md)).
+Current measured counts (non-compile ratchet scripts on `main`/`master`):
+
+| Repository | Verus `proof fn` | Kani | Loom | Miri | Escapes / `kani::assume` | `#![forbid(unsafe_code)]` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Elysia@2a152e42` | `1,610` (floor `1,603`) | `1,444` (floor `1,379`) | `246` (floor `239`) | `2,227` + `24` doctests | `0` locked | `140/148` (`94.5%`), `78.2%` LOC |
+| `elysian-realm@bbda3cb2` | `1,495` (floor `456`) | `1,095` (floor `490`) | `303` (floor `106`) | `PendingLive` | `0` / `0` | `172` manifest fragments |
+
+Live **`Elysia@1fa93d6b`** baseline inside a **virtualized / nested L1 QEMU/KVM
+guest** (not bare-metal Cyrene): boot `28.056s`, `9` PCI devices,
+`c_getpid=7489.5 ns`, `c_stat_proc_self_stat=38370.8 ns`,
+`KVM_CAP_INTERNAL_ERROR_DATA=1`, `KVM_CAP_NR_VCPUS=8`, and
+`QEMU_KVM_SMP2_RUNNING=OK`. See
+[`docs/guides/nested-dev-environment.md`](docs/guides/nested-dev-environment.md)
+and [`docs/verification/proof-totals-guide.md`](docs/verification/proof-totals-guide.md).
 
 ## Safety Invariants
 

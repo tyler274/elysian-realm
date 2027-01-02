@@ -131,6 +131,21 @@ loopback SSH:
    Supported scenarios: `power-loss`, `degraded-storage`,
    `flush-interruption`, and `link-flap`.
 
+## Live Nested-L1 Reference Baseline (`Elysia@1fa93d6b`)
+
+Measured inside a **virtualized / nested L1 QEMU/KVM guest** (not bare-metal
+Cyrene):
+
+| Metric | Value | Scope |
+| --- | --- | --- |
+| Boot time | `28.056s` | Virtualized / nested L1 |
+| Enumerated PCI devices | `9` | Virtualized / nested L1 |
+| `c_getpid` | `7,489.5 ns` | Virtualized / nested L1 microbench |
+| `c_stat_proc_self_stat` | `38,370.8 ns` | Virtualized / nested L1 microbench |
+| `KVM_CAP_INTERNAL_ERROR_DATA` | `1` | Virtualized / nested L1 KVM probe |
+| `KVM_CAP_NR_VCPUS` | `8` | Virtualized / nested L1 KVM probe |
+| `QEMU_KVM_SMP2_RUNNING` | `OK` | Virtualized / nested L1 L2 SMP check |
+
 ## Safety Invariants
 
 - **Zero `/nix/store` secrets:** private keys stay strictly in user-owned
