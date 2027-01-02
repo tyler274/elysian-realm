@@ -79,6 +79,7 @@
 - [Chapter 62. L1 Dev-Environment Optimization, Self-Update, and Rollback (`M52`)](ch62-l1-dev-env-optimization.md)
 - [Chapter 65. Pure-Rust Systemd Purple-Team Audit & Constrained-RAM Gates (`M55.3`)](ch65-systemd-purple-team-and-ram-gates.md)
 - [Chapter 66. Unified End-to-End Machine-Model Certificate (`M56.3`)](ch66-unified-machine-model-certificate.md)
+- [Chapter 68. M58 Core-Wiring Purple-Team Audit & Live Benchmark Spec (`M58.5`)](ch68-m58-core-wiring-audit-and-benchmarks.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
