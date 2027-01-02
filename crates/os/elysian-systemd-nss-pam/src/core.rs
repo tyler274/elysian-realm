@@ -62,7 +62,7 @@ pub const ELYSIAN_LOGIND_SOCKET_ENV: &str = "ELYSIAN_LOGIND_SOCKET";
 /// Maximum accepted Unix domain socket path length (`sun_path` minus NUL terminator).
 pub const MAX_UNIX_SOCKET_PATH_BYTES: usize = 107;
 /// Maximum response line length accepted from `elysian-logind` IPC (`CWE-400`).
-pub const MAX_LOGIND_REPLY_BYTES: usize = 256;
+pub const MAX_LOGIND_REPLY_BYTES: usize = 1024;
 
 /// Inclusive lower bound for systemd dynamic UID/GID range.
 pub const DYNAMIC_UID_MIN: u32 = 61_184;
@@ -266,9 +266,173 @@ fn send_logind_command_on(mut stream: UnixStream, cmd: &str) -> Result<String, &
     Ok(line.trim_end_matches(['\r', '\n']).to_string())
 }
 
-#[cfg(unix)]
-fn parse_open_session_reply(reply: &str) -> Result<u64, &'static str> {
-    let rest = reply
+fn skip_ws(bytes: &[u8], i: &mut usize) {
+    while *i < bytes.len() && matches!(bytes[*i], b' ' | b'\t' | b'\r' | b'\n') {
+        *i += 1;
+    }
+}
+
+fn parse_json_string_span(bytes: &[u8], i: &mut usize) -> Result<(usize, usize), &'static str> {
+    if bytes.get(*i) != Some(&b'"') {
+        return Err("expected json string");
+    }
+    *i += 1;
+    let start = *i;
+    while *i < bytes.len() {
+        match bytes[*i] {
+            b'\\' => {
+                *i += 1;
+                if *i >= bytes.len() {
+                    return Err("truncated json escape");
+                }
+                *i += 1;
+            }
+            b'"' => {
+                let end = *i;
+                *i += 1;
+                return Ok((start, end));
+            }
+            b if b < 0x20 => return Err("control byte in json string"),
+            _ => *i += 1,
+        }
+    }
+    Err("unterminated json string")
+}
+
+fn skip_json_value<'a>(src: &'a str, i: &mut usize) -> Result<&'a str, &'static str> {
+    let bytes = src.as_bytes();
+    skip_ws(bytes, i);
+    let start = *i;
+    let Some(&first) = bytes.get(*i) else {
+        return Err("missing json value");
+    };
+    match first {
+        b'"' => {
+            let _ = parse_json_string_span(bytes, i)?;
+        }
+        b'{' | b'[' => {
+            let mut depth = 0usize;
+            while *i < bytes.len() {
+                match bytes[*i] {
+                    b'"' => {
+                        let _ = parse_json_string_span(bytes, i)?;
+                    }
+                    b'{' | b'[' => {
+                        depth = depth.checked_add(1).ok_or("json nesting overflow")?;
+                        *i += 1;
+                    }
+                    b'}' | b']' => {
+                        depth = depth.checked_sub(1).ok_or("unmatched json closer")?;
+                        *i += 1;
+                        if depth == 0 {
+                            break;
+                        }
+                    }
+                    _ => *i += 1,
+                }
+            }
+            if depth != 0 {
+                return Err("unterminated json container");
+            }
+        }
+        _ => {
+            while *i < bytes.len()
+                && !matches!(bytes[*i], b',' | b'}' | b']' | b' ' | b'\t' | b'\r' | b'\n')
+            {
+                *i += 1;
+            }
+            if *i == start {
+                return Err("empty json value");
+            }
+        }
+    }
+    src.get(start..*i).ok_or("invalid json utf8 slice")
+}
+
+fn find_json_object_field<'a>(
+    reply: &'a str,
+    target_key: &str,
+) -> Result<Option<&'a str>, &'static str> {
+    let trimmed = reply.trim();
+    let bytes = trimmed.as_bytes();
+    if bytes.first() != Some(&b'{') {
+        return Err("expected json object");
+    }
+    let mut i = 1usize;
+    let mut found = None;
+    skip_ws(bytes, &mut i);
+    if bytes.get(i) == Some(&b'}') {
+        i += 1;
+        skip_ws(bytes, &mut i);
+        return if i == bytes.len() {
+            Ok(None)
+        } else {
+            Err("trailing bytes after json object")
+        };
+    }
+    loop {
+        skip_ws(bytes, &mut i);
+        let (ks, ke) = parse_json_string_span(bytes, &mut i)?;
+        let key = trimmed.get(ks..ke).ok_or("invalid json key slice")?;
+        skip_ws(bytes, &mut i);
+        if bytes.get(i) != Some(&b':') {
+            return Err("expected ':' in json object");
+        }
+        i += 1;
+        let val = skip_json_value(trimmed, &mut i)?;
+        if key == target_key {
+            if found.is_some() {
+                return Err("duplicate json key");
+            }
+            found = Some(val);
+        }
+        skip_ws(bytes, &mut i);
+        match bytes.get(i) {
+            Some(b',') => i += 1,
+            Some(b'}') => {
+                i += 1;
+                break;
+            }
+            _ => return Err("expected ',' or '}' in json object"),
+        }
+    }
+    skip_ws(bytes, &mut i);
+    if i != bytes.len() {
+        return Err("trailing bytes after json object");
+    }
+    Ok(found)
+}
+
+fn parse_json_ok(reply: &str) -> Result<bool, &'static str> {
+    match find_json_object_field(reply, "ok")? {
+        Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        Some(_) => Err("invalid json ok field"),
+        None => Err("missing json ok field"),
+    }
+}
+
+/// Parses an `elysian-logind` `create-session` reply (single-line JSON or legacy `OK <sid>`).
+pub fn parse_open_session_reply(reply: &str) -> Result<u64, &'static str> {
+    let trimmed = reply.trim();
+    if trimmed.starts_with('{') {
+        if !parse_json_ok(trimmed)? {
+            return Err("logind rejected create-session");
+        }
+        let raw_sid = find_json_object_field(trimmed, "session_id")?
+            .ok_or("missing session_id in json reply")?;
+        if raw_sid.is_empty() || !raw_sid.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("invalid session_id in json reply");
+        }
+        let sid = raw_sid
+            .parse::<u64>()
+            .map_err(|_| "invalid logind session id")?;
+        if sid == 0 {
+            return Err("zero logind session id");
+        }
+        return Ok(sid);
+    }
+    let rest = trimmed
         .strip_prefix("OK ")
         .ok_or("logind rejected create-session")?;
     let sid = rest
@@ -281,18 +445,39 @@ fn parse_open_session_reply(reply: &str) -> Result<u64, &'static str> {
     Ok(sid)
 }
 
-#[cfg(unix)]
-fn parse_close_session_reply(reply: &str) -> Result<(), &'static str> {
-    if reply == "OK" || reply.starts_with("OK ") {
+/// Parses an `elysian-logind` `terminate-session` reply (single-line JSON or legacy `OK`).
+pub fn parse_close_session_reply(reply: &str) -> Result<(), &'static str> {
+    let trimmed = reply.trim();
+    if trimmed.starts_with('{') {
+        return if parse_json_ok(trimmed)? {
+            Ok(())
+        } else {
+            Err("logind rejected terminate-session")
+        };
+    }
+    if trimmed == "OK" || trimmed.starts_with("OK ") {
         Ok(())
     } else {
         Err("logind rejected terminate-session")
     }
 }
 
+/// Formats a `create-session` command matching `elysian-logind`'s key=value IPC syntax.
+#[must_use]
+pub fn format_open_session_command(uid: u32, seat: &str) -> String {
+    format!("create-session uid={uid} seat={seat} kind=tty\n")
+}
+
+/// Formats a `terminate-session` command matching `elysian-logind`'s key=value IPC syntax.
+#[must_use]
+pub fn format_close_session_command(sid: u64, uid: u32) -> String {
+    format!("terminate-session id={sid} caller_uid={uid}\n")
+}
+
 /// Requests session creation over a live `elysian-logind` Unix stream socket.
 ///
-/// Wire protocol: sends `create-session <uid> <seat> tty\n` and expects `OK <sid>\n`.
+/// Wire protocol: sends `create-session uid=<uid> seat=<seat> kind=tty\n` and accepts
+/// either `elysian-logind` JSON (`{"ok":true,"session_id":<sid>,...}`) or legacy `OK <sid>`.
 #[cfg(unix)]
 pub fn logind_ipc_open_session(path: &str, uid: u32, seat: &str) -> Result<u64, &'static str> {
     if !is_valid_seat_name(seat) {
@@ -302,13 +487,14 @@ pub fn logind_ipc_open_session(path: &str, uid: u32, seat: &str) -> Result<u64, 
         SocketConnectError::Unavailable => "logind socket unavailable",
         SocketConnectError::Rejected(msg) => msg,
     })?;
-    let reply = send_logind_command_on(stream, &format!("create-session {uid} {seat} tty\n"))?;
+    let reply = send_logind_command_on(stream, &format_open_session_command(uid, seat))?;
     parse_open_session_reply(&reply)
 }
 
 /// Requests session termination over a live `elysian-logind` Unix stream socket.
 ///
-/// Wire protocol: sends `terminate-session <sid> <uid>\n` and expects `OK\n`.
+/// Wire protocol: sends `terminate-session id=<sid> caller_uid=<uid>\n` and accepts
+/// either `elysian-logind` JSON (`{"ok":true,...}`) or legacy `OK`.
 #[cfg(unix)]
 pub fn logind_ipc_close_session(path: &str, sid: u64, uid: u32) -> Result<(), &'static str> {
     if sid == 0 {
@@ -318,7 +504,7 @@ pub fn logind_ipc_close_session(path: &str, sid: u64, uid: u32) -> Result<(), &'
         SocketConnectError::Unavailable => "logind socket unavailable",
         SocketConnectError::Rejected(msg) => msg,
     })?;
-    let reply = send_logind_command_on(stream, &format!("terminate-session {sid} {uid}\n"))?;
+    let reply = send_logind_command_on(stream, &format_close_session_command(sid, uid))?;
     parse_close_session_reply(&reply)
 }
 
@@ -332,8 +518,8 @@ fn try_open_logind_ipc(path: &str, uid: u32, seat: &str) -> Result<Option<u64>, 
         Err(SocketConnectError::Unavailable) => return Ok(None),
         Err(SocketConnectError::Rejected(_)) => return Err(()),
     };
-    let reply = send_logind_command_on(stream, &format!("create-session {uid} {seat} tty\n"))
-        .map_err(|_| ())?;
+    let reply =
+        send_logind_command_on(stream, &format_open_session_command(uid, seat)).map_err(|_| ())?;
     parse_open_session_reply(&reply).map(Some).map_err(|_| ())
 }
 

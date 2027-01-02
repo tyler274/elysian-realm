@@ -398,7 +398,10 @@ fn live_logind_socket_open_and_close_roundtrip() {
 
     let server = std::thread::spawn(move || {
         let mut seen = Vec::new();
-        for reply in ["OK 42\n", "OK\n"] {
+        for reply in [
+            "{\"ok\":true,\"session_id\":42,\"uid\":61555,\"seat\":\"seat0\",\"runtime_dir\":\"/run/user/61555\"}\n",
+            "{\"ok\":true,\"session_id\":42,\"state\":\"closing\",\"runtime_cleaned\":true}\n",
+        ] {
             let (mut stream, _) = listener.accept().expect("accept client");
             let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
             let mut line = String::new();
@@ -443,8 +446,124 @@ fn live_logind_socket_open_and_close_roundtrip() {
     assert_eq!(
         seen,
         vec![
-            "create-session 61555 seat0 tty\n".to_string(),
-            "terminate-session 42 61555\n".to_string(),
+            "create-session uid=61555 seat=seat0 kind=tty\n".to_string(),
+            "terminate-session id=42 caller_uid=61555\n".to_string(),
         ]
     );
+}
+
+#[test]
+fn logind_reply_parsers_accept_json_and_legacy_and_reject_malformed() {
+    use elysian_systemd_nss_pam::core::{
+        format_close_session_command, format_open_session_command, parse_close_session_reply,
+        parse_open_session_reply,
+    };
+
+    assert_eq!(
+        format_open_session_command(61555, "seat0"),
+        "create-session uid=61555 seat=seat0 kind=tty\n"
+    );
+    assert_eq!(
+        format_close_session_command(42, 61555),
+        "terminate-session id=42 caller_uid=61555\n"
+    );
+
+    assert_eq!(
+        parse_open_session_reply(
+            "{\"ok\":true,\"session_id\":42,\"uid\":61555,\"seat\":\"seat0\",\"runtime_dir\":\"/run/user/61555\"}"
+        ),
+        Ok(42)
+    );
+    assert_eq!(parse_open_session_reply("OK 77"), Ok(77));
+    assert_eq!(
+        parse_close_session_reply(
+            "{\"ok\":true,\"session_id\":42,\"state\":\"closing\",\"runtime_cleaned\":true}"
+        ),
+        Ok(())
+    );
+    assert_eq!(parse_close_session_reply("OK"), Ok(()));
+
+    for bad in [
+        "{\"ok\":false,\"error\":\"denied\"}",
+        "{\"ok\":false,\"error\":\"\\\"ok\\\":true,\\\"session_id\\\":99\"}",
+        "{\"ok\":true,\"session_id\":0}",
+        "{\"ok\":true,\"session_id\":\"42\"}",
+        "{\"ok\":true,\"session_id\":}",
+        "{\"ok\":true,\"session_id\":42}garbage",
+        "{\"ok\":true}",
+        "OK 0",
+        "ERR failed",
+    ] {
+        assert!(
+            parse_open_session_reply(bad).is_err(),
+            "expected open reply rejection for: {bad}"
+        );
+    }
+    for bad in [
+        "{\"ok\":false,\"error\":\"unknown session\"}",
+        "{\"ok\":\"true\"}",
+        "{\"ok\":true}x",
+        "ERR nope",
+    ] {
+        assert!(
+            parse_close_session_reply(bad).is_err(),
+            "expected close reply rejection for: {bad}"
+        );
+    }
+}
+
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn live_logind_socket_legacy_and_error_and_oversized_replies() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    use elysian_systemd_nss_pam::core::{
+        MAX_LOGIND_REPLY_BYTES, logind_ipc_close_session, logind_ipc_open_session,
+    };
+
+    struct TempDirGuard(PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("enp2-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let _guard = TempDirGuard(dir.clone());
+
+    let sock_path = dir.join("l.sock");
+    let listener = UnixListener::bind(&sock_path).expect("bind mock socket");
+    let oversized = format!(
+        "{{\"ok\":true,\"session_id\":9,\"pad\":\"{}\"}}\n",
+        "x".repeat(MAX_LOGIND_REPLY_BYTES + 16)
+    );
+    let replies = vec![
+        "OK 88\n".to_string(),
+        "OK\n".to_string(),
+        "{\"ok\":false,\"error\":\"denied\"}\n".to_string(),
+        oversized,
+    ];
+    let server = std::thread::spawn(move || {
+        for reply in replies {
+            let (mut stream, _) = listener.accept().expect("accept client");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("read command");
+            let _ = stream.write_all(reply.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+
+    let sock_str = sock_path.to_str().expect("utf8 sock path");
+    assert_eq!(logind_ipc_open_session(sock_str, 1000, "seat0"), Ok(88));
+    assert_eq!(logind_ipc_close_session(sock_str, 88, 1000), Ok(()));
+    assert!(logind_ipc_open_session(sock_str, 1000, "seat0").is_err());
+    assert!(logind_ipc_open_session(sock_str, 1000, "seat0").is_err());
+    server.join().expect("server thread");
 }
