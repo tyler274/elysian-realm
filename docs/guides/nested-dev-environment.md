@@ -131,24 +131,25 @@ loopback SSH:
    Supported scenarios: `power-loss`, `degraded-storage`,
    `flush-interruption`, and `link-flap`.
 
-## Live Nested-L1 Reference Baseline (`Elysia@1fa93d6b` -> `Elysia@5edbf152`)
+## Live Nested-L1 Reference Baseline (`Elysia@1fa93d6b` -> `Elysia@c9434aba`)
 
 Measured inside a **virtualized / nested L1 QEMU/KVM guest** (not bare-metal
 Cyrene):
 
-| Metric | `Elysia@1fa93d6b` | `Elysia@5edbf152` | Delta / Status |
-| --- | ---: | ---: | --- |
-| Boot time | `28.056s` | `16.079s` | **`-42.7%`** |
-| `c_stat_proc_self_stat` | `38,370.8 ns` | `20,981.4 ns` | **`-45.3%`** |
-| `ip addr/link lo` | - | PASS | Virtualized / nested L1 |
-| `eth0` link/addr/route | - | PASS | Virtualized / nested L1 |
-| `/proc/1/stat` | - | `52` fields | Virtualized / nested L1 |
-| `openat2` | - | `4/4 PASS` | Virtualized / nested L1 |
-| Enumerated PCI devices | `9` | - | Virtualized / nested L1 |
-| `c_getpid` | `7,489.5 ns` | - | Virtualized / nested L1 microbench |
-| `KVM_CAP_INTERNAL_ERROR_DATA` | `1` | - | Virtualized / nested L1 KVM probe |
-| `KVM_CAP_NR_VCPUS` | `8` | - | Virtualized / nested L1 KVM probe |
-| `QEMU_KVM_SMP2_RUNNING` | `OK` | - | Virtualized / nested L1 L2 SMP check |
+| Metric | `Elysia@1fa93d6b` | `Elysia@5edbf152` | `Elysia@c9434aba` | Delta / Speedup |
+| --- | ---: | ---: | ---: | --- |
+| Boot time | `28.056s` | `16.079s` | - | **`-42.7%`** (`1fa93d6b` -> `5edbf152`) |
+| `c_getpid` | `7,489.5 ns` | - | **`60.9 ns`** | **`-99.2%`** (`125.4x` vs fast-path baseline) |
+| `c_raw_getpid` | - | - | **`76.3 ns`** | **`100.1x`** vs fast-path baseline |
+| `c_stat_proc_self_stat` | `38,370.8 ns` | `20,981.4 ns` | **`19,106.1 ns`** | **`-50.2%` (`2.01x`)** vs `1fa93d6b` |
+| `openat2("/run/../run/resolvconf")` | - | `4/4 PASS` | **`OK`** | Virtualized / nested L1 |
+| `ip addr/link lo` | - | PASS | - | Virtualized / nested L1 |
+| `eth0` link/addr/route | - | PASS | - | Virtualized / nested L1 |
+| `/proc/1/stat` | - | `52` fields | - | Virtualized / nested L1 |
+| Enumerated PCI devices | `9` | - | - | Virtualized / nested L1 |
+| `KVM_CAP_INTERNAL_ERROR_DATA` | `1` | - | - | Virtualized / nested L1 KVM probe |
+| `KVM_CAP_NR_VCPUS` | `8` | - | - | Virtualized / nested L1 KVM probe |
+| `QEMU_KVM_SMP2_RUNNING` | `OK` | - | - | Virtualized / nested L1 L2 SMP check |
 
 ## Safety Invariants
 
