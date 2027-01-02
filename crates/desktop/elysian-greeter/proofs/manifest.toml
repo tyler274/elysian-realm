@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-greeter (DAB-3664).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-greeter/proofs/lean/ElysianGreeter.lean"
+targets = ["crates/desktop/elysian-greeter/src/lib.rs"]
+symbols = ["MAX_PASSWORD_BYTES", "MAX_DRAW_COMMANDS", "MAX_THEME_BYTES"]
+constants = { MAX_PASSWORD_BYTES = 256, MAX_DRAW_COMMANDS = 4096, MAX_THEME_BYTES = 65536 }
+binding = "model-bound"
