@@ -29,13 +29,13 @@ kernel-repo proofs verified in `tyler274/Elysia`.
 | W3 | DAB-676 | elysian-realm | #46 | 47666e5b | none | CLOSED |
 | W4 | DAB-655 | elysian-realm | #47 | c386c115 | formal/verus/elysian_realm_invariants.rs | CLOSED |
 | W5 | DAB-604 | elysian-realm | #48 | 15c88855 | none | CLOSED |
-| W6 | DAB-548 | elysian-realm | #49 | 0eda233d | formal/verus/qwen3_tts_invariants.rs | CLOSED |
-| W7 | DAB-657 | elysian-realm | #50 | 8c6ea973 | formal/verus/relibc_ldso_invariants.rs | CLOSED |
+| W6 | DAB-548 | elysian-realm | #49 | 0eda233d | crates/desktop/elysian-ai-copilot/proofs/verus/qwen3_tts_invariants.rs | CLOSED |
+| W7 | DAB-657 | elysian-realm | #50 | 8c6ea973 | crates/os/elysian-relibc/proofs/verus/relibc_ldso_invariants.rs | CLOSED |
 | W8 | DAB-678 | elysian-realm | #51 | 904fc1b3 | none | CLOSED |
 | W9 | DAB-682 | elysian-realm | #52 | 62a00c61 | none | CLOSED |
 | W10 | DAB-684 | elysian-realm | #53 | 2ebf9c18 | none | CLOSED |
 | W11 | DAB-665 | elysian-realm | #54 | 8d34516a | none | CLOSED |
-| W12 | DAB-667 | elysian-realm | #55 | b51e0873 | formal/verus/hw_profile_invariants.rs | CLOSED |
+| W12 | DAB-667 | elysian-realm | #55 | b51e0873 | crates/virt/elysian-hw-profiles/proofs/verus/hw_profile_invariants.rs | CLOSED |
 | W13 | DAB-681 | elysian-realm | #61 | 363ef096 | none | CLOSED |
 | W14 | DAB-638 | elysian-realm | #62 | 63c60547 | none | HW-BLOCKED |
 | W15 | DAB-666 | elysian-realm | #63 | 1a48ccb9 | none | PARTIAL |

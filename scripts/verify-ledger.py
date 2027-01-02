@@ -27,6 +27,30 @@ def _split_row(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
+def _is_valid_external_path(ext_body: str) -> bool:
+    if not ext_body or "\\" in ext_body or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in ext_body):
+        return False
+    parts = ext_body.split("/")
+    if len(parts) < 2:
+        return False
+    return all(part and part not in (".", "..") for part in parts)
+
+
+def _is_safe_local_path(repo_root: Path, raw_path: str) -> tuple[bool, bool]:
+    """Return (is_safe_within_root, exists_on_disk)."""
+    if not raw_path or "\\" in raw_path or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in raw_path):
+        return (False, False)
+    rel = Path(raw_path)
+    if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+        return (False, False)
+    root_resolved = repo_root.resolve()
+    candidate = repo_root / rel
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(root_resolved):
+        return (False, False)
+    return (True, candidate.exists())
+
+
 def validate_ledger(
     ledger_path: Path,
     repo_root: Path,
@@ -48,6 +72,8 @@ def validate_ledger(
     for lineno, raw in enumerate(lines, start=1):
         stripped = raw.strip()
         if not (stripped.startswith("|") and stripped.endswith("|")):
+            if saw_header:
+                break
             continue
         cells = _split_row(stripped)
         if cells == HEADER_COLS:
@@ -88,13 +114,13 @@ def validate_ledger(
             pass
         elif proof_path.startswith("external:"):
             ext_body = proof_path[len("external:") :]
-            if "/" not in ext_body or ".." in ext_body.split("/"):
+            if not _is_valid_external_path(ext_body):
                 errors.append(f"line {lineno}: invalid external proof path '{proof_path}'")
         else:
-            rel = Path(proof_path)
-            if rel.is_absolute() or ".." in rel.parts:
+            is_safe, exists = _is_safe_local_path(repo_root, proof_path)
+            if not is_safe:
                 errors.append(f"line {lineno}: unsafe local proof path '{proof_path}'")
-            elif not (repo_root / rel).exists():
+            elif not exists:
                 errors.append(f"line {lineno}: missing local proof path '{proof_path}'")
 
         if repo == "elysian-realm" and SHA_RE.fullmatch(sha):
