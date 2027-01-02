@@ -1,7 +1,17 @@
-//! Clean-room zero-Qt/QML greeter UI engine, theme manifest parser, credential buffer, and elysian-dm IPC client (`DAB-3664`, Milestone M65.2).
+//! Clean-room zero-Qt/QML greeter UI engine, theme manifest parser, credential
+//! buffer, and `elysian-dm` IPC client (`DAB-3664`, Milestone M65.2).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+#[cfg(kani)]
+mod kani_proofs;
+
+pub mod ipc;
+pub mod render;
+pub mod secret;
+pub mod state;
+pub mod theme;
 
 /// Maximum credential buffer capacity in bytes.
 pub const MAX_PASSWORD_BYTES: usize = 256;
