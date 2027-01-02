@@ -923,6 +923,108 @@ exit 0
             self.assertEqual(bad_rep["oracles"][0]["verdict"], "fail")
             self.assertEqual(bad_rep["overall"]["verdict"], "fail")
 
+    def test_rc0_missing_or_invalid_artifact_fails_closed(self):
+        by_name = {o.name: o for o in gate.ORACLES}
+        cases = (
+            ("elysian-stage1-oracle", "elysian-stage1-oracle/v1", "accounting_ok"),
+            ("elysian-stage2-oracle", "elysian-stage2-oracle/v1", "accounting_ok"),
+            ("elysian-oci-oracle", "elysian-oci-oracle/v1", "accounting_ok"),
+            ("elysian-nested-virt-oracle", "elysian-nested-virt-oracle/v1", "accounting_ok"),
+            ("elysian-eac-oracle", "elysian-eac-oracle/v1", "accounting_ok"),
+            ("elysian-libc-oracle", "elysian-libc-oracle/v1", "accounting_ok"),
+            ("elysian-hw-p16-gen2-oracle", "elysian-hw-p16-gen2-oracle/v1", "accounting_ok"),
+            ("elysian-hw-surface-arm64-oracle", "elysian-hw-surface-arm64-oracle/v1", "accounting_ok"),
+            ("cyrene-stage1-preflight", "cyrene-stage1-preflight/v1", "read_only"),
+            ("elysian-asym-sched-oracle", "elysian-asym-sched-oracle/v1", "accounting_ok"),
+            ("elysian-cuda-oracle", "elysian-cuda-oracle/v1", "accounting_ok"),
+            ("elysian-gpu-vulkan-oracle", "elysian-gpu-vulkan-oracle/v1", "accounting_ok"),
+            ("elysian-net-oracle", "elysian-net-oracle/v1", "accounting_ok"),
+            ("elysian-zts-live", "elysian-zts-live/v1", "accounting_ok"),
+        )
+        for name, schema, flag in cases:
+            oracle = by_name[name]
+            self.assertEqual(gate._classify_with_artifact(oracle, 0, "", None)[0], "fail", name)
+            self.assertEqual(
+                gate._classify_with_artifact(
+                    oracle,
+                    0,
+                    "",
+                    {"schema": schema, flag: True, "overall": {"verdict": "incomplete"}},
+                )[0],
+                "fail",
+                name,
+            )
+            self.assertEqual(
+                gate._classify_with_artifact(
+                    oracle,
+                    0,
+                    "",
+                    {"schema": schema, flag: True, "overall": {"verdict": "pass"}},
+                ),
+                ("pass", None),
+                name,
+            )
+
+        br = by_name["elysian-browser-oracle"]
+        self.assertEqual(gate._classify_with_artifact(br, 0, "", None)[0], "fail")
+        self.assertEqual(
+            gate._classify_with_artifact(
+                br,
+                2,
+                "",
+                {"overall": {"verdict": "incomplete"}, "stage2_exemptions": False, "tiers": {"sandbox_probe": "pass"}},
+            )[0],
+            "fail",
+        )
+        self.assertEqual(
+            gate._classify_with_artifact(
+                br,
+                0,
+                "",
+                {"overall": {"verdict": "pass"}, "stage2_exemptions": 0},
+            ),
+            ("pass", None),
+        )
+
+        hw = by_name["elysian-cyrene-hw-oracle"]
+        self.assertEqual(gate._classify_with_artifact(hw, 0, "", None)[0], "fail")
+        self.assertEqual(
+            gate._classify_with_artifact(
+                hw,
+                0,
+                "",
+                {"schema": "elysian-cyrene-hw-oracle/v1", "overall": {"verdict": "incomplete"}},
+            )[0],
+            "fail",
+        )
+
+    def test_timeout_validation_unknown_verdict_and_markdown_escaping(self):
+        parser = gate.build_parser()
+        for bad in ("0", "-5", "nan", "inf"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                parser.parse_args(["--timeout", bad])
+        self.assertEqual(parser.parse_args(["--timeout", "12.5"]).timeout, 12.5)
+
+        with self.assertRaises(ValueError):
+            gate.overall([{"verdict": "mystery"}])
+
+        md = gate.render_markdown(
+            {
+                "overall": {"verdict": "fail", "counts": {"fail": 1}, "total": 1},
+                "host": {"kvm": False, "x86_64_v4": False},
+                "oracles": [
+                    {
+                        "oracle": "a`b|c\r\nd",
+                        "verdict": "fail`x\n",
+                        "rc": 1,
+                        "duration_s": 0.1,
+                        "detail": "line1\r\nline2|col",
+                    }
+                ],
+            }
+        )
+        self.assertIn("| `ab\\|c  d` | `failx ` | 1 | 0.1 | line1  line2\\|col |", md)
+
 
 if __name__ == "__main__":
     unittest.main()

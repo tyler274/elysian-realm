@@ -44,6 +44,30 @@ def _split_row(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
+def _is_valid_external_path(ext_body: str) -> bool:
+    if not ext_body or "\\" in ext_body or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in ext_body):
+        return False
+    parts = ext_body.split("/")
+    if len(parts) < 2:
+        return False
+    return all(part and part not in (".", "..") for part in parts)
+
+
+def _is_safe_local_path(repo_root: Path, raw_path: str) -> tuple[bool, bool]:
+    """Return (is_safe_within_root, exists_on_disk)."""
+    if not raw_path or "\\" in raw_path or any(ord(c) <= 0x20 or ord(c) == 0x7F for c in raw_path):
+        return (False, False)
+    rel = Path(raw_path)
+    if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+        return (False, False)
+    root_resolved = repo_root.resolve()
+    candidate = repo_root / rel
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(root_resolved):
+        return (False, False)
+    return (True, candidate.exists())
+
+
 def validate_matrix(matrix_path: Path, repo_root: Path) -> tuple[list[str], dict[str, int]]:
     errors: list[str] = []
     counts: dict[str, int] = {s: 0 for s in sorted(ALLOWED_STATUSES)}
@@ -58,6 +82,8 @@ def validate_matrix(matrix_path: Path, repo_root: Path) -> tuple[list[str], dict
     for lineno, raw in enumerate(matrix_path.read_text(encoding="utf-8").splitlines(), start=1):
         stripped = raw.strip()
         if not (stripped.startswith("|") and stripped.endswith("|")):
+            if saw_header:
+                break
             continue
         cells = _split_row(stripped)
         if cells == HEADER_COLS:
@@ -83,11 +109,13 @@ def validate_matrix(matrix_path: Path, repo_root: Path) -> tuple[list[str], dict
         if not repo_or_crate:
             errors.append(f"line {lineno}: empty repository/crate")
         elif repo_or_crate.startswith("crates/") or repo_or_crate.startswith("nix/"):
-            rel_path = Path(repo_or_crate)
-            if rel_path.is_absolute() or ".." in rel_path.parts:
+            is_safe, exists = _is_safe_local_path(repo_root, repo_or_crate)
+            if not is_safe:
                 errors.append(f"line {lineno}: unsafe local path '{repo_or_crate}'")
-            elif not (repo_root / rel_path).exists():
+            elif not exists:
                 errors.append(f"line {lineno}: missing local repo/crate path '{repo_or_crate}'")
+        elif not _is_valid_external_path(repo_or_crate):
+            errors.append(f"line {lineno}: unsafe repo/crate specifier '{repo_or_crate}'")
 
         if not SHA_RE.fullmatch(sha):
             errors.append(f"line {lineno}: invalid commit SHA '{sha}'")
@@ -96,13 +124,13 @@ def validate_matrix(matrix_path: Path, repo_root: Path) -> tuple[list[str], dict
             pass
         elif proof_manifest.startswith("external:"):
             ext = proof_manifest[len("external:") :]
-            if "/" not in ext or ".." in ext.split("/"):
+            if not _is_valid_external_path(ext):
                 errors.append(f"line {lineno}: invalid external proof manifest '{proof_manifest}'")
         else:
-            rel = Path(proof_manifest)
-            if rel.is_absolute() or ".." in rel.parts:
+            is_safe, exists = _is_safe_local_path(repo_root, proof_manifest)
+            if not is_safe:
                 errors.append(f"line {lineno}: unsafe local proof manifest '{proof_manifest}'")
-            elif not (repo_root / rel).exists():
+            elif not exists:
                 errors.append(f"line {lineno}: missing local proof manifest '{proof_manifest}'")
 
         if not PROFILE_RE.fullmatch(ci_prof):

@@ -25,6 +25,7 @@ import argparse
 from dataclasses import dataclass
 import fcntl
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -395,25 +396,45 @@ def _extra_args_for(oracle: Oracle) -> list[str]:
     return extra
 
 
+def _classify_accounting_oracle(
+    oracle_name: str,
+    rc: int,
+    artifact_payload: dict | None,
+    *,
+    schema: str,
+    skip_verdict: str,
+    skip_msg: str,
+    require_flag: str = "accounting_ok",
+) -> tuple[str, str | None]:
+    if (
+        isinstance(artifact_payload, dict)
+        and artifact_payload.get("schema") == schema
+        and artifact_payload.get(require_flag) is True
+        and isinstance(artifact_payload.get("overall"), dict)
+    ):
+        ov = artifact_payload["overall"].get("verdict")
+        if rc == 0 and ov == "pass":
+            return "pass", None
+        if rc == SCAFFOLD_EXIT and ov == "incomplete":
+            return skip_verdict, skip_msg
+    return "fail", f"{oracle_name} exited {rc} without valid {schema} report"
+
+
 def _classify_with_artifact(
     oracle: Oracle,
     rc: int,
     stdout: str,
     artifact_payload: dict | None,
 ) -> tuple[str, str | None]:
-    if (
-        oracle.name == "elysian-stage1-oracle"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and artifact_payload.get("schema") == "elysian-stage1-oracle/v1"
-        and artifact_payload.get("accounting_ok") is True
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-    ):
-        inv = artifact_payload.get("inventory") or {}
-        return (
-            "skipped:no-stage1-guest",
-            f"Stage 1 oracle chain validated ({inv.get('stage_count')} stages); live guest runs not executed",
+    if oracle.name == "elysian-stage1-oracle":
+        inv = artifact_payload.get("inventory") or {} if isinstance(artifact_payload, dict) else {}
+        return _classify_accounting_oracle(
+            oracle.name,
+            rc,
+            artifact_payload,
+            schema="elysian-stage1-oracle/v1",
+            skip_verdict="skipped:no-stage1-guest",
+            skip_msg=f"Stage 1 oracle chain validated ({inv.get('stage_count')} stages); live guest runs not executed",
         )
     if oracle.name == "elysian-isolation-audit" and rc == 0:
         try:
@@ -440,84 +461,62 @@ def _classify_with_artifact(
     }
     if oracle.name in _plan_incomplete_specs:
         exp_schema, skip_verdict, skip_msg = _plan_incomplete_specs[oracle.name]
-        if (
-            rc == SCAFFOLD_EXIT
-            and isinstance(artifact_payload, dict)
-            and artifact_payload.get("schema") == exp_schema
-            and artifact_payload.get("accounting_ok") is True
-            and isinstance(artifact_payload.get("overall"), dict)
-            and artifact_payload["overall"].get("verdict") == "incomplete"
-        ):
-            return skip_verdict, skip_msg
-        if rc != 0:
-            return "fail", f"{oracle.name} exited {rc} without valid incomplete report"
-    if (
-        oracle.name == "cyrene-stage1-preflight"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and artifact_payload.get("schema") == "cyrene-stage1-preflight/v1"
-        and artifact_payload.get("read_only") is True
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-    ):
-        return (
-            "skipped:partial-hardware",
-            "Read-only Cyrene Stage 1 preflight completed with optional hardware checks skipped",
+        return _classify_accounting_oracle(
+            oracle.name,
+            rc,
+            artifact_payload,
+            schema=exp_schema,
+            skip_verdict=skip_verdict,
+            skip_msg=skip_msg,
         )
-    if (
-        oracle.name == "elysian-asym-sched-oracle"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and artifact_payload.get("schema") == "elysian-asym-sched-oracle/v1"
-        and artifact_payload.get("accounting_ok") is True
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-    ):
-        inv = artifact_payload.get("inventory") or {}
-        return (
-            "skipped:no-asym-sched-guest",
-            f"Asym-sched oracle matrix validated ({inv.get('topology_count')} topologies); live guest/multi-arch HW runs not executed",
+    if oracle.name == "cyrene-stage1-preflight":
+        return _classify_accounting_oracle(
+            oracle.name,
+            rc,
+            artifact_payload,
+            schema="cyrene-stage1-preflight/v1",
+            skip_verdict="skipped:partial-hardware",
+            skip_msg="Read-only Cyrene Stage 1 preflight completed with optional hardware checks skipped",
+            require_flag="read_only",
         )
-    if (
-        oracle.name == "elysian-cuda-oracle"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and artifact_payload.get("schema") == "elysian-cuda-oracle/v1"
-        and artifact_payload.get("accounting_ok") is True
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-    ):
-        inv = artifact_payload.get("inventory") or {}
-        return (
-            "skipped:no-cuda-guest",
-            f"CUDA SDK oracle matrix validated ({inv.get('suite_count')} suites); live NVIDIA/Linux v7.4 A/B run not executed",
+    if oracle.name == "elysian-asym-sched-oracle":
+        inv = artifact_payload.get("inventory") or {} if isinstance(artifact_payload, dict) else {}
+        return _classify_accounting_oracle(
+            oracle.name,
+            rc,
+            artifact_payload,
+            schema="elysian-asym-sched-oracle/v1",
+            skip_verdict="skipped:no-asym-sched-guest",
+            skip_msg=f"Asym-sched oracle matrix validated ({inv.get('topology_count')} topologies); live guest/multi-arch HW runs not executed",
         )
-    if (
-        oracle.name == "elysian-gpu-vulkan-oracle"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and artifact_payload.get("schema") == "elysian-gpu-vulkan-oracle/v1"
-        and artifact_payload.get("accounting_ok") is True
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-    ):
-        inv = artifact_payload.get("inventory") or {}
-        return (
-            "skipped:no-gpu-vulkan-guest",
-            f"Vulkan 1.4 GPU oracle matrix validated ({inv.get('suite_count')} suites); live wgpu/Burn/CubeCL/coop-matrix run not executed",
+    if oracle.name == "elysian-cuda-oracle":
+        inv = artifact_payload.get("inventory") or {} if isinstance(artifact_payload, dict) else {}
+        return _classify_accounting_oracle(
+            oracle.name,
+            rc,
+            artifact_payload,
+            schema="elysian-cuda-oracle/v1",
+            skip_verdict="skipped:no-cuda-guest",
+            skip_msg=f"CUDA SDK oracle matrix validated ({inv.get('suite_count')} suites); live NVIDIA/Linux v7.4 A/B run not executed",
         )
-    if (
-        oracle.name == "elysian-net-oracle"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and artifact_payload.get("schema") == "elysian-net-oracle/v1"
-        and artifact_payload.get("accounting_ok") is True
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-    ):
-        return (
-            "skipped:no-net-guest",
-            "Sovereign network oracle matrix validated (plan); live Firecracker/QEMU/SSH guest run not executed",
+    if oracle.name == "elysian-gpu-vulkan-oracle":
+        inv = artifact_payload.get("inventory") or {} if isinstance(artifact_payload, dict) else {}
+        return _classify_accounting_oracle(
+            oracle.name,
+            rc,
+            artifact_payload,
+            schema="elysian-gpu-vulkan-oracle/v1",
+            skip_verdict="skipped:no-gpu-vulkan-guest",
+            skip_msg=f"Vulkan 1.4 GPU oracle matrix validated ({inv.get('suite_count')} suites); live wgpu/Burn/CubeCL/coop-matrix run not executed",
+        )
+    if oracle.name == "elysian-net-oracle":
+        return _classify_accounting_oracle(
+            oracle.name,
+            rc,
+            artifact_payload,
+            schema="elysian-net-oracle/v1",
+            skip_verdict="skipped:no-net-guest",
+            skip_msg="Sovereign network oracle matrix validated (plan); live Firecracker/QEMU/SSH guest run not executed",
         )
     if oracle.name == "elysian-bpf-oracle" and rc == 0:
         if (
@@ -535,46 +534,49 @@ def _classify_with_artifact(
                 return "pass", None
             return "fail", f"elysian-bpf-oracle exited 0 with unexpected mode {mode!r}"
         return "fail", "elysian-bpf-oracle exited 0 without valid passing ratchet artifact"
-    if (
-        oracle.name == "elysian-zts-live"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and artifact_payload.get("schema") == "elysian-zts-live/v1"
-        and artifact_payload.get("accounting_ok") is True
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-    ):
-        inv = artifact_payload.get("inventory") or {}
-        return (
-            "skipped:no-zts-guest",
-            f"181-suite live ZTS accounting verified ({inv.get('suite_count')} suites / {inv.get('total_ksh_tests')} scripts); guest execution not run",
+    if oracle.name == "elysian-zts-live":
+        inv = artifact_payload.get("inventory") or {} if isinstance(artifact_payload, dict) else {}
+        return _classify_accounting_oracle(
+            oracle.name,
+            rc,
+            artifact_payload,
+            schema="elysian-zts-live/v1",
+            skip_verdict="skipped:no-zts-guest",
+            skip_msg=f"181-suite live ZTS accounting verified ({inv.get('suite_count')} suites / {inv.get('total_ksh_tests')} scripts); guest execution not run",
         )
-    if (
-        oracle.name == "elysian-browser-oracle"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-        and artifact_payload.get("stage2_exemptions") == 0
-    ):
-        tiers = artifact_payload.get("tiers") or {}
-        if tiers.get("sandbox_probe") == "pass":
-            return (
-                "skipped:no-live-browsers",
-                "Stage 2 host sandbox probe passed (zero exemptions); live Wayland browser runs skipped",
-            )
-    if (
-        oracle.name == "elysian-cyrene-hw-oracle"
-        and rc == SCAFFOLD_EXIT
-        and isinstance(artifact_payload, dict)
-        and isinstance(artifact_payload.get("overall"), dict)
-        and artifact_payload["overall"].get("verdict") == "incomplete"
-    ):
-        tiers = artifact_payload.get("tiers") or {}
-        if tiers.get("static_source_matrix") == "skipped:not-requested" and tiers.get("emulated_qemu_q35") == "pass":
-            return "skipped:no-elysia", "QEMU q35 probe passed; set ELYSIAN_ELYSIA_KERNEL_DIR to run matrix check"
-        if tiers.get("emulated_qemu_q35") == "skipped:no-qemu":
-            return "skipped:no-qemu", "qemu-system-x86_64 not available"
+    if oracle.name == "elysian-browser-oracle":
+        if (
+            isinstance(artifact_payload, dict)
+            and isinstance(artifact_payload.get("overall"), dict)
+            and type(artifact_payload.get("stage2_exemptions")) is int
+            and artifact_payload.get("stage2_exemptions") == 0
+        ):
+            ov = artifact_payload["overall"].get("verdict")
+            tiers = artifact_payload.get("tiers") or {}
+            if rc == 0 and ov == "pass":
+                return "pass", None
+            if rc == SCAFFOLD_EXIT and ov == "incomplete" and tiers.get("sandbox_probe") == "pass":
+                return (
+                    "skipped:no-live-browsers",
+                    "Stage 2 host sandbox probe passed (zero exemptions); live Wayland browser runs skipped",
+                )
+        return "fail", f"elysian-browser-oracle exited {rc} without valid zero-exemption report"
+    if oracle.name == "elysian-cyrene-hw-oracle":
+        if (
+            isinstance(artifact_payload, dict)
+            and artifact_payload.get("schema") == "elysian-cyrene-hw-oracle/v1"
+            and isinstance(artifact_payload.get("overall"), dict)
+        ):
+            ov = artifact_payload["overall"].get("verdict")
+            tiers = artifact_payload.get("tiers") or {}
+            if rc == 0 and ov == "pass":
+                return "pass", None
+            if rc == SCAFFOLD_EXIT and ov == "incomplete":
+                if tiers.get("static_source_matrix") == "skipped:not-requested" and tiers.get("emulated_qemu_q35") == "pass":
+                    return "skipped:no-elysia", "QEMU q35 probe passed; set ELYSIAN_ELYSIA_KERNEL_DIR to run matrix check"
+                if tiers.get("emulated_qemu_q35") == "skipped:no-qemu":
+                    return "skipped:no-qemu", "qemu-system-x86_64 not available"
+        return "fail", f"elysian-cyrene-hw-oracle exited {rc} without valid cyrene-hw-oracle report"
     if oracle.name == "elysian-cyrene-vm-e2e-soak":
         if (
             isinstance(artifact_payload, dict)
@@ -932,7 +934,10 @@ def _result(oracle: Oracle, verdict: str, rc: int | None, start: float, detail: 
 def overall(results: Sequence[dict]) -> dict:
     counts: dict[str, int] = {"pass": 0, "fail": 0, "scaffold": 0, "skipped": 0}
     for r in results:
-        counts[r["verdict"].split(":", 1)[0]] += 1
+        prefix = str(r["verdict"]).split(":", 1)[0]
+        if prefix not in counts:
+            raise ValueError(f"unknown verdict prefix: {r['verdict']!r}")
+        counts[prefix] += 1
     if counts["fail"]:
         verdict = "fail"
     elif counts["pass"] == len(results) and results:
@@ -985,11 +990,11 @@ def render_markdown(report: Mapping[str, object]) -> str:
     for entry in oracles:
         if not isinstance(entry, Mapping):
             continue
-        name = str(entry.get("oracle", ""))
-        verdict = str(entry.get("verdict", ""))
+        name = str(entry.get("oracle", "")).replace("`", "").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+        verdict = str(entry.get("verdict", "")).replace("`", "").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
         rc = "-" if entry.get("rc") is None else str(entry.get("rc"))
         dur = "-" if entry.get("duration_s") is None else f"{entry.get('duration_s')}"
-        detail = str(entry.get("detail") or "").replace("|", "\\|").replace("\n", " ")
+        detail = str(entry.get("detail") or "").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
         lines.append(f"| `{name}` | `{verdict}` | {rc} | {dur} | {detail} |")
     lines.append("")
     return "\n".join(lines)
@@ -1034,12 +1039,22 @@ def run_gate(
     }
 
 
+def _positive_finite_timeout(raw: str) -> float:
+    try:
+        val = float(raw)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(f"invalid timeout {raw!r}") from err
+    if not math.isfinite(val) or val <= 0.0:
+        raise argparse.ArgumentTypeError(f"timeout must be finite and > 0, got {raw!r}")
+    return val
+
+
 def build_parser() -> argparse.ArgumentParser:
     names = [o.name for o in ORACLES]
     ap = argparse.ArgumentParser(prog="elysian-assurance-gate", description=__doc__.splitlines()[0])
     ap.add_argument("--only", action="append", default=[], choices=names, help="Run only this oracle (repeatable)")
     ap.add_argument("--skip", action="append", default=[], choices=names, help="Report this oracle as skipped:excluded")
-    ap.add_argument("--timeout", type=float, default=1800.0, help="Per-oracle timeout in seconds (default: 1800)")
+    ap.add_argument("--timeout", type=_positive_finite_timeout, default=1800.0, help="Per-oracle timeout in seconds (default: 1800)")
     ap.add_argument("--out", default=None, help="Also write the JSON verdict to this path")
     ap.add_argument("--markdown-out", default=None, help="Also write a deterministic Markdown summary to this path")
     ap.add_argument(
