@@ -50,6 +50,7 @@ fn seeded_state() -> DmState {
         .auth
         .register_token("alice", b"helper-tok-42")
         .expect("register alice");
+    state.set_power_token(b"power-tok-99");
     state.users.push(UserEntry {
         name: "alice".to_owned(),
         uid: 1000,
@@ -189,11 +190,16 @@ fn full_ipc_auth_session_launch_replay_and_power_action() {
     );
     assert!(replay.contains(r#""error":"unauthenticated""#));
 
-    // Power action allowlist enforced.
-    let bad_pwr = send_line(&mut writer, &mut reader, "power-action exec");
+    // Power action requires privileged authorization token and enforces allowlist (M65-2).
+    let unauth_pwr = send_line(&mut writer, &mut reader, "power-action reboot");
+    assert!(unauth_pwr.contains(r#""error":"unauthorized_power_action""#));
+    let wrong_pwr = send_line(&mut writer, &mut reader, "power-action reboot wrong-tok");
+    assert!(wrong_pwr.contains(r#""error":"unauthorized_power_action""#));
+    let bad_pwr = send_line(&mut writer, &mut reader, "power-action exec power-tok-99");
     assert!(bad_pwr.contains(r#""error":"unsupported_power_action""#));
-    let ok_pwr = send_line(&mut writer, &mut reader, "power-action reboot");
+    let ok_pwr = send_line(&mut writer, &mut reader, "power-action reboot power-tok-99");
     assert!(ok_pwr.contains(r#""ok":true"#));
+    assert!(!ok_pwr.contains("power-tok-99"));
 
     writer.shutdown(Shutdown::Both).expect("shutdown");
     assert!(server.join().expect("join").is_ok());

@@ -2,7 +2,10 @@
 
 use crate::MAX_AUTH_ATTEMPTS;
 use crate::MAX_SOCKET_PATH_BYTES;
-use crate::auth::{MAX_BACKOFF_TICKS, backoff_ticks, constant_time_eq, uid_in_range};
+use crate::auth::{
+    MAX_BACKOFF_TICKS, TOKEN_DIGEST_BYTES, backoff_ticks, can_evict_entry, constant_time_eq,
+    constant_time_eq_fixed, uid_in_range,
+};
 use crate::ipc::checked_socket_path_len;
 use crate::seat::{MAX_VT, MIN_VT, is_valid_vt};
 
@@ -16,6 +19,15 @@ fn kani_constant_time_eq_reflexive_and_sound() {
 }
 
 #[kani::proof]
+fn kani_constant_time_eq_fixed_sound() {
+    let a: [u8; TOKEN_DIGEST_BYTES] = kani::any();
+    let b: [u8; TOKEN_DIGEST_BYTES] = kani::any();
+    assert!(constant_time_eq_fixed(&a, &a));
+    assert!(constant_time_eq_fixed(&a, &b) == (a == b));
+    assert!(constant_time_eq_fixed(&a, &b) == constant_time_eq_fixed(&b, &a));
+}
+
+#[kani::proof]
 fn kani_rate_limiter_backoff_bounded() {
     let failures: u32 = kani::any();
     let wait = backoff_ticks(failures);
@@ -24,6 +36,19 @@ fn kani_rate_limiter_backoff_bounded() {
         assert!(wait == 0);
     } else {
         assert!(wait >= 1);
+    }
+}
+
+#[kani::proof]
+fn kani_unknown_flood_cannot_evict_locked_user() {
+    let locked_until_tick: u64 = kani::any();
+    let now_tick: u64 = kani::any();
+    let evictable = can_evict_entry(locked_until_tick, now_tick);
+    if locked_until_tick > now_tick {
+        // Actively locked known accounts are never eligible for eviction.
+        assert!(!evictable);
+    } else {
+        assert!(evictable);
     }
 }
 

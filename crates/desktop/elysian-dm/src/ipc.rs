@@ -1,17 +1,20 @@
 //! Hardened Unix domain socket IPC server for `elysian-dm` (`DAB-3663`).
 
 use std::fs::{self, DirBuilder};
-use std::io::{ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::auth::{AuthOutcome, AuthProtocolState, UserEntry, filter_users};
+use crate::auth::{
+    AuthOutcome, AuthProtocolState, TOKEN_DIGEST_BYTES, UserEntry, constant_time_eq_fixed,
+    filter_users, keyed_token_digest, zeroize_bytes,
+};
 use crate::config::UsersConfig;
 use crate::seat::{DEFAULT_VT, SeatManager};
 use crate::sessions::{SessionEntry, SessionKind};
@@ -207,7 +210,26 @@ pub fn verify_socket_parent(parent: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Binds a hardened Unix domain socket after validating parent perms and rejecting symlinks/files.
+static NEXT_STAGING_ID: AtomicU64 = AtomicU64::new(1);
+
+struct StagingDirGuard<'a>(&'a Path);
+
+impl Drop for StagingDirGuard<'_> {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir(self.0);
+    }
+}
+
+/// Binds a hardened Unix domain socket after validating parent permissions and
+/// rejecting symlinks/non-sockets (`M65-3`).
+///
+/// Mandatory invariant: `socket_path`'s parent directory must be a non-symlink
+/// directory with `mode & 0o007 == 0` (`0750` or `0700`). When the staging path
+/// fits within [`MAX_SOCKET_PATH_BYTES`], the socket is bound inside a private
+/// `0700` staging directory, chmodded to `0660`, and atomically renamed into
+/// place to eliminate the brief pre-`chmod` group-access race window without
+/// requiring `unsafe` `umask` calls. If the path is too close to `107` bytes
+/// for staging, the parent directory itself must be `0700` (`mode & 0o077 == 0`).
 pub fn bind_unix_socket(socket_path: &Path) -> Result<UnixListener, String> {
     let raw_len = socket_path.as_os_str().as_bytes().len();
     if raw_len == 0 || raw_len > MAX_SOCKET_PATH_BYTES {
@@ -249,6 +271,59 @@ pub fn bind_unix_socket(socket_path: &Path) -> Result<UnixListener, String> {
                 socket_path.display()
             ));
         }
+    }
+
+    let stage_name = format!(
+        ".s{:x}{:x}",
+        std::process::id(),
+        NEXT_STAGING_ID.fetch_add(1, Ordering::Relaxed)
+    );
+    let stage_dir = parent.join(&stage_name);
+    let stage_sock = stage_dir.join("s");
+    if stage_sock.as_os_str().as_bytes().len() <= MAX_SOCKET_PATH_BYTES {
+        DirBuilder::new()
+            .mode(0o700)
+            .create(&stage_dir)
+            .map_err(|e| format!("failed to create staging dir {}: {e}", stage_dir.display()))?;
+        let _stage_guard = StagingDirGuard(&stage_dir);
+        let listener = UnixListener::bind(&stage_sock)
+            .map_err(|e| format!("failed to bind staged socket {}: {e}", stage_sock.display()))?;
+        fs::set_permissions(&stage_sock, fs::Permissions::from_mode(SOCKET_FILE_MODE)).map_err(
+            |e| {
+                let _ = cleanup_socket(&stage_sock);
+                format!("failed to set permissions on {}: {e}", stage_sock.display())
+            },
+        )?;
+        if let Ok(meta) = fs::symlink_metadata(socket_path)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_socket())
+        {
+            let _ = cleanup_socket(&stage_sock);
+            return Err(format!(
+                "refusing symlink or non-socket at socket path: {}",
+                socket_path.display()
+            ));
+        }
+        fs::rename(&stage_sock, socket_path).map_err(|e| {
+            let _ = cleanup_socket(&stage_sock);
+            format!(
+                "failed to publish socket {} -> {}: {e}",
+                stage_sock.display(),
+                socket_path.display()
+            )
+        })?;
+        return Ok(listener);
+    }
+
+    let parent_mode = fs::symlink_metadata(parent)
+        .map_err(|e| format!("failed to stat socket parent {}: {e}", parent.display()))?
+        .permissions()
+        .mode();
+    if (parent_mode & 0o077) != 0 {
+        return Err(format!(
+            "socket path too close to {MAX_SOCKET_PATH_BYTES}B for staging; parent {} must be 0700 (mode {:04o})",
+            parent.display(),
+            parent_mode & 0o7777
+        ));
     }
 
     let listener = UnixListener::bind(socket_path)
@@ -303,8 +378,18 @@ pub struct DmState {
     pub theme: String,
     /// Optional last validated power action (`poweroff`/`reboot`/`suspend`/`hibernate`).
     pub last_power_action: Option<String>,
+    /// Optional domain-separated digest authorizing privileged `power-action` calls (`M65-2`).
+    power_token_digest: Option<[u8; TOKEN_DIGEST_BYTES]>,
     /// Monotonic daemon start instant used for rate-limit lockout ticks.
     started_at: Instant,
+}
+
+impl Drop for DmState {
+    fn drop(&mut self) {
+        if let Some(digest) = &mut self.power_token_digest {
+            zeroize_bytes(digest);
+        }
+    }
 }
 
 impl Default for DmState {
@@ -326,8 +411,35 @@ impl DmState {
             default_vt,
             theme,
             last_power_action: None,
+            power_token_digest: None,
             started_at: Instant::now(),
         }
+    }
+
+    /// Configures the privileged authorization token digest required for `power-action` (`M65-2`).
+    pub fn set_power_token(&mut self, token: &[u8]) {
+        if let Some(existing) = &mut self.power_token_digest {
+            zeroize_bytes(existing);
+        }
+        if token.is_empty() {
+            self.power_token_digest = None;
+        } else {
+            self.power_token_digest = Some(keyed_token_digest(b"power-action", token));
+        }
+    }
+
+    /// Verifies a `power-action` authorization token in constant time (`M65-2`).
+    #[must_use]
+    pub fn verify_power_token(&self, token: &[u8]) -> bool {
+        let mut candidate = keyed_token_digest(b"power-action", token);
+        let dummy = [0u8; TOKEN_DIGEST_BYTES];
+        let (configured, expected) = match &self.power_token_digest {
+            Some(digest) => (true, digest),
+            None => (false, &dummy),
+        };
+        let ok = constant_time_eq_fixed(expected, &candidate) && configured;
+        zeroize_bytes(&mut candidate);
+        ok
     }
 
     fn now_tick(&self) -> u64 {
@@ -582,11 +694,21 @@ pub fn dispatch_ipc_line(state: &mut DmState, line: &str) -> String {
             }
         }
         "power-action" => {
-            let (Some(action), None) = (parts.next(), parts.next()) else {
-                return r#"{"ok":false,"error":"invalid_arguments"}"#.to_owned();
+            let action = match parts.next() {
+                Some(a) => a,
+                None => return r#"{"ok":false,"error":"invalid_arguments"}"#.to_owned(),
             };
+            let Some(token) = parts.next() else {
+                return r#"{"ok":false,"error":"unauthorized_power_action"}"#.to_owned();
+            };
+            if parts.next().is_some() {
+                return r#"{"ok":false,"error":"invalid_arguments"}"#.to_owned();
+            }
             if !matches!(action, "poweroff" | "reboot" | "suspend" | "hibernate") {
                 return r#"{"ok":false,"error":"unsupported_power_action"}"#.to_owned();
+            }
+            if !state.verify_power_token(token.as_bytes()) {
+                return r#"{"ok":false,"error":"unauthorized_power_action"}"#.to_owned();
             }
             state.last_power_action = Some(action.to_owned());
             format!(r#"{{"ok":true,"action":"{action}","accepted":true}}"#)
@@ -599,32 +721,28 @@ const fn kind_str(kind: SessionKind) -> &'static str {
     kind.as_str()
 }
 
-fn read_bounded_line(stream: &mut UnixStream, buf: &mut [u8]) -> Result<Option<usize>, String> {
-    let mut pos = 0usize;
-    let mut byte = [0u8; 1];
-    loop {
-        match stream.read(&mut byte) {
-            Ok(0) => {
-                if pos == 0 {
-                    return Ok(None);
-                }
-                return Ok(Some(pos));
+fn read_bounded_line(
+    reader: &mut BufReader<UnixStream>,
+    line_buf: &mut Vec<u8>,
+    max_bytes: usize,
+) -> Result<Option<usize>, String> {
+    line_buf.clear();
+    let limit = (max_bytes as u64).saturating_add(1);
+    match reader.by_ref().take(limit).read_until(b'\n', line_buf) {
+        Ok(0) => Ok(None),
+        Ok(_) => {
+            if line_buf.len() > max_bytes {
+                return Err("request line exceeds limit".to_owned());
             }
-            Ok(_) => {
-                if byte[0] == b'\n' {
-                    return Ok(Some(pos));
-                }
-                if pos >= buf.len() {
-                    return Err("request line exceeds limit".to_owned());
-                }
-                buf[pos] = byte[0];
-                pos += 1;
+            if line_buf.last() == Some(&b'\n') {
+                line_buf.pop();
             }
-            Err(e) if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::TimedOut => {
-                return Err("client read timed out".to_owned());
-            }
-            Err(e) => return Err(format!("client read failed: {e}")),
+            Ok(Some(line_buf.len()))
         }
+        Err(e) if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::TimedOut => {
+            Err("client read timed out".to_owned())
+        }
+        Err(e) => Err(format!("client read failed: {e}")),
     }
 }
 
@@ -641,11 +759,15 @@ pub fn handle_client_stream(
         .set_write_timeout(Some(io_timeout))
         .map_err(|e| format!("failed to set write timeout: {e}"))?;
 
-    let mut line_buf = vec![0u8; MAX_IPC_LINE_BYTES];
+    let read_stream = stream
+        .try_clone()
+        .map_err(|e| format!("failed to clone stream for reader: {e}"))?;
+    let mut reader = BufReader::new(read_stream);
+    let mut line_buf = Vec::with_capacity(MAX_IPC_LINE_BYTES.min(256));
     let mut handled = 0u64;
 
     loop {
-        let Some(len) = read_bounded_line(stream, &mut line_buf)? else {
+        let Some(len) = read_bounded_line(&mut reader, &mut line_buf, MAX_IPC_LINE_BYTES)? else {
             break;
         };
         let reply = match std::str::from_utf8(&line_buf[..len]) {
@@ -655,6 +777,7 @@ pub fn handle_client_stream(
             }
             Err(_) => r#"{"ok":false,"error":"invalid_utf8"}"#.to_owned(),
         };
+        zeroize_bytes(&mut line_buf);
         stream
             .write_all(reply.as_bytes())
             .map_err(|e| format!("reply write failed: {e}"))?;
