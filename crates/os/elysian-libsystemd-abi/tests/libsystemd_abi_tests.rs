@@ -458,12 +458,11 @@ fn abi_null_error_closed_bus_and_version_map_parity() {
 }
 
 #[test]
-fn ffi_journal_send_str_and_datagram_validation() {
+fn journal_send_dispatch_and_datagram_validation() {
     use elysian_libsystemd_abi::core::{
-        DatagramSendStatus, SD_ERR_INVAL, format_journal_datagram, parse_journal_fields_text,
-        send_journal_datagram, validate_datagram_socket_path,
+        DatagramSendStatus, SD_ERR_INVAL, dispatch_journal_send, format_journal_datagram,
+        parse_journal_fields_text, send_journal_datagram, validate_datagram_socket_path,
     };
-    use elysian_libsystemd_abi::ffi::sd_journal_send_str;
 
     assert!(validate_datagram_socket_path("").is_err());
     assert!(validate_datagram_socket_path("relative.sock").is_err());
@@ -490,16 +489,17 @@ fn ffi_journal_send_str_and_datagram_validation() {
     expected.extend_from_slice(b"UNIT=demo.service\n");
     assert_eq!(wire, expected);
 
-    // SAFETY: Static NUL-terminated C strings and explicit NULL validation.
-    unsafe {
-        assert_eq!(sd_journal_send_str(6, ptr::null()), SD_ERR_INVAL);
-        assert_eq!(sd_journal_send_str(99, c"MESSAGE=x".as_ptr()), SD_ERR_INVAL);
-        assert_eq!(sd_journal_send_str(6, c"bad_key=x".as_ptr()), SD_ERR_INVAL);
-        assert_eq!(
-            sd_journal_send_str(6, c"MESSAGE=ok\nSYSLOG_IDENTIFIER=unit-test\n".as_ptr()),
-            0
-        );
-    }
+    assert_eq!(
+        dispatch_journal_send(JournalPriority::Info, "bad_key=x"),
+        SD_ERR_INVAL
+    );
+    assert_eq!(
+        dispatch_journal_send(
+            JournalPriority::Info,
+            "MESSAGE=ok\nSYSLOG_IDENTIFIER=unit-test\n"
+        ),
+        0
+    );
 
     assert_eq!(
         send_journal_datagram(

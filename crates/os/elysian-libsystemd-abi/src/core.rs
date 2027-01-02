@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, OnceLock};
 
 #[cfg(unix)]
@@ -441,6 +442,96 @@ pub fn send_journal_env_datagram(
     }
     let _ = (priority, fields);
     Ok(DatagramSendStatus::Skipped)
+}
+
+/// Validates and records an `sd_pid_notify` payload, then forwards to `$NOTIFY_SOCKET`.
+pub fn dispatch_pid_notify(pid: u32, unset_environment: bool, text: &str) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let rc = match global_runtime().lock() {
+            Ok(mut rt) => match rt.notify.sd_pid_notify(pid, unset_environment, text) {
+                Ok(true) => 1,
+                Ok(false) => 0,
+                Err(e) => client_err_to_errno(e),
+            },
+            Err(_) => SD_ERR_FAULT,
+        };
+        if rc <= 0 {
+            return rc;
+        }
+        match send_notify_env_datagram(text) {
+            Ok(DatagramSendStatus::Sent | DatagramSendStatus::Skipped) => 1,
+            Err(e) => e,
+        }
+    }))
+    .unwrap_or(SD_ERR_FAULT)
+}
+
+/// Records a journal message in memory, then forwards a native datagram if configured.
+pub fn dispatch_journal_print(priority: JournalPriority, text: &str) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let rc = match global_runtime().lock() {
+            Ok(mut rt) => {
+                if let Some((_, j)) = rt.journals.iter_mut().next() {
+                    match j.print(priority, text) {
+                        Ok(_) => 0,
+                        Err(e) => client_err_to_errno(e),
+                    }
+                } else {
+                    0
+                }
+            }
+            Err(_) => SD_ERR_FAULT,
+        };
+        if rc != 0 {
+            return rc;
+        }
+        match send_journal_env_datagram(priority, &[("MESSAGE", text)]) {
+            Ok(DatagramSendStatus::Sent | DatagramSendStatus::Skipped) => 0,
+            Err(e) => e,
+        }
+    }))
+    .unwrap_or(SD_ERR_FAULT)
+}
+
+/// Records newline-separated structured journal fields and forwards them if configured.
+pub fn dispatch_journal_send(priority: JournalPriority, text: &str) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        let pairs = match parse_journal_fields_text(text) {
+            Ok(p) => p,
+            Err(rc) => return rc,
+        };
+        let rc = match global_runtime().lock() {
+            Ok(mut rt) => {
+                if let Some((_, j)) = rt.journals.iter_mut().next() {
+                    let mut map = BTreeMap::new();
+                    for &(k, v) in &pairs {
+                        map.insert(k.to_owned(), v.to_owned());
+                    }
+                    if !map.contains_key("PRIORITY") {
+                        if map.len() >= MAX_JOURNAL_FIELDS {
+                            return SD_ERR_NOMEM;
+                        }
+                        map.insert("PRIORITY".to_owned(), (priority as u8).to_string());
+                    }
+                    match j.send_fields(priority, map) {
+                        Ok(_) => 0,
+                        Err(e) => client_err_to_errno(e),
+                    }
+                } else {
+                    0
+                }
+            }
+            Err(_) => SD_ERR_FAULT,
+        };
+        if rc != 0 {
+            return rc;
+        }
+        match send_journal_env_datagram(priority, &pairs) {
+            Ok(DatagramSendStatus::Sent | DatagramSendStatus::Skipped) => 0,
+            Err(e) => e,
+        }
+    }))
+    .unwrap_or(SD_ERR_FAULT)
 }
 
 /// Global safe runtime backing the `libsystemd.so.0` C-ABI handle IDs.

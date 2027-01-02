@@ -12,11 +12,10 @@ use elysian_systemd_client::{
 };
 
 use crate::core::{
-    AbiRuntime, DatagramSendStatus, SD_ERR_BADF, SD_ERR_FAULT, SD_ERR_INVAL, SD_ERR_NOBUFS,
-    SD_ERR_NOENT, SD_ERR_NOMEM, SD_EVENT_OFF, SD_EVENT_ON, SD_EVENT_ONESHOT,
-    bus_error_name_for_errno, bus_error_name_to_errno, client_err_to_errno, global_runtime,
-    normalize_bus_error_errno, parse_journal_fields_text, send_journal_env_datagram,
-    send_notify_env_datagram,
+    AbiRuntime, SD_ERR_BADF, SD_ERR_FAULT, SD_ERR_INVAL, SD_ERR_NOBUFS, SD_ERR_NOENT, SD_EVENT_OFF,
+    SD_EVENT_ON, SD_EVENT_ONESHOT, bus_error_name_for_errno, bus_error_name_to_errno,
+    client_err_to_errno, dispatch_journal_print, dispatch_pid_notify, global_runtime,
+    normalize_bus_error_errno,
 };
 use crate::id128::{
     SD_ID128_STRING_MAX, SD_ID128_UUID_STRING_MAX, SdId128, derive_app_specific_id128,
@@ -187,23 +186,7 @@ pub unsafe extern "C" fn sd_pid_notify(
         Ok(s) => s,
         Err(rc) => return rc,
     };
-    let rc = with_rt(|rt| {
-        match rt
-            .notify
-            .sd_pid_notify(pid as u32, unset_environment != 0, text)
-        {
-            Ok(true) => 1,
-            Ok(false) => 0,
-            Err(e) => client_err_to_errno(e),
-        }
-    });
-    if rc <= 0 {
-        return rc;
-    }
-    match send_notify_env_datagram(text) {
-        Ok(DatagramSendStatus::Sent | DatagramSendStatus::Skipped) => 1,
-        Err(e) => e,
-    }
+    dispatch_pid_notify(pid as u32, unset_environment != 0, text)
 }
 
 /// Exports `sd_notify_barrier(unset_environment, timeout_usec)` (`LIBSYSTEMD_246`).
@@ -553,74 +536,7 @@ pub unsafe extern "C" fn sd_journal_print_str(priority: c_int, msg: *const c_cha
         Ok(s) => s,
         Err(rc) => return rc,
     };
-    let rc = with_rt(|rt| {
-        if let Some((_, j)) = rt.journals.iter_mut().next() {
-            match j.print(prio, text) {
-                Ok(_) => 0,
-                Err(e) => client_err_to_errno(e),
-            }
-        } else {
-            0
-        }
-    });
-    if rc != 0 {
-        return rc;
-    }
-    match send_journal_env_datagram(prio, &[("MESSAGE", text)]) {
-        Ok(DatagramSendStatus::Sent | DatagramSendStatus::Skipped) => 0,
-        Err(e) => e,
-    }
-}
-
-/// Exports `sd_journal_send_str(priority, fields)` (non-variadic structured companion).
-///
-/// Accepts newline-separated `KEY=VALUE` lines, records them in the first open
-/// in-memory journal handle when present, and emits a native journald datagram
-/// to `ELYSIAN_JOURNAL_SOCKET` when configured.
-///
-/// # Safety
-/// `fields` must be `NULL` or a valid NUL-terminated UTF-8 string within [`MAX_NOTIFY_BYTES`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn sd_journal_send_str(priority: c_int, fields: *const c_char) -> c_int {
-    let Some(prio) = JournalPriority::from_i32(priority) else {
-        return SD_ERR_INVAL;
-    };
-    // SAFETY: Caller guarantees `fields` is readable through NUL within `MAX_NOTIFY_BYTES`.
-    let text = match unsafe { read_c_str_bounded(fields, MAX_NOTIFY_BYTES) } {
-        Ok(s) => s,
-        Err(rc) => return rc,
-    };
-    let pairs = match parse_journal_fields_text(text) {
-        Ok(p) => p,
-        Err(rc) => return rc,
-    };
-    let rc = with_rt(|rt| {
-        if let Some((_, j)) = rt.journals.iter_mut().next() {
-            let mut map = std::collections::BTreeMap::new();
-            for &(k, v) in &pairs {
-                map.insert(k.to_owned(), v.to_owned());
-            }
-            if !map.contains_key("PRIORITY") {
-                if map.len() >= elysian_systemd_client::MAX_JOURNAL_FIELDS {
-                    return SD_ERR_NOMEM;
-                }
-                map.insert("PRIORITY".to_owned(), (prio as u8).to_string());
-            }
-            match j.send_fields(prio, map) {
-                Ok(_) => 0,
-                Err(e) => client_err_to_errno(e),
-            }
-        } else {
-            0
-        }
-    });
-    if rc != 0 {
-        return rc;
-    }
-    match send_journal_env_datagram(prio, &pairs) {
-        Ok(DatagramSendStatus::Sent | DatagramSendStatus::Skipped) => 0,
-        Err(e) => e,
-    }
+    dispatch_journal_print(prio, text)
 }
 
 /// Exports `sd_journal_get_data(j, field, data, length)`.
