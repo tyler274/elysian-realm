@@ -244,3 +244,38 @@ fn dm_ipc_client_roundtrip_and_negative_security_checks() {
     assert!(status(&sock_path, timeout).is_err());
     server.join().expect("server join");
 }
+
+#[test]
+fn headless_self_check_verifies_ipc_secret_and_frame() {
+    let theme = ThemeManifest::elysian_default();
+    let ok_report = elysian_greeter::ipc::run_self_check(
+        Path::new(elysian_greeter::ipc::DEFAULT_DM_SOCKET_PATH),
+        &theme,
+        1920,
+        1080,
+        100,
+        false,
+    );
+    assert!(ok_report.ok);
+    assert!(ok_report.socket_hygiene);
+    assert!(ok_report.ipc_framing);
+    assert!(ok_report.secret_zeroization);
+    assert!(ok_report.headless_frame);
+    assert_eq!(ok_report.checks_failed, 0);
+    let json = ok_report.to_json();
+    assert!(json.contains("\"schema\":\"elysian-greeter-self-check/v1\""));
+    assert!(json.contains("\"secret_zeroization\":true"));
+    assert!(json.contains("\"ipc_framing\":true"));
+
+    let bad_report = elysian_greeter::ipc::run_self_check(
+        Path::new("../evil.sock"),
+        &theme,
+        1920,
+        1080,
+        100,
+        false,
+    );
+    assert!(!bad_report.ok);
+    assert!(!bad_report.socket_hygiene);
+    assert!(bad_report.checks_failed >= 1);
+}

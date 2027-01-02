@@ -8,7 +8,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use elysian_xdg_portal::PortalBroker;
-use elysian_xdg_portal::ipc::{DEFAULT_PORTAL_SOCKET, serve_socket, validate_socket_path};
+use elysian_xdg_portal::ipc::{
+    DEFAULT_PORTAL_SOCKET, run_self_check, serve_socket, validate_socket_path,
+};
 
 struct CliArgs {
     socket: String,
@@ -16,6 +18,7 @@ struct CliArgs {
     logind_socket: Option<PathBuf>,
     max_requests: Option<usize>,
     check_config: bool,
+    self_check: bool,
 }
 
 fn parse_args<I>(mut args: I) -> Result<Option<CliArgs>, String>
@@ -28,12 +31,13 @@ where
         logind_socket: None,
         max_requests: None,
         check_config: false,
+        self_check: false,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "Usage: elysian-xdg-portal [--socket PATH] [--allowed-root DIR] [--logind-socket PATH] [--max-requests N] [--check-config]"
+                    "Usage: elysian-xdg-portal [--socket PATH] [--allowed-root DIR] [--logind-socket PATH] [--max-requests N] [--check-config] [--self-check]"
                 );
                 return Ok(None);
             }
@@ -42,6 +46,7 @@ where
                 return Ok(None);
             }
             "--check-config" => cfg.check_config = true,
+            "--self-check" => cfg.self_check = true,
             "--socket" => {
                 let s = args
                     .next()
@@ -93,6 +98,15 @@ fn main() -> ExitCode {
     if let Err(err) = validate_socket_path(&cfg.socket) {
         eprintln!("elysian-xdg-portal: {err}");
         return ExitCode::from(2);
+    }
+    if cfg.self_check {
+        let report = run_self_check(&cfg.socket, &cfg.allowed_roots);
+        println!("{}", report.to_json());
+        return if report.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
     }
     if cfg.check_config {
         println!(

@@ -343,3 +343,33 @@ mod unix_tests {
         assert!(r_quit.contains("\"action\":\"quit\""));
     }
 }
+
+#[test]
+fn headless_self_check_verifies_interfaces_and_socket_hygiene() {
+    let ok_report = elysian_xdg_portal::ipc::run_self_check(
+        elysian_xdg_portal::ipc::DEFAULT_PORTAL_SOCKET,
+        &[],
+    );
+    assert!(ok_report.ok);
+    assert!(ok_report.socket_hygiene);
+    assert_eq!(ok_report.checks_failed, 0);
+    assert_eq!(ok_report.enabled_count, 6);
+    assert_eq!(ok_report.fail_closed_count, 3);
+    let json = ok_report.to_json();
+    for iface in [
+        "org.freedesktop.portal.FileChooser",
+        "org.freedesktop.portal.ScreenCast",
+        "org.freedesktop.portal.OpenURI",
+        "org.freedesktop.portal.Notification",
+        "org.freedesktop.portal.Settings",
+        "org.freedesktop.portal.Inhibit",
+        "org.freedesktop.portal.Secret",
+    ] {
+        assert!(json.contains(iface), "missing interface {iface} in {json}");
+    }
+
+    let bad_report = elysian_xdg_portal::ipc::run_self_check("../bad.sock", &[]);
+    assert!(!bad_report.ok);
+    assert!(!bad_report.socket_hygiene);
+    assert!(bad_report.checks_failed >= 1);
+}

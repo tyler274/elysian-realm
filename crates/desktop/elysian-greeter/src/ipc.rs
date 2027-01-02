@@ -8,7 +8,6 @@ use std::io;
 use std::path::{Component, Path};
 use std::time::Duration;
 
-#[cfg(unix)]
 use crate::secret::{SecretBuffer, zeroize_bytes};
 #[cfg(unix)]
 use crate::state::PowerAction;
@@ -218,4 +217,143 @@ pub fn power_action(
     payload.extend_from_slice(b"power-action ");
     payload.extend_from_slice(action.as_wire_str().as_bytes());
     send_dm_bytes(socket_path, payload, timeout)
+}
+
+/// Structured result produced by headless `elysian-greeter --self-check`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GreeterSelfCheck {
+    /// True when every self-check invariant passed.
+    pub ok: bool,
+    /// True when DM socket path hygiene passed positive and negative checks.
+    pub socket_hygiene: bool,
+    /// True when IPC framing bounds and defaults passed validation.
+    pub ipc_framing: bool,
+    /// True when credential redaction, validation, and zeroization passed.
+    pub secret_zeroization: bool,
+    /// True when one headless draw list and glyph atlas built and verified.
+    pub headless_frame: bool,
+    /// Validated theme name.
+    pub theme: String,
+    /// Draw-list command count emitted during headless check.
+    pub draw_commands: usize,
+    /// Glyph atlas entry count emitted during headless check.
+    pub glyphs: usize,
+    /// Total passing assertions.
+    pub checks_passed: usize,
+    /// Total failing assertions.
+    pub checks_failed: usize,
+}
+
+impl GreeterSelfCheck {
+    /// Serialize the self-check result as compact RFC-8259 JSON.
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        let mut safe_theme = String::with_capacity(self.theme.len());
+        for ch in self.theme.chars() {
+            match ch {
+                '"' => safe_theme.push_str("\\\""),
+                '\\' => safe_theme.push_str("\\\\"),
+                c if (c as u32) < 0x20 || c as u32 == 0x7f => {}
+                c => safe_theme.push(c),
+            }
+        }
+        format!(
+            "{{\"schema\":\"elysian-greeter-self-check/v1\",\"ok\":{},\"socket_hygiene\":{},\"ipc_framing\":{},\"secret_zeroization\":{},\"headless_frame\":{},\"theme\":\"{safe_theme}\",\"draw_commands\":{},\"glyphs\":{},\"checks_passed\":{},\"checks_failed\":{}}}",
+            self.ok,
+            self.socket_hygiene,
+            self.ipc_framing,
+            self.secret_zeroization,
+            self.headless_frame,
+            self.draw_commands,
+            self.glyphs,
+            self.checks_passed,
+            self.checks_failed
+        )
+    }
+}
+
+/// Run headless greeter verification covering socket hygiene, IPC framing bounds,
+/// credential zeroization, and draw-list generation without a display server.
+#[must_use]
+pub fn run_self_check(
+    dm_socket: &Path,
+    theme: &crate::theme::ThemeManifest,
+    width: u32,
+    height: u32,
+    scale_percent: u16,
+    high_contrast: bool,
+) -> GreeterSelfCheck {
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    let mut record = |cond: bool| {
+        if cond {
+            passed = passed.saturating_add(1);
+        } else {
+            failed = failed.saturating_add(1);
+        }
+        cond
+    };
+
+    let too_long = format!("/{}", "d".repeat(MAX_UNIX_SOCKET_PATH_BYTES));
+    let socket_hygiene = record(validate_dm_socket_path(dm_socket).is_ok())
+        && record(validate_dm_socket_path(Path::new("relative.sock")).is_err())
+        && record(validate_dm_socket_path(Path::new("/a/../b.sock")).is_err())
+        && record(validate_dm_socket_path(Path::new("/run/bad\nsock")).is_err())
+        && record(validate_dm_socket_path(Path::new(&too_long)).is_err());
+
+    let ipc_framing = record(MAX_UNIX_SOCKET_PATH_BYTES == 107)
+        && record(MAX_DM_RESPONSE_BYTES > 0)
+        && record(DEFAULT_DM_TIMEOUT > Duration::ZERO)
+        && record(validate_dm_socket_path(Path::new(DEFAULT_DM_SOCKET_PATH)).is_ok());
+
+    let mut sec = SecretBuffer::new();
+    let pushed = sec.push_str("synthetic-check-secret").is_ok();
+    let dbg_redacted = format!("{sec:?}").contains("REDACTED")
+        && !format!("{sec:?}").contains("synthetic-check-secret");
+    let disp_redacted = format!("{sec}") == "[REDACTED]";
+    let ctrl_rejected = sec.push_str("bad\nctrl").is_err();
+    let cap_rejected = sec
+        .push_str(&"x".repeat(crate::MAX_PASSWORD_BYTES + 1))
+        .is_err();
+    sec.clear();
+    let cleared = sec.is_empty() && sec.len() == 0;
+    let mut raw = [0xAAu8; 16];
+    zeroize_bytes(&mut raw);
+    let raw_zeroed = raw.iter().all(|&b| b == 0);
+    let secret_zeroization = record(pushed)
+        && record(dbg_redacted)
+        && record(disp_redacted)
+        && record(ctrl_rejected)
+        && record(cap_rejected)
+        && record(cleared)
+        && record(raw_zeroed);
+
+    let mut state = crate::state::GreeterState::new(
+        vec![crate::state::UserItem {
+            username: "elysian".to_string(),
+            display_name: "Elysian User".to_string(),
+        }],
+        vec![crate::state::SessionItem {
+            id: "elysian-kwin".to_string(),
+            label: "Elysian KWin (Wayland)".to_string(),
+        }],
+    );
+    state.set_high_contrast(high_contrast);
+    let layout = crate::state::compute_layout(width, height, scale_percent);
+    let atlas = crate::render::GlyphAtlas::build_ascii(theme.font_size_px);
+    let list = crate::render::build_draw_list(&state, theme, &layout);
+    let headless_frame = record(crate::render::verify_draw_list(&list).is_ok());
+
+    GreeterSelfCheck {
+        ok: failed == 0,
+        socket_hygiene,
+        ipc_framing,
+        secret_zeroization,
+        headless_frame,
+        theme: theme.name.clone(),
+        draw_commands: list.commands.len(),
+        glyphs: atlas.entries.len(),
+        checks_passed: passed,
+        checks_failed: failed,
+    }
 }
