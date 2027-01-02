@@ -208,6 +208,7 @@ class ElysianL1DeployEfiTests(unittest.TestCase):
                 monotonic_fn=lambda: next(clock),
             )
             self.assertEqual(res["status"], "ok")
+            self.assertTrue(res["reboot_disconnect_observed"])
             self.assertTrue(res["uname_changed"])
             self.assertIsNone(res["boot_efi_sha256_matched"])
             self.assertTrue(res["elyld_probe_ok"])
@@ -273,6 +274,156 @@ class ElysianL1DeployEfiTests(unittest.TestCase):
             self.assertTrue(res["dry_run"])
             self.assertEqual(runner.calls, [])
             self.assertEqual(len(res["planned_remote_commands"]), 4)
+
+    def test_deploy_efi_reboot_255_without_marker_recovers_and_verifies(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (255, "", "Connection to 127.0.0.1 closed by remote host."),
+                    (255, "", "Connection refused"),
+                    (0, "", ""),
+                    (0, "#1 SMP new\n", ""),
+                    (1, "", "Permission denied"),
+                    (0, "ELYLD ok mi_version=1\n", ""),
+                ]
+            )
+            clock = iter([0.0, 0.1, 1.0, 2.0, 3.0])
+            res = mod.deploy_efi(
+                efi_path=efi,
+                expected_sha256=sha,
+                reboot=True,
+                wait_secs=30,
+                poll_interval_secs=0.0,
+                initial_wait_secs=0.0,
+                runner=runner,
+                sleep_fn=lambda _s: None,
+                monotonic_fn=lambda: next(clock),
+            )
+            self.assertEqual(res["status"], "ok")
+            self.assertTrue(res["reboot_disconnect_observed"])
+            self.assertIsNone(res["update_marker_sha256"])
+            self.assertTrue(res["uname_changed"])
+            self.assertTrue(res["elyld_probe_ok"])
+
+    def test_deploy_efi_reboot_255_fails_on_poll_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (255, "", "Connection closed"),
+                    (255, "", "Connection refused"),
+                ]
+            )
+            clock = iter([0.0, 0.1, 35.0])
+            with self.assertRaisesRegex(RuntimeError, "did not become ready"):
+                mod.deploy_efi(
+                    efi_path=efi,
+                    expected_sha256=sha,
+                    reboot=True,
+                    wait_secs=30,
+                    poll_interval_secs=0.0,
+                    initial_wait_secs=0.0,
+                    runner=runner,
+                    sleep_fn=lambda _s: None,
+                    monotonic_fn=lambda: next(clock),
+                )
+
+    def test_deploy_efi_reboot_255_fails_when_uname_unchanged_and_boot_unmatched(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP same\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (255, "", "Connection closed"),
+                    (0, "", ""),
+                    (0, "#1 SMP same\n", ""),
+                    (1, "", "Permission denied"),
+                ]
+            )
+            with self.assertRaisesRegex(RuntimeError, "post-reboot verification failed"):
+                mod.deploy_efi(
+                    efi_path=efi,
+                    expected_sha256=sha,
+                    reboot=True,
+                    wait_secs=30,
+                    poll_interval_secs=0.0,
+                    initial_wait_secs=0.0,
+                    runner=runner,
+                    sleep_fn=lambda _s: None,
+                )
+
+    def test_deploy_efi_reboot_nonzero_non_255_fails_immediately(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (1, "", "boot is not mounted"),
+                ]
+            )
+            with self.assertRaisesRegex(RuntimeError, r"rc=1"):
+                mod.deploy_efi(
+                    efi_path=efi,
+                    expected_sha256=sha,
+                    reboot=True,
+                    runner=runner,
+                    sleep_fn=lambda _s: None,
+                )
+            self.assertEqual(len(runner.calls), 4)
+
+    def test_deploy_efi_no_reboot_255_fails_immediately(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (255, "", "Connection dropped"),
+                ]
+            )
+            with self.assertRaisesRegex(RuntimeError, r"rc=255"):
+                mod.deploy_efi(
+                    efi_path=efi,
+                    expected_sha256=sha,
+                    reboot=False,
+                    runner=runner,
+                    sleep_fn=lambda _s: None,
+                )
+            self.assertEqual(len(runner.calls), 4)
+
+    def test_deploy_efi_reboot_255_wrong_marker_fails_immediately(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            wrong = "c" * 64
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (255, f"{mod.REMOTE_UPDATE_MARKER_PREFIX}{wrong}\n", "Connection closed"),
+                ]
+            )
+            with self.assertRaisesRegex(RuntimeError, "unexpected sha256"):
+                mod.deploy_efi(
+                    efi_path=efi,
+                    expected_sha256=sha,
+                    reboot=True,
+                    runner=runner,
+                    sleep_fn=lambda _s: None,
+                )
+            self.assertEqual(len(runner.calls), 4)
 
 
 if __name__ == "__main__":
