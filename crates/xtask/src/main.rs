@@ -2654,11 +2654,11 @@ fn cmd_run_m59_dogfood_corpus(repo_root: &Path, args: &[String]) -> Result<(), u
                             let cmds = o
                                 .get("commands")
                                 .and_then(Json::as_array)
-                                .map_or(0, Vec::len);
+                                .map_or(0, <[Json]>::len);
                             let miss = o
                                 .get("missing_paths")
                                 .and_then(Json::as_array)
-                                .map_or(0, Vec::len);
+                                .map_or(0, <[Json]>::len);
                             let live = o.get("live_l1_l2").and_then(Json::as_str).unwrap_or("");
                             println!("{name:<22} cmds={cmds} missing={miss} live={live}");
                         }

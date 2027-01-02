@@ -2047,7 +2047,7 @@ mod tests {
         assert_eq!(
             plan.get("missing_paths")
                 .and_then(Json::as_array)
-                .map(Vec::len)
+                .map(<[Json]>::len)
                 .unwrap_or(1),
             0
         );
@@ -2338,7 +2338,9 @@ mod tests {
             Some(M59_CORPUS_SCHEMA)
         );
         assert_eq!(
-            list.get("suites").and_then(Json::as_array).map(Vec::len),
+            list.get("suites")
+                .and_then(Json::as_array)
+                .map(<[Json]>::len),
             Some(5)
         );
 
