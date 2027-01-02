@@ -48,13 +48,15 @@ coverage:
 | `M67.2` | `DAB-3671` | `libbz2.so.1` | Adopt and extend | Trifecta Tech Foundation `libbzip2-rs` |
 | `M67.2` | `DAB-3671` | `libzstd.so.*`, `liblzma.so.*`, `libbrotli*.so.*` | Adopt and extend | `ruzstd`, `lzma-rs`, `rust-brotli` C-ABI shims |
 | `M67.3` | `DAB-3672` | `libssl.so.3`, `libcrypto.so.3` | Adopt and extend | `rustls/rustls-openssl-compat` (`rustls-libssl`, ISRG/Prossimo) + `zebra-rs/rustyssl` + RustCrypto |
-| `M67.4` | `DAB-3673` | `libfreetype.so.*`, `libfontconfig.so.*` | Adopt and extend | `fontations` (`skrifa` / `read-fonts`) |
-| `M67.4` | `DAB-3673` | `libharfbuzz.so.*` | Adopt and extend | `harfrust` |
-| `M67.4` | `DAB-3673` | `libdav1d.so.*`, `libavif.so.*` | Adopt and extend | `rav1d` |
-| `M67.4` | `DAB-3673` | `libjpeg.so.*`, `libpng*.so.*` | Adopt and extend | `zune-jpeg`, `png` crate C-ABI shims |
-| `M67.5` | `DAB-3674` | `libdbus-1.so.*` | Adopt and extend | `zbus` |
-| `M67.5` | `DAB-3674` | `libpam.so.*`, auth/sudo tools | Adopt and extend | `sudo-rs` + `elysian-systemd-nss-pam` |
-| `M67.5` | `DAB-3674` | NTP / time sync daemons | Adopt and extend | `ntpd-rs` |
+| `M67.4` | `DAB-3673` | `libxml2.so.*`, `libexpat.so.*` | Adopt and extend | `quick-xml`, `roxmltree` C-ABI shims |
+| `M67.4` | `DAB-3673` | `libdbus-1.so.*` | Adopt and extend | `zbus` |
+| `M67.4` | `DAB-3673` | `libblkid.so.*`, `libuuid.so.*`, `libmount.so.*` | Adopt and extend | `util-linux` pure-Rust shims (`blkid`/`uuid`/`mount`) |
+| `M67.4` | `DAB-3673` | `libpam.so.*`, auth/sudo/time tools | Adopt and extend | `sudo-rs` + `elysian-systemd-nss-pam` + `ntpd-rs` |
+| `M67.5` | `DAB-3674` | `libfreetype.so.*`, `libfontconfig.so.*` | Adopt and extend | `fontations` (`skrifa` / `read-fonts`) |
+| `M67.5` | `DAB-3674` | `libharfbuzz.so.*` | Adopt and extend | `harfrust` |
+| `M67.5` | `DAB-3674` | `libdav1d.so.*`, `libavif.so.*` | Adopt and extend | `rav1d` |
+| `M67.5` | `DAB-3674` | `libjpeg.so.*`, `libpng*.so.*` | Adopt and extend | `zune-jpeg`, `png` crate C-ABI shims |
+| `M67.5` | `DAB-3674` | `libxkbcommon.so.*`, `libwayland-*.so.*` | Adopt and extend / In-tree | `elysian-wayland-core` / `xkbcommon-rs` |
 | `M54` | `DAB-3660` | `libpipewire-0.3.so.*`, `libjack.so.*` | In-tree build | `elysian-libpipewire-abi`, `elysian-libjack-abi` |
 | `M55` | `DAB-3662` | `libsystemd.so.*` | In-tree build | `elysian-libsystemd-abi` |
 | `M66` | `DAB-3666` | `libwayland-client.so.*`, `libwayland-server.so.*` | In-tree build | `elysian-wayland-core` |
@@ -70,4 +72,4 @@ coverage:
 ## 4. Open Next Steps
 
 - Run `scripts/audit-c-closures.py --system-path /run/current-system` on Elysian L1 (`1,084` paths / `401` `.so` pkgs) and Cyrene L0 (`5,466` paths / `1,065` `.so` pkgs) to populate the ranked unmapped `.so` backlog.
-- Execute Wave 34 tracks: `M67.2` (`DAB-3671` compression), `M67.3` (`DAB-3672` OpenSSL compat), `M67.4` (`DAB-3673` fonts/media), and `M67.5` (`DAB-3674` IPC/auth/time).
+- Execute Wave 34 tracks: `M67.2` (`DAB-3671` compression), `M67.3` (`DAB-3672` OpenSSL compat), `M67.4` (`DAB-3673` XML/D-Bus/`util-linux`), and `M67.5` (`DAB-3674` desktop/media/Wayland).
