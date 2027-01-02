@@ -28,6 +28,15 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
 - `cargo run --offline -p xtask -- verify-ledger [--root PATH] [--ledger PATH] [--git-check]`
   Validates `docs/ledger/waves-1-20-closure.md` schema, IDs, uniqueness, and
   proof paths.
+- `cargo run --offline -p xtask -- verify-ecosystem-matrix [--root PATH] [--matrix PATH]`
+  Validates `docs/architecture/ecosystem-integration-matrix.md` schema,
+  symlink-safe paths, and required components.
+- `cargo run --offline -p xtask -- verify-redeploy-playbook [--root PATH] [--playbook PATH]`
+  Validates `docs/architecture/selfhost-and-redeploy-playbook.md` schema,
+  symlink-safe artifact paths, and required targets.
+- `cargo run --offline -p xtask -- audit-zero-c-elf [--json] <BINARY...>`
+  Parses little-endian ELF64 headers offline and fails if `PT_INTERP` or any
+  forbidden C runtime `DT_NEEDED` library is present.
 - `cargo run --offline -p xtask -- check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]`
   Validates SemVer 2.0.0 syntax, optional release tag parity, monotonicity vs
   the highest `v*` git tag, and Conventional Commit bump guidance.

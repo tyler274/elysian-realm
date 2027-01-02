@@ -692,7 +692,7 @@ fn is_valid_sha(sha: &str) -> bool {
             .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
 
-fn is_separator_cell(cell: &str) -> bool {
+pub(crate) fn is_separator_cell(cell: &str) -> bool {
     let s = cell.strip_prefix(':').unwrap_or(cell);
     let s = s.strip_suffix(':').unwrap_or(s);
     !s.is_empty() && s.bytes().all(|b| b == b'-')
@@ -706,7 +706,7 @@ fn has_bad_path_chars(raw: &str) -> bool {
             .any(|c| (c as u32) <= 0x20 || (c as u32) == 0x7F)
 }
 
-fn is_valid_external_path(ext_body: &str) -> bool {
+pub(crate) fn is_valid_external_path(ext_body: &str) -> bool {
     if has_bad_path_chars(ext_body) {
         return false;
     }
@@ -717,7 +717,7 @@ fn is_valid_external_path(ext_body: &str) -> bool {
             .all(|p| !p.is_empty() && *p != "." && *p != "..")
 }
 
-fn is_safe_local_path(repo_root: &Path, raw_path: &str) -> (bool, bool) {
+pub(crate) fn is_safe_local_path(repo_root: &Path, raw_path: &str) -> (bool, bool) {
     if has_bad_path_chars(raw_path) || raw_path.starts_with('/') {
         return (false, false);
     }
@@ -751,7 +751,7 @@ fn is_safe_local_path(repo_root: &Path, raw_path: &str) -> (bool, bool) {
     }
 }
 
-fn split_ledger_row(line: &str) -> Vec<&str> {
+pub(crate) fn split_ledger_row(line: &str) -> Vec<&str> {
     let trimmed = line.trim();
     let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
     let inner = inner.strip_suffix('|').unwrap_or(inner);
