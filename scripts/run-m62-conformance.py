@@ -471,7 +471,7 @@ def build_suite_steps(
                 argv=(
                     cargo_bin,
                     "run",
-                    "--offline",
+                    "--locked",
                     "--manifest-path",
                     root_manifest,
                     "-p",
@@ -482,7 +482,7 @@ def build_suite_steps(
                     baseline,
                     "--json",
                 ),
-                offline=True,
+                requires_cargo=True,
             ),
             CommandStep(
                 name="elygit-tap-crate-test",
@@ -506,7 +506,7 @@ def build_suite_steps(
                     argv=(
                         cargo_bin,
                         "run",
-                        "--offline",
+                        "--locked",
                         "--manifest-path",
                         root_manifest,
                         "-p",
