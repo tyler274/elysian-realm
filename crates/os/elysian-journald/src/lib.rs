@@ -9,6 +9,8 @@ use std::fmt;
 #[cfg(kani)]
 mod kani_proofs;
 
+pub mod storage;
+
 /// Maximum live entries retained across the active ring.
 pub const MAX_JOURNAL_ENTRIES: usize = 4_096;
 
@@ -62,6 +64,40 @@ impl Priority {
             5 => Some(Self::Notice),
             6 => Some(Self::Info),
             7 => Some(Self::Debug),
+            _ => None,
+        }
+    }
+
+    /// Return the lowercase syslog severity name.
+    #[must_use]
+    pub const fn as_syslog_name(self) -> &'static str {
+        match self {
+            Self::Emergency => "emerg",
+            Self::Alert => "alert",
+            Self::Critical => "crit",
+            Self::Error => "err",
+            Self::Warning => "warning",
+            Self::Notice => "notice",
+            Self::Info => "info",
+            Self::Debug => "debug",
+        }
+    }
+
+    /// Parse a severity from a numeric digit (`0..=7`) or syslog name.
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        if let Ok(val) = raw.parse::<u8>() {
+            return Self::from_u8(val);
+        }
+        match raw.to_ascii_lowercase().as_str() {
+            "emerg" | "emergency" => Some(Self::Emergency),
+            "alert" => Some(Self::Alert),
+            "crit" | "critical" => Some(Self::Critical),
+            "err" | "error" => Some(Self::Error),
+            "warn" | "warning" => Some(Self::Warning),
+            "notice" => Some(Self::Notice),
+            "info" => Some(Self::Info),
+            "debug" => Some(Self::Debug),
             _ => None,
         }
     }
@@ -228,8 +264,38 @@ impl JournalRing {
             message: sanitize_text(message, MAX_ENTRY_MESSAGE_BYTES),
             fields: clean_fields,
         };
-        let sz = entry.byte_size();
+        self.push_entry(entry);
+        Ok(seq)
+    }
 
+    /// Restore a persisted record while preserving its original sequence number
+    /// and timestamp, sanitizing all strings and enforcing retention bounds.
+    pub fn restore_entry(&mut self, entry: JournalEntry) -> Result<(), JournalError> {
+        if entry.fields.len() > MAX_ENTRY_FIELDS {
+            return Err(JournalError::TooManyFields);
+        }
+        let mut clean_fields = BTreeMap::new();
+        for (k, v) in &entry.fields {
+            if !is_valid_field_key(k) {
+                return Err(JournalError::InvalidFieldKey);
+            }
+            clean_fields.insert(k.clone(), sanitize_text(v, MAX_FIELD_BYTES));
+        }
+        let clean = JournalEntry {
+            seq: entry.seq,
+            timestamp_us: entry.timestamp_us,
+            priority: entry.priority,
+            unit: sanitize_text(&entry.unit, MAX_FIELD_BYTES),
+            message: sanitize_text(&entry.message, MAX_ENTRY_MESSAGE_BYTES),
+            fields: clean_fields,
+        };
+        self.next_seq = self.next_seq.max(clean.seq.saturating_add(1));
+        self.push_entry(clean);
+        Ok(())
+    }
+
+    fn push_entry(&mut self, entry: JournalEntry) {
+        let sz = entry.byte_size();
         if self.active.len() >= self.max_entries
             || self.active_bytes.saturating_add(sz) > self.max_bytes
         {
@@ -247,7 +313,6 @@ impl JournalRing {
             self.active.push_back(entry);
         }
         self.enforce_total_byte_budget();
-        Ok(seq)
     }
 
     /// Rotate the active segment into the bounded historical archive.
@@ -297,6 +362,24 @@ impl JournalRing {
     #[must_use]
     pub fn total_bytes(&self) -> usize {
         self.active_bytes.saturating_add(self.rotated_bytes)
+    }
+
+    /// Next sequence number that will be assigned on append.
+    #[must_use]
+    pub const fn next_seq(&self) -> u64 {
+        self.next_seq
+    }
+
+    /// Retrieve the most recently appended active entry, if any.
+    #[must_use]
+    pub fn latest_entry(&self) -> Option<&JournalEntry> {
+        self.active.back()
+    }
+
+    /// Iterate over all retained entries from oldest rotated segment through
+    /// the active ring in append order.
+    pub fn all_entries(&self) -> impl Iterator<Item = &JournalEntry> {
+        self.rotated.iter().flatten().chain(self.active.iter())
     }
 
     /// Query active entries filtered by maximum priority (`<= max_priority`)
