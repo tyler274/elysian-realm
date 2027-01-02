@@ -25,7 +25,9 @@ Never write `N/0`, which ambiguously reads like a fraction or skipped denominato
 
 Each repository tracks monotonic proof counts in `formal/proof-ratchet.json` and validates drift with `scripts/check-proof-drift.py` (per-crate manifests live under `crates/<domain>/<crate>/proofs/manifest.toml` alongside legacy drop-in fragments in `formal/proof-manifest.d/*.toml`, with `unbound=0`).
 
-At the Wave 46 sync (`Elysia@2a152e42`, `elysian-realm@bbda3cb2`), all 5 stack repositories hold `0` detached `formal/verus/*.rs` files and `0` `kani::assume(` escapes locked (`Elysia`: `verus=1,610`, `kani=1,444`, `loom=246`, `miri=2,227` + `24` doctests, `forbid=140/148` = `94.5%` crates / `78.2%` LOC; `elysian-realm`: `verus=1,495`, `kani=1,095`, `loom=303`, `manifest_d=172`, `verus_escapes=0`, `kani_assumes=0`).
+At the Wave 49 sync (`Elysia@2a152e42`, `elysian-realm@5df382c7`), all 5 stack repositories hold `0` detached `formal/verus/*.rs` files and `0` `kani::assume(` escapes locked (`Elysia`: `verus=1,610`, `kani=1,444`, `loom=246`, `miri=2,227` + `24` doctests, `forbid=140/148` = `94.5%` crates / `78.2%` LOC; `elysian-realm`: `verus=1,495`, `kani=1,095`, `loom=303`, `manifest_d=172`, `verus_escapes=0`, `kani_assumes=0`; `xtask` Batch 4-6 reduced `non_test_scripts` `45 -> 36`, `19` commands in `crates/xtask/src/main.rs`).
+
+For live runtime verification, virtualized / nested L1 metrics at `Elysia@5edbf152` improved boot time to `16.079s` (`-42.7%` vs `28.056s` at `1fa93d6b`) and `c_stat_proc_self_stat` to `20,981.4 ns` (`-45.3%` vs `38,370.8 ns`), with `ip addr/link lo`, `eth0` link/addr/route, `/proc/1/stat` (`52` fields), and `openat2` (`4/4 PASS`). See [`docs/guides/nested-dev-environment.md`](../guides/nested-dev-environment.md).
 
 For stack-wide cumulative totals across all five repositories (once `DAB-1276` lands), run:
 
