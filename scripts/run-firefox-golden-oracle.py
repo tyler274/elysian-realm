@@ -24,6 +24,9 @@ import json
 import os
 import pathlib
 import re
+import shutil
+import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -57,6 +60,48 @@ REQUIRED_AUDIO_CODECS = ("opus",)
 UPSTREAM_SUITES = ("xpcshell", "mochitest", "reftest", "wpt", "jit-test")
 FORBIDDEN_LINKERS = ("ld.bfd", "ld.lld", "lld", "gold", "mold", "gnu ld")
 ALLOWED_SECRET_STATUSES = ("implemented", "fail-closed")
+PREFLIGHT_SCHEMA = "elysian-firefox-l1-preflight/v1"
+PREFLIGHT_STATUSES = ("Present", "Missing", "PendingLive")
+SAFE_SSH_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:@[A-Za-z0-9][A-Za-z0-9._-]*)?$")
+SAFE_PROBE_PATH_RE = re.compile(r"^/[A-Za-z0-9_./+:-]+$")
+PROBE_KV_RE = re.compile(r"([a-z_][a-z0-9_]*)=([^\s]+)")
+MAX_ELF_SECTION_BYTES = 1024 * 1024
+MAX_SYSCTL_BYTES = 4096
+DEFAULT_PROBE_TIMEOUT_S = 10.0
+RECOMMENDED_MAX_MAP_COUNT = 262_144
+RECOMMENDED_INOTIFY_WATCHES = 524_288
+
+DEFAULT_WAYLAND_CANDIDATES = (
+    "/run/elysian-kwin/wayland-0",
+    "/run/user/1000/wayland-0",
+)
+DEFAULT_PIPEWIRE_CANDIDATES = (
+    "/run/elysian-pipewire/pipewire-0",
+    "/run/pipewire-0",
+    "/run/user/1000/pipewire-0",
+)
+DEFAULT_PORTAL_CANDIDATES = (
+    "/run/elysian-xdg-portal/portal.sock",
+    "/run/user/1000/portal.sock",
+)
+DEFAULT_FIREFOX_CANDIDATES = (
+    "/run/current-system/sw/bin/firefox",
+    "/usr/bin/firefox",
+)
+
+PREFLIGHT_CHECK_IDS = (
+    "dev_dri",
+    "dev_snd",
+    "sysctl_max_map_count",
+    "sysctl_inotify_max_user_watches",
+    "sys_pci_devices",
+    "elyld_probe",
+    "firefox_bin",
+    "firefox_elf_bindings",
+    "pipewire_socket",
+    "wayland_socket",
+    "xdg_portal_socket",
+)
 
 
 class OracleError(ValueError):
@@ -544,8 +589,789 @@ def planned_l1_commands(ratchet_path: pathlib.Path) -> list[dict[str, Any]]:
     ]
 
 
+def _validate_ssh_target(target: str) -> str:
+    if not SAFE_SSH_TARGET_RE.match(target):
+        raise OracleError(f"invalid SSH target format: {target!r}")
+    return target
+
+
+def _validate_probe_path(raw: str, label: str) -> str:
+    if not raw or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw):
+        raise OracleError(f"{label} contains empty or control characters")
+    if ".." in pathlib.PurePosixPath(raw).parts or not SAFE_PROBE_PATH_RE.match(raw):
+        raise OracleError(f"{label} must be a safe absolute path: {raw!r}")
+    return raw
+
+
+def _parse_int_strict(raw: str | None) -> int | None:
+    if raw is None:
+        return None
+    text = raw.strip()
+    if not text or not text.isdigit():
+        return None
+    return int(text)
+
+
+def _parse_elyld_probe_output(output: str) -> dict[str, Any]:
+    """Parse `ELYLD_PROBE_OK pid=... elymalloc=... mi_version=... alloc_check=...`."""
+    ok_line = next(
+        (line.strip() for line in output.splitlines() if "ELYLD_PROBE_OK" in line),
+        "",
+    )
+    fields: dict[str, str] = {}
+    if ok_line:
+        for key, val in PROBE_KV_RE.findall(ok_line):
+            fields[key] = val
+    mi_version = _parse_int_strict(fields.get("mi_version"))
+    return {
+        "marker_ok": bool(ok_line),
+        "elymalloc": fields.get("elymalloc", ""),
+        "mi_version": mi_version,
+        "alloc_check": fields.get("alloc_check", ""),
+        "raw_line": ok_line,
+    }
+
+
+def _parse_elf_bindings_local(path: pathlib.Path) -> dict[str, Any]:
+    """Inspect ELF32/ELF64 `.comment` and `.dynstr` sections without subprocesses."""
+    try:
+        st = os.lstat(path)
+    except OSError as exc:
+        return {"inspected": False, "error": f"cannot lstat {path}: {exc}"}
+    if stat.S_ISLNK(st.st_mode):
+        try:
+            resolved = path.resolve(strict=True)
+            st = os.lstat(resolved)
+            path = resolved
+        except OSError as exc:
+            return {"inspected": False, "error": f"cannot resolve {path}: {exc}"}
+    if not stat.S_ISREG(st.st_mode):
+        return {"inspected": False, "error": f"not a regular file: {path}"}
+    try:
+        with path.open("rb") as fh:
+            ident = fh.read(16)
+            if len(ident) < 16 or ident[:4] != b"\x7fELF":
+                return {"inspected": False, "error": f"not an ELF file: {path}"}
+            ei_class, ei_data = ident[4], ident[5]
+            endian = "<" if ei_data == 1 else (">" if ei_data == 2 else "")
+            if not endian:
+                return {"inspected": False, "error": f"invalid ELF endianness: {ei_data}"}
+            fh.seek(0)
+            if ei_class == 2:
+                hdr = fh.read(64)
+                if len(hdr) < 64:
+                    return {"inspected": False, "error": "truncated ELF64 header"}
+                e_shoff = struct.unpack_from(f"{endian}Q", hdr, 40)[0]
+                e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(f"{endian}HHH", hdr, 58)
+                min_shent = 64
+            elif ei_class == 1:
+                hdr = fh.read(52)
+                if len(hdr) < 52:
+                    return {"inspected": False, "error": "truncated ELF32 header"}
+                e_shoff = struct.unpack_from(f"{endian}I", hdr, 32)[0]
+                e_shentsize, e_shnum, e_shstrndx = struct.unpack_from(f"{endian}HHH", hdr, 46)
+                min_shent = 40
+            else:
+                return {"inspected": False, "error": f"unsupported ELF class: {ei_class}"}
+            if e_shoff == 0 or e_shnum == 0 or e_shentsize < min_shent or e_shstrndx >= e_shnum:
+                return {"inspected": False, "error": "invalid or missing ELF section table"}
+            table_bytes = e_shnum * e_shentsize
+            if table_bytes > MAX_ELF_SECTION_BYTES or e_shoff + table_bytes > st.st_size:
+                return {"inspected": False, "error": "ELF section table out of bounds"}
+            fh.seek(e_shoff)
+            sh_table = fh.read(table_bytes)
+
+            def read_shdr(index: int) -> tuple[int, int, int, int]:
+                base = index * e_shentsize
+                if ei_class == 2:
+                    return (
+                        struct.unpack_from(f"{endian}I", sh_table, base)[0],
+                        struct.unpack_from(f"{endian}I", sh_table, base + 4)[0],
+                        struct.unpack_from(f"{endian}Q", sh_table, base + 24)[0],
+                        struct.unpack_from(f"{endian}Q", sh_table, base + 32)[0],
+                    )
+                return (
+                    struct.unpack_from(f"{endian}I", sh_table, base)[0],
+                    struct.unpack_from(f"{endian}I", sh_table, base + 4)[0],
+                    struct.unpack_from(f"{endian}I", sh_table, base + 16)[0],
+                    struct.unpack_from(f"{endian}I", sh_table, base + 20)[0],
+                )
+
+            _, _, str_off, str_size = read_shdr(e_shstrndx)
+            if str_size > MAX_ELF_SECTION_BYTES or str_off + str_size > st.st_size:
+                return {"inspected": False, "error": "invalid ELF shstrtab bounds"}
+            fh.seek(str_off)
+            shstrtab = fh.read(str_size)
+
+            comments: list[str] = []
+            dynstr_entries: list[str] = []
+            for idx in range(e_shnum):
+                sh_name, sh_type, sh_offset, sh_size = read_shdr(idx)
+                if sh_type == 8 or sh_name >= len(shstrtab):
+                    continue
+                nul = shstrtab.find(b"\x00", sh_name)
+                sec_name = shstrtab[sh_name:] if nul == -1 else shstrtab[sh_name:nul]
+                if sec_name not in (b".comment", b".dynstr"):
+                    continue
+                if sh_size > MAX_ELF_SECTION_BYTES or sh_offset + sh_size > st.st_size:
+                    continue
+                fh.seek(sh_offset)
+                raw = fh.read(sh_size)
+                strings = [
+                    chunk.decode("utf-8", errors="replace").strip()
+                    for chunk in raw.split(b"\x00")
+                    if chunk.strip()
+                ]
+                if sec_name == b".comment":
+                    comments.extend(strings)
+                else:
+                    dynstr_entries.extend(strings)
+    except OSError as exc:
+        return {"inspected": False, "error": f"I/O error reading ELF {path}: {exc}"}
+
+    comments_lc = [c.lower() for c in comments]
+    has_elyld = any("elyld" in c for c in comments_lc)
+    fallback_hits = [tok for tok in FORBIDDEN_LINKERS if any(tok in c for c in comments_lc)]
+    has_elymalloc = any("libelymalloc" in s.lower() or "elymalloc" in s.lower() for s in dynstr_entries)
+    return {
+        "inspected": True,
+        "has_elyld": has_elyld,
+        "fallback_linkers": fallback_hits,
+        "has_elymalloc": has_elymalloc,
+        "comment_sample": comments[:4],
+    }
+
+
+def _inspect_dir_local(path: str) -> dict[str, Any]:
+    p = pathlib.Path(path)
+    try:
+        st = os.stat(p)
+    except OSError:
+        return {"exists": False, "is_dir": False, "entries": 0, "path": path}
+    if not stat.S_ISDIR(st.st_mode):
+        return {"exists": True, "is_dir": False, "entries": 0, "path": path}
+    try:
+        count = sum(1 for _ in os.scandir(p))
+    except OSError:
+        count = 0
+    return {"exists": True, "is_dir": True, "entries": count, "path": path}
+
+
+def _read_sysctl_local(path: str) -> dict[str, Any]:
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read(MAX_SYSCTL_BYTES + 1)
+    except OSError as exc:
+        return {"exists": False, "raw": "", "error": str(exc), "path": path}
+    if len(raw) > MAX_SYSCTL_BYTES:
+        return {"exists": True, "raw": "", "error": "value exceeds size bound", "path": path}
+    return {"exists": True, "raw": raw.decode("utf-8", errors="replace").strip(), "path": path}
+
+
+def _find_socket_local(candidates: list[str]) -> dict[str, Any]:
+    for cand in candidates:
+        try:
+            st = os.stat(cand)
+        except OSError:
+            continue
+        if stat.S_ISSOCK(st.st_mode):
+            return {"found": True, "is_socket": True, "path": cand}
+        return {"found": True, "is_socket": False, "path": cand}
+    return {"found": False, "is_socket": False, "path": "", "searched": candidates}
+
+
+def _candidate_list(override: str | None, env_name: str, defaults: tuple[str, ...]) -> list[str]:
+    if override is not None:
+        return [_validate_probe_path(override, "socket path")]
+    out: list[str] = []
+    xdg = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+    if xdg and SAFE_PROBE_PATH_RE.match(xdg) and ".." not in pathlib.PurePosixPath(xdg).parts:
+        out.append(f"{xdg.rstrip('/')}/{env_name}")
+    for item in defaults:
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def collect_local_preflight_facts(
+    *,
+    wayland_socket: str | None = None,
+    pipewire_socket: str | None = None,
+    portal_socket: str | None = None,
+    firefox_bin: str | None = None,
+    probe_timeout: float = DEFAULT_PROBE_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Collect read-only Firefox Golden Oracle prerequisite facts from local filesystem."""
+    wl_cands = _candidate_list(wayland_socket, "wayland-0", DEFAULT_WAYLAND_CANDIDATES)
+    pw_cands = _candidate_list(pipewire_socket, "pipewire-0", DEFAULT_PIPEWIRE_CANDIDATES)
+    portal_cands = _candidate_list(portal_socket, "portal.sock", DEFAULT_PORTAL_CANDIDATES)
+
+    ff_path = ""
+    if firefox_bin is not None:
+        cand = _validate_probe_path(firefox_bin, "--firefox-bin")
+        if os.path.isfile(cand) and os.access(cand, os.X_OK):
+            ff_path = cand
+    else:
+        found = shutil.which("firefox")
+        if found:
+            ff_path = found
+        else:
+            for cand in DEFAULT_FIREFOX_CANDIDATES:
+                if os.path.isfile(cand) and os.access(cand, os.X_OK):
+                    ff_path = cand
+                    break
+
+    elf_info: dict[str, Any] = (
+        _parse_elf_bindings_local(pathlib.Path(ff_path))
+        if ff_path
+        else {"inspected": False, "error": "firefox binary not found"}
+    )
+
+    probe_bin = shutil.which("elysia-elyld-probe")
+    if probe_bin is None:
+        probe_info: dict[str, Any] = {"present": False, "rc": None, "output": "", "timeout": False}
+    else:
+        try:
+            proc = subprocess.run(
+                [probe_bin, "--require-elymalloc"],
+                shell=False,
+                capture_output=True,
+                text=True,
+                timeout=probe_timeout,
+                check=False,
+            )
+            probe_info = {
+                "present": True,
+                "rc": proc.returncode,
+                "output": (proc.stdout + "\n" + proc.stderr).strip()[:4096],
+                "timeout": False,
+                "path": probe_bin,
+            }
+        except subprocess.TimeoutExpired:
+            probe_info = {
+                "present": True,
+                "rc": None,
+                "output": "",
+                "timeout": True,
+                "path": probe_bin,
+            }
+        except OSError as exc:
+            probe_info = {
+                "present": True,
+                "rc": None,
+                "output": str(exc),
+                "timeout": False,
+                "path": probe_bin,
+            }
+
+    return {
+        "reachable": True,
+        "transport": "local",
+        "dev_dri": _inspect_dir_local("/dev/dri"),
+        "dev_snd": _inspect_dir_local("/dev/snd"),
+        "sysctl_max_map_count": _read_sysctl_local("/proc/sys/vm/max_map_count"),
+        "sysctl_inotify_max_user_watches": _read_sysctl_local(
+            "/proc/sys/fs/inotify/max_user_watches"
+        ),
+        "sys_pci_devices": _inspect_dir_local("/sys/bus/pci/devices"),
+        "elyld_probe": probe_info,
+        "firefox_bin": {"found": bool(ff_path), "path": ff_path},
+        "firefox_elf_bindings": elf_info,
+        "pipewire_socket": _find_socket_local(pw_cands),
+        "wayland_socket": _find_socket_local(wl_cands),
+        "xdg_portal_socket": _find_socket_local(portal_cands),
+    }
+
+
+def _build_remote_preflight_script(
+    wl_cands: list[str],
+    pw_cands: list[str],
+    portal_cands: list[str],
+    firefox_override: str | None,
+) -> str:
+    """Build a static, read-only POSIX sh probe script with strictly validated paths."""
+    wl_expr = " ".join(_validate_probe_path(p, "wayland socket") for p in wl_cands)
+    pw_expr = " ".join(_validate_probe_path(p, "pipewire socket") for p in pw_cands)
+    po_expr = " ".join(_validate_probe_path(p, "portal socket") for p in portal_cands)
+    ff_expr = _validate_probe_path(firefox_override, "--firefox-bin") if firefox_override else ""
+    return (
+        "set -u\n"
+        "dir_info() {\n"
+        "  p=\"$1\"\n"
+        "  if [ -d \"$p\" ]; then\n"
+        "    c=$(ls -A \"$p\" 2>/dev/null | wc -l | tr -d ' ')\n"
+        "    echo \"DIR:$p:1:$c\"\n"
+        "  else\n"
+        "    echo \"DIR:$p:0:0\"\n"
+        "  fi\n"
+        "}\n"
+        "sysctl_info() {\n"
+        "  p=\"$1\"\n"
+        "  if [ -r \"$p\" ]; then\n"
+        "    v=$(head -c 64 \"$p\" 2>/dev/null | tr -d '\\r\\n')\n"
+        "    echo \"SYSCTL:$p:1:$v\"\n"
+        "  else\n"
+        "    echo \"SYSCTL:$p:0:\"\n"
+        "  fi\n"
+        "}\n"
+        "sock_info() {\n"
+        "  name=\"$1\"; shift\n"
+        "  for s in \"$@\"; do\n"
+        "    if [ -S \"$s\" ]; then echo \"SOCK:$name:1:1:$s\"; return; fi\n"
+        "    if [ -e \"$s\" ]; then echo \"SOCK:$name:1:0:$s\"; return; fi\n"
+        "  done\n"
+        "  echo \"SOCK:$name:0:0:\"\n"
+        "}\n"
+        "dir_info /dev/dri\n"
+        "dir_info /dev/snd\n"
+        "sysctl_info /proc/sys/vm/max_map_count\n"
+        "sysctl_info /proc/sys/fs/inotify/max_user_watches\n"
+        "dir_info /sys/bus/pci/devices\n"
+        f"sock_info wayland {wl_expr}\n"
+        f"sock_info pipewire {pw_expr}\n"
+        f"sock_info portal {po_expr}\n"
+        "pb=$(command -v elysia-elyld-probe 2>/dev/null || true)\n"
+        "if [ -n \"$pb\" ]; then\n"
+        "  echo \"PROBE_BIN:1:$pb\"\n"
+        "  po=$(\"$pb\" --require-elymalloc 2>&1); pr=$?\n"
+        "  echo \"PROBE_RC:$pr\"\n"
+        "  echo \"PROBE_OUT:$(printf '%s' \"$po\" | tr '\\r\\n' ' ' | head -c 512)\"\n"
+        "else\n"
+        "  echo \"PROBE_BIN:0:\"\n"
+        "fi\n"
+        f"ff_override=\"{ff_expr}\"\n"
+        "ff=\"\"\n"
+        "if [ -n \"$ff_override\" ] && [ -x \"$ff_override\" ]; then ff=\"$ff_override\";\n"
+        "elif command -v firefox >/dev/null 2>&1; then ff=$(command -v firefox);\n"
+        "elif [ -x /run/current-system/sw/bin/firefox ]; then ff=/run/current-system/sw/bin/firefox; fi\n"
+        "if [ -n \"$ff\" ]; then\n"
+        "  echo \"FF_BIN:1:$ff\"\n"
+        "  if command -v readelf >/dev/null 2>&1; then\n"
+        "    cm=$(readelf -p .comment \"$ff\" 2>/dev/null | tr '\\r\\n' ' ' | head -c 1024)\n"
+        "    dy=$(readelf -d \"$ff\" 2>/dev/null | tr '\\r\\n' ' ' | head -c 2048)\n"
+        "    echo \"FF_ELF:1\"\n"
+        "    echo \"FF_COMMENT:$cm\"\n"
+        "    echo \"FF_DYNAMIC:$dy\"\n"
+        "  else\n"
+        "    echo \"FF_ELF:0\"\n"
+        "  fi\n"
+        "else\n"
+        "  echo \"FF_BIN:0:\"\n"
+        "fi\n"
+    )
+
+
+def parse_remote_preflight_output(
+    output: str,
+    wl_cands: list[str],
+    pw_cands: list[str],
+    portal_cands: list[str],
+) -> dict[str, Any]:
+    """Parse stdout from the static remote POSIX sh probe into normalized facts."""
+    facts: dict[str, Any] = {
+        "reachable": True,
+        "transport": "ssh",
+        "dev_dri": {"exists": False, "is_dir": False, "entries": 0, "path": "/dev/dri"},
+        "dev_snd": {"exists": False, "is_dir": False, "entries": 0, "path": "/dev/snd"},
+        "sysctl_max_map_count": {"exists": False, "raw": "", "path": "/proc/sys/vm/max_map_count"},
+        "sysctl_inotify_max_user_watches": {
+            "exists": False,
+            "raw": "",
+            "path": "/proc/sys/fs/inotify/max_user_watches",
+        },
+        "sys_pci_devices": {
+            "exists": False,
+            "is_dir": False,
+            "entries": 0,
+            "path": "/sys/bus/pci/devices",
+        },
+        "elyld_probe": {"present": False, "rc": None, "output": "", "timeout": False},
+        "firefox_bin": {"found": False, "path": ""},
+        "firefox_elf_bindings": {"inspected": False, "error": "firefox binary not found"},
+        "pipewire_socket": {"found": False, "is_socket": False, "path": "", "searched": pw_cands},
+        "wayland_socket": {"found": False, "is_socket": False, "path": "", "searched": wl_cands},
+        "xdg_portal_socket": {
+            "found": False,
+            "is_socket": False,
+            "path": "",
+            "searched": portal_cands,
+        },
+    }
+    ff_comment = ""
+    ff_dynamic = ""
+    ff_elf_seen = False
+
+    dir_keys = {
+        "/dev/dri": "dev_dri",
+        "/dev/snd": "dev_snd",
+        "/sys/bus/pci/devices": "sys_pci_devices",
+    }
+    sysctl_keys = {
+        "/proc/sys/vm/max_map_count": "sysctl_max_map_count",
+        "/proc/sys/fs/inotify/max_user_watches": "sysctl_inotify_max_user_watches",
+    }
+    sock_keys = {
+        "wayland": "wayland_socket",
+        "pipewire": "pipewire_socket",
+        "portal": "xdg_portal_socket",
+    }
+
+    for line in output.splitlines():
+        if line.startswith("DIR:"):
+            parts = line.split(":", 3)
+            if len(parts) == 4 and parts[1] in dir_keys:
+                exists = parts[2] == "1"
+                entries = _parse_int_strict(parts[3]) or 0
+                facts[dir_keys[parts[1]]] = {
+                    "exists": exists,
+                    "is_dir": exists,
+                    "entries": entries,
+                    "path": parts[1],
+                }
+        elif line.startswith("SYSCTL:"):
+            parts = line.split(":", 3)
+            if len(parts) == 4 and parts[1] in sysctl_keys:
+                facts[sysctl_keys[parts[1]]] = {
+                    "exists": parts[2] == "1",
+                    "raw": parts[3].strip(),
+                    "path": parts[1],
+                }
+        elif line.startswith("SOCK:"):
+            parts = line.split(":", 4)
+            if len(parts) == 5 and parts[1] in sock_keys:
+                key = sock_keys[parts[1]]
+                facts[key] = {
+                    "found": parts[2] == "1",
+                    "is_socket": parts[3] == "1",
+                    "path": parts[4],
+                }
+        elif line.startswith("PROBE_BIN:"):
+            parts = line.split(":", 2)
+            if len(parts) == 3:
+                facts["elyld_probe"]["present"] = parts[1] == "1"
+                if parts[2]:
+                    facts["elyld_probe"]["path"] = parts[2]
+        elif line.startswith("PROBE_RC:"):
+            facts["elyld_probe"]["rc"] = _parse_int_strict(line.split(":", 1)[1])
+        elif line.startswith("PROBE_OUT:"):
+            facts["elyld_probe"]["output"] = line.split(":", 1)[1].strip()
+        elif line.startswith("FF_BIN:"):
+            parts = line.split(":", 2)
+            if len(parts) == 3:
+                facts["firefox_bin"] = {"found": parts[1] == "1", "path": parts[2]}
+        elif line.startswith("FF_ELF:"):
+            ff_elf_seen = line.split(":", 1)[1].strip() == "1"
+        elif line.startswith("FF_COMMENT:"):
+            ff_comment = line.split(":", 1)[1]
+        elif line.startswith("FF_DYNAMIC:"):
+            ff_dynamic = line.split(":", 1)[1]
+
+    if facts["firefox_bin"]["found"]:
+        if ff_elf_seen:
+            cm_lc = ff_comment.lower()
+            facts["firefox_elf_bindings"] = {
+                "inspected": True,
+                "has_elyld": "elyld" in cm_lc,
+                "fallback_linkers": [tok for tok in FORBIDDEN_LINKERS if tok in cm_lc],
+                "has_elymalloc": "elymalloc" in ff_dynamic.lower(),
+            }
+        else:
+            facts["firefox_elf_bindings"] = {
+                "inspected": False,
+                "error": "readelf unavailable in guest to inspect ELF bindings",
+                "pending_live": True,
+            }
+    return facts
+
+
+def collect_ssh_preflight_facts(
+    target: str,
+    *,
+    port: int = 2222,
+    ssh_key: pathlib.Path | None = None,
+    wayland_socket: str | None = None,
+    pipewire_socket: str | None = None,
+    portal_socket: str | None = None,
+    firefox_bin: str | None = None,
+    probe_timeout: float = DEFAULT_PROBE_TIMEOUT_S,
+) -> dict[str, Any]:
+    """Collect read-only Firefox Golden Oracle prerequisite facts over SSH."""
+    validated_target = _validate_ssh_target(target)
+    if not (1 <= port <= 65535):
+        raise OracleError(f"SSH port out of range 1..65535: {port}")
+    if probe_timeout <= 0 or probe_timeout > 120:
+        raise OracleError(f"probe timeout must be in (0, 120]: {probe_timeout}")
+
+    wl_cands = _candidate_list(wayland_socket, "wayland-0", DEFAULT_WAYLAND_CANDIDATES)
+    pw_cands = _candidate_list(pipewire_socket, "pipewire-0", DEFAULT_PIPEWIRE_CANDIDATES)
+    portal_cands = _candidate_list(portal_socket, "portal.sock", DEFAULT_PORTAL_CANDIDATES)
+    script = _build_remote_preflight_script(wl_cands, pw_cands, portal_cands, firefox_bin)
+
+    cmd = [
+        "ssh",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=5",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-p",
+        str(port),
+    ]
+    if ssh_key is not None:
+        reject_bad_path(ssh_key, must_exist=True)
+        cmd.extend(["-i", str(ssh_key)])
+    cmd.extend([validated_target, "sh", "-s"])
+
+    try:
+        proc = subprocess.run(
+            cmd,
+            input=script,
+            shell=False,
+            capture_output=True,
+            text=True,
+            timeout=probe_timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {
+            "reachable": False,
+            "transport": "ssh",
+            "reason": f"SSH probe timed out after {probe_timeout}s",
+        }
+    except OSError as exc:
+        return {
+            "reachable": False,
+            "transport": "ssh",
+            "reason": f"failed to invoke ssh: {exc}",
+        }
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout).strip()[:256]
+        return {
+            "reachable": False,
+            "transport": "ssh",
+            "reason": f"SSH probe exited {proc.returncode}: {err or 'no detail'}",
+        }
+    return parse_remote_preflight_output(proc.stdout, wl_cands, pw_cands, portal_cands)
+
+
+def _preflight_item(check_id: str, status: str, detail: str, **extra: Any) -> dict[str, Any]:
+    if status not in PREFLIGHT_STATUSES:
+        raise OracleError(f"invalid preflight status: {status}")
+    item: dict[str, Any] = {"id": check_id, "status": status, "detail": detail}
+    if extra:
+        item["metadata"] = extra
+    return item
+
+
+def evaluate_preflight_facts(facts: dict[str, Any]) -> dict[str, Any]:
+    """Convert normalized live L1 facts into an honest Present/Missing/PendingLive report."""
+    transport = str(facts.get("transport", "local"))
+    if not facts.get("reachable", False):
+        reason = str(facts.get("reason", "live L1 target unreachable"))
+        checks = [_preflight_item(cid, "PendingLive", reason) for cid in PREFLIGHT_CHECK_IDS]
+        return {
+            "schema": PREFLIGHT_SCHEMA,
+            "schema_version": 1,
+            "milestone": "M68.5",
+            "ticket": "DAB-3679",
+            "mode": "live-l1-preflight",
+            "transport": transport,
+            "overall_status": "PendingLive",
+            "provenance": {"status": "PendingLive", "elyld_ok": False, "elymalloc_ok": False, "reasons": [reason]},
+            "summary": {
+                "total": len(checks),
+                "present": 0,
+                "missing": 0,
+                "pending_live": len(checks),
+            },
+            "checks": checks,
+        }
+
+    checks: list[dict[str, Any]] = []
+
+    for cid, label in (
+        ("dev_dri", "/dev/dri"),
+        ("dev_snd", "/dev/snd"),
+        ("sys_pci_devices", "/sys/bus/pci/devices"),
+    ):
+        info = facts.get(cid) or {}
+        if info.get("exists") and info.get("is_dir"):
+            entries = _as_nonneg_int(info.get("entries")) or 0
+            if entries > 0:
+                checks.append(_preflight_item(cid, "Present", f"{label} directory present ({entries} entries)", entries=entries))
+            else:
+                checks.append(_preflight_item(cid, "Missing", f"{label} directory exists but is empty", entries=0))
+        else:
+            checks.append(_preflight_item(cid, "Missing", f"{label} directory absent"))
+
+    for cid, label, rec in (
+        ("sysctl_max_map_count", "/proc/sys/vm/max_map_count", RECOMMENDED_MAX_MAP_COUNT),
+        (
+            "sysctl_inotify_max_user_watches",
+            "/proc/sys/fs/inotify/max_user_watches",
+            RECOMMENDED_INOTIFY_WATCHES,
+        ),
+    ):
+        info = facts.get(cid) or {}
+        val = _parse_int_strict(str(info.get("raw", ""))) if info.get("exists") else None
+        if val is not None:
+            note = "meets recommended floor" if val >= rec else f"below recommended {rec}"
+            checks.append(_preflight_item(cid, "Present", f"{label}={val} ({note})", value=val, recommended=rec))
+        elif info.get("exists"):
+            checks.append(_preflight_item(cid, "Missing", f"{label} unreadable or non-integer"))
+        else:
+            checks.append(_preflight_item(cid, "Missing", f"{label} absent"))
+
+    probe = facts.get("elyld_probe") or {}
+    if probe.get("timeout"):
+        checks.append(_preflight_item("elyld_probe", "PendingLive", "elysia-elyld-probe timed out"))
+    elif not probe.get("present"):
+        checks.append(_preflight_item("elyld_probe", "Missing", "elysia-elyld-probe not found in PATH"))
+    else:
+        parsed = _parse_elyld_probe_output(str(probe.get("output", "")))
+        rc = probe.get("rc")
+        mi_ver = parsed["mi_version"]
+        if (
+            rc == 0
+            and parsed["marker_ok"]
+            and parsed["elymalloc"].lower() == "yes"
+            and parsed["alloc_check"].lower() == "ok"
+            and mi_ver is not None
+            and mi_ver > 0
+        ):
+            checks.append(
+                _preflight_item(
+                    "elyld_probe",
+                    "Present",
+                    f"ELYLD_PROBE_OK elymalloc=yes mi_version={mi_ver} alloc_check=ok",
+                    mi_version=mi_ver,
+                )
+            )
+        else:
+            reasons: list[str] = []
+            if rc != 0:
+                reasons.append(f"rc={rc}")
+            if not parsed["marker_ok"]:
+                reasons.append("missing ELYLD_PROBE_OK")
+            if parsed["elymalloc"].lower() != "yes":
+                reasons.append(f"elymalloc={parsed['elymalloc'] or 'unknown'}")
+            if parsed["alloc_check"].lower() != "ok":
+                reasons.append(f"alloc_check={parsed['alloc_check'] or 'unknown'}")
+            if mi_ver is None or mi_ver <= 0:
+                reasons.append(f"mi_version={mi_ver if mi_ver is not None else 'missing'} (requires > 0)")
+            checks.append(
+                _preflight_item(
+                    "elyld_probe",
+                    "Missing",
+                    "elysia-elyld-probe --require-elymalloc failed: " + "; ".join(reasons),
+                    mi_version=mi_ver,
+                    rc=rc,
+                )
+            )
+
+    ff_bin = facts.get("firefox_bin") or {}
+    if ff_bin.get("found"):
+        checks.append(_preflight_item("firefox_bin", "Present", f"found at {ff_bin.get('path', '')}", path=ff_bin.get("path", "")))
+    else:
+        checks.append(_preflight_item("firefox_bin", "Missing", "firefox binary not found"))
+
+    elf = facts.get("firefox_elf_bindings") or {}
+    if not ff_bin.get("found"):
+        checks.append(_preflight_item("firefox_elf_bindings", "PendingLive", "firefox binary absent; ELF binding check deferred"))
+    elif elf.get("pending_live"):
+        checks.append(_preflight_item("firefox_elf_bindings", "PendingLive", str(elf.get("error", "ELF inspection unavailable"))))
+    elif not elf.get("inspected"):
+        checks.append(_preflight_item("firefox_elf_bindings", "Missing", str(elf.get("error", "ELF inspection failed"))))
+    else:
+        fallbacks = elf.get("fallback_linkers") or []
+        has_elyld = elf.get("has_elyld") is True and not fallbacks
+        has_elymalloc = elf.get("has_elymalloc") is True
+        if has_elyld and has_elymalloc:
+            checks.append(_preflight_item("firefox_elf_bindings", "Present", "ElyLD .comment and ElyMalloc dynamic binding detected"))
+        else:
+            gaps: list[str] = []
+            if fallbacks:
+                gaps.append(f"fallback linker(s): {', '.join(fallbacks)}")
+            elif not elf.get("has_elyld"):
+                gaps.append("missing ElyLD .comment marker")
+            if not has_elymalloc:
+                gaps.append("missing ElyMalloc ELF binding")
+            checks.append(_preflight_item("firefox_elf_bindings", "Missing", "; ".join(gaps)))
+
+    for cid, label in (
+        ("pipewire_socket", "PipeWire socket"),
+        ("wayland_socket", "Wayland compositor socket"),
+        ("xdg_portal_socket", "XDG portal socket"),
+    ):
+        sinfo = facts.get(cid) or {}
+        if sinfo.get("found") and sinfo.get("is_socket"):
+            checks.append(_preflight_item(cid, "Present", f"{label} at {sinfo.get('path', '')}", path=sinfo.get("path", "")))
+        elif sinfo.get("found"):
+            checks.append(_preflight_item(cid, "Missing", f"{sinfo.get('path', '')} exists but is not a Unix socket"))
+        else:
+            checks.append(_preflight_item(cid, "Missing", f"{label} not found"))
+
+    present_n = sum(1 for c in checks if c["status"] == "Present")
+    missing_n = sum(1 for c in checks if c["status"] == "Missing")
+    pending_n = sum(1 for c in checks if c["status"] == "PendingLive")
+    if missing_n == 0 and pending_n == 0:
+        overall = "Present"
+    elif missing_n > 0:
+        overall = "Missing"
+    else:
+        overall = "PendingLive"
+
+    by_id = {c["id"]: c for c in checks}
+    probe_ok = by_id["elyld_probe"]["status"] == "Present"
+    elf_ok = by_id["firefox_elf_bindings"]["status"] == "Present"
+    return {
+        "schema": PREFLIGHT_SCHEMA,
+        "schema_version": 1,
+        "milestone": "M68.5",
+        "ticket": "DAB-3679",
+        "mode": "live-l1-preflight",
+        "transport": transport,
+        "overall_status": overall,
+        "provenance": {
+            "status": "Present" if (probe_ok and elf_ok) else ("PendingLive" if not probe_ok and by_id["elyld_probe"]["status"] == "PendingLive" else "Missing"),
+            "elyld_ok": elf_ok,
+            "elymalloc_ok": probe_ok,
+            "reasons": [
+                c["detail"]
+                for c in (by_id["elyld_probe"], by_id["firefox_elf_bindings"])
+                if c["status"] != "Present"
+            ],
+        },
+        "summary": {
+            "total": len(checks),
+            "present": present_n,
+            "missing": missing_n,
+            "pending_live": pending_n,
+        },
+        "checks": checks,
+    }
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     """Render report dict as clean Markdown without em/en dashes."""
+    if report.get("mode") == "live-l1-preflight":
+        lines = [
+            "# M68.5 Firefox Live L1 Preflight Report (DAB-3679)",
+            "",
+            f"- Overall status: `{report['overall_status']}`",
+            f"- Transport: `{report.get('transport', 'local')}`",
+            f"- Checks: {report['summary']['present']}/{report['summary']['total']} Present "
+            f"({report['summary']['missing']} Missing, {report['summary']['pending_live']} PendingLive)",
+            "",
+            "| Check | Status | Detail |",
+            "| --- | --- | --- |",
+        ]
+        for item in report["checks"]:
+            lines.append(f"| `{item['id']}` | `{item['status']}` | {item['detail']} |")
+        lines.append("")
+        return "\n".join(lines)
+
     lines = [
         "# M68.5 Firefox Golden Oracle Report (DAB-3679)",
         "",
@@ -584,6 +1410,54 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help="Emit planned L1+ argv commands without executing subprocesses",
+    )
+    parser.add_argument(
+        "--live-l1-preflight",
+        action="store_true",
+        help="Probe a live L1 target (read-only) for Firefox Golden Oracle prerequisites",
+    )
+    parser.add_argument(
+        "--ssh-target",
+        default=None,
+        help="Optional SSH target ([user@]host) for --live-l1-preflight",
+    )
+    parser.add_argument(
+        "--ssh-port",
+        type=int,
+        default=2222,
+        help="SSH port for --live-l1-preflight (default: 2222)",
+    )
+    parser.add_argument(
+        "--ssh-key",
+        type=pathlib.Path,
+        default=None,
+        help="Optional SSH private key path for --live-l1-preflight",
+    )
+    parser.add_argument(
+        "--probe-timeout",
+        type=float,
+        default=DEFAULT_PROBE_TIMEOUT_S,
+        help="Bounded timeout in seconds for --live-l1-preflight commands",
+    )
+    parser.add_argument(
+        "--wayland-socket",
+        default=None,
+        help="Override Wayland compositor socket path for --live-l1-preflight",
+    )
+    parser.add_argument(
+        "--pipewire-socket",
+        default=None,
+        help="Override PipeWire socket path for --live-l1-preflight",
+    )
+    parser.add_argument(
+        "--portal-socket",
+        default=None,
+        help="Override XDG portal socket path for --live-l1-preflight",
+    )
+    parser.add_argument(
+        "--firefox-bin",
+        default=None,
+        help="Override Firefox binary path for --live-l1-preflight",
     )
     parser.add_argument(
         "--update-ratchet",
@@ -646,6 +1520,33 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             report = run_dry_run_report(args.ratchet_file, ratchet)
             exit_code = 2 if args.strict else 0
+        elif args.live_l1_preflight:
+            if args.ssh_target is not None:
+                facts = collect_ssh_preflight_facts(
+                    args.ssh_target,
+                    port=args.ssh_port,
+                    ssh_key=args.ssh_key,
+                    wayland_socket=args.wayland_socket,
+                    pipewire_socket=args.pipewire_socket,
+                    portal_socket=args.portal_socket,
+                    firefox_bin=args.firefox_bin,
+                    probe_timeout=args.probe_timeout,
+                )
+            else:
+                facts = collect_local_preflight_facts(
+                    wayland_socket=args.wayland_socket,
+                    pipewire_socket=args.pipewire_socket,
+                    portal_socket=args.portal_socket,
+                    firefox_bin=args.firefox_bin,
+                    probe_timeout=args.probe_timeout,
+                )
+            report = evaluate_preflight_facts(facts)
+            if not args.strict or report["overall_status"] == "Present":
+                exit_code = 0
+            elif report["overall_status"] == "Missing":
+                exit_code = 1
+            else:
+                exit_code = 2
         elif args.offline_fixture is not None:
             fixture = read_json_safe(args.offline_fixture)
             report = evaluate_fixture(fixture, ratchet)
