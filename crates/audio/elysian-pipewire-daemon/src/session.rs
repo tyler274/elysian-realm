@@ -184,6 +184,13 @@ impl DaemonSession {
         self.latch.snapshot()
     }
 
+    /// Returns the currently compiled audio graph snapshot, if any.
+    #[inline]
+    #[must_use]
+    pub fn active_graph(&self) -> Option<&CompiledGraph> {
+        self.active_graph.as_ref()
+    }
+
     /// Compiles and atomically publishes a new audio/video graph snapshot.
     pub fn commit_graph(
         &mut self,

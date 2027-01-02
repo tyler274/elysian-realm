@@ -37,6 +37,55 @@ fn dmabuf_screencast_and_v4l2_validation() {
         }),
         Err(DaemonError::InvalidDmaBuf)
     );
+    // Stride must cover width * min_bytes_per_pixel for packed 32-bit and 10-bit formats.
+    assert_eq!(DmaBufFormat::Bgra8888.min_bytes_per_pixel(), 4);
+    assert_eq!(DmaBufFormat::Rgba8888.min_bytes_per_pixel(), 4);
+    assert_eq!(DmaBufFormat::Xrgb8888.min_bytes_per_pixel(), 4);
+    assert_eq!(DmaBufFormat::P010.min_bytes_per_pixel(), 2);
+    assert_eq!(DmaBufFormat::Nv12.min_bytes_per_pixel(), 1);
+    assert_eq!(
+        validate_dmabuf_video(&DmaBufVideoDesc {
+            stride_bytes: 1920,
+            format: DmaBufFormat::Bgra8888,
+            ..ok_buf
+        }),
+        Err(DaemonError::InvalidDmaBuf)
+    );
+    assert_eq!(
+        validate_dmabuf_video(&DmaBufVideoDesc {
+            stride_bytes: 7679,
+            format: DmaBufFormat::Rgba8888,
+            ..ok_buf
+        }),
+        Err(DaemonError::InvalidDmaBuf)
+    );
+    assert_eq!(
+        validate_dmabuf_video(&DmaBufVideoDesc {
+            stride_bytes: 3839,
+            format: DmaBufFormat::P010,
+            ..ok_buf
+        }),
+        Err(DaemonError::InvalidDmaBuf)
+    );
+    assert_eq!(
+        validate_dmabuf_video(&DmaBufVideoDesc {
+            stride_bytes: 3840,
+            format: DmaBufFormat::P010,
+            ..ok_buf
+        }),
+        Ok(3840 * 1080)
+    );
+    assert_eq!(
+        validate_dmabuf_video(&DmaBufVideoDesc {
+            stride_bytes: u32::MAX,
+            height: 2,
+            planes: 1,
+            fd_count: 1,
+            format: DmaBufFormat::Nv12,
+            ..ok_buf
+        }),
+        Err(DaemonError::InvalidDmaBuf)
+    );
 
     let ok_sc = ScreenCastRequest {
         user_gesture: true,
@@ -191,6 +240,17 @@ fn socket_path_and_control_frame_validation() {
         "/proc/self",
         "/sys/fs",
         "/var/lib/sbctl/keys",
+        "/tmp",
+        "/TMP/pw",
+        "/tmp/pw",
+        "/var/tmp",
+        "/var/tmp/pw",
+        "/home",
+        "/home/user/pw",
+        "/root",
+        "/ROOT/pw",
+        "/nix/store",
+        "/nix/store/abc-pw",
         "/run/pw bad",
     ] {
         assert_eq!(

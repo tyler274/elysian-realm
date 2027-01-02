@@ -63,7 +63,19 @@ pub fn validate_socket_path(runtime_dir: &str, socket_name: &str) -> Result<Stri
     {
         return Err(DaemonError::InvalidSocketPath);
     }
-    let blocked = ["/dev", "/etc", "/boot", "/proc", "/sys", "/var/lib/sbctl"];
+    let blocked = [
+        "/dev",
+        "/etc",
+        "/boot",
+        "/proc",
+        "/sys",
+        "/var/lib/sbctl",
+        "/tmp",
+        "/var/tmp",
+        "/home",
+        "/root",
+        "/nix/store",
+    ];
     let dir_bytes = runtime_dir.as_bytes();
     for prefix in blocked {
         let p_bytes = prefix.as_bytes();

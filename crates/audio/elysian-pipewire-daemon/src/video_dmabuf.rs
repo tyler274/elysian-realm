@@ -29,6 +29,19 @@ pub enum DmaBufFormat {
     Xrgb8888,
 }
 
+impl DmaBufFormat {
+    /// Returns the minimum bytes per pixel required for the primary plane.
+    #[inline]
+    #[must_use]
+    pub const fn min_bytes_per_pixel(self) -> u32 {
+        match self {
+            Self::Bgra8888 | Self::Rgba8888 | Self::Xrgb8888 => 4,
+            Self::P010 => 2,
+            Self::Nv12 => 1,
+        }
+    }
+}
+
 /// Negotiated DMA-BUF video frame descriptor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DmaBufVideoDesc {
@@ -60,7 +73,10 @@ pub const fn validate_dmabuf_video(desc: &DmaBufVideoDesc) -> Result<u64, Daemon
     if desc.planes == 0 || desc.planes > MAX_DMABUF_PLANES || desc.fd_count != desc.planes {
         return Err(DaemonError::InvalidDmaBuf);
     }
-    if desc.stride_bytes < desc.width {
+    let Some(min_stride) = desc.width.checked_mul(desc.format.min_bytes_per_pixel()) else {
+        return Err(DaemonError::Overflow);
+    };
+    if desc.stride_bytes < min_stride {
         return Err(DaemonError::InvalidDmaBuf);
     }
     let Some(plane_bytes) = (desc.stride_bytes as u64).checked_mul(desc.height as u64) else {
