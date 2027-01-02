@@ -12,7 +12,7 @@ use std::thread;
 use std::time::Duration;
 
 use elysian_dm::MAX_AUTH_ATTEMPTS;
-use elysian_dm::auth::UserEntry;
+use elysian_dm::auth::{UserEntry, keyed_token_digest};
 use elysian_dm::ipc::{
     DmState, MAX_IPC_LINE_BYTES, SharedDmServer, bind_unix_socket, cleanup_socket, serve_listener,
     validate_socket_path,
@@ -244,4 +244,61 @@ fn rate_limit_oversized_line_and_stalled_client_isolation() {
     assert_eq!(shared.active_clients(), 0);
     drop(stalled);
     cleanup_socket(&sock).expect("cleanup");
+}
+
+fn hex_digest(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+#[test]
+fn keyed_token_digest_matches_fips_180_4_sha256_kat() {
+    // Expected digests are standard FIPS 180-4 SHA-256 over the length-prefixed
+    // framing: b"elysian-dm-tok-v1\0" || be64(len(salt)) || salt || be64(len(token)) || token.
+    let vectors: [(&[u8], &[u8], &str); 5] = [
+        // 34-byte single-block empty input.
+        (
+            b"",
+            b"",
+            "583e14ebefd6e3524bcf80630e1980e788feb65d3d44b5e0a2cf12e33aab982b",
+        ),
+        // 37-byte single-block canonical "abc" token.
+        (
+            b"",
+            b"abc",
+            "174909fa1b3f3546baaabb63f3e7f968b27383755c6cbbd1c9f8e7f524c78749",
+        ),
+        // 42-byte single-block salted "abc" token.
+        (
+            b"alice",
+            b"abc",
+            "64d65d4136264af288153f2ded1e5162380e1f4aefc61dc0ec00da300f92e6a5",
+        ),
+        // 56-byte boundary input spilling padding + length trailer into block 2.
+        (
+            b"",
+            b"0123456789abcdefghijkl",
+            "f7c4416d00b5edc793eae3dd3f6a29a8b6bf673d57e57418717e8b4f90db7578",
+        ),
+        // 138-byte multi-block input spanning 3 SHA-256 compression blocks.
+        (
+            b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+            b"0123456789abcdef0123456789abcdef0123456789abcdef",
+            "1da2466730eb637c3562bde2ac022478cf351344918ef092de9e3f797059f6f9",
+        ),
+    ];
+
+    for (salt, token, expected_hex) in vectors {
+        let actual = hex_digest(&keyed_token_digest(salt, token));
+        assert_eq!(actual, expected_hex);
+    }
+
+    // Length-prefixed framing prevents boundary-shift collisions.
+    assert_ne!(
+        keyed_token_digest(b"ab", b"c"),
+        keyed_token_digest(b"a", b"bc")
+    );
 }
