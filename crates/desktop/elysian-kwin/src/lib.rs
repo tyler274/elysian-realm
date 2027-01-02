@@ -72,13 +72,14 @@ pub use geometry::{
 };
 pub use ipc::{
     ControlCommand, MAX_IPC_LINE_BYTES, MAX_IPC_REPLY_BYTES, MAX_UNIX_SOCKET_PATH_BYTES,
-    execute_command, validate_socket_path,
+    execute_command, execute_command_with_rules_dir, validate_socket_path,
 };
 #[cfg(unix)]
 pub use ipc::{SocketGuard, bind_hardened_unix_socket, read_bounded_line, send_control_command};
 pub use rules::{
-    MAX_GLOB_STEPS, MAX_RULE_FILE_BYTES, MAX_RULE_PATTERN_BYTES, MatchOp, RuleAction, RuleMatch,
-    RuleSet, WindowRule, glob_match_bounded, load_rules_file,
+    MAX_GLOB_STEPS, MAX_JSON_DEPTH, MAX_RULE_FILE_BYTES, MAX_RULE_PATTERN_BYTES, MatchOp,
+    RuleAction, RuleMatch, RuleSet, WINDOW_RULES_JSON_SCHEMA, WindowRule, glob_match_bounded,
+    load_rules_file, load_rules_file_confined,
 };
 pub use workspace::{
     Activity, ActivityId, DEFAULT_SNAP_DISTANCE, DesktopId, DirectScanoutStatus, FocusPolicy,

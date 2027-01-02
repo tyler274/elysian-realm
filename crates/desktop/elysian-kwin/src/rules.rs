@@ -1,8 +1,10 @@
 //! Declarative KWin-style window rules matcher and symlink-safe loader.
 
+use std::collections::BTreeSet;
+use std::fs;
 use std::path::Path;
 
-use crate::geometry::Rect;
+use crate::geometry::{QuickTileZone, Rect};
 use crate::workspace::{ActivityId, DesktopId, StackLayer, Window};
 use crate::{KwinError, MAX_WINDOW_RULES};
 
@@ -12,6 +14,10 @@ pub const MAX_RULE_FILE_BYTES: usize = 65_536;
 pub const MAX_GLOB_STEPS: usize = 1_024;
 /// Maximum byte length accepted for rule names and match patterns.
 pub const MAX_RULE_PATTERN_BYTES: usize = 256;
+/// Maximum nesting depth allowed in JSON window-rules documents.
+pub const MAX_JSON_DEPTH: usize = 8;
+/// Schema identifier emitted by `nix/modules/elysian-kwin.nix`.
+pub const WINDOW_RULES_JSON_SCHEMA: &str = "elysian-kwin-window-rules/v1";
 
 /// Comparison operator for a window-rule match clause.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +112,10 @@ pub struct RuleAction {
     pub skip_taskbar: Option<bool>,
     /// Forced direct-scanout opt-in/opt-out override.
     pub direct_scanout: Option<bool>,
+    /// Forced floating window override (`true` clears maximized/tile state).
+    pub floating: Option<bool>,
+    /// Forced initial Quick Tile placement override.
+    pub quick_tile: Option<QuickTileZone>,
 }
 
 /// One named declarative window rule.
@@ -207,6 +217,16 @@ impl WindowRule {
         }
         if let Some(direct_scanout) = self.action.direct_scanout {
             window.state.direct_scanout_override = Some(direct_scanout);
+        }
+        if let Some(floating) = self.action.floating
+            && floating
+        {
+            window.state.maximized = false;
+            window.state.tile_zone = QuickTileZone::None;
+        }
+        if let Some(zone) = self.action.quick_tile {
+            window.state.tile_zone = zone;
+            window.state.maximized = matches!(zone, QuickTileZone::Maximize);
         }
         Ok(true)
     }
@@ -395,15 +415,422 @@ fn apply_kv_directive(rule: &mut WindowRule, key: &str, val: &str) -> Result<(),
         "keep_below" => rule.action.keep_below = Some(parse_bool(val)?),
         "skip_taskbar" => rule.action.skip_taskbar = Some(parse_bool(val)?),
         "direct_scanout" => rule.action.direct_scanout = Some(parse_bool(val)?),
+        "floating" => rule.action.floating = Some(parse_bool(val)?),
+        "quick_tile" => rule.action.quick_tile = Some(QuickTileZone::parse(val)?),
         _ => return Err(KwinError::InvalidRule("unknown rule directive key")),
     }
     Ok(())
 }
 
-/// Loads a bounded declarative window-rules file, rejecting symlinks,
+impl RuleSet {
+    /// Parses either `elysian-kwin-window-rules/v1` JSON (when `path` ends in
+    /// `.json` or trimmed input starts with `{`) or INI-style text rules.
+    pub fn parse_auto(src: &str, path: Option<&Path>) -> Result<Self, KwinError> {
+        if src.len() > MAX_RULE_FILE_BYTES {
+            return Err(KwinError::LimitExceeded(
+                "rules document exceeds MAX_RULE_FILE_BYTES",
+            ));
+        }
+        let is_json_ext = path
+            .and_then(|p| p.extension())
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+        if is_json_ext || src.trim_start().starts_with('{') {
+            Self::parse_json(src)
+        } else {
+            Self::parse_text(src)
+        }
+    }
+
+    /// Parses a bounded `elysian-kwin-window-rules/v1` JSON document emitted by
+    /// `nix/modules/elysian-kwin.nix` without external JSON dependencies.
+    pub fn parse_json(src: &str) -> Result<Self, KwinError> {
+        if src.len() > MAX_RULE_FILE_BYTES {
+            return Err(KwinError::LimitExceeded(
+                "rules document exceeds MAX_RULE_FILE_BYTES",
+            ));
+        }
+        let mut p = JsonParser::new(src);
+        let root = p.parse_value(0)?;
+        p.skip_ws();
+        if !p.is_eof() {
+            return Err(KwinError::InvalidRule("trailing bytes after JSON document"));
+        }
+        let JsonValue::Object(entries) = root else {
+            return Err(KwinError::InvalidRule("rules JSON root must be an object"));
+        };
+        let mut schema: Option<String> = None;
+        let mut raw_rules: Option<Vec<JsonValue>> = None;
+        for (k, v) in entries {
+            match k.as_str() {
+                "schema" => match v {
+                    JsonValue::String(s) => schema = Some(s),
+                    _ => return Err(KwinError::InvalidRule("JSON schema must be a string")),
+                },
+                "rules" => match v {
+                    JsonValue::Array(arr) => raw_rules = Some(arr),
+                    _ => return Err(KwinError::InvalidRule("JSON rules must be an array")),
+                },
+                _ => return Err(KwinError::InvalidRule("unknown top-level JSON rule key")),
+            }
+        }
+        if schema.as_deref() != Some(WINDOW_RULES_JSON_SCHEMA) {
+            return Err(KwinError::InvalidRule(
+                "unsupported JSON window-rules schema",
+            ));
+        }
+        let Some(items) = raw_rules else {
+            return Err(KwinError::InvalidRule("JSON missing rules array"));
+        };
+        let mut set = Self::new();
+        for item in items {
+            let rule = decode_json_rule(item)?;
+            set.push(rule)?;
+        }
+        Ok(set)
+    }
+}
+
+fn decode_json_rule(val: JsonValue) -> Result<WindowRule, KwinError> {
+    let JsonValue::Object(fields) = val else {
+        return Err(KwinError::InvalidRule("each JSON rule must be an object"));
+    };
+    let mut name: Option<String> = None;
+    let mut matcher = RuleMatch {
+        app_id: None,
+        title: None,
+        window_role: None,
+        is_xwayland: None,
+    };
+    let mut action = RuleAction::default();
+    for (k, v) in fields {
+        match k.as_str() {
+            "name" => match v {
+                JsonValue::String(s) => name = Some(s),
+                _ => return Err(KwinError::InvalidRule("JSON rule name must be a string")),
+            },
+            "matchAppId" => {
+                if let Some(s) = expect_null_or_str(v, "matchAppId")? {
+                    matcher.app_id = Some(parse_match_spec(&s)?);
+                }
+            }
+            "matchTitle" => {
+                if let Some(s) = expect_null_or_str(v, "matchTitle")? {
+                    matcher.title = Some(parse_match_spec(&s)?);
+                }
+            }
+            "desktop" => match v {
+                JsonValue::Null => {}
+                JsonValue::Int(n) if (1..=i64::from(u32::MAX)).contains(&n) => {
+                    action.desktop = Some(DesktopId(n as u32));
+                }
+                _ => {
+                    return Err(KwinError::InvalidRule(
+                        "JSON rule desktop must be null or positive integer",
+                    ));
+                }
+            },
+            "floating" => action.floating = expect_null_or_bool(v, "floating")?,
+            "fullscreen" => action.fullscreen = expect_null_or_bool(v, "fullscreen")?,
+            "above" => action.keep_above = expect_null_or_bool(v, "above")?,
+            "skipTaskbar" => action.skip_taskbar = expect_null_or_bool(v, "skipTaskbar")?,
+            "directScanout" => action.direct_scanout = expect_null_or_bool(v, "directScanout")?,
+            "quickTile" => {
+                if let Some(s) = expect_null_or_str(v, "quickTile")? {
+                    action.quick_tile = Some(QuickTileZone::parse(&s)?);
+                }
+            }
+            _ => return Err(KwinError::InvalidRule("unknown JSON window rule field")),
+        }
+    }
+    let Some(rule_name) = name else {
+        return Err(KwinError::InvalidRule("JSON rule missing name"));
+    };
+    if matcher.app_id.is_none() && matcher.title.is_none() {
+        return Err(KwinError::InvalidRule(
+            "JSON rule must specify matchAppId or matchTitle",
+        ));
+    }
+    Ok(WindowRule {
+        name: rule_name,
+        matcher,
+        action,
+    })
+}
+
+fn expect_null_or_str(val: JsonValue, _field: &str) -> Result<Option<String>, KwinError> {
+    match val {
+        JsonValue::Null => Ok(None),
+        JsonValue::String(s) => Ok(Some(s)),
+        _ => Err(KwinError::InvalidRule(
+            "expected null or string in JSON rule",
+        )),
+    }
+}
+
+fn expect_null_or_bool(val: JsonValue, _field: &str) -> Result<Option<bool>, KwinError> {
+    match val {
+        JsonValue::Null => Ok(None),
+        JsonValue::Bool(b) => Ok(Some(b)),
+        _ => Err(KwinError::InvalidRule(
+            "expected null or boolean in JSON rule",
+        )),
+    }
+}
+
+#[derive(Clone, Debug)]
+enum JsonValue {
+    Null,
+    Bool(bool),
+    Int(i64),
+    String(String),
+    Array(Vec<JsonValue>),
+    Object(Vec<(String, JsonValue)>),
+}
+
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> JsonParser<'a> {
+    const fn new(src: &'a str) -> Self {
+        Self {
+            bytes: src.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    const fn is_eof(&self) -> bool {
+        self.pos >= self.bytes.len()
+    }
+
+    fn skip_ws(&mut self) {
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if matches!(b, b' ' | b'\t' | b'\r' | b'\n') {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn parse_value(&mut self, depth: usize) -> Result<JsonValue, KwinError> {
+        if depth > MAX_JSON_DEPTH {
+            return Err(KwinError::LimitExceeded(
+                "JSON rules nesting exceeds MAX_JSON_DEPTH",
+            ));
+        }
+        self.skip_ws();
+        let Some(&b) = self.bytes.get(self.pos) else {
+            return Err(KwinError::InvalidRule("unexpected EOF in JSON rules"));
+        };
+        match b {
+            b'{' => self.parse_object(depth + 1),
+            b'[' => self.parse_array(depth + 1),
+            b'"' => self.parse_string().map(JsonValue::String),
+            b't' => self.expect_lit(b"true", JsonValue::Bool(true)),
+            b'f' => self.expect_lit(b"false", JsonValue::Bool(false)),
+            b'n' => self.expect_lit(b"null", JsonValue::Null),
+            b'-' | b'0'..=b'9' => self.parse_int().map(JsonValue::Int),
+            _ => Err(KwinError::InvalidRule("unexpected token in JSON rules")),
+        }
+    }
+
+    fn expect_lit(&mut self, lit: &[u8], val: JsonValue) -> Result<JsonValue, KwinError> {
+        if self.bytes[self.pos..].starts_with(lit) {
+            self.pos += lit.len();
+            Ok(val)
+        } else {
+            Err(KwinError::InvalidRule("invalid JSON literal"))
+        }
+    }
+
+    fn parse_int(&mut self) -> Result<i64, KwinError> {
+        let start = self.pos;
+        if self.bytes.get(self.pos) == Some(&b'-') {
+            self.pos += 1;
+        }
+        while let Some(&b) = self.bytes.get(self.pos) {
+            if b.is_ascii_digit() {
+                self.pos += 1;
+            } else {
+                break;
+            }
+        }
+        let s = core::str::from_utf8(&self.bytes[start..self.pos])
+            .map_err(|_| KwinError::InvalidRule("invalid JSON integer"))?;
+        s.parse::<i64>()
+            .map_err(|_| KwinError::InvalidRule("invalid JSON integer"))
+    }
+
+    fn parse_string(&mut self) -> Result<String, KwinError> {
+        if self.bytes.get(self.pos) != Some(&b'"') {
+            return Err(KwinError::InvalidRule("expected JSON string"));
+        }
+        self.pos += 1;
+        let mut out = String::new();
+        while let Some(&b) = self.bytes.get(self.pos) {
+            self.pos += 1;
+            match b {
+                b'"' => return Ok(out),
+                b'\\' => {
+                    let Some(&esc) = self.bytes.get(self.pos) else {
+                        return Err(KwinError::InvalidRule("unterminated JSON escape"));
+                    };
+                    self.pos += 1;
+                    match esc {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\x08'),
+                        b'f' => out.push('\x0c'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => {
+                            let end = self.pos.saturating_add(4);
+                            let hex = self
+                                .bytes
+                                .get(self.pos..end)
+                                .ok_or(KwinError::InvalidRule("truncated \\u escape"))?;
+                            let hex_s = core::str::from_utf8(hex)
+                                .map_err(|_| KwinError::InvalidRule("invalid \\u escape"))?;
+                            let code = u32::from_str_radix(hex_s, 16)
+                                .map_err(|_| KwinError::InvalidRule("invalid \\u hex"))?;
+                            let ch = char::from_u32(code)
+                                .ok_or(KwinError::InvalidRule("invalid Unicode scalar"))?;
+                            out.push(ch);
+                            self.pos = end;
+                        }
+                        _ => return Err(KwinError::InvalidRule("unsupported JSON escape")),
+                    }
+                }
+                c if c < 0x20 => {
+                    return Err(KwinError::InvalidRule(
+                        "unescaped control byte in JSON string",
+                    ));
+                }
+                _ => {
+                    let rest = core::str::from_utf8(&self.bytes[self.pos - 1..])
+                        .map_err(|_| KwinError::InvalidRule("invalid UTF-8 in JSON string"))?;
+                    let Some(ch) = rest.chars().next() else {
+                        return Err(KwinError::InvalidRule("invalid UTF-8 in JSON string"));
+                    };
+                    out.push(ch);
+                    self.pos += ch.len_utf8() - 1;
+                }
+            }
+            if out.len() > MAX_RULE_PATTERN_BYTES * 2 {
+                return Err(KwinError::LimitExceeded("JSON string exceeds limit"));
+            }
+        }
+        Err(KwinError::InvalidRule("unterminated JSON string"))
+    }
+
+    fn parse_array(&mut self, depth: usize) -> Result<JsonValue, KwinError> {
+        self.pos += 1;
+        let mut items = Vec::new();
+        self.skip_ws();
+        if self.bytes.get(self.pos) == Some(&b']') {
+            self.pos += 1;
+            return Ok(JsonValue::Array(items));
+        }
+        loop {
+            if items.len() >= MAX_WINDOW_RULES {
+                return Err(KwinError::LimitExceeded(
+                    "JSON rules array exceeds MAX_WINDOW_RULES",
+                ));
+            }
+            items.push(self.parse_value(depth)?);
+            self.skip_ws();
+            match self.bytes.get(self.pos) {
+                Some(&b',') => self.pos += 1,
+                Some(&b']') => {
+                    self.pos += 1;
+                    return Ok(JsonValue::Array(items));
+                }
+                _ => return Err(KwinError::InvalidRule("expected ',' or ']' in JSON array")),
+            }
+        }
+    }
+
+    fn parse_object(&mut self, depth: usize) -> Result<JsonValue, KwinError> {
+        self.pos += 1;
+        let mut entries = Vec::new();
+        let mut seen = BTreeSet::new();
+        self.skip_ws();
+        if self.bytes.get(self.pos) == Some(&b'}') {
+            self.pos += 1;
+            return Ok(JsonValue::Object(entries));
+        }
+        loop {
+            self.skip_ws();
+            let key = self.parse_string()?;
+            if !seen.insert(key.clone()) {
+                return Err(KwinError::InvalidRule("duplicate key in JSON object"));
+            }
+            self.skip_ws();
+            if self.bytes.get(self.pos) != Some(&b':') {
+                return Err(KwinError::InvalidRule("expected ':' in JSON object"));
+            }
+            self.pos += 1;
+            let val = self.parse_value(depth)?;
+            entries.push((key, val));
+            self.skip_ws();
+            match self.bytes.get(self.pos) {
+                Some(&b',') => self.pos += 1,
+                Some(&b'}') => {
+                    self.pos += 1;
+                    return Ok(JsonValue::Object(entries));
+                }
+                _ => return Err(KwinError::InvalidRule("expected ',' or '}' in JSON object")),
+            }
+        }
+    }
+}
+
+fn ensure_path_no_traversal_or_symlinks(path: &Path) -> Result<(), KwinError> {
+    let raw = path
+        .to_str()
+        .ok_or(KwinError::InvalidPath("rules path must be valid UTF-8"))?;
+    if raw.is_empty() || raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err(KwinError::InvalidPath(
+            "rules path contains empty or control byte",
+        ));
+    }
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(KwinError::InvalidPath(
+            "rules path traversal '..' is forbidden",
+        ));
+    }
+    let mut cur = std::path::PathBuf::new();
+    for comp in path.components() {
+        cur.push(comp);
+        match fs::symlink_metadata(&cur) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(KwinError::InvalidPath("symlink rejected along rules path"));
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                return Err(KwinError::Io(err.to_string()));
+            }
+            Err(err) => return Err(KwinError::Io(err.to_string())),
+        }
+    }
+    Ok(())
+}
+
+/// Loads a bounded declarative window-rules file (INI or
+/// `elysian-kwin-window-rules/v1` JSON), rejecting symlinks, traversal,
 /// non-regular files, and oversized inputs.
 pub fn load_rules_file(path: &Path) -> Result<RuleSet, KwinError> {
-    let meta = std::fs::symlink_metadata(path).map_err(|e| KwinError::Io(e.to_string()))?;
+    ensure_path_no_traversal_or_symlinks(path)?;
+    let meta = fs::symlink_metadata(path).map_err(|e| KwinError::Io(e.to_string()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return Err(KwinError::InvalidPath("rules path must be a regular file"));
     }
@@ -412,8 +839,53 @@ pub fn load_rules_file(path: &Path) -> Result<RuleSet, KwinError> {
             "rules file exceeds MAX_RULE_FILE_BYTES",
         ));
     }
-    let content = std::fs::read_to_string(path).map_err(|e| KwinError::Io(e.to_string()))?;
-    RuleSet::parse_text(&content)
+    let content = fs::read_to_string(path).map_err(|e| KwinError::Io(e.to_string()))?;
+    RuleSet::parse_auto(&content, Some(path))
+}
+
+/// Loads a window-rules file strictly confined inside `rules_dir`.
+///
+/// Rejects `..` traversal, control bytes, symlinks on both the directory and
+/// file (including all ancestors), and any canonicalized path escaping
+/// `rules_dir`.
+pub fn load_rules_file_confined(path: &Path, rules_dir: &Path) -> Result<RuleSet, KwinError> {
+    ensure_path_no_traversal_or_symlinks(rules_dir)?;
+    let dir_meta = fs::symlink_metadata(rules_dir).map_err(|e| KwinError::Io(e.to_string()))?;
+    if !dir_meta.file_type().is_dir() {
+        return Err(KwinError::InvalidPath(
+            "configured rules_dir must be a real directory",
+        ));
+    }
+    let raw = path
+        .to_str()
+        .ok_or(KwinError::InvalidPath("rules path must be valid UTF-8"))?;
+    if raw.is_empty() || raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err(KwinError::InvalidPath(
+            "rules path contains empty or control byte",
+        ));
+    }
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(KwinError::InvalidPath(
+            "rules override path traversal '..' is forbidden",
+        ));
+    }
+    let candidate = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        rules_dir.join(path)
+    };
+    ensure_path_no_traversal_or_symlinks(&candidate)?;
+    let canon_dir = fs::canonicalize(rules_dir).map_err(|e| KwinError::Io(e.to_string()))?;
+    let canon_file = fs::canonicalize(&candidate).map_err(|e| KwinError::Io(e.to_string()))?;
+    if !canon_file.starts_with(&canon_dir) {
+        return Err(KwinError::InvalidPath(
+            "rules override escapes configured rules_dir",
+        ));
+    }
+    load_rules_file(&canon_file)
 }
 
 fn match_str(op: MatchOp, pattern: &str, text: &str) -> Result<bool, KwinError> {
