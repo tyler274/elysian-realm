@@ -96,9 +96,9 @@ elysian-realm cpu set-epp --value MODE [--cpus LIST] [--dry-run] [--json]
 elysian-realm oracle list
 elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
 
-# Pure-Rust workspace verification CLI (22 commands post-Batch 7; see crates/xtask/README.md)
+# Pure-Rust workspace verification CLI (25 commands post-Batch 8; see crates/xtask/README.md)
 cargo run --offline -p xtask -- check
-cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|check-repo-ownership|check-zero-c-deps|verify-ledger|verify-ecosystem-matrix|verify-redeploy-playbook|audit-zero-c-elf|cuda-conformance-gate|run-zluda-differential-oracle|run-degraded-soak|compare-4fs-zen5|audit-corelibs-symbols|audit-compression-symbols|simpipe-diff-verify|pipewire-abi-oracle|check-semver|cuda-ecosystem-ratchet|elygit-tap-ratchet|proofs verify|hooks install>
+cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|check-repo-ownership|check-zero-c-deps|verify-ledger|verify-ecosystem-matrix|verify-redeploy-playbook|audit-zero-c-elf|cuda-conformance-gate|run-zluda-differential-oracle|run-degraded-soak|compare-4fs-zen5|audit-corelibs-symbols|audit-compression-symbols|simpipe-diff-verify|pipewire-abi-oracle|sass-diff-oracle|run-dual-elysia-chaos|bench-4fs-zen5|check-semver|cuda-ecosystem-ratchet|elygit-tap-ratchet|proofs verify|hooks install>
 ```
 
 ## Formal Verification & Live Nested-L1 Baseline
@@ -106,14 +106,14 @@ cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|che
 All standalone Verus proofs across the 5-repo stack have been colocated under
 `crates/<domain>/<crate>/proofs/verus/` (`0` detached `formal/verus/*.rs`
 files remain; tombstone [`formal/verus/README.md`](formal/verus/README.md)).
-`xtask` Batch 4-7 reduced non-test scripts in `scripts/` from **`45` to `33`**
-(`28` `.py` + `4` `.sh` + `stale-brand-allowlist.txt`). Current measured
+`xtask` Batch 4-8 reduced non-test scripts in `scripts/` from **`45` to `30`**
+(`25` `.py` + `4` `.sh` + `stale-brand-allowlist.txt`). Current measured
 ratchet counts (non-compile scripts on `main`/`master`):
 
 | Repository | Verus `proof fn` | Kani | Loom | Miri | Escapes / `kani::assume` | `#![forbid(unsafe_code)]` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `Elysia@2a152e42` | `1,610` (floor `1,603`) | `1,444` (floor `1,379`) | `246` (floor `239`) | `2,227` + `24` doctests | `0` locked | `140/148` (`94.5%`), `78.2%` LOC |
-| `elysian-realm@25e25d11` | `1,495` (floor `456`) | `1,095` (floor `490`) | `303` (floor `106`) | `PendingLive` | `0` / `0` | `172` manifest fragments |
+| `elysian-realm@b943f95d` | `1,495` (floor `456`) | `1,095` (floor `490`) | `303` (floor `106`) | `PendingLive` | `0` / `0` | `172` manifest fragments |
 
 Live **`Elysia@c9434aba`** metrics inside a **virtualized / nested L1 QEMU/KVM
 guest** (not bare-metal Cyrene): **`c_getpid=60.9 ns`** (`-99.2%` vs
@@ -123,8 +123,10 @@ guest** (not bare-metal Cyrene): **`c_getpid=60.9 ns`** (`-99.2%` vs
 `1fa93d6b`), and `openat2("/run/../run/resolvconf")` **`OK`**. Prior
 `Elysia@5edbf152` checks: boot **`16.079s`** (`-42.7%` vs `28.056s`), `ip
 addr/link lo`, `eth0` link/addr/route, `/proc/1/stat` `52` fields, `openat2`
-`4/4 PASS`. `fs-xfs` decomposition (`DAB-3707`): Slices 1-2/9 (`#395`, `#403`)
-merged, Slices 3-4/9 (`#420`, `#421`) open/rebased. See
+`4/4 PASS`. Merged on `Elysia@cde62497`: `fs-xfs` decomposition (`DAB-3707`)
+Slices **1-7/9** (`#395`, `#403`, `#420`, `#421`, `#425`, `#426`, `#427`) and
+the `#424` (`21cfb330`) `x86_64` syscall fast-path extension (`getpgrp`,
+`getpgid(0)`, `getsid(0)`, `sched_getscheduler(0)`). See
 [`docs/guides/nested-dev-environment.md`](docs/guides/nested-dev-environment.md)
 and [`docs/verification/proof-totals-guide.md`](docs/verification/proof-totals-guide.md).
 
