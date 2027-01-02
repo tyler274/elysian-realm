@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/desktop/elysian-xdg-portal (DAB-3677).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/desktop/elysian-xdg-portal/proofs/lean/ElysianXdgPortal.lean"
+targets = ["crates/desktop/elysian-xdg-portal/src/lib.rs"]
+symbols = ["MAX_PORTAL_REQUEST_BYTES", "MAX_PORTAL_CONSENTS", "MAX_NOTIFICATIONS", "MAX_INHIBITORS"]
+constants = { MAX_PORTAL_REQUEST_BYTES = 16384, MAX_PORTAL_CONSENTS = 256, MAX_NOTIFICATIONS = 128, MAX_INHIBITORS = 64 }
+binding = "model-bound"

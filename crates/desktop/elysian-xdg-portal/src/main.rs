@@ -1,0 +1,122 @@
+//! Runnable CLI entrypoint for `elysian-xdg-portal` (`DAB-3677`, `M68.3`).
+
+#![forbid(unsafe_code)]
+
+use std::env;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use elysian_xdg_portal::PortalBroker;
+use elysian_xdg_portal::ipc::{DEFAULT_PORTAL_SOCKET, serve_socket, validate_socket_path};
+
+struct CliArgs {
+    socket: String,
+    allowed_roots: Vec<PathBuf>,
+    logind_socket: Option<PathBuf>,
+    max_requests: Option<usize>,
+    check_config: bool,
+}
+
+fn parse_args<I>(mut args: I) -> Result<Option<CliArgs>, String>
+where
+    I: Iterator<Item = String>,
+{
+    let mut cfg = CliArgs {
+        socket: DEFAULT_PORTAL_SOCKET.to_string(),
+        allowed_roots: Vec::new(),
+        logind_socket: None,
+        max_requests: None,
+        check_config: false,
+    };
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--help" | "-h" => {
+                println!(
+                    "Usage: elysian-xdg-portal [--socket PATH] [--allowed-root DIR] [--logind-socket PATH] [--max-requests N] [--check-config]"
+                );
+                return Ok(None);
+            }
+            "--version" | "-V" => {
+                println!("elysian-xdg-portal {}", env!("CARGO_PKG_VERSION"));
+                return Ok(None);
+            }
+            "--check-config" => cfg.check_config = true,
+            "--socket" => {
+                let s = args
+                    .next()
+                    .ok_or_else(|| "missing value for --socket".to_string())?;
+                validate_socket_path(&s).map_err(|e| e.to_string())?;
+                cfg.socket = s;
+            }
+            "--allowed-root" => {
+                let dir = args
+                    .next()
+                    .ok_or_else(|| "missing value for --allowed-root".to_string())?;
+                let p = PathBuf::from(&dir);
+                if !p.is_absolute() || dir.contains("..") {
+                    return Err(format!("unsafe --allowed-root: {dir}"));
+                }
+                cfg.allowed_roots.push(p);
+            }
+            "--logind-socket" => {
+                let s = args
+                    .next()
+                    .ok_or_else(|| "missing value for --logind-socket".to_string())?;
+                validate_socket_path(&s).map_err(|e| e.to_string())?;
+                cfg.logind_socket = Some(PathBuf::from(s));
+            }
+            "--max-requests" => {
+                let raw = args
+                    .next()
+                    .ok_or_else(|| "missing value for --max-requests".to_string())?;
+                let n = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --max-requests: {raw}"))?;
+                cfg.max_requests = Some(n);
+            }
+            other => return Err(format!("unknown argument: {other}")),
+        }
+    }
+    Ok(Some(cfg))
+}
+
+fn main() -> ExitCode {
+    let cfg = match parse_args(env::args().skip(1)) {
+        Ok(Some(c)) => c,
+        Ok(None) => return ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("elysian-xdg-portal: {msg}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Err(err) = validate_socket_path(&cfg.socket) {
+        eprintln!("elysian-xdg-portal: {err}");
+        return ExitCode::from(2);
+    }
+    if cfg.check_config {
+        println!(
+            "elysian-xdg-portal config ok socket={} allowed_roots={}",
+            cfg.socket,
+            cfg.allowed_roots.len()
+        );
+        return ExitCode::SUCCESS;
+    }
+    let mut broker = PortalBroker::new(cfg.allowed_roots, cfg.logind_socket);
+    let socket_path = PathBuf::from(&cfg.socket);
+    match serve_socket(
+        &socket_path,
+        &mut broker,
+        cfg.max_requests,
+        Duration::from_secs(2),
+    ) {
+        Ok(handled) => {
+            println!("elysian-xdg-portal stopped requests={handled}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("elysian-xdg-portal: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
