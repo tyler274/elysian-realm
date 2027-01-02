@@ -42,5 +42,5 @@ jobs:
 
       - name: Run subcrate README unit test and repository check
         run: |
-          cargo test --offline -p xtask checks::tests::subcrate_readmes
-          cargo run --offline -p xtask -- check-subcrate-readmes --root .
+          cargo test -p xtask checks::tests::subcrate_readmes
+          cargo run -p xtask -- check-subcrate-readmes --root .

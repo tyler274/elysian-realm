@@ -250,10 +250,10 @@ pub fn parse_manifest_entries(toml_text: &str) -> Result<Vec<ManifestEntry>, Str
         if line.starts_with('[') && !in_targets_array {
             // Sub-tables such as `[entry.constants]` stop target parsing;
             // unrelated tables end the current `[[entry]]` so keys cannot bleed.
-            if !line.starts_with("[entry.") {
-                if let Some(entry) = current.take() {
-                    entries.push(entry);
-                }
+            if !line.starts_with("[entry.")
+                && let Some(entry) = current.take()
+            {
+                entries.push(entry);
             }
             continue;
         }
