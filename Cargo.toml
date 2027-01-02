@@ -157,6 +157,7 @@ members = [
   "crates/compat/elysian-win-gdk-oracle",
   "crates/compat/elysian-win-io-haptics",
   "crates/formal/elysian-x86-model-oracle",
+  "crates/desktop/elysian-xdg-portal",
   "crates/eda/elysian-zed-fpga",
   "crates/storage/elysian-zfs-delegate",
   "crates/gpu/elysian-zluda-oracle",

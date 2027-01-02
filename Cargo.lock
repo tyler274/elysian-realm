@@ -1808,6 +1808,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-xdg-portal"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "elysian-zed-fpga"
 version = "0.1.0-alpha.1"
 dependencies = [
