@@ -14,6 +14,23 @@
 
 let
   cfg = config.elysian.workstations.surfaceArm64;
+  hasForbiddenDtbSegment =
+    p:
+    let
+      segments = map lib.toLower (lib.splitString "/" p);
+    in
+    builtins.any (s: s == "" || s == "." || s == ".." || s == ".zfs" || s == "rpool") segments;
+  isSafeDtbRelPath =
+    p:
+    p != ""
+    && !(lib.hasPrefix "/" p)
+    && lib.hasSuffix ".dtb" p
+    && !(lib.hasInfix "\\" p)
+    && !(lib.hasInfix "," p)
+    && !(lib.hasInfix "\n" p)
+    && !(lib.hasInfix "\r" p)
+    && !(lib.hasInfix "\t" p)
+    && !(hasForbiddenDtbSegment p);
 in
 {
   options.elysian.workstations.surfaceArm64 = {
@@ -131,6 +148,10 @@ in
       {
         assertion = !cfg.requireModelSpecified || cfg.surfaceModel != "unspecified";
         message = "Set `elysian.workstations.surfaceArm64.surfaceModel` when `requireModelSpecified = true`.";
+      }
+      {
+        assertion = isSafeDtbRelPath cfg.dtbPath;
+        message = "elysian.workstations.surfaceArm64.dtbPath must be a relative .dtb path free of traversal, control chars, or protected segments.";
       }
     ];
 

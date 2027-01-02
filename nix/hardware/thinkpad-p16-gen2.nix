@@ -11,6 +11,7 @@
 
 let
   cfg = config.elysian.hardware.thinkpadP16Gen2;
+  isSafeScale = s: builtins.match "[0-9]+(\\.[0-9]+)?" s != null;
 in
 {
   imports = [
@@ -60,6 +61,13 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = isSafeScale cfg.waylandScale;
+        message = "elysian.hardware.thinkpadP16Gen2.waylandScale must be a positive decimal number.";
+      }
+    ];
+
     elysian.workstations.thinkpadP16Gen2 = {
       enable = true;
       primeMode = cfg.primeMode;

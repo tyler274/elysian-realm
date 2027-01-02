@@ -31,7 +31,7 @@ let
     let
       segments = map lib.toLower (lib.splitString "/" p);
     in
-    builtins.any (s: s == ".." || s == ".zfs" || s == "rpool") segments;
+    builtins.any (s: s == "." || s == ".." || s == ".zfs" || s == "rpool") segments;
 
   isSafeDevStateDir =
     p:
@@ -41,7 +41,9 @@ let
     && !(lib.hasInfix "\\" p)
     && !(lib.hasInfix "," p)
     && !(lib.hasInfix "//" p)
-    && !(lib.hasInfix "/./" p)
+    && !(lib.hasInfix "\n" p)
+    && !(lib.hasInfix "\r" p)
+    && !(lib.hasInfix "\t" p)
     && !(hasForbiddenSegment p)
     && !(builtins.any (pfx: p == pfx || lib.hasPrefix "${pfx}/" p) deniedPathPrefixes);
 
@@ -87,16 +89,28 @@ let
       while [ "$#" -gt 0 ]; do
         case "$1" in
           --target-disk)
+            if [ "$#" -lt 2 ] || [ -z "''${2:-}" ]; then
+              echo "elysian-install-nested-dev-env: missing value for --target-disk" >&2
+              exit 2
+            fi
             shift
-            target_disk="''${1:-}"
+            target_disk="$1"
             ;;
           --state-dir)
+            if [ "$#" -lt 2 ] || [ -z "''${2:-}" ]; then
+              echo "elysian-install-nested-dev-env: missing value for --state-dir" >&2
+              exit 2
+            fi
             shift
-            target_state="''${1:-}"
+            target_state="$1"
             ;;
           --key-path)
+            if [ "$#" -lt 2 ] || [ -z "''${2:-}" ]; then
+              echo "elysian-install-nested-dev-env: missing value for --key-path" >&2
+              exit 2
+            fi
             shift
-            key_path="''${1:-}"
+            key_path="$1"
             ;;
           --apply)
             apply_mode=1
@@ -118,8 +132,23 @@ let
 
       lc_state="''${target_state,,}"
       case "$lc_state" in
-        /boot|/boot/*|/etc/nixos|/etc/nixos/*|/var/lib/sbctl|/var/lib/sbctl/*|/dev/sdd|/dev/sdd/*|/tmp|/tmp/*|/var/tmp|/var/tmp/*|/nix/store|/nix/store/*|*..*|*.zfs*|*rpool*|*//*)
+        ""|/|/boot|/boot/*|/etc/nixos|/etc/nixos/*|/var/lib/sbctl|/var/lib/sbctl/*|/dev/sdd|/dev/sdd/*|/tmp|/tmp/*|/var/tmp|/var/tmp/*|/nix/store|/nix/store/*|*..*|*/./*|*/.|*.zfs*|*rpool*|*//*|*\\*|*,*)
           echo "elysian-install-nested-dev-env: refusing protected stateDir '$target_state' (M28.6)" >&2
+          exit 1
+          ;;
+      esac
+      case "$target_state" in
+        /*) ;;
+        *)
+          echo "elysian-install-nested-dev-env: stateDir must be an absolute path: '$target_state'" >&2
+          exit 1
+          ;;
+      esac
+
+      lc_key="''${key_path,,}"
+      case "$lc_key" in
+        ""|/boot|/boot/*|/etc/nixos|/etc/nixos/*|/var/lib/sbctl|/var/lib/sbctl/*|/nix/store|/nix/store/*|*..*|*\\*|*,*)
+          echo "elysian-install-nested-dev-env: refusing protected keyPath '$key_path' (M28.6)" >&2
           exit 1
           ;;
       esac
@@ -127,7 +156,7 @@ let
       if [ -n "$target_disk" ]; then
         lc_disk="''${target_disk,,}"
         case "$lc_disk" in
-          /dev/sdd|/dev/sdd*|*rpool*|*/boot*|*144d:a80a*|*144d:a80c*)
+          /dev/sdd|/dev/sdd*|*rpool*|*/boot*|*/etc/nixos*|*/var/lib/sbctl*|*/nix/store*|*..*|*.zfs*|*//*|*\\*|*,*|*144d:a80a*|*144d:a80c*)
             echo "elysian-install-nested-dev-env: refusing protected target disk '$target_disk' (M28.6)" >&2
             exit 1
             ;;
@@ -363,7 +392,10 @@ in
 
     services.openssh = {
       enable = true;
-      settings.PermitRootLogin = lib.mkDefault "yes";
+      settings = {
+        PermitRootLogin = lib.mkDefault "prohibit-password";
+        PasswordAuthentication = lib.mkDefault false;
+      };
     };
 
     environment.systemPackages =
