@@ -62,6 +62,36 @@ fn kani_dmabuf_video_bounded() {
 }
 
 #[kani::proof]
+fn kani_dmabuf_video_stride_checked() {
+    let width: u32 = kani::any();
+    let height: u32 = kani::any();
+    let stride_bytes: u32 = kani::any();
+    let fmt_idx: u8 = kani::any();
+    let format = match fmt_idx {
+        0 => DmaBufFormat::Nv12,
+        1 => DmaBufFormat::P010,
+        2 => DmaBufFormat::Bgra8888,
+        3 => DmaBufFormat::Rgba8888,
+        _ => DmaBufFormat::Xrgb8888,
+    };
+    let desc = DmaBufVideoDesc {
+        width,
+        height,
+        planes: 1,
+        fd_count: 1,
+        stride_bytes,
+        format,
+        modifier: 0,
+    };
+    if let Ok(total) = validate_dmabuf_video(&desc) {
+        let min_bpp = format.min_bytes_per_pixel();
+        assert!(width >= 1 && width <= crate::video_dmabuf::MAX_DMABUF_WIDTH);
+        assert!(stride_bytes >= width * min_bpp);
+        assert!(total > 0 && total <= MAX_DMABUF_BYTES);
+    }
+}
+
+#[kani::proof]
 fn kani_socket_name_validation_bounded() {
     let b0: u8 = kani::any();
     let b1: u8 = kani::any();
