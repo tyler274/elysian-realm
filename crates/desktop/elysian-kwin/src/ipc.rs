@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::KwinError;
 use crate::geometry::QuickTileZone;
-use crate::rules::load_rules_file;
+use crate::rules::{load_rules_file, load_rules_file_confined};
 use crate::workspace::{DesktopId, WindowId, Workspace};
 
 /// Maximum Unix `sun_path` byte length (excluding trailing NUL).
@@ -156,12 +156,26 @@ pub fn validate_socket_path(path: &Path) -> Result<(), KwinError> {
     Ok(())
 }
 
-/// Executes a [`ControlCommand`] against `workspace`, returning a newline-terminated
-/// response and setting `*should_quit = true` on `ControlCommand::Quit`.
+/// Executes a [`ControlCommand`] against `workspace` with `rules_dir = None`
+/// (rejecting any `ReloadRules(Some(_))` path override).
 pub fn execute_command(
     workspace: &mut Workspace,
     cmd: ControlCommand,
     default_rules_path: Option<&Path>,
+    should_quit: &mut bool,
+) -> String {
+    execute_command_with_rules_dir(workspace, cmd, default_rules_path, None, should_quit)
+}
+
+/// Executes a [`ControlCommand`] against `workspace`, confining any
+/// `ReloadRules(Some(path))` override strictly inside `rules_dir`.
+///
+/// When `rules_dir` is `None`, `ReloadRules(Some(_))` is rejected outright.
+pub fn execute_command_with_rules_dir(
+    workspace: &mut Workspace,
+    cmd: ControlCommand,
+    default_rules_path: Option<&Path>,
+    rules_dir: Option<&Path>,
     should_quit: &mut bool,
 ) -> String {
     match cmd {
@@ -215,13 +229,26 @@ pub fn execute_command(
             Err(err) => format!("ERR {err}\n"),
         },
         ControlCommand::ReloadRules(path_override) => {
-            let target = path_override.as_deref().or(default_rules_path);
-            let Some(path) = target else {
-                return "ERR invalid config: no rules path configured\n".to_string();
-            };
-            let rules = match load_rules_file(path) {
-                Ok(r) => r,
-                Err(err) => return format!("ERR {err}\n"),
+            let rules = match path_override {
+                Some(override_path) => {
+                    let Some(dir) = rules_dir else {
+                        return "ERR invalid path: rule override rejected without configured rules_dir\n"
+                            .to_string();
+                    };
+                    match load_rules_file_confined(&override_path, dir) {
+                        Ok(r) => r,
+                        Err(err) => return format!("ERR {err}\n"),
+                    }
+                }
+                None => {
+                    let Some(path) = default_rules_path else {
+                        return "ERR invalid config: no rules path configured\n".to_string();
+                    };
+                    match load_rules_file(path) {
+                        Ok(r) => r,
+                        Err(err) => return format!("ERR {err}\n"),
+                    }
+                }
             };
             let count = rules.len();
             match workspace.reload_rules(rules) {
@@ -281,12 +308,16 @@ mod unix_ipc {
     use std::os::unix::fs::{DirBuilderExt, FileTypeExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
 
-    use super::{MAX_IPC_LINE_BYTES, MAX_IPC_REPLY_BYTES, validate_socket_path};
+    use super::{
+        MAX_IPC_LINE_BYTES, MAX_IPC_REPLY_BYTES, MAX_UNIX_SOCKET_PATH_BYTES, validate_socket_path,
+    };
     use crate::KwinError;
 
     const IO_TIMEOUT: Duration = Duration::from_secs(2);
+    static STAGE_SEQ: AtomicU64 = AtomicU64::new(0);
 
     /// Removes the bound Unix socket on drop only if the path is still a socket.
     pub struct SocketGuard(PathBuf);
@@ -360,8 +391,15 @@ mod unix_ipc {
         }
     }
 
-    /// Binds a hardened non-blocking Unix domain socket with `0600` permissions,
-    /// rejecting symlink ancestors and refusing to replace non-socket targets.
+    /// Binds a hardened non-blocking Unix domain socket with `0600` permissions.
+    ///
+    /// Mandatory parent-directory invariant: the leaf parent must be a real,
+    /// symlink-free directory with `(mode & 0o007) == 0` (typically `0700` owned
+    /// by the compositor user, or a `1770` sticky shared directory containing a
+    /// private `0700` subdirectory). To eliminate the bind-before-chmod race
+    /// window without calling `unsafe` `umask`, the socket is bound inside a
+    /// private `0700` staging directory, restricted to `0600`, and atomically
+    /// renamed into place.
     pub fn bind_hardened_unix_socket(
         path: &Path,
     ) -> Result<(UnixListener, SocketGuard), KwinError> {
@@ -380,12 +418,47 @@ mod unix_ipc {
             fs::remove_file(path).map_err(|e| KwinError::Io(e.to_string()))?;
         }
 
-        let listener = UnixListener::bind(path).map_err(|e| KwinError::Io(e.to_string()))?;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+        let seq = STAGE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let stage_dir = parent.join(format!(".k{}-{seq}", std::process::id() % 10_000));
+        let stage_sock = stage_dir.join("s");
+        let stage_len = stage_sock
+            .to_str()
+            .ok_or(KwinError::InvalidPath("staging socket path not UTF-8"))?
+            .len();
+        if stage_len > MAX_UNIX_SOCKET_PATH_BYTES {
+            return Err(KwinError::InvalidPath(
+                "staging socket path exceeds sun_path limit",
+            ));
+        }
+
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&stage_dir)
             .map_err(|e| KwinError::Io(e.to_string()))?;
-        listener
-            .set_nonblocking(true)
-            .map_err(|e| KwinError::Io(e.to_string()))?;
+
+        let bind_res = (|| -> Result<UnixListener, KwinError> {
+            let listener =
+                UnixListener::bind(&stage_sock).map_err(|e| KwinError::Io(e.to_string()))?;
+            fs::set_permissions(&stage_sock, fs::Permissions::from_mode(0o600))
+                .map_err(|e| KwinError::Io(e.to_string()))?;
+            if let Ok(meta) = fs::symlink_metadata(path)
+                && (meta.file_type().is_symlink() || !meta.file_type().is_socket())
+            {
+                return Err(KwinError::InvalidPath(
+                    "refusing to replace symlink or non-socket at socket path",
+                ));
+            }
+            fs::rename(&stage_sock, path).map_err(|e| KwinError::Io(e.to_string()))?;
+            listener
+                .set_nonblocking(true)
+                .map_err(|e| KwinError::Io(e.to_string()))?;
+            Ok(listener)
+        })();
+
+        let _ = fs::remove_file(&stage_sock);
+        let _ = fs::remove_dir(&stage_dir);
+
+        let listener = bind_res?;
         Ok((listener, SocketGuard(path.to_path_buf())))
     }
 

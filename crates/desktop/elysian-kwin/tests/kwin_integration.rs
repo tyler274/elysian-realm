@@ -225,7 +225,11 @@ mod unix_daemon_tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use elysian_kwin::{KwinError, load_rules_file};
+    use elysian_kwin::{
+        ControlCommand, DesktopId, KwinError, RuleSet, WINDOW_RULES_JSON_SCHEMA, Workspace,
+        bind_hardened_unix_socket, execute_command, execute_command_with_rules_dir,
+        load_rules_file, load_rules_file_confined,
+    };
 
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -372,5 +376,172 @@ mod unix_daemon_tests {
         let status = child.wait().expect("wait elysian-kwin");
         assert!(status.success());
         assert!(!ctrl_sock.exists());
+    }
+
+    #[test]
+    fn json_window_rules_and_ini_parity() {
+        let json_doc = format!(
+            r#"{{
+  "schema": "{WINDOW_RULES_JSON_SCHEMA}",
+  "rules": [
+    {{
+      "name": "game",
+      "matchAppId": "glob:org.elysia.game*",
+      "matchTitle": null,
+      "desktop": 2,
+      "floating": false,
+      "fullscreen": true,
+      "above": true,
+      "skipTaskbar": true,
+      "directScanout": true,
+      "quickTile": "maximize"
+    }},
+    {{
+      "name": "popup",
+      "matchAppId": null,
+      "matchTitle": "contains:Dialog",
+      "desktop": null,
+      "floating": true,
+      "fullscreen": null,
+      "above": null,
+      "skipTaskbar": null,
+      "directScanout": false,
+      "quickTile": "none"
+    }}
+  ]
+}}"#
+        );
+        let parsed_json = RuleSet::parse_auto(&json_doc, Some(Path::new("window-rules.json")))
+            .expect("parse json rules");
+        assert_eq!(parsed_json.len(), 2);
+
+        let ini_doc = "\
+[game]
+app_id=glob:org.elysia.game*
+desktop=2
+floating=false
+fullscreen=true
+keep_above=true
+skip_taskbar=true
+direct_scanout=true
+quick_tile=maximize
+
+[popup]
+title=contains:Dialog
+floating=true
+direct_scanout=false
+quick_tile=none
+";
+        let parsed_ini =
+            RuleSet::parse_auto(ini_doc, Some(Path::new("rules.ini"))).expect("parse ini rules");
+        assert_eq!(parsed_json, parsed_ini);
+
+        assert!(RuleSet::parse_json(r#"{"schema":"wrong/v1","rules":[]}"#).is_err());
+        assert!(
+            RuleSet::parse_json(
+                r#"{"schema":"elysian-kwin-window-rules/v1","rules":[],"extra":1}"#
+            )
+            .is_err()
+        );
+        assert!(
+            RuleSet::parse_json(
+                r#"{"schema":"elysian-kwin-window-rules/v1","rules":[{"name":"bad","matchAppId":"x","unknownKey":true}]}"#
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn reload_rules_confinement_and_staging_bind_mode() {
+        let tmp = TempDir::new("confine");
+        let rules_dir = tmp.path().join("rules.d");
+        let outside_dir = tmp.path().join("outside");
+        fs::create_dir_all(&rules_dir).unwrap();
+        fs::create_dir_all(&outside_dir).unwrap();
+
+        let valid_rule = rules_dir.join("10-app.json");
+        fs::write(
+            &valid_rule,
+            r#"{"schema":"elysian-kwin-window-rules/v1","rules":[{"name":"r1","matchAppId":"org.elysia.ok","desktop":2}]}"#,
+        )
+        .unwrap();
+        let outside_rule = outside_dir.join("escape.ini");
+        fs::write(&outside_rule, "[bad]\napp_id=x\ndesktop=2\n").unwrap();
+        let sym_escape = rules_dir.join("sym.ini");
+        symlink(&outside_rule, &sym_escape).unwrap();
+
+        assert!(matches!(
+            load_rules_file_confined(&outside_rule, &rules_dir),
+            Err(KwinError::InvalidPath(_))
+        ));
+        assert!(matches!(
+            load_rules_file_confined(Path::new("../outside/escape.ini"), &rules_dir),
+            Err(KwinError::InvalidPath(_))
+        ));
+        assert!(matches!(
+            load_rules_file_confined(&sym_escape, &rules_dir),
+            Err(KwinError::InvalidPath(_))
+        ));
+        assert_eq!(
+            load_rules_file_confined(Path::new("10-app.json"), &rules_dir)
+                .unwrap()
+                .len(),
+            1
+        );
+
+        let mut ws = Workspace::default();
+        let mut quit = false;
+        let denied_no_dir = execute_command(
+            &mut ws,
+            ControlCommand::ReloadRules(Some(valid_rule.clone())),
+            None,
+            &mut quit,
+        );
+        assert!(denied_no_dir.starts_with("ERR "), "got={denied_no_dir}");
+
+        let denied_escape = execute_command_with_rules_dir(
+            &mut ws,
+            ControlCommand::ReloadRules(Some(outside_rule)),
+            None,
+            Some(&rules_dir),
+            &mut quit,
+        );
+        assert!(denied_escape.starts_with("ERR "), "got={denied_escape}");
+
+        let allowed = execute_command_with_rules_dir(
+            &mut ws,
+            ControlCommand::ReloadRules(Some(valid_rule)),
+            None,
+            Some(&rules_dir),
+            &mut quit,
+        );
+        assert!(
+            allowed.starts_with("OK RULES_RELOADED rules=1"),
+            "got={allowed}"
+        );
+        assert_eq!(
+            ws.rules().iter().next().unwrap().action.desktop,
+            Some(DesktopId(2))
+        );
+        assert_eq!(ws.rules().iter().next().unwrap().action.quick_tile, None);
+
+        let check_json = Command::new(kwin_bin())
+            .args(["--check-config"])
+            .env("ELYSIAN_KWIN_WINDOW_RULES", rules_dir.join("10-app.json"))
+            .output()
+            .unwrap();
+        assert!(check_json.status.success());
+        assert!(String::from_utf8_lossy(&check_json.stdout).contains("rules=1"));
+
+        let sock = tmp.path().join("staged.sock");
+        let (_listener, _guard) = bind_hardened_unix_socket(&sock).expect("staging bind");
+        let mode = fs::symlink_metadata(&sock).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let leftovers = fs::read_dir(tmp.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_name().to_string_lossy().starts_with(".k"))
+            .count();
+        assert_eq!(leftovers, 0);
     }
 }

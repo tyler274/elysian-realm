@@ -16,18 +16,20 @@ mod unix_main {
 
     use elysian_kwin::{
         ControlCommand, KwinError, MAX_IPC_LINE_BYTES, OutputInfo, Rect, RuleSet, Workspace,
-        bind_hardened_unix_socket, execute_command, load_rules_file, read_bounded_line,
-        validate_socket_path,
+        bind_hardened_unix_socket, execute_command_with_rules_dir, load_rules_file,
+        read_bounded_line, validate_socket_path,
     };
 
     const POLL_INTERVAL: Duration = Duration::from_millis(16);
     const IO_TIMEOUT: Duration = Duration::from_secs(2);
+    const ENV_WINDOW_RULES: &str = "ELYSIAN_KWIN_WINDOW_RULES";
 
     #[derive(Clone, Debug)]
     struct Config {
         wayland_socket: PathBuf,
         control_socket: PathBuf,
         rules_path: Option<PathBuf>,
+        rules_dir: Option<PathBuf>,
         output_size: (u32, u32),
         headless: bool,
         check_config: bool,
@@ -40,6 +42,7 @@ mod unix_main {
                 wayland_socket: PathBuf::from("/run/elysian-kwin/wayland-0"),
                 control_socket: PathBuf::from("/run/elysian-kwin/control.sock"),
                 rules_path: None,
+                rules_dir: None,
                 output_size: (1920, 1080),
                 headless: false,
                 check_config: false,
@@ -54,7 +57,8 @@ mod unix_main {
              options:\n\
                --wayland-socket <path>  Wayland listener Unix socket path\n\
                --control-socket <path>  control IPC Unix socket path\n\
-               --rules <path>           declarative window rules file\n\
+               --rules <path>           declarative window rules file (INI or JSON)\n\
+               --rules-dir <path>       directory confining reload-rules overrides\n\
                --outputs <WxH>          primary output logical size (default: 1920x1080)\n\
                --headless               run without binding a display backend\n\
                --check-config           validate configuration and rules, exit\n\
@@ -115,6 +119,9 @@ mod unix_main {
                 "--rules" => {
                     cfg.rules_path = Some(PathBuf::from(next_arg(&args, &mut i, "--rules")?));
                 }
+                "--rules-dir" => {
+                    cfg.rules_dir = Some(PathBuf::from(next_arg(&args, &mut i, "--rules-dir")?));
+                }
                 "--outputs" => {
                     let raw = next_arg(&args, &mut i, "--outputs")?;
                     cfg.output_size = parse_output_size(&raw)?;
@@ -149,6 +156,13 @@ mod unix_main {
             return Err(KwinError::InvalidConfig(
                 "wayland and control sockets must be distinct",
             ));
+        }
+
+        if cfg.rules_path.is_none()
+            && let Some(env_val) = std::env::var_os(ENV_WINDOW_RULES)
+            && !env_val.is_empty()
+        {
+            cfg.rules_path = Some(PathBuf::from(env_val));
         }
 
         let rules = match &cfg.rules_path {
@@ -199,10 +213,11 @@ mod unix_main {
                     let reply = match read_bounded_line(&mut stream, MAX_IPC_LINE_BYTES)
                         .and_then(|line| ControlCommand::parse_line(&line))
                     {
-                        Ok(cmd) => execute_command(
+                        Ok(cmd) => execute_command_with_rules_dir(
                             &mut workspace,
                             cmd,
                             cfg.rules_path.as_deref(),
+                            cfg.rules_dir.as_deref(),
                             &mut should_quit,
                         ),
                         Err(err) => format!("ERR {err}\n"),
