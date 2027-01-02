@@ -425,6 +425,122 @@ class ElysianL1DeployEfiTests(unittest.TestCase):
                 )
             self.assertEqual(len(runner.calls), 4)
 
+    def test_default_wait_secs_covers_slow_user_manager_stop(self) -> None:
+        self.assertEqual(mod.DEFAULT_WAIT_SECS, 240)
+
+    def test_deploy_efi_reboot_wrapped_rc255_recovers_and_verifies(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (
+                        1,
+                        "",
+                        "Connection to 127.0.0.1 closed by remote host.\n"
+                        "elysian-dev-env: 'ssh' exited with status exit status: 255\n",
+                    ),
+                    (1, "", "elysian-dev-env: 'ssh' exited with status exit status: 255\n"),
+                    (0, "", ""),
+                    (0, "#1 SMP new\n", ""),
+                    (1, "", "Permission denied"),
+                    (0, "ELYLD ok mi_version=1\n", ""),
+                ]
+            )
+            clock = iter([0.0, 0.1, 1.0, 2.0, 3.0])
+            res = mod.deploy_efi(
+                efi_path=efi,
+                expected_sha256=sha,
+                reboot=True,
+                wait_secs=30,
+                poll_interval_secs=0.0,
+                initial_wait_secs=0.0,
+                runner=runner,
+                sleep_fn=lambda _s: None,
+                monotonic_fn=lambda: next(clock),
+            )
+            self.assertEqual(res["status"], "ok")
+            self.assertTrue(res["reboot_disconnect_observed"])
+            self.assertIsNone(res["update_marker_sha256"])
+            self.assertTrue(res["uname_changed"])
+            self.assertTrue(res["elyld_probe_ok"])
+
+    def test_deploy_efi_reboot_wrapped_rc255_wrong_marker_fails_immediately(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            wrong = "c" * 64
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (
+                        1,
+                        f"{mod.REMOTE_UPDATE_MARKER_PREFIX}{wrong}\n",
+                        "elysian-dev-env: 'ssh' exited with status exit status: 255\n",
+                    ),
+                ]
+            )
+            with self.assertRaisesRegex(RuntimeError, "unexpected sha256"):
+                mod.deploy_efi(
+                    efi_path=efi,
+                    expected_sha256=sha,
+                    reboot=True,
+                    runner=runner,
+                    sleep_fn=lambda _s: None,
+                )
+            self.assertEqual(len(runner.calls), 4)
+
+    def test_deploy_efi_no_reboot_wrapped_rc255_fails_immediately(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (1, "", "elysian-dev-env: 'ssh' exited with status exit status: 255\n"),
+                ]
+            )
+            with self.assertRaisesRegex(RuntimeError, r"rc=1"):
+                mod.deploy_efi(
+                    efi_path=efi,
+                    expected_sha256=sha,
+                    reboot=False,
+                    runner=runner,
+                    sleep_fn=lambda _s: None,
+                )
+            self.assertEqual(len(runner.calls), 4)
+
+    def test_deploy_efi_reboot_wrapped_non_255_and_bad_prefix_fail_immediately(self) -> None:
+        for stderr in (
+            "elysian-dev-env: 'ssh' exited with status exit status: 1\n",
+            "elysian-dev-env: 'ssh' exited with status exit status: 2550\n",
+            "elysian-dev-env: 'scp' exited with status exit status: 255\n",
+            "remote tool exited with status exit status: 255\n",
+        ):
+            with self.subTest(stderr=stderr), tempfile.TemporaryDirectory() as td:
+                efi, sha = make_fake_efi(pathlib.Path(td))
+                runner = FakeRunner(
+                    [
+                        (0, "#1 SMP old\n", ""),
+                        (0, "", ""),
+                        (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                        (1, "", stderr),
+                    ]
+                )
+                with self.assertRaisesRegex(RuntimeError, r"rc=1"):
+                    mod.deploy_efi(
+                        efi_path=efi,
+                        expected_sha256=sha,
+                        reboot=True,
+                        runner=runner,
+                        sleep_fn=lambda _s: None,
+                    )
+                self.assertEqual(len(runner.calls), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,7 @@ REMOTE_UPDATE_MARKER_PREFIX = "ELYSIAN_L1_KERNEL_UPDATED sha256="
 MIN_EFI_BYTES = 1024 * 1024
 MAX_EFI_BYTES = 256 * 1024 * 1024
 PE_MZ_MAGIC = b"MZ"
-DEFAULT_WAIT_SECS = 120
+DEFAULT_WAIT_SECS = 240
 MAX_WAIT_SECS = 600
 DEFAULT_DEV_AGENT_SOCK_NAME = "elysian-dev-ssh-agent.sock"
 DEFAULT_POLL_INTERVAL_SECS = 2.0
@@ -45,6 +45,9 @@ RUN_ID_RE = re.compile(r"^[0-9]{1,20}$")
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 ARTIFACT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+WRAPPED_SSH_RC255_RE = re.compile(
+    r"(?:^|\n)(?:elysian-dev-env:\s+)?'ssh'\s+exited with status\s+exit status:\s+255(?:\s|$)"
+)
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[bytes]]
 
@@ -508,19 +511,29 @@ def deploy_efi(
 
     upd_res = run_ssh(update_cmd, timeout=120)
     upd_stdout = upd_res.stdout.decode("utf-8", errors="replace")
+    upd_stderr = upd_res.stderr.decode("utf-8", errors="replace")
     marker_sha = parse_update_marker(upd_stdout)
     result["update_marker_sha256"] = marker_sha
     if marker_sha is not None and not hmac.compare_digest(marker_sha, local_sha256):
         raise RuntimeError("elysian-l1-self-update reported unexpected sha256")
     # During --reboot, sshd may drop with rc=255 before buffered stdout flushes.
-    # Proceed to the SSH readiness poll and rely on post-reboot verification
-    # (uname -v change or ESP SHA-256 match) as the authoritative check.
-    reboot_disconnect_ok = reboot and upd_res.returncode == 255
+    # Older elysian-dev-env binaries wrap child SSH rc=255 as rc=1 with
+    # "'ssh' exited with status exit status: 255" on stderr.
+    wrapped_rc255 = (
+        upd_res.returncode != 0
+        and WRAPPED_SSH_RC255_RE.search(upd_stderr) is not None
+    )
+    reboot_disconnect_ok = reboot and (upd_res.returncode == 255 or wrapped_rc255)
     result["reboot_disconnect_observed"] = reboot_disconnect_ok
     if reboot_disconnect_ok:
         note = "marker matched" if marker_sha is not None else "no marker before disconnect"
+        wrap_note = (
+            " (wrapped by elysian-dev-env)"
+            if wrapped_rc255 and upd_res.returncode != 255
+            else ""
+        )
         print(
-            f"elysian-l1-deploy-efi: expected SSH rc=255 during reboot ({note}); polling readiness",
+            f"elysian-l1-deploy-efi: expected SSH rc=255{wrap_note} during reboot ({note}); polling readiness",
             file=sys.stderr,
         )
     elif upd_res.returncode != 0:
