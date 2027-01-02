@@ -28,7 +28,7 @@ def make_fake_efi(directory: pathlib.Path, name: str = "elysia-x86_64.efi", magi
 
 
 class FakeRunner:
-    def __init__(self, responses: list[tuple[int, str, str]]) -> None:
+    def __init__(self, responses: list[tuple[int, str, str] | BaseException]) -> None:
         self.responses = list(responses)
         self.calls: list[tuple[list[str], pathlib.Path | None, dict[str, str] | None]] = []
 
@@ -44,7 +44,10 @@ class FakeRunner:
         self.calls.append((list(argv), input_file, env))
         if not self.responses:
             raise AssertionError(f"unexpected extra command: {argv}")
-        rc, out, err = self.responses.pop(0)
+        item = self.responses.pop(0)
+        if isinstance(item, BaseException):
+            raise item
+        rc, out, err = item
         return subprocess.CompletedProcess(
             args=argv,
             returncode=rc,
@@ -540,6 +543,67 @@ class ElysianL1DeployEfiTests(unittest.TestCase):
                         sleep_fn=lambda _s: None,
                     )
                 self.assertEqual(len(runner.calls), 4)
+
+    def test_deploy_efi_reboot_poll_retries_on_timeout_expired(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (255, "", "Connection closed"),
+                    subprocess.TimeoutExpired(cmd=["ssh", "true"], timeout=10),
+                    (0, "", ""),
+                    (0, "#1 SMP new\n", ""),
+                    (1, "", "Permission denied"),
+                    (0, "ELYLD ok mi_version=1\n", ""),
+                ]
+            )
+            clock = iter([0.0, 0.1, 10.0, 12.0])
+            res = mod.deploy_efi(
+                efi_path=efi,
+                expected_sha256=sha,
+                reboot=True,
+                wait_secs=30,
+                poll_interval_secs=0.0,
+                initial_wait_secs=0.0,
+                runner=runner,
+                sleep_fn=lambda _s: None,
+                monotonic_fn=lambda: next(clock),
+            )
+            self.assertEqual(res["status"], "ok")
+            self.assertTrue(res["reboot_disconnect_observed"])
+            self.assertTrue(res["uname_changed"])
+            self.assertTrue(res["elyld_probe_ok"])
+            self.assertEqual(len(runner.calls), 9)
+
+    def test_deploy_efi_reboot_poll_timeout_expired_fails_closed_at_deadline(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            efi, sha = make_fake_efi(pathlib.Path(td))
+            runner = FakeRunner(
+                [
+                    (0, "#1 SMP old\n", ""),
+                    (0, "", ""),
+                    (0, f"{sha}  {mod.DEFAULT_REMOTE_STAGE}\n", ""),
+                    (255, "", "Connection closed"),
+                    subprocess.TimeoutExpired(cmd=["ssh", "true"], timeout=10),
+                ]
+            )
+            clock = iter([0.0, 0.1, 35.0])
+            with self.assertRaisesRegex(RuntimeError, r"did not become ready within 30s"):
+                mod.deploy_efi(
+                    efi_path=efi,
+                    expected_sha256=sha,
+                    reboot=True,
+                    wait_secs=30,
+                    poll_interval_secs=0.0,
+                    initial_wait_secs=0.0,
+                    runner=runner,
+                    sleep_fn=lambda _s: None,
+                    monotonic_fn=lambda: next(clock),
+                )
+            self.assertEqual(len(runner.calls), 5)
 
 
 if __name__ == "__main__":
