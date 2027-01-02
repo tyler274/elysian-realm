@@ -15,6 +15,7 @@
 
 let
   cfg = config.elysian.workstations.thinkpadP16Gen2;
+  isValidPciBusId = id: builtins.match "PCI:[0-9]+:[0-9]+:[0-9]+" id != null;
 in
 {
   options.elysian.workstations.thinkpadP16Gen2 = {
@@ -106,6 +107,17 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = isValidPciBusId cfg.intelBusId;
+        message = "elysian.workstations.thinkpadP16Gen2.intelBusId must match PCI:<bus>:<dev>:<func>.";
+      }
+      {
+        assertion = isValidPciBusId cfg.nvidiaBusId;
+        message = "elysian.workstations.thinkpadP16Gen2.nvidiaBusId must match PCI:<bus>:<dev>:<func>.";
+      }
+    ];
+
     boot = {
       # ITMT/HFI ranking is enabled automatically via intel_pstate=active + ACPI _CPC.
       kernelParams = [

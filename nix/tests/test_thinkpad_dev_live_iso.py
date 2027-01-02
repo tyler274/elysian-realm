@@ -1,4 +1,4 @@
-"""Contract tests for the ThinkPad P16 Gen 2 Developer LiveUSB ISO (DAB-3467, M57.2)."""
+"""Contract tests for the ThinkPad P16 Gen 2 Developer LiveUSB ISO and M57.3 security audit (DAB-3467, DAB-3468)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,13 @@ import unittest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 MODULE_NIX = REPO_ROOT / "nix" / "modules" / "thinkpad-dev-live-iso.nix"
+LIVE_USB_NIX = REPO_ROOT / "nix" / "modules" / "live-usb.nix"
 DEV_ENV_NIX = REPO_ROOT / "nix" / "modules" / "elysian-dev-env.nix"
+TP_HW_NIX = REPO_ROOT / "nix" / "hardware" / "thinkpad-p16-gen2.nix"
+SURFACE_HW_NIX = REPO_ROOT / "nix" / "hardware" / "surface-x1e80100.nix"
+TP_PROFILE_NIX = REPO_ROOT / "nix" / "profiles" / "workstations" / "thinkpad-p16-gen2" / "default.nix"
+SURFACE_PROFILE_NIX = REPO_ROOT / "nix" / "profiles" / "workstations" / "surface-arm64" / "default.nix"
+RUNBOOK_MD = REPO_ROOT / "docs" / "runbooks" / "thinkpad-surface-liveusb.md"
 FLAKE_NIX = REPO_ROOT / "flake.nix"
 
 
@@ -102,9 +108,78 @@ class TestThinkpadDevLiveIso(unittest.TestCase):
         ):
             self.assertIn(required, flake_text, f"missing {required!r} in {FLAKE_NIX}")
 
+    def test_m57_3_liveusb_and_workstation_security_hardening(self) -> None:
+        iso_text = MODULE_NIX.read_text(encoding="utf-8")
+        live_text = LIVE_USB_NIX.read_text(encoding="utf-8")
+        tp_hw_text = TP_HW_NIX.read_text(encoding="utf-8")
+        surf_hw_text = SURFACE_HW_NIX.read_text(encoding="utf-8")
+        tp_prof_text = TP_PROFILE_NIX.read_text(encoding="utf-8")
+        surf_prof_text = SURFACE_PROFILE_NIX.read_text(encoding="utf-8")
+
+        # antigravityInstallHint must be shell-escaped, never interpolated raw.
+        self.assertIn("install_hint=${lib.escapeShellArg cfg.antigravityInstallHint}", iso_text)
+        self.assertIn("printf 'Hint: %s\\n' \"$install_hint\"", iso_text)
+        self.assertNotIn('echo "Hint: ${cfg.antigravityInstallHint}"', iso_text)
+        self.assertIn("isSafeHostName", iso_text)
+        self.assertIn('s == "."', iso_text)
+
+        # live-usb.nix must harden OpenSSH defaults and enforce full M28.6 runtime guards.
+        self.assertIn('PermitRootLogin = lib.mkForce "prohibit-password";', live_text)
+        self.assertIn("PasswordAuthentication = lib.mkForce false;", live_text)
+        self.assertNotIn('PermitRootLogin = lib.mkDefault "yes";', live_text)
+        self.assertIn('s == "."', live_text)
+        self.assertIn("missing value for --target-disk", live_text)
+        self.assertIn("missing value for --state-dir", live_text)
+        self.assertIn("missing value for --key-path", live_text)
+        self.assertIn("refusing protected keyPath", live_text)
+        self.assertIn("*/etc/nixos*", live_text)
+        self.assertIn("*/var/lib/sbctl*", live_text)
+        self.assertIn("*/nix/store*", live_text)
+
+        # Hardware and workstation profiles must validate Bus IDs, DTB paths, and scale.
+        self.assertIn("isSafeScale", tp_hw_text)
+        self.assertIn("isSafeScale", surf_hw_text)
+        self.assertIn("isValidPciBusId", tp_prof_text)
+        self.assertIn("isSafeDtbRelPath", surf_prof_text)
+        self.assertIn('lib.hasSuffix ".dtb" p', surf_prof_text)
+
+        # Zero em/en dashes or embedded private key headers across audited files.
+        for path, content in (
+            (MODULE_NIX, iso_text),
+            (LIVE_USB_NIX, live_text),
+            (TP_HW_NIX, tp_hw_text),
+            (SURFACE_HW_NIX, surf_hw_text),
+            (TP_PROFILE_NIX, tp_prof_text),
+            (SURFACE_PROFILE_NIX, surf_prof_text),
+        ):
+            self.assertNotIn("PRIVATE KEY", content, f"secret marker in {path}")
+
+        # Runbook must exist and document both platforms and DAB-638 hardware status.
+        runbook = RUNBOOK_MD.read_text(encoding="utf-8")
+        for needle in (
+            "ThinkPad P16 Gen 2",
+            "Surface Pro 11",
+            "DAB-3468",
+            "hardware-blocked: DAB-638",
+            "prohibit-password",
+            "c0de1001",
+            "elysian-install-nested-dev-env",
+        ):
+            self.assertIn(needle, runbook, f"missing {needle!r} in {RUNBOOK_MD}")
+        self.assertNotIn("\u2014", runbook)
+        self.assertNotIn("\u2013", runbook)
+
     @unittest.skipUnless(shutil.which("nix-instantiate"), "nix-instantiate not installed")
     def test_nix_files_parse(self) -> None:
-        for path in (MODULE_NIX, FLAKE_NIX):
+        for path in (
+            MODULE_NIX,
+            LIVE_USB_NIX,
+            TP_HW_NIX,
+            SURFACE_HW_NIX,
+            TP_PROFILE_NIX,
+            SURFACE_PROFILE_NIX,
+            FLAKE_NIX,
+        ):
             proc = subprocess.run(
                 ["nix-instantiate", "--parse", str(path)],
                 cwd=REPO_ROOT,

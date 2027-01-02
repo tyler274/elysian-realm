@@ -32,7 +32,7 @@ let
     let
       segments = map lib.toLower (lib.splitString "/" p);
     in
-    builtins.any (s: s == ".." || s == ".zfs" || s == "rpool") segments;
+    builtins.any (s: s == "." || s == ".." || s == ".zfs" || s == "rpool") segments;
 
   isSafeStateDir =
     p:
@@ -42,11 +42,15 @@ let
     && !(lib.hasInfix "\\" p)
     && !(lib.hasInfix "," p)
     && !(lib.hasInfix "//" p)
-    && !(lib.hasInfix "/./" p)
+    && !(lib.hasInfix "\n" p)
+    && !(lib.hasInfix "\r" p)
+    && !(lib.hasInfix "\t" p)
     && !(hasForbiddenSegment p)
     && !(builtins.any (pfx: p == pfx || lib.hasPrefix "${pfx}/" p) deniedPathPrefixes);
 
   isSafeUsername = u: builtins.match "[a-z_][a-z0-9_-]{0,31}" u != null;
+
+  isSafeHostName = h: builtins.match "[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?" h != null;
 
   isValidVolumeId =
     v: v != "" && builtins.stringLength v <= 32 && builtins.match "[A-Z0-9_]+" v != null;
@@ -85,6 +89,7 @@ let
     runtimeInputs = [ pkgs.coreutils ];
     text = ''
       antigravity_staged=${if cfg.antigravityPackage != null then "yes" else "no"}
+      install_hint=${lib.escapeShellArg cfg.antigravityInstallHint}
       echo "ThinkPad P16 Gen 2 Dev LiveUSB - Antigravity Setup"
       echo "Staged in /nix/store: $antigravity_staged"
       if [ "$antigravity_staged" = "yes" ]; then
@@ -93,7 +98,7 @@ let
         echo "No Antigravity package was staged at build time."
         echo "Rebuild with elysian.thinkpadDevLiveIso.antigravityPackage set, or install locally into \$HOME."
       fi
-      echo "Hint: ${cfg.antigravityInstallHint}"
+      printf 'Hint: %s\n' "$install_hint"
     '';
   };
 in
@@ -169,6 +174,10 @@ in
 
   config = lib.mkIf cfg.enable {
     assertions = [
+      {
+        assertion = isSafeHostName cfg.hostName;
+        message = "elysian.thinkpadDevLiveIso.hostName must be a valid RFC 1123 hostname label.";
+      }
       {
         assertion = isSafeStateDir cfg.stateDir;
         message = "elysian.thinkpadDevLiveIso.stateDir violates the M28.6 host/storage denylist.";
