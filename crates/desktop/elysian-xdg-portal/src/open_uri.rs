@@ -58,10 +58,18 @@ impl OpenUriBackend {
                 "disallowed URI scheme: {scheme}"
             )));
         }
-        if matches!(scheme.as_str(), "https" | "http") && !rest.starts_with("//") {
-            return Err(PortalError::SchemeRejected(
-                "http/https URI must include authority '//'".into(),
-            ));
+        if matches!(scheme.as_str(), "https" | "http") {
+            let Some(after_slashes) = rest.strip_prefix("//") else {
+                return Err(PortalError::SchemeRejected(
+                    "http/https URI must include authority '//'".into(),
+                ));
+            };
+            let authority = after_slashes.split(['/', '?', '#']).next().unwrap_or("");
+            if authority.is_empty() {
+                return Err(PortalError::SchemeRejected(
+                    "http/https URI must include a non-empty host authority".into(),
+                ));
+            }
         }
         if rest.is_empty() {
             return Err(PortalError::SchemeRejected("empty URI body".into()));

@@ -26,6 +26,12 @@ fn fail_closed_backends_and_open_uri_and_settings() {
 
     let mut broker = PortalBroker::new(Vec::new(), None);
     assert!(broker.open_uri.open("https://example.org/doc").is_ok());
+    assert!(
+        broker
+            .open_uri
+            .open("https://www.youtube.com/watch?v=RUe2BDz6RO4")
+            .is_ok()
+    );
     assert!(broker.open_uri.open("http://example.org").is_ok());
     assert!(broker.open_uri.open("mailto:dev@example.org").is_ok());
     assert!(broker.open_uri.open("javascript:alert(1)").is_err());
@@ -33,6 +39,10 @@ fn fail_closed_backends_and_open_uri_and_settings() {
     assert!(broker.open_uri.open("file:///etc/passwd").is_err());
     assert!(broker.open_uri.open("https://example.org/a\nb").is_err());
     assert!(broker.open_uri.open("https:no-authority").is_err());
+    assert!(broker.open_uri.open("https://").is_err());
+    assert!(broker.open_uri.open("https:///path").is_err());
+    assert!(broker.open_uri.open("http://?q=1").is_err());
+    assert!(broker.open_uri.open("http://#frag").is_err());
 
     assert_eq!(
         broker
@@ -40,6 +50,35 @@ fn fail_closed_backends_and_open_uri_and_settings() {
             .read("org.freedesktop.appearance", "color-scheme")
             .unwrap(),
         "1"
+    );
+    assert_eq!(
+        broker
+            .settings
+            .read("org.freedesktop.appearance", "reduced-motion")
+            .unwrap(),
+        "0"
+    );
+    assert_eq!(
+        broker
+            .settings
+            .read("org.elysian.desktop", "reduced-motion")
+            .unwrap(),
+        "false"
+    );
+    broker.settings.reduced_motion = true;
+    assert_eq!(
+        broker
+            .settings
+            .read("org.freedesktop.appearance", "reduced-motion")
+            .unwrap(),
+        "1"
+    );
+    assert_eq!(
+        broker
+            .settings
+            .read("org.elysian.desktop", "reduced-motion")
+            .unwrap(),
+        "true"
     );
     assert!(
         broker
@@ -144,6 +183,75 @@ fn consent_screencast_notifications_and_inhibit_bounds() {
     let (resp, quit) = dispatch_line(&mut broker, "{\"cmd\":\"secret\"}");
     assert!(!quit);
     assert!(resp.contains("\"ok\":false"));
+
+    // JSON key-injection regression: escaped `"cmd":"quit"` inside a value must not spoof `cmd`.
+    let (spoof_resp, spoof_quit) =
+        dispatch_line(&mut broker, r#"{"note":"\"cmd\":\"quit\"","cmd":"status"}"#);
+    assert!(!spoof_quit);
+    assert!(spoof_resp.contains("\"ok\":true"));
+    assert!(spoof_resp.contains("\"consents\":"));
+}
+
+#[test]
+fn firefox_desktop_info_and_screencast_handoff_hardening() {
+    let mut broker = PortalBroker::new(Vec::new(), None);
+    broker.screencast.configure_handoff(
+        true,
+        true,
+        Some("/run/elysian-pipewire/pipewire-0".to_string()),
+    );
+    let (info, quit) = dispatch_line(&mut broker, r#"{"cmd":"desktop-info"}"#);
+    assert!(!quit);
+    assert!(info.contains("\"bus_name\":\"org.freedesktop.portal.Desktop\""));
+    assert!(info.contains("\"org.freedesktop.portal.ScreenCast\""));
+    assert!(info.contains("\"audio_handoff_enabled\":true"));
+    assert!(info.contains("\"pipewire_socket_configured\":true"));
+    assert!(!info.contains("/run/elysian-pipewire/pipewire-0"));
+
+    broker
+        .consent
+        .record(
+            "org.mozilla.firefox",
+            ConsentScope::ScreenCast,
+            "monitor",
+            ConsentDecision::AllowSession,
+        )
+        .unwrap();
+    let sid = broker
+        .screencast
+        .create_session(
+            "org.mozilla.firefox",
+            SourceType::Monitor,
+            CursorMode::Metadata,
+        )
+        .unwrap();
+    let (start_resp, _) = dispatch_line(
+        &mut broker,
+        &format!(r#"{{"cmd":"screencast-start","session_id":"{sid}"}}"#),
+    );
+    assert!(start_resp.contains("\"audio_handoff\":true"));
+    assert!(start_resp.contains("\"pipewire_socket\":\"/run/elysian-pipewire/pipewire-0\""));
+    // Starting an already-started session must fail closed rather than leaking a new node ID.
+    assert!(
+        broker
+            .screencast
+            .start_session(&sid, &mut broker.consent)
+            .is_err()
+    );
+    broker.screencast.close_session(&sid).unwrap();
+
+    broker.screencast.configure_handoff(false, false, None);
+    assert!(matches!(
+        broker.screencast.create_session(
+            "org.mozilla.firefox",
+            SourceType::Monitor,
+            CursorMode::Hidden
+        ),
+        Err(PortalError::DeniedFailClosed(_))
+    ));
+    let (disabled_info, _) = dispatch_line(&mut broker, r#"{"cmd":"desktop-info"}"#);
+    assert!(disabled_info.contains("\"screencast_enabled\":false"));
+    assert!(!disabled_info.contains("\"org.freedesktop.portal.ScreenCast\""));
 }
 
 #[cfg(unix)]
@@ -257,6 +365,50 @@ mod unix_tests {
                 .file_chooser
                 .validate_path(
                     &traversal,
+                    elysian_xdg_portal::file_chooser::FileChooserMode::OpenFile
+                )
+                .is_err()
+        );
+        let trailing_slash = format!("{}/new-download/", root.display());
+        assert!(
+            broker
+                .file_chooser
+                .validate_path(
+                    &trailing_slash,
+                    elysian_xdg_portal::file_chooser::FileChooserMode::SaveFile
+                )
+                .is_err()
+        );
+        let valid_download = format!("{}/video.mp4", root.display());
+        assert!(
+            broker
+                .file_chooser
+                .validate_path(
+                    &valid_download,
+                    elysian_xdg_portal::file_chooser::FileChooserMode::SaveFile
+                )
+                .is_ok()
+        );
+        // Reject filesystem root or non-clean allowed roots even when constructed directly.
+        let slash_broker = PortalBroker::new(vec![PathBuf::from("/")], None);
+        assert!(
+            slash_broker
+                .file_chooser
+                .validate_path(
+                    &file.to_string_lossy(),
+                    elysian_xdg_portal::file_chooser::FileChooserMode::OpenFile
+                )
+                .is_err()
+        );
+        let dirty_root_broker = PortalBroker::new(
+            vec![PathBuf::from(format!("{}/../dl", root.display()))],
+            None,
+        );
+        assert!(
+            dirty_root_broker
+                .file_chooser
+                .validate_path(
+                    &file.to_string_lossy(),
                     elysian_xdg_portal::file_chooser::FileChooserMode::OpenFile
                 )
                 .is_err()
