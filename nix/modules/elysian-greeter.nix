@@ -228,6 +228,12 @@ in
       default = "/run/current-system/sw/bin/elysian-kwin";
       description = "Read-only absolute path to the Wayland compositor executable launching the greeter.";
     };
+
+    sandboxParentService = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Apply strict parent-service sandboxing (NoNewPrivileges, ProtectSystem = strict, ProtectHome = read-only, RestrictSUIDSGID, RestrictNamespaces) to elysian-dm.service. Defaults to false so live interactive PAM session launch can change UID/groups and write $HOME while keeping worker NNP and read-only home on the dropped-privilege elysian-greeter worker.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -307,6 +313,7 @@ in
         ELYSIAN_GREETER_THEME = cfg.theme;
         ELYSIAN_GREETER_VULKAN = if cfg.enableVulkan then "1" else "0";
         ELYSIAN_GREETER_WORKER_NNP = "1";
+        ELYSIAN_GREETER_WORKER_PROTECT_HOME = "read-only";
         ELYSIAN_GREETER_COMPOSITOR = cfg.compositorCommand;
         ELYSIAN_GREETER_PAM_SERVICE = "elysian-greeter";
       };
@@ -317,16 +324,18 @@ in
         RestartSec = "2s";
         RuntimeDirectory = lib.mkIf (runtimeDirUnitName != null) runtimeDirUnitName;
         RuntimeDirectoryMode = "0750";
-        # elysian-dm enforces NoNewPrivileges = true on the dropped-priv elysian-greeter worker.
-        NoNewPrivileges = true;
+        # elysian-dm always enforces NoNewPrivileges and read-only home on the
+        # dropped-privilege elysian-greeter worker; parent-service restrictions
+        # are gated on sandboxParentService so live PAM launches can switch UIDs.
+        NoNewPrivileges = cfg.sandboxParentService;
         PrivateTmp = true;
-        ProtectSystem = "strict";
-        ProtectHome = "read-only";
+        ProtectSystem = if cfg.sandboxParentService then "strict" else "full";
+        ProtectHome = if cfg.sandboxParentService then "read-only" else false;
         ProtectKernelTunables = true;
         ProtectKernelModules = true;
         ProtectControlGroups = true;
-        RestrictSUIDSGID = true;
-        RestrictNamespaces = true;
+        RestrictSUIDSGID = cfg.sandboxParentService;
+        RestrictNamespaces = cfg.sandboxParentService;
         LockPersonality = true;
         ReadWritePaths = [ cfg.runtimeDir ];
       };
