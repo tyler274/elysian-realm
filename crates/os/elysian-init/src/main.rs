@@ -134,16 +134,13 @@ fn run() -> Result<ExitCode, (u8, String)> {
 
     let pid = std::process::id();
     let is_pid1 = pid == PID1;
-    let active_control_socket = cfg
-        .control_socket
-        .clone()
-        .or_else(|| {
-            if is_pid1 || cfg.run_supervisor {
-                Some(DEFAULT_CONTROL_SOCKET.to_string())
-            } else {
-                None
-            }
-        });
+    let active_control_socket = cfg.control_socket.clone().or_else(|| {
+        if is_pid1 || cfg.run_supervisor {
+            Some(DEFAULT_CONTROL_SOCKET.to_string())
+        } else {
+            None
+        }
+    });
 
     if cfg.dry_run || (!is_pid1 && !cfg.run_supervisor) {
         let loaded_units = if let Some(dir) = cfg.unit_dir.as_deref() {

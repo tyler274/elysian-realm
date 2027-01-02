@@ -37,7 +37,10 @@ fn parse_exec_and_specs_without_shell() {
     assert_eq!(spec.watchdog_usec, Some(2_000_000));
     assert_eq!(spec.notify_timeout_ms, 3_000);
     assert!(spec.remain_after_exit);
-    assert_eq!(spec.environment, vec![("FOO".to_string(), "bar".to_string())]);
+    assert_eq!(
+        spec.environment,
+        vec![("FOO".to_string(), "bar".to_string())]
+    );
 
     let sock_unit = UnitFile::parse(
         "demo.socket",
@@ -212,7 +215,11 @@ mod unix_tests {
             "[Socket]\nListenStream=/run/elysian-systemd/app.sock\n",
         )
         .unwrap();
-        fs::write(units_dir.join("multi.target"), "[Unit]\nWants=app.service\n").unwrap();
+        fs::write(
+            units_dir.join("multi.target"),
+            "[Unit]\nWants=app.service\n",
+        )
+        .unwrap();
         fs::write(units_dir.join("daily.timer"), "[Unit]\nDescription=Timer\n").unwrap();
         fs::write(units_dir.join("work.slice"), "[Unit]\nDescription=Slice\n").unwrap();
 
@@ -244,7 +251,10 @@ mod unix_tests {
 
         fs::write(
             units_dir.join("api.socket"),
-            format!("[Socket]\nListenStream={}\nSocketMode=0660\n", act_sock.display()),
+            format!(
+                "[Socket]\nListenStream={}\nSocketMode=0660\n",
+                act_sock.display()
+            ),
         )
         .unwrap();
         fs::write(

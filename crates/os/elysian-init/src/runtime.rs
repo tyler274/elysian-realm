@@ -502,11 +502,7 @@ pub fn parse_service_spec(unit: &UnitFile) -> Result<ServiceSpec, String> {
             let Some((k, v)) = trimmed.split_once('=') else {
                 return Err(format!("invalid Environment entry: {pair}"));
             };
-            if k.is_empty()
-                || !k
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            {
+            if k.is_empty() || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
                 return Err(format!("invalid Environment key: {k}"));
             }
             if spec.environment.len() >= MAX_UNIT_ENV_VARS {
@@ -542,8 +538,9 @@ pub fn parse_socket_spec(unit: &UnitFile) -> Result<SocketSpec, String> {
         }
     };
     let socket_mode = match unit.get_last("Socket", "SocketMode") {
-        Some(m) => u32::from_str_radix(m.trim(), 8)
-            .map_err(|_| format!("invalid octal SocketMode={m}"))?,
+        Some(m) => {
+            u32::from_str_radix(m.trim(), 8).map_err(|_| format!("invalid octal SocketMode={m}"))?
+        }
         None => 0o660,
     };
     Ok(SocketSpec {
@@ -571,7 +568,10 @@ fn read_bounded_regular_file(path: &Path, max_bytes: usize, label: &str) -> Resu
         .read_to_string(&mut contents)
         .map_err(|err| format!("failed to read {label} {}: {err}", path.display()))?;
     if contents.len() > max_bytes {
-        return Err(format!("{label} exceeds {max_bytes} bytes: {}", path.display()));
+        return Err(format!(
+            "{label} exceeds {max_bytes} bytes: {}",
+            path.display()
+        ));
     }
     Ok(contents)
 }
@@ -646,8 +646,7 @@ pub fn load_unit_directory(dir: &Path) -> Result<Vec<UnitFile>, String> {
         .map_err(|err| format!("failed to read unit directory {}: {err}", dir.display()))?;
     let mut names: Vec<(String, PathBuf)> = Vec::new();
     for item in entries {
-        let entry = item
-            .map_err(|err| format!("failed to iterate {}: {err}", dir.display()))?;
+        let entry = item.map_err(|err| format!("failed to iterate {}: {err}", dir.display()))?;
         let fname = entry.file_name();
         let Some(name) = fname.to_str() else {
             continue;
@@ -916,12 +915,8 @@ pub fn parse_control_command(line: &str) -> Result<ControlCommand, String> {
     let unit = find_json_string_field(trimmed, "unit");
     match raw_cmd.as_str() {
         "list-units" | "io.elysian.systemd.ListUnits" => Ok(ControlCommand::ListUnits),
-        "status" | "io.elysian.systemd.Status" => {
-            Ok(ControlCommand::Status(require_unit(unit)?))
-        }
-        "start" | "io.elysian.systemd.StartUnit" => {
-            Ok(ControlCommand::Start(require_unit(unit)?))
-        }
+        "status" | "io.elysian.systemd.Status" => Ok(ControlCommand::Status(require_unit(unit)?)),
+        "start" | "io.elysian.systemd.StartUnit" => Ok(ControlCommand::Start(require_unit(unit)?)),
         "stop" | "io.elysian.systemd.StopUnit" => Ok(ControlCommand::Stop(require_unit(unit)?)),
         "restart" | "io.elysian.systemd.RestartUnit" => {
             Ok(ControlCommand::Restart(require_unit(unit)?))
@@ -986,10 +981,8 @@ impl UnitRuntimeState {
     fn new(
         unit_file: UnitFile,
         service_spec: Option<ServiceSpec>,
-        #[cfg_attr(not(unix), allow(dead_code))]
-    socket_spec: Option<SocketSpec>,
-        #[cfg_attr(not(unix), allow(dead_code))]
-    notify_index: usize,
+        #[cfg_attr(not(unix), allow(dead_code))] socket_spec: Option<SocketSpec>,
+        #[cfg_attr(not(unix), allow(dead_code))] notify_index: usize,
         now_ms: u64,
     ) -> Self {
         let watchdog_ms = service_spec
@@ -1170,8 +1163,7 @@ impl RuntimeSupervisor {
             self.control_listener = Some(listener);
         }
         if let Some(notify_path) = self.config.notify_socket.clone() {
-            let sock =
-                bind_hardened_unix_datagram(&notify_path, 0o660, Duration::from_millis(50))?;
+            let sock = bind_hardened_unix_datagram(&notify_path, 0o660, Duration::from_millis(50))?;
             if self.notify_dir.is_none()
                 && let Some(parent) = notify_path.parent()
             {
@@ -1303,13 +1295,16 @@ impl RuntimeSupervisor {
             }
         }
 
-        let mut cmd = build_command(&exec_start, &spec, &invocation_id, notify_path_opt.as_deref());
-        let mut child = cmd
-            .spawn()
-            .map_err(|err| {
-                self.cleanup_unit_notify_socket(name);
-                format!("failed to spawn {name} ({}): {err}", exec_start.program)
-            })?;
+        let mut cmd = build_command(
+            &exec_start,
+            &spec,
+            &invocation_id,
+            notify_path_opt.as_deref(),
+        );
+        let mut child = cmd.spawn().map_err(|err| {
+            self.cleanup_unit_notify_socket(name);
+            format!("failed to spawn {name} ({}): {err}", exec_start.program)
+        })?;
         let pid = child.id();
         let now_ms = self.now_ms();
 
@@ -1441,18 +1436,10 @@ impl RuntimeSupervisor {
         let spec_opt = self.units.get(name).and_then(|u| u.service_spec.clone());
         let inv_opt = self.units.get(name).and_then(|u| u.invocation_id.clone());
 
-        if was_active
-            && let Some(spec) = &spec_opt
-        {
+        if was_active && let Some(spec) = &spec_opt {
             let inv = inv_opt.as_deref().unwrap_or("0");
             for stop_cmd in &spec.exec_stop {
-                let _ = run_command_bounded(
-                    stop_cmd,
-                    spec,
-                    inv,
-                    None,
-                    self.config.shutdown_grace,
-                );
+                let _ = run_command_bounded(stop_cmd, spec, inv, None, self.config.shutdown_grace);
             }
         }
 
