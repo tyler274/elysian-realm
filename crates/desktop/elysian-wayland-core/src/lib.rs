@@ -1,7 +1,18 @@
-//! Clean-room zero-C-dep Wayland wire protocol codec, bounded object registry, XKB keymap, and pointer state machine (`DAB-3666`, Milestone M66.1).
+//! Clean-room zero-C-dep Wayland wire protocol codec, bounded object registry,
+//! XKB keymap, and pointer state machine (`DAB-3666`, Milestone M66.1).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+pub mod error;
+pub mod input;
+pub mod latch;
+pub mod registry;
+pub mod wire;
+pub mod xkb;
+
+#[cfg(kani)]
+mod kani_proofs;
 
 /// Fixed byte width of a Wayland wire message header.
 pub const WL_HEADER_BYTES: usize = 8;
