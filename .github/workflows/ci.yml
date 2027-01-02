@@ -47,6 +47,7 @@ jobs:
       - run: cargo run --offline -p xtask -- sass-diff-oracle --synthetic-fixture tests/fixtures/sass_diff_synthetic.json
       - run: cargo run --offline -p xtask -- run-dual-elysia-chaos --skip-live-probe
       - run: cargo run --offline -p xtask -- bench-4fs-zen5 --check-baseline tests/fs-4fs-zen5-baseline.json
+      - run: cargo run --offline -p xtask -- profile-l1-runtime --dry-run --format markdown
       - run: cargo run --offline -p xtask -- cuda-ecosystem-ratchet --baseline formal/cuda-ecosystem-ratchet.json --observed formal/cuda-ecosystem-ratchet.json
       - run: cargo run --offline -p xtask -- elygit-tap-ratchet --baseline formal/elygit-tap-ratchet.json
       - run: cargo build --bin elysian-realm

@@ -23,6 +23,8 @@ pub mod batch6;
 pub mod batch7;
 /// Pure-Rust ports of `sass_diff_oracle`, `run-dual-elysia-chaos`, and `bench-4fs-zen5`.
 pub mod batch8;
+/// Pure-Rust ports of `audit-openssl-symbols`, `profile-l1-runtime`, and `smoke-l1-elysia-root`.
+pub mod batch9;
 /// Pure-Rust guard checks migrated from Python (`subcrate-readmes`, `flake-no-leaks`, `repo-ownership`).
 pub mod checks;
 /// Minimal strict zero-dependency JSON parser and serializer.

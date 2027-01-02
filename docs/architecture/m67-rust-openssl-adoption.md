@@ -4,7 +4,7 @@
 - **Parent census**: `docs/architecture/c-library-closure-reimplementation-plan.md` (`DAB-3670`, `M67.1`)
 - **ABI contract crate**: `crates/compat/elysian-openssl-abi/` (`#![forbid(unsafe_code)]`, zero external deps, Lean 4 + Kani)
 - **NixOS module**: `nix/modules/elysian-rust-openssl.nix`
-- **Symbol auditor**: `scripts/audit-openssl-symbols.py` (unit tests: `scripts/test_audit_openssl_symbols.py`)
+- **Symbol auditor**: `cargo run --offline -p xtask -- audit-openssl-symbols` (`crates/xtask/src/batch9.rs`)
 - **Policy**: **Adopt-and-extend** audited upstream Rust TLS/crypto C-ABI libraries. No custom TLS state machines or unverified cryptographic primitives are introduced in this repository.
 
 ## 1. Context & Measured Live `534`-Symbol Census
@@ -115,17 +115,17 @@ When enabled:
    opted in explicitly for staged testing.
 4. **Target allowlist**: `targetPackages` entries must match `[A-Za-z0-9._-]+`.
 
-## 5. Symbol-Demand Audit Workflow (`scripts/audit-openssl-symbols.py`)
+## 5. Symbol-Demand Audit Workflow (`xtask audit-openssl-symbols`)
 
-`scripts/audit-openssl-symbols.py` is pure Python 3 stdlib with zero external
-subprocesses (`readelf`/`nm` not required). It parses little-endian ELF64
-headers, `PT_DYNAMIC` `DT_NEEDED` entries, `SHT_DYNSYM`, `SHT_GNU_VERSYM`, and
-`SHT_GNU_VERNEED` directly, rejecting symlinks, non-regular files, truncated
-tables, and oversized inputs:
+`xtask audit-openssl-symbols` (`crates/xtask/src/batch9.rs`) is pure safe Rust
+with zero external subprocesses (`readelf`/`nm` not required). It parses
+little-endian ELF64 headers, `PT_DYNAMIC` `DT_NEEDED` entries, `SHT_DYNSYM`,
+`SHT_GNU_VERSYM`, and `SHT_GNU_VERNEED` directly, rejecting symlinks,
+non-regular files, truncated tables, and oversized inputs:
 
 ```sh
 # Direct ELF64 scan (read-only)
-python3 scripts/audit-openssl-symbols.py \
+cargo run --offline -p xtask -- audit-openssl-symbols \
   --elf /path/to/binary \
   --backend both \
   --format markdown \
@@ -133,7 +133,7 @@ python3 scripts/audit-openssl-symbols.py \
   --output /agents/elysian/host/tmp/openssl-demand.md
 
 # Offline JSON fixture aggregation
-python3 scripts/audit-openssl-symbols.py \
+cargo run --offline -p xtask -- audit-openssl-symbols \
   --json-input /path/to/fixture.json \
   --format json
 ```

@@ -34,6 +34,12 @@ use xtask::batch8::{
     evaluate_sass_synthetic_fixture, probe_sass_tool, run_dual_elysia_chaos,
     run_sass_external_tool, validate_chaos_path, validate_sass_path,
 };
+use xtask::batch9::{
+    BATCH9_MAX_JSON_BYTES, OPENSSL_MAX_ELF_BYTES, build_openssl_report,
+    build_pending_profile_report, load_openssl_json_fixture, parse_elf64_openssl_demand,
+    parse_raw_l1_snapshot, read_regular_file_bounded, render_openssl_markdown,
+    render_profile_markdown, run_smoke_l1_elysia_root,
+};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
@@ -68,6 +74,9 @@ fn usage() {
            sass-diff-oracle [--synthetic-fixture PATH] [--baseline-out PATH] [--probe-only] [--exec-oracle cuobjdump|nvdisasm --input-cubin PATH]\n\
            run-dual-elysia-chaos [--virtual-disk PATH] [--output PATH] [--skip-live-probe]\n\
            bench-4fs-zen5 [--mode plan] [--rounds N] [--output PATH] [--check-baseline PATH]\n\
+           audit-openssl-symbols (--elf PATH... | --json-input PATH) [--backend rustls-openssl-compat|rustyssl|both] [--format json|markdown] [--output PATH] [--follow-symlinks] [--fail-on-deprecated]\n\
+           profile-l1-runtime (--dry-run | --offline-fixture PATH) [--format json|markdown] [--output PATH]\n\
+           smoke-l1-elysia-root --philia-efi PATH --elysia-efi PATH --ovmf-code PATH --ovmf-vars PATH [--timeout SECS] [--work-root PATH] --out PATH\n\
            check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]\n\
            cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]\n\
            elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH [--git BIN] [--write-observed PATH]] [--json]\n\
@@ -2021,6 +2030,306 @@ fn cmd_bench_4fs_zen5(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
     Ok(())
 }
 
+fn cmd_audit_openssl_symbols(flags: &[String]) -> Result<(), u8> {
+    let mut elf_paths: Vec<PathBuf> = Vec::new();
+    let mut json_input: Option<PathBuf> = None;
+    let mut backend = "both".to_string();
+    let mut format = "json".to_string();
+    let mut output: Option<PathBuf> = None;
+    let mut follow_symlinks = false;
+    let mut fail_on_deprecated = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--elf" => {
+                let mut saw = false;
+                while let Some(next) = iter.clone().next() {
+                    if next.starts_with('-') {
+                        break;
+                    }
+                    if let Some(v) = iter.next() {
+                        elf_paths.push(PathBuf::from(v));
+                        saw = true;
+                    }
+                }
+                if !saw {
+                    eprintln!("audit-openssl-symbols: error: --elf requires at least one path");
+                    return Err(1);
+                }
+            }
+            "--json-input" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-openssl-symbols: error: --json-input requires a path");
+                    return Err(1);
+                };
+                json_input = Some(PathBuf::from(v));
+            }
+            "--backend" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-openssl-symbols: error: --backend requires a value");
+                    return Err(1);
+                };
+                if !matches!(v.as_str(), "rustls-openssl-compat" | "rustyssl" | "both") {
+                    eprintln!("audit-openssl-symbols: error: unsupported backend: {v}");
+                    return Err(1);
+                }
+                backend = v.clone();
+            }
+            "--format" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-openssl-symbols: error: --format requires json or markdown");
+                    return Err(1);
+                };
+                if !matches!(v.as_str(), "json" | "markdown") {
+                    eprintln!("audit-openssl-symbols: error: unsupported format: {v}");
+                    return Err(1);
+                }
+                format = v.clone();
+            }
+            "--output" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-openssl-symbols: error: --output requires a path");
+                    return Err(1);
+                };
+                output = Some(PathBuf::from(v));
+            }
+            "--follow-symlinks" => follow_symlinks = true,
+            "--fail-on-deprecated" => fail_on_deprecated = true,
+            other => {
+                eprintln!("audit-openssl-symbols: error: unknown flag: {other}");
+                return Err(1);
+            }
+        }
+    }
+
+    if json_input.is_some() == !elf_paths.is_empty() {
+        eprintln!("audit-openssl-symbols: error: specify exactly one of --elf or --json-input");
+        return Err(1);
+    }
+
+    let records = if let Some(path) = json_input {
+        load_openssl_json_fixture(&path, follow_symlinks)
+    } else {
+        let mut recs = Vec::with_capacity(elf_paths.len());
+        let mut err_msg = None;
+        for path in &elf_paths {
+            let label = path.to_string_lossy();
+            match read_regular_file_bounded(path, OPENSSL_MAX_ELF_BYTES, follow_symlinks)
+                .and_then(|blob| parse_elf64_openssl_demand(&blob, &label))
+            {
+                Ok(r) => recs.push(r),
+                Err(e) => {
+                    err_msg = Some(e);
+                    break;
+                }
+            }
+        }
+        match err_msg {
+            Some(e) => Err(e),
+            None => Ok(recs),
+        }
+    };
+    let records = match records {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("audit-openssl-symbols: error: {e}");
+            return Err(1);
+        }
+    };
+    let report = build_openssl_report(&records, &backend);
+    let rendered = if format == "json" {
+        format!("{}\n", Json::Object(report.clone()).to_json_string(Some(2)))
+    } else {
+        render_openssl_markdown(&report)
+    };
+    if let Some(out_path) = output {
+        if let Err(e) = atomic_write_no_symlink(&out_path, &rendered) {
+            eprintln!("audit-openssl-symbols: error: {e}");
+            return Err(1);
+        }
+    } else {
+        print!("{rendered}");
+    }
+    let has_dep = report
+        .get("summary")
+        .and_then(Json::as_object)
+        .and_then(|s| s.get("deprecated_symbols"))
+        .and_then(Json::as_array)
+        .is_some_and(|a| !a.is_empty());
+    if fail_on_deprecated && has_dep {
+        Err(2)
+    } else {
+        Ok(())
+    }
+}
+
+fn cmd_profile_l1_runtime(flags: &[String]) -> Result<(), u8> {
+    let mut dry_run = false;
+    let mut offline_fixture: Option<PathBuf> = None;
+    let mut format = "json".to_string();
+    let mut output: Option<PathBuf> = None;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--dry-run" => dry_run = true,
+            "--offline-fixture" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("profile-l1-runtime: --offline-fixture requires a path");
+                    return Err(2);
+                };
+                offline_fixture = Some(PathBuf::from(v));
+            }
+            "--format" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("profile-l1-runtime: --format requires json or markdown");
+                    return Err(2);
+                };
+                if !matches!(v.as_str(), "json" | "markdown") {
+                    eprintln!("profile-l1-runtime: unsupported format: {v}");
+                    return Err(2);
+                }
+                format = v.clone();
+            }
+            "--output" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("profile-l1-runtime: --output requires a path");
+                    return Err(2);
+                };
+                output = Some(PathBuf::from(v));
+            }
+            other => {
+                eprintln!("profile-l1-runtime: unknown flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    let report = if dry_run {
+        build_pending_profile_report("dry_run", "PendingLive", None)
+    } else if let Some(path) = offline_fixture {
+        let raw_bytes = match read_regular_file_bounded(&path, BATCH9_MAX_JSON_BYTES, false) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("profile-l1-runtime: {e}");
+                return Err(2);
+            }
+        };
+        let text = match String::from_utf8(raw_bytes) {
+            Ok(t) => t,
+            Err(_) => {
+                eprintln!("profile-l1-runtime: fixture is not valid UTF-8");
+                return Err(2);
+            }
+        };
+        let parsed = match xtask::mini_json::parse_json(&text) {
+            Ok(Json::Object(map)) => map,
+            Ok(_) => {
+                eprintln!("profile-l1-runtime: offline fixture must be a JSON object");
+                return Err(2);
+            }
+            Err(e) => {
+                eprintln!("profile-l1-runtime: {e}");
+                return Err(2);
+            }
+        };
+        let raw_map: std::collections::BTreeMap<String, String> = parsed
+            .into_iter()
+            .filter_map(|(k, v)| match v {
+                Json::Str(s) => Some((k, s)),
+                _ => None,
+            })
+            .collect();
+        parse_raw_l1_snapshot(&raw_map, "offline_fixture", false)
+    } else {
+        eprintln!("profile-l1-runtime: specify --dry-run or --offline-fixture PATH");
+        return Err(2);
+    };
+
+    let rendered = if format == "json" {
+        format!("{}\n", Json::Object(report).to_json_string(Some(2)))
+    } else {
+        render_profile_markdown(&report)
+    };
+    if let Some(out_path) = output {
+        if let Err(e) = atomic_write_no_symlink(&out_path, &rendered) {
+            eprintln!("profile-l1-runtime: {e}");
+            return Err(2);
+        }
+    } else {
+        print!("{rendered}");
+    }
+    Ok(())
+}
+
+fn cmd_smoke_l1_elysia_root(flags: &[String]) -> Result<(), u8> {
+    let mut philia_efi: Option<PathBuf> = None;
+    let mut elysia_efi: Option<PathBuf> = None;
+    let mut ovmf_code: Option<PathBuf> = None;
+    let mut ovmf_vars: Option<PathBuf> = None;
+    let mut timeout_secs: u64 = 20;
+    let mut work_root = PathBuf::from("/agents/elysian/host/tmp");
+    let mut out_path: Option<PathBuf> = None;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--philia-efi" => philia_efi = iter.next().map(PathBuf::from),
+            "--elysia-efi" => elysia_efi = iter.next().map(PathBuf::from),
+            "--ovmf-code" => ovmf_code = iter.next().map(PathBuf::from),
+            "--ovmf-vars" => ovmf_vars = iter.next().map(PathBuf::from),
+            "--timeout" => {
+                let Some(Ok(n)) = iter.next().map(|v| v.parse::<u64>()) else {
+                    eprintln!("smoke-l1-elysia-root: invalid --timeout");
+                    return Err(2);
+                };
+                timeout_secs = n;
+            }
+            "--work-root" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("smoke-l1-elysia-root: --work-root requires a path");
+                    return Err(2);
+                };
+                work_root = PathBuf::from(v);
+            }
+            "--out" => out_path = iter.next().map(PathBuf::from),
+            other => {
+                eprintln!("smoke-l1-elysia-root: unknown flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    let (Some(p_efi), Some(e_efi), Some(code), Some(vars), Some(out)) =
+        (philia_efi, elysia_efi, ovmf_code, ovmf_vars, out_path)
+    else {
+        eprintln!(
+            "smoke-l1-elysia-root: --philia-efi, --elysia-efi, --ovmf-code, --ovmf-vars, and --out are required"
+        );
+        return Err(2);
+    };
+    let report =
+        match run_smoke_l1_elysia_root(&p_efi, &e_efi, &code, &vars, timeout_secs, &work_root) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("smoke-l1-elysia-root: {e}");
+                return Err(2);
+            }
+        };
+    let rendered = format!("{}\n", Json::Object(report.clone()).to_json_string(Some(2)));
+    if let Err(e) = atomic_write_no_symlink(&out, &rendered) {
+        eprintln!("smoke-l1-elysia-root: {e}");
+        return Err(2);
+    }
+    print!("{rendered}");
+    if report.get("status").and_then(Json::as_str) == Some("pass") {
+        Ok(())
+    } else {
+        Err(1)
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -2100,6 +2409,24 @@ fn main() -> ExitCode {
         }
         ["bench-4fs-zen5", ..] => {
             return match cmd_bench_4fs_zen5(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["audit-openssl-symbols", ..] => {
+            return match cmd_audit_openssl_symbols(&args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["profile-l1-runtime", ..] => {
+            return match cmd_profile_l1_runtime(&args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["smoke-l1-elysia-root", ..] => {
+            return match cmd_smoke_l1_elysia_root(&args[1..]) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(code) => ExitCode::from(code),
             };
