@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "milestone": "M68.5",
+  "ticket": "DAB-3679",
+  "status": "PendingLive",
+  "require_elyld": true,
+  "require_elymalloc": true,
+  "min_scenarios_passed": 0,
+  "max_wx_violations": 0,
+  "max_dropped_frames_bps": 50,
+  "required_portals": [
+    "FileChooser",
+    "ScreenCast",
+    "OpenURI",
+    "Notification",
+    "Settings",
+    "Inhibit",
+    "Secret"
+  ],
+  "notes": "Initial PendingLive ratchet floors for scripts/run-firefox-golden-oracle.py. Do not populate non-zero floors until measured live inside an L1+ session with mandatory ElyLD and ElyMalloc provenance verified.",
+  "suites": {
+    "xpcshell": {
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_bps": 0
+    },
+    "mochitest": {
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_bps": 0
+    },
+    "reftest": {
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_bps": 0
+    },
+    "wpt": {
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_bps": 0
+    },
+    "jit-test": {
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_bps": 0
+    }
+  }
+}
