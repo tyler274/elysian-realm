@@ -479,7 +479,7 @@ pub fn audit_ffi_contracts(report: &mut AuditReport) {
 /// boundaries across all 12 M47 crates under `repo_root`.
 pub fn audit_provenance_and_source_hygiene(repo_root: &Path, report: &mut AuditReport) {
     for crate_name in M47_CRATE_NAMES {
-        let crate_dir = repo_root.join("crates").join(crate_name);
+        let crate_dir = repo_root.join("crates").join("os").join(crate_name);
         let cargo_toml =
             fs::read_to_string(crate_dir.join("Cargo.toml")).expect("read crate Cargo.toml");
         assert!(
@@ -496,9 +496,14 @@ pub fn audit_provenance_and_source_hygiene(repo_root: &Path, report: &mut AuditR
     }
 
     for crate_name in PURE_SAFE_CRATES {
-        let lib_rs =
-            fs::read_to_string(repo_root.join("crates").join(crate_name).join("src/lib.rs"))
-                .expect("read lib.rs");
+        let lib_rs = fs::read_to_string(
+            repo_root
+                .join("crates")
+                .join("os")
+                .join(crate_name)
+                .join("src/lib.rs"),
+        )
+        .expect("read lib.rs");
         assert!(
             lib_rs.contains("#![forbid(unsafe_code)]"),
             "{crate_name} must declare #![forbid(unsafe_code)]"
@@ -507,9 +512,14 @@ pub fn audit_provenance_and_source_hygiene(repo_root: &Path, report: &mut AuditR
     }
 
     for crate_name in FFI_FACADE_CRATES {
-        let ffi_rs =
-            fs::read_to_string(repo_root.join("crates").join(crate_name).join("src/ffi.rs"))
-                .expect("read ffi.rs");
+        let ffi_rs = fs::read_to_string(
+            repo_root
+                .join("crates")
+                .join("os")
+                .join(crate_name)
+                .join("src/ffi.rs"),
+        )
+        .expect("read ffi.rs");
         assert!(
             ffi_rs.contains("catch_unwind"),
             "{crate_name} ffi.rs must isolate panics with catch_unwind"
@@ -522,15 +532,27 @@ pub fn audit_provenance_and_source_hygiene(repo_root: &Path, report: &mut AuditR
     }
 
     let nix_mod = repo_root.join("nix/modules/elysian-systemd.nix");
-    if let Ok(nix_text) = fs::read_to_string(nix_mod)
-        && !nix_text.contains("/rpool")
-    {
-        report.push_finding(
-            "M47-6",
-            Severity::Low,
-            "nix/modules/elysian-systemd.nix",
-            "isSafeAbsPath can also deny '/rpool' for parity with other NixOS modules (see #6380)",
-        );
+    if let Ok(nix_text) = fs::read_to_string(nix_mod) {
+        if !nix_text.contains("/rpool") {
+            report.push_finding(
+                "M47-6",
+                Severity::Low,
+                "nix/modules/elysian-systemd.nix",
+                "isSafeAbsPath can also deny '/rpool' for parity with other NixOS modules (see #6380)",
+            );
+        }
+        for denied in ["/tmp", "/var/tmp", "/home", "/root"] {
+            if !nix_text.contains(denied) {
+                report.push_finding(
+                    "M55-2",
+                    Severity::Low,
+                    "nix/modules/elysian-systemd.nix",
+                    format!(
+                        "isSafeAbsPath does not yet deny user-controlled prefix '{denied}' for LD_LIBRARY_PATH / pam_systemd.so"
+                    ),
+                );
+            }
+        }
     }
 
     let elf_oracle = repo_root.join("crates/os/elysian-systemd-oracle/src/elf_oracle.rs");

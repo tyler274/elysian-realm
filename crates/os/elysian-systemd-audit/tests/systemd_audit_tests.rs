@@ -5,9 +5,11 @@ use std::path::PathBuf;
 
 use elysian_systemd_audit::audit::AuditReport;
 use elysian_systemd_audit::{
-    AtomicAuditLatch, MAX_AUDIT_PROBES, MAX_M47_CRATES, audit_dbus_and_varlink,
-    audit_ffi_contracts, audit_init_pid1, audit_journal_and_logind, audit_sysdaemons_tmpfiles,
-    audit_udevd, audit_unit_and_specifier, pack_audit_latch, unpack_audit_latch,
+    AtomicAuditLatch, CONSTRAINED_RAM_TIERS, DEFAULT_RESERVE_PCT, EvidenceSource,
+    M47_ZEN5_RUST_VM_HWM_KIB, M47_ZEN5_RUST_VM_HWM_SOURCE, MAX_AUDIT_PROBES, MAX_M47_CRATES,
+    RamBudgetTier, RamGateDecision, audit_dbus_and_varlink, audit_ffi_contracts, audit_init_pid1,
+    audit_journal_and_logind, audit_sysdaemons_tmpfiles, audit_udevd, audit_unit_and_specifier,
+    effective_ceiling_kib, evaluate_ram_budget, pack_audit_latch, unpack_audit_latch,
     validate_audit_batch,
 };
 #[cfg(not(miri))]
@@ -54,8 +56,10 @@ fn full_m47_purple_team_audit_passes_with_zero_blockers() {
             .iter()
             .all(|f| matches!(f.severity, Severity::Info | Severity::Low))
     );
-    // M47-1, M47-2, M47-4, M47-5, M47-6, and M47-7 were remediated in DAB-3408 (M49.1).
-    for closed in ["M47-1", "M47-2", "M47-4", "M47-5", "M47-6", "M47-7"] {
+    // M47-1, M47-2, M47-4, M47-5, M47-6, M47-7, and M55-2 are closed.
+    for closed in [
+        "M47-1", "M47-2", "M47-4", "M47-5", "M47-6", "M47-7", "M55-2",
+    ] {
         assert!(
             !report.findings.iter().any(|f| f.id == closed),
             "expected finding {closed} to be closed"
@@ -80,4 +84,42 @@ fn audit_latch_and_batch_validation() {
     latch.trip_fault();
     assert!(!latch.record_probe_pass());
     assert_eq!(latch.snapshot(), (true, 1, 1));
+}
+
+#[test]
+fn constrained_ram_pid1_budget_gates() {
+    assert_eq!(M47_ZEN5_RUST_VM_HWM_SOURCE, EvidenceSource::MeasuredHost);
+    assert_eq!(CONSTRAINED_RAM_TIERS.len(), 3);
+    for spec in CONSTRAINED_RAM_TIERS {
+        assert_eq!(spec.ceiling_source, EvidenceSource::ModeledBudget);
+        assert_eq!(spec.live_comparison_source, EvidenceSource::PendingLive);
+    }
+
+    assert_eq!(
+        effective_ceiling_kib(RamBudgetTier::Mb128, DEFAULT_RESERVE_PCT),
+        Some(14_745)
+    );
+    assert_eq!(
+        evaluate_ram_budget(
+            RamBudgetTier::Mb128,
+            M47_ZEN5_RUST_VM_HWM_KIB,
+            DEFAULT_RESERVE_PCT
+        ),
+        RamGateDecision::Pass {
+            headroom_kib: 8_765
+        }
+    );
+    assert_eq!(
+        evaluate_ram_budget(RamBudgetTier::Mb128, 15_000, DEFAULT_RESERVE_PCT),
+        RamGateDecision::ExceedsBudget { excess_kib: 255 }
+    );
+    assert_eq!(
+        evaluate_ram_budget(RamBudgetTier::Mb256, 0, DEFAULT_RESERVE_PCT),
+        RamGateDecision::InvalidInput
+    );
+    assert_eq!(
+        evaluate_ram_budget(RamBudgetTier::Mb512, 1024, 100),
+        RamGateDecision::InvalidInput
+    );
+    assert_eq!(effective_ceiling_kib(RamBudgetTier::Mb512, 100), None);
 }

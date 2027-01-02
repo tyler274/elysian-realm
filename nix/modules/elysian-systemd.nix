@@ -77,7 +77,15 @@ let
     && !(lib.hasPrefix "/sys/" low)
     && low != "/rpool"
     && !(lib.hasPrefix "/rpool/" low)
-    && !(lib.hasPrefix "/var/lib/sbctl" low);
+    && !(lib.hasPrefix "/var/lib/sbctl" low)
+    && low != "/tmp"
+    && !(lib.hasPrefix "/tmp/" low)
+    && low != "/var/tmp"
+    && !(lib.hasPrefix "/var/tmp/" low)
+    && low != "/home"
+    && !(lib.hasPrefix "/home/" low)
+    && low != "/root"
+    && !(lib.hasPrefix "/root/" low);
 in
 {
   options.elysian.systemd = {

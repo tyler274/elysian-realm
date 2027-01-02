@@ -6,6 +6,7 @@
 
 pub mod audit;
 pub mod latch;
+pub mod ram_gate;
 
 #[cfg(kani)]
 mod kani_proofs;
@@ -22,4 +23,9 @@ pub use audit::{
 pub use latch::{
     AUDIT_COUNT_MASK, AUDIT_EPOCH_MASK, AUDIT_EPOCH_SHIFT, AUDIT_FAULT_BIT, AtomicAuditLatch,
     MAX_AUDIT_PROBES, MAX_M47_CRATES, pack_audit_latch, unpack_audit_latch, validate_audit_batch,
+};
+pub use ram_gate::{
+    CONSTRAINED_RAM_TIERS, DEFAULT_RESERVE_PCT, EvidenceSource, M47_ZEN5_RUST_VM_HWM_KIB,
+    M47_ZEN5_RUST_VM_HWM_SOURCE, RamBudgetTier, RamGateDecision, RamTierSpec,
+    effective_ceiling_kib, evaluate_ram_budget,
 };

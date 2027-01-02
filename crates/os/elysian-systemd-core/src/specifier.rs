@@ -51,8 +51,8 @@ pub fn is_safe_specifier_value(val: &str) -> bool {
 
 /// Expand `%` specifiers inside `input` with strict safety and length bounds.
 pub fn expand_specifiers(input: &str, ctx: &SpecifierContext) -> Result<String, UnitError> {
-    if input.bytes().any(|b| b == 0) {
-        return Err(UnitError::UnsafeSpecifierValue('\0'));
+    if let Some(ctrl) = input.bytes().find(|&b| b < 0x20 || b == 0x7f) {
+        return Err(UnitError::UnsafeSpecifierValue(ctrl as char));
     }
     let mut out = String::with_capacity(input.len().min(MAX_SPECIFIER_OUTPUT_BYTES));
     let mut chars = input.chars();

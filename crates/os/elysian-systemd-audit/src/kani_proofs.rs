@@ -4,6 +4,7 @@ use crate::latch::{
     AUDIT_COUNT_MASK, AUDIT_EPOCH_MASK, MAX_AUDIT_PROBES, MAX_M47_CRATES, pack_audit_latch,
     unpack_audit_latch, validate_audit_batch,
 };
+use crate::ram_gate::{RamBudgetTier, RamGateDecision, effective_ceiling_kib, evaluate_ram_budget};
 
 #[kani::proof]
 fn kani_audit_latch_roundtrip_and_absorbing() {
@@ -30,5 +31,35 @@ fn kani_audit_batch_bounds_checked() {
         assert!(probes >= 1 && probes <= MAX_AUDIT_PROBES);
     } else {
         assert!(crates == 0 || crates > MAX_M47_CRATES || probes == 0 || probes > MAX_AUDIT_PROBES);
+    }
+}
+
+#[kani::proof]
+fn kani_ram_budget_gate_exact() {
+    let tier_idx: u8 = kani::any();
+    let tier = match tier_idx % 3 {
+        0 => RamBudgetTier::Mb128,
+        1 => RamBudgetTier::Mb256,
+        _ => RamBudgetTier::Mb512,
+    };
+    let rss_kib: u64 = kani::any();
+    let reserve_pct: u8 = kani::any();
+
+    match evaluate_ram_budget(tier, rss_kib, reserve_pct) {
+        RamGateDecision::InvalidInput => {
+            assert!(rss_kib == 0 || reserve_pct >= 100);
+        }
+        RamGateDecision::Pass { headroom_kib } => {
+            let limit = effective_ceiling_kib(tier, reserve_pct).unwrap();
+            assert!(rss_kib > 0 && reserve_pct < 100);
+            assert!(rss_kib <= limit);
+            assert_eq!(rss_kib + headroom_kib, limit);
+        }
+        RamGateDecision::ExceedsBudget { excess_kib } => {
+            let limit = effective_ceiling_kib(tier, reserve_pct).unwrap();
+            assert!(rss_kib > 0 && reserve_pct < 100);
+            assert!(rss_kib > limit);
+            assert_eq!(limit + excess_kib, rss_kib);
+        }
     }
 }
