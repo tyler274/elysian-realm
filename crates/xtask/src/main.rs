@@ -3,7 +3,12 @@
 #![forbid(unsafe_code)]
 
 use std::env;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use xtask::checks::{
+    ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
+    check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
+};
 use xtask::{
     check_all_manifests, check_proof_ratchet, discover_proof_files, find_repo_root,
     install_pre_commit_hook, normalize_rel, run_command,
@@ -14,12 +19,99 @@ fn usage() {
         "usage: cargo run --offline -p xtask -- <command>\n\
          commands:\n\
            check\n\
+           check-subcrate-readmes [--root PATH]\n\
+           check-flake-no-leaks [--root PATH]\n\
+           check-repo-ownership [--repo-root PATH]\n\
            proofs verify [--verus] [--lean] [--kani] [--loom] [--miri]\n\
            hooks install [--dry-run] [--force]"
     );
 }
 
-fn cmd_check(repo_root: &std::path::Path) -> Result<(), String> {
+fn parse_root_flag(flags: &[String], default: &Path) -> Result<PathBuf, String> {
+    let mut root = default.to_path_buf();
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--root" | "--repo-root" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| format!("{flag} requires a path argument"))?;
+                root = PathBuf::from(value);
+            }
+            other => return Err(format!("unknown flag: {other}")),
+        }
+    }
+    Ok(root)
+}
+
+fn cmd_check_subcrate_readmes(root: &Path) -> Result<(), String> {
+    let rep = check_subcrate_readmes(root);
+    for item in &rep.missing {
+        eprintln!("MISSING README: {item}");
+    }
+    for item in &rep.em_dashes {
+        eprintln!("EM DASH (U+2014): {item}");
+    }
+    if !rep.missing.is_empty() || !rep.em_dashes.is_empty() {
+        return Err(format!(
+            "check-subcrate-readmes: FAIL (total={}, missing={}, em_dash={})",
+            rep.total,
+            rep.missing.len(),
+            rep.em_dashes.len()
+        ));
+    }
+    println!(
+        "check-subcrate-readmes: PASS ({}/{} subcrates documented, em_dash=0)",
+        rep.total, rep.total
+    );
+    Ok(())
+}
+
+fn cmd_check_flake_no_leaks(root: &Path) -> Result<(), String> {
+    match check_flake_no_leaks(root) {
+        Ok(scanned) => {
+            println!(
+                "check-flake-no-leaks: PASS (0 violations across {scanned} nix files, strict consolidated={})",
+                CONSOLIDATED_MODULES.len()
+            );
+            Ok(())
+        }
+        Err(errs) => {
+            for err in &errs {
+                eprintln!("LEAK: {err}");
+            }
+            Err(format!(
+                "check-flake-no-leaks: FAIL ({} violation(s))",
+                errs.len()
+            ))
+        }
+    }
+}
+
+fn cmd_check_repo_ownership(root: &Path) -> Result<(), String> {
+    match check_repo_ownership(
+        root,
+        LEGACY_KERNEL_CRATES,
+        ALLOWED_REALM_CRATES,
+        MAX_LEGACY_KERNEL_CRATES,
+    ) {
+        Ok(stats) => {
+            println!(
+                "repo-ownership: OK (crates={}, legacy_remaining={}/{})",
+                stats.crates_on_disk, stats.legacy_remaining, stats.max_legacy
+            );
+            Ok(())
+        }
+        Err(errs) => {
+            for err in &errs {
+                eprintln!("ERROR: {err}");
+            }
+            Err(format!("repo-ownership: FAILED ({} error(s))", errs.len()))
+        }
+    }
+}
+
+fn cmd_check(repo_root: &Path) -> Result<(), String> {
     let stats = check_all_manifests(repo_root).map_err(|errs| errs.join("\n"))?;
     println!(
         "proof-drift: OK (proofs={}, manifests={}, entries={}, bound={}, targets={})",
@@ -38,6 +130,9 @@ fn cmd_check(repo_root: &std::path::Path) -> Result<(), String> {
         rep.verus_escapes,
         rep.max_verus_escapes
     );
+    cmd_check_subcrate_readmes(repo_root)?;
+    cmd_check_flake_no_leaks(repo_root)?;
+    cmd_check_repo_ownership(repo_root)?;
     Ok(())
 }
 
@@ -154,6 +249,15 @@ fn main() -> ExitCode {
         .as_slice()
     {
         ["check"] => cmd_check(&repo_root),
+        ["check-subcrate-readmes", ..] => {
+            parse_root_flag(&args[1..], &repo_root).and_then(|r| cmd_check_subcrate_readmes(&r))
+        }
+        ["check-flake-no-leaks", ..] => {
+            parse_root_flag(&args[1..], &repo_root).and_then(|r| cmd_check_flake_no_leaks(&r))
+        }
+        ["check-repo-ownership", ..] => {
+            parse_root_flag(&args[1..], &repo_root).and_then(|r| cmd_check_repo_ownership(&r))
+        }
         ["proofs", "verify", ..] => cmd_proofs_verify(&repo_root, &args[2..]),
         ["hooks", "install", ..] => cmd_hooks_install(&repo_root, &args[2..]),
         ["-h" | "--help" | "help"] => {

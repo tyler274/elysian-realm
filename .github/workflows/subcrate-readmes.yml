@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/subcrate-readmes.yml"
-      - "scripts/check-subcrate-readmes.py"
+      - "crates/xtask/**"
       - "**/Cargo.toml"
       - "**/README.md"
       - "**/readme.md"
@@ -13,7 +13,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/subcrate-readmes.yml"
-      - "scripts/check-subcrate-readmes.py"
+      - "crates/xtask/**"
       - "**/Cargo.toml"
       - "**/README.md"
       - "**/readme.md"
@@ -37,7 +37,10 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Run subcrate README self-test and repository check
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Run subcrate README unit test and repository check
         run: |
-          python3 -W error -B scripts/check-subcrate-readmes.py --self-test
-          python3 -W error -B scripts/check-subcrate-readmes.py --root .
+          cargo test --offline -p xtask checks::tests::subcrate_readmes
+          cargo run --offline -p xtask -- check-subcrate-readmes --root .
