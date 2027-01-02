@@ -151,6 +151,12 @@ Cyrene):
 | `KVM_CAP_NR_VCPUS` | `8` | - | - | Virtualized / nested L1 KVM probe |
 | `QEMU_KVM_SMP2_RUNNING` | `OK` | - | - | Virtualized / nested L1 L2 SMP check |
 
+Merged kernel milestones on `Elysia@cde62497` (post-`c9434aba`, live L1 re-probe
+pending): `#424` (`21cfb330`) extends the guarded synchronous `x86_64` syscall
+fast path to `getpgrp`, `getpgid(0)`, `getsid(0)`, and `sched_getscheduler(0)`;
+`fs-xfs` decomposition (`DAB-3707`) Slices **1-7/9** merged (`#395`, `#403`,
+`#420`, `#421`, `#425`, `#426`, `#427`).
+
 ## Safety Invariants
 
 - **Zero `/nix/store` secrets:** private keys stay strictly in user-owned
