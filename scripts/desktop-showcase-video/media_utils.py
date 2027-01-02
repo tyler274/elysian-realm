@@ -20,6 +20,41 @@ FORBIDDEN_PATH_PREFIXES: tuple[str, ...] = (
 )
 
 MANIFEST_SCHEMA = "elysian-desktop-showcase/v1"
+MANIFEST_SCHEMA_V2 = "elysian-desktop-showcase/v2"
+READINESS_SCHEMA = "elysian-showcase-readiness/v1"
+YOUTUBE_SHOWCASE_URL = "https://www.youtube.com/watch?v=RUe2BDz6RO4"
+MAX_WEBP_BYTES = 8 * 1024 * 1024
+
+SHOWCASE_SCENES_V2: tuple[tuple[str, str], ...] = (
+    ("philia_boot_menu", "PhiLia093 UEFI Secure Boot Menu (artwork + TPM2)"),
+    ("zfs_elysia_boot", "OpenZFS Elysia Kernel Boot & Services"),
+    ("elysian_greeter_vulkan", "elysian-greeter Vulkan Login & Auth"),
+    ("kwin_pipewire_portals", "elysian-kwin Wayland + PipeWire + XDG Desktop Portals"),
+    ("firefox_youtube_playback", f"Firefox Playing YouTube ({YOUTUBE_SHOWCASE_URL})"),
+)
+
+WEBP_PRESETS: tuple[dict[str, int], ...] = (
+    {"width": 960, "height": 600, "fps": 10, "quality": 68, "compression_level": 6},
+    {"width": 800, "height": 500, "fps": 8, "quality": 58, "compression_level": 6},
+    {"width": 720, "height": 450, "fps": 6, "quality": 48, "compression_level": 6},
+    {"width": 640, "height": 400, "fps": 5, "quality": 40, "compression_level": 6},
+    {"width": 512, "height": 320, "fps": 4, "quality": 32, "compression_level": 6},
+)
+
+READINESS_CHECK_IDS: tuple[str, ...] = (
+    "philia_artwork",
+    "zfs_elysia_kernel",
+    "elysian_greeter_vulkan",
+    "elysian_kwin_wayland",
+    "pipewire_audio",
+    "xdg_portals",
+    "firefox_youtube",
+    "libwebp_encoder",
+    "ffmpeg_ffprobe",
+    "kvm_device",
+)
+
+READINESS_STATUSES: tuple[str, ...] = ("Ready", "Missing", "PendingLive")
 
 
 def check_safe_output_path(path: Path) -> None:
@@ -160,4 +195,214 @@ def validate_manifest(manifest: dict[str, Any]) -> list[str]:
         entry = assets.get(key)
         if not isinstance(entry, dict) or not entry.get("sha256"):
             errors.append(f"missing asset metadata for {key}")
+    return errors
+
+
+def validate_showcase_url(url: str) -> str:
+    """Validate that a showcase playback URL is a safe HTTPS URL without shell chars."""
+    if not isinstance(url, str) or not url.startswith("https://"):
+        raise ValueError(f"showcase URL must use https://: {url!r}")
+    if len(url) > 512:
+        raise ValueError("showcase URL exceeds 512 bytes")
+    for ch in url:
+        if ord(ch) <= 0x20 or ord(ch) == 0x7F or ch in "'\"`$;|<>\\(){}":
+            raise ValueError(f"showcase URL contains disallowed character: {ch!r}")
+    authority = url[len("https://") :].split("/", 1)[0]
+    if not authority or "@" in authority:
+        raise ValueError(f"showcase URL must not be empty or carry credentials: {url!r}")
+    return url
+
+
+def select_webp_preset(attempt_index: int) -> dict[str, int]:
+    """Return progressive libwebp encoding parameters for size-budget fitting."""
+    if not isinstance(attempt_index, int) or isinstance(attempt_index, bool) or attempt_index < 0:
+        raise ValueError("attempt_index must be a non-negative integer")
+    if attempt_index >= len(WEBP_PRESETS):
+        raise IndexError(f"no WebP preset for attempt {attempt_index}")
+    return dict(WEBP_PRESETS[attempt_index])
+
+
+def build_webp_ffmpeg_argv(
+    ffmpeg: str,
+    concat_file: Path,
+    out_path: Path,
+    *,
+    width: int = 960,
+    height: int = 600,
+    fps: int = 10,
+    quality: int = 68,
+    compression_level: int = 6,
+    loop: int = 0,
+    target_dur: str | None = None,
+) -> list[str]:
+    """Build argv-only ffmpeg command producing a 24-bit animated WebP via libwebp."""
+    if width < 64 or height < 64 or fps < 1 or fps > 30:
+        raise ValueError("WebP dimensions/fps out of supported bounds")
+    if not (0 <= quality <= 100) or not (0 <= compression_level <= 6):
+        raise ValueError("WebP quality must be 0..=100 and compression_level 0..=6")
+    vf = (
+        f"fps={fps},"
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+    )
+    argv = [
+        ffmpeg,
+        "-y",
+        "-loglevel",
+        "error",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(concat_file),
+    ]
+    if target_dur is not None:
+        argv.extend(["-t", target_dur])
+    argv.extend(
+        [
+            "-vf",
+            vf,
+            "-c:v",
+            "libwebp",
+            "-lossless",
+            "0",
+            "-compression_level",
+            str(compression_level),
+            "-q:v",
+            str(quality),
+            "-preset",
+            "default",
+            "-pix_fmt",
+            "yuv420p",
+            "-loop",
+            str(loop),
+            "-an",
+            "-vsync",
+            "0",
+            str(out_path),
+        ]
+    )
+    return argv
+
+
+def check_webp_size_budget(webp_path: Path, max_bytes: int = MAX_WEBP_BYTES) -> dict[str, Any]:
+    """Verify RIFF/WEBP magic and strict byte budget (< max_bytes)."""
+    if max_bytes <= 0:
+        raise ValueError("max_bytes must be positive")
+    if not webp_path.is_file():
+        return {
+            "path": str(webp_path),
+            "bytes": 0,
+            "max_bytes": max_bytes,
+            "is_webp": False,
+            "within_budget": False,
+        }
+    size = webp_path.stat().st_size
+    with webp_path.open("rb") as fh:
+        hdr = fh.read(12)
+    is_webp = len(hdr) == 12 and hdr[:4] == b"RIFF" and hdr[8:12] == b"WEBP"
+    return {
+        "path": str(webp_path),
+        "bytes": size,
+        "max_bytes": max_bytes,
+        "is_webp": is_webp,
+        "within_budget": is_webp and 0 < size < max_bytes,
+    }
+
+
+def build_readiness_gap_report(
+    observed: dict[str, dict[str, Any]] | None = None,
+    *,
+    target_url: str = YOUTUBE_SHOWCASE_URL,
+) -> dict[str, Any]:
+    """Build a structured honest readiness-gap JSON report for the 5-scene showcase."""
+    validate_showcase_url(target_url)
+    raw = observed or {}
+    checks: list[dict[str, Any]] = []
+    for cid in READINESS_CHECK_IDS:
+        entry = raw.get(cid)
+        if not isinstance(entry, dict):
+            checks.append(
+                {
+                    "id": cid,
+                    "status": "PendingLive",
+                    "detail": "not probed in current environment",
+                }
+            )
+            continue
+        status = str(entry.get("status", "PendingLive"))
+        if status not in READINESS_STATUSES:
+            raise ValueError(f"invalid readiness status for {cid}: {status!r}")
+        checks.append(
+            {
+                "id": cid,
+                "status": status,
+                "detail": str(entry.get("detail", "")),
+            }
+        )
+
+    ready_n = sum(1 for c in checks if c["status"] == "Ready")
+    missing_n = sum(1 for c in checks if c["status"] == "Missing")
+    pending_n = sum(1 for c in checks if c["status"] == "PendingLive")
+    if missing_n == 0 and pending_n == 0:
+        overall = "Ready"
+    elif missing_n > 0:
+        overall = "Blocked"
+    else:
+        overall = "Partial"
+
+    return {
+        "schema": READINESS_SCHEMA,
+        "ticket": "DAB-3764",
+        "target_url": target_url,
+        "overall_status": overall,
+        "summary": {
+            "total": len(checks),
+            "ready": ready_n,
+            "missing": missing_n,
+            "pending_live": pending_n,
+        },
+        "checks": checks,
+    }
+
+
+def validate_manifest_v2(
+    manifest: dict[str, Any],
+    *,
+    max_webp_bytes: int = MAX_WEBP_BYTES,
+) -> list[str]:
+    """Validate a 5-scene Boot-to-YouTube manifest including < 8 MiB animated WebP."""
+    errors: list[str] = []
+    if manifest.get("schema") != MANIFEST_SCHEMA_V2:
+        errors.append(f"unexpected schema: {manifest.get('schema')!r} (expected {MANIFEST_SCHEMA_V2!r})")
+    scenes = manifest.get("scenes")
+    if not isinstance(scenes, list):
+        errors.append("manifest must list scenes")
+    else:
+        present = {s.get("name") for s in scenes if isinstance(s, dict)}
+        for name, _ in SHOWCASE_SCENES_V2:
+            if name not in present:
+                errors.append(f"missing required 5-scene entry: {name}")
+    audio = manifest.get("audio", {})
+    if not audio.get("non_silent"):
+        errors.append("captured guest audio must be verified non-silent")
+    video = manifest.get("video", {})
+    if not video.get("has_motion"):
+        errors.append("captured video must demonstrate inter-frame motion")
+    assets = manifest.get("assets", {})
+    for key in ("mp4", "webm", "webp", "poster"):
+        entry = assets.get(key)
+        if not isinstance(entry, dict) or not entry.get("sha256"):
+            errors.append(f"missing asset metadata for {key}")
+    webp = assets.get("webp")
+    if isinstance(webp, dict):
+        wbytes = webp.get("bytes", 0)
+        if not isinstance(wbytes, int) or isinstance(wbytes, bool) or not (0 < wbytes < max_webp_bytes):
+            errors.append(f"webp asset bytes ({wbytes}) must be in 1..{max_webp_bytes - 1}")
+        if webp.get("within_budget") is not True:
+            errors.append("webp asset must set within_budget=true")
+    gaps = manifest.get("readiness_gaps")
+    if not isinstance(gaps, dict) or gaps.get("schema") != READINESS_SCHEMA:
+        errors.append("manifest missing valid readiness_gaps report")
     return errors

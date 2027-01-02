@@ -1,17 +1,30 @@
-# Desktop Showcase Video Capture (`DAB-1214`, `DAB-586`)
+# Desktop Showcase Video Capture (`DAB-1214`, `DAB-586`, `DAB-3764`)
 
 Reproducible, 100% real (unmocked) QEMU/KVM capture and verification harness for
-the Elysian Realm boot-to-desktop showcase video across four live scenes:
+the Elysian Realm boot-to-desktop showcase video. Supports both the recorded
+4-scene desktop flow (`legacy-4scene`) and the upgraded 5-scene Boot-to-YouTube
+showcase (`youtube-5scene`, `DAB-3764`):
 
-1. **Boot to Desktop**: `PhiLia093` UEFI Secure Boot (`swtpm` + ephemeral test
-   keys) -> OpenZFS `rpool` -> SDDM interactive login -> KDE Plasma 6 Wayland.
-2. **Video Playback**: royalty-free test video played in `mpv` over Wayland and
-   PipeWire.
-3. **Music Playback**: royalty-free melodic track played in KDE Elisa with real
-   guest audio captured via QEMU `-audiodev wav` + `ich9-intel-hda`.
-4. **IDE Live Rust Dev Loop**: `zed-editor 1.27.0` (with fallback to KDE Kate if
-   software rendering rejects `zeditor`) plus Konsole running a real edit ->
-   `cargo test --offline` pass.
+1. **`philia_boot_menu`**: `PhiLia093` UEFI Secure Boot menu with artwork (`swtpm`
+   + ephemeral test keys).
+2. **`zfs_elysia_boot`**: OpenZFS `rpool` -> Elysia kernel boot & services.
+3. **`elysian_greeter_vulkan`**: `elysian-greeter` Vulkan login & auth (falls back
+   honestly to SDDM when flagged in readiness report).
+4. **`kwin_pipewire_portals`**: `elysian-kwin` Wayland + PipeWire + XDG Desktop
+   Portals (`--self-check` / live sockets).
+5. **`firefox_youtube_playback`**: Firefox playing
+   `https://www.youtube.com/watch?v=RUe2BDz6RO4` over Wayland + PipeWire with
+   real guest audio captured via QEMU `-audiodev wav` + `ich9-intel-hda`.
+
+Outputs produced by `encode_and_verify.py`:
+
+- `<prefix>.webp`: 24-bit animated WebP (`libwebp`), progressively stepped down
+  across `WEBP_PRESETS` until strictly **`< 8 MiB`** (`MAX_WEBP_BYTES`).
+- `<prefix>.mp4`: H.264 + AAC (`+faststart`).
+- `<prefix>.webm`: VP9 + Opus.
+- `<prefix>-poster.png`: PNG poster frame.
+- `readiness_gaps.json` (via `--readiness-out`): structured honest gap report
+  (`elysian-showcase-readiness/v1`, statuses `Ready` / `Missing` / `PendingLive`).
 
 ## Safety
 
