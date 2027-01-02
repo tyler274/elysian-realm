@@ -4,13 +4,36 @@
 //! strings; every external invocation is represented as an explicit
 //! `(program, args, env)` specification validated against [`crate::policy`].
 
-use crate::policy::{
-    ChaosScenario, M45_MIN_KDF_ROUNDS, POLKIT_ACTION_ENROLL_KEY, PolicyError,
-    SSH_CONTROL_PERSIST_SECS, is_safe_known_hosts_path, validate_agent_socket_path,
-    validate_chaos_target, validate_dev_key_path, validate_flake_ref, validate_kdf_rounds,
-    validate_key_comment, validate_polkit_rule, validate_runtime_dir, validate_ssh_port,
-    validate_state_dir, validate_username,
+use crate::boot_update::{
+    BootUpdateError, MAX_BOOT_IMAGE_BYTES, validate_boot_source_path, validate_sha256_hex,
 };
+use crate::policy::{
+    ChaosScenario, DEFAULT_SSH_PORT, DEFAULT_SSH_USER, M45_MIN_KDF_ROUNDS,
+    POLKIT_ACTION_ENROLL_KEY, PolicyError, SSH_CONTROL_PERSIST_SECS, is_safe_known_hosts_path,
+    validate_agent_socket_path, validate_chaos_target, validate_dev_key_path, validate_flake_ref,
+    validate_kdf_rounds, validate_key_comment, validate_polkit_rule, validate_runtime_dir,
+    validate_ssh_port, validate_state_dir, validate_username,
+};
+
+/// Minimum accepted size in bytes for a deployable Elysia EFI binary (1 MiB).
+pub const MIN_DEPLOY_EFI_BYTES: u64 = 1024 * 1024;
+/// Default post-reboot SSH readiness timeout in seconds for `deploy-efi`.
+pub const DEFAULT_DEPLOY_WAIT_SECS: u64 = 120;
+/// Maximum allowed post-reboot SSH readiness timeout in seconds for `deploy-efi`.
+pub const MAX_DEPLOY_WAIT_SECS: u64 = 600;
+/// Fixed remote staging path uploaded into L1 before invoking `elysian-l1-self-update`.
+pub const REMOTE_DEPLOY_EFI_STAGE_PATH: &str = "/tmp/elysia-deploy.efi";
+/// Absolute path to the passwordless `NOPASSWD` L1 self-update binary inside L1.
+pub const REMOTE_SELF_UPDATE_BIN: &str = "/run/current-system/sw/bin/elysian-l1-self-update";
+/// Installed Elysia EFI destination path on the L1 FAT32 ESP.
+pub const REMOTE_TARGET_EFI_PATH: &str = "/boot/EFI/elysia/elysia-x86_64.efi";
+/// Stdout marker emitted by `elysian-l1-self-update` immediately after ESP install.
+pub const REMOTE_UPDATE_MARKER_PREFIX: &str = "ELYSIAN_L1_KERNEL_UPDATED sha256=";
+/// Remote symlink-safe staging command receiving the EFI image on stdin.
+pub const REMOTE_EFI_UPLOAD_CMD: &str =
+    "umask 077 && rm -f -- /tmp/elysia-deploy.efi && set -C && cat > /tmp/elysia-deploy.efi";
+/// Expected PE/COFF `MZ` header magic bytes for UEFI executables.
+pub const PE_MZ_MAGIC: [u8; 2] = [b'M', b'Z'];
 
 /// Validated argv-only command specification.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -369,6 +392,269 @@ pub fn validate_status_paths(state_dir: &str, runtime_dir: &str) -> Result<(), P
     Ok(())
 }
 
+/// Loopback SSH target settings shared by zero-sudo remote command builders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SshTarget<'a> {
+    /// Unprivileged loopback SSH port (`>= 1024`).
+    pub port: u16,
+    /// Username inside L1.
+    pub user: &'a str,
+    /// Local ED25519 private key path.
+    pub key_path: &'a str,
+    /// Optional dedicated SSH agent socket under `/run/`.
+    pub agent_sock: Option<&'a str>,
+    /// Optional SSH `ControlPath` under `/run/`.
+    pub control_path: Option<&'a str>,
+    /// Optional dedicated `UserKnownHostsFile` under `/run/`.
+    pub known_hosts_path: Option<&'a str>,
+}
+
+/// Parsed CLI options for the zero-sudo `deploy-efi` subcommand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeployEfiArgs {
+    /// Local absolute path to the validated Elysia EFI image.
+    pub efi: String,
+    /// Optional caller-supplied lowercase 64-hex SHA-256 digest.
+    pub sha256: Option<String>,
+    /// When `true`, skip `--reboot` and post-reboot SSH polling.
+    pub no_reboot: bool,
+    /// Maximum seconds to wait for L1 SSH readiness after reboot.
+    pub wait_secs: u64,
+    /// Loopback SSH port for L1.
+    pub port: u16,
+    /// SSH username inside L1.
+    pub user: String,
+    /// Optional explicit ED25519 key path override.
+    pub key_path: Option<String>,
+    /// When `true`, validate locally and print planned commands without SSH.
+    pub dry_run: bool,
+}
+
+/// Returns `true` when `b` is a lowercase ASCII hexadecimal digit (`0-9`, `a-f`).
+#[must_use]
+pub const fn is_lower_hex_byte(b: u8) -> bool {
+    (b >= b'0' && b <= b'9') || (b >= b'a' && b <= b'f')
+}
+
+/// Returns `true` when `bytes` begins with the PE/COFF `MZ` magic header.
+#[must_use]
+pub const fn has_pe_mz_magic(bytes: &[u8]) -> bool {
+    bytes.len() >= 2 && bytes[0] == PE_MZ_MAGIC[0] && bytes[1] == PE_MZ_MAGIC[1]
+}
+
+/// Returns `true` when `wait_secs` falls within `1..=MAX_DEPLOY_WAIT_SECS`.
+#[must_use]
+pub const fn is_valid_deploy_wait_secs(wait_secs: u64) -> bool {
+    wait_secs >= 1 && wait_secs <= MAX_DEPLOY_WAIT_SECS
+}
+
+/// Validates that a deployable EFI image size lies within `[MIN_DEPLOY_EFI_BYTES, MAX_BOOT_IMAGE_BYTES]`.
+pub const fn validate_deploy_efi_size(bytes: u64) -> Result<(), BootUpdateError> {
+    if bytes < MIN_DEPLOY_EFI_BYTES || bytes > MAX_BOOT_IMAGE_BYTES {
+        return Err(BootUpdateError::InvalidImageSize);
+    }
+    Ok(())
+}
+
+/// Parses and validates argv for `elysian-dev-env deploy-efi`.
+pub fn parse_deploy_efi_args(args: &[String]) -> Result<DeployEfiArgs, String> {
+    let mut efi: Option<String> = None;
+    let mut sha256: Option<String> = None;
+    let mut no_reboot = false;
+    let mut wait_secs = DEFAULT_DEPLOY_WAIT_SECS;
+    let mut port = DEFAULT_SSH_PORT;
+    let mut user = String::from(DEFAULT_SSH_USER);
+    let mut key_path: Option<String> = None;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--efi" => {
+                i += 1;
+                let value = args
+                    .get(i)
+                    .ok_or_else(|| String::from("missing value for --efi"))?;
+                if value.is_empty() {
+                    return Err(String::from("missing value for --efi"));
+                }
+                efi = Some(value.clone());
+            }
+            "--sha256" => {
+                i += 1;
+                let value = args
+                    .get(i)
+                    .ok_or_else(|| String::from("missing value for --sha256"))?;
+                validate_sha256_hex(value)
+                    .map_err(|_| String::from("invalid --sha256: expected 64 lowercase hex"))?;
+                sha256 = Some(value.clone());
+            }
+            "--no-reboot" => no_reboot = true,
+            "--wait-secs" => {
+                i += 1;
+                let raw = args
+                    .get(i)
+                    .ok_or_else(|| String::from("missing value for --wait-secs"))?;
+                let parsed: u64 = raw
+                    .parse()
+                    .map_err(|_| format!("invalid --wait-secs: {raw}"))?;
+                if !is_valid_deploy_wait_secs(parsed) {
+                    return Err(format!(
+                        "invalid --wait-secs: must be in 1..={MAX_DEPLOY_WAIT_SECS}"
+                    ));
+                }
+                wait_secs = parsed;
+            }
+            "--port" => {
+                i += 1;
+                let raw = args
+                    .get(i)
+                    .ok_or_else(|| String::from("missing value for --port"))?;
+                let parsed: u16 = raw.parse().map_err(|_| format!("invalid --port: {raw}"))?;
+                validate_ssh_port(parsed).map_err(|e| format!("invalid --port: {e:?}"))?;
+                port = parsed;
+            }
+            "--user" => {
+                i += 1;
+                let value = args
+                    .get(i)
+                    .ok_or_else(|| String::from("missing value for --user"))?;
+                validate_username(value).map_err(|e| format!("invalid --user: {e:?}"))?;
+                user = value.clone();
+            }
+            "--key-path" => {
+                i += 1;
+                let value = args
+                    .get(i)
+                    .ok_or_else(|| String::from("missing value for --key-path"))?;
+                validate_dev_key_path(value).map_err(|e| format!("invalid --key-path: {e:?}"))?;
+                key_path = Some(value.clone());
+            }
+            "--dry-run" => dry_run = true,
+            other => return Err(format!("unknown flag: {other}")),
+        }
+        i += 1;
+    }
+
+    let efi_path = efi.ok_or_else(|| String::from("missing required --efi PATH"))?;
+    validate_boot_source_path(&efi_path).map_err(|e| format!("invalid --efi path: {e:?}"))?;
+
+    Ok(DeployEfiArgs {
+        efi: efi_path,
+        sha256,
+        no_reboot,
+        wait_secs,
+        port,
+        user,
+        key_path,
+        dry_run,
+    })
+}
+
+fn build_target_ssh_cmd(target: &SshTarget<'_>, extra: &[String]) -> Result<ArgvSpec, PolicyError> {
+    build_ssh_cmd_with_mux(
+        target.port,
+        target.user,
+        target.key_path,
+        target.agent_sock,
+        target.control_path,
+        target.known_hosts_path,
+        extra,
+    )
+}
+
+/// Builds the zero-sudo SSH command that streams a local EFI image to [`REMOTE_DEPLOY_EFI_STAGE_PATH`].
+pub fn build_remote_efi_upload_cmd(target: &SshTarget<'_>) -> Result<ArgvSpec, PolicyError> {
+    build_target_ssh_cmd(target, &[String::from(REMOTE_EFI_UPLOAD_CMD)])
+}
+
+/// Builds the zero-sudo SSH command that reads the SHA-256 of an allowlisted remote EFI path.
+pub fn build_remote_efi_sha256_cmd(
+    target: &SshTarget<'_>,
+    remote_path: &str,
+) -> Result<ArgvSpec, PolicyError> {
+    if remote_path != REMOTE_DEPLOY_EFI_STAGE_PATH && remote_path != REMOTE_TARGET_EFI_PATH {
+        return Err(PolicyError::DeniedHostPath);
+    }
+    build_target_ssh_cmd(
+        target,
+        &[
+            String::from("sha256sum"),
+            String::from("--"),
+            String::from(remote_path),
+        ],
+    )
+}
+
+/// Builds the zero-sudo SSH command that queries the running L1 `uname -v` string.
+pub fn build_remote_uname_cmd(target: &SshTarget<'_>) -> Result<ArgvSpec, PolicyError> {
+    build_target_ssh_cmd(target, &[String::from("uname"), String::from("-v")])
+}
+
+/// Builds the zero-sudo SSH command invoking L1's `NOPASSWD` `elysian-l1-self-update --kernel-efi`.
+pub fn build_remote_efi_self_update_cmd(
+    target: &SshTarget<'_>,
+    reboot: bool,
+) -> Result<ArgvSpec, PolicyError> {
+    let mut remote = vec![
+        String::from("sudo"),
+        String::from("-n"),
+        String::from(REMOTE_SELF_UPDATE_BIN),
+        String::from("--kernel-efi"),
+        String::from(REMOTE_DEPLOY_EFI_STAGE_PATH),
+    ];
+    if reboot {
+        remote.push(String::from("--reboot"));
+    }
+    build_target_ssh_cmd(target, &remote)
+}
+
+/// Builds the zero-sudo SSH command verifying `elysia-elyld-probe --require-elymalloc` inside L1.
+pub fn build_remote_elyld_probe_cmd(target: &SshTarget<'_>) -> Result<ArgvSpec, PolicyError> {
+    build_target_ssh_cmd(
+        target,
+        &[
+            String::from("elysia-elyld-probe"),
+            String::from("--require-elymalloc"),
+        ],
+    )
+}
+
+/// Parses a `sha256sum -- <expected_path>` output line and returns the verified lowercase hex digest.
+pub fn parse_sha256sum_line(output: &str, expected_path: &str) -> Option<String> {
+    for raw_line in output.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let (digest, rest) = line.split_once([' ', '\t'])?;
+        if validate_sha256_hex(digest).is_err() {
+            return None;
+        }
+        let path_part = rest.trim_start();
+        let reported_path = path_part.strip_prefix('*').unwrap_or(path_part).trim();
+        if reported_path == expected_path {
+            return Some(String::from(digest));
+        }
+        return None;
+    }
+    None
+}
+
+/// Extracts a verified lowercase 64-hex SHA-256 digest from `ELYSIAN_L1_KERNEL_UPDATED sha256=<hex>`.
+pub fn parse_update_marker(output: &str) -> Option<String> {
+    for raw_line in output.lines() {
+        let line = raw_line.trim();
+        if let Some(candidate) = line.strip_prefix(REMOTE_UPDATE_MARKER_PREFIX) {
+            let trimmed = candidate.trim();
+            if validate_sha256_hex(trimmed).is_ok() {
+                return Some(String::from(trimmed));
+            }
+        }
+    }
+    None
+}
+
 /// Returns the default recommended `ssh-keygen` KDF rounds.
 pub const fn default_kdf_rounds() -> u32 {
     M45_MIN_KDF_ROUNDS
@@ -593,5 +879,103 @@ mod tests {
             build_l2_chaos_cmd(ChaosScenario::DegradedStorage, "/dev/sdd", false),
             Err(PolicyError::DeniedHostPath)
         );
+    }
+
+    #[test]
+    fn deploy_efi_args_builders_and_parsers_enforce_zero_l0_sudo() {
+        let good_sha = "a".repeat(64);
+        let parsed = parse_deploy_efi_args(&[
+            String::from("--efi"),
+            String::from("/agents/elysian/host/tmp/ci-efi-abc/elysia-x86_64.efi"),
+            String::from("--sha256"),
+            good_sha.clone(),
+            String::from("--no-reboot"),
+            String::from("--wait-secs"),
+            String::from("90"),
+            String::from("--dry-run"),
+        ])
+        .expect("valid deploy-efi args");
+        assert!(parsed.no_reboot);
+        assert!(parsed.dry_run);
+        assert_eq!(parsed.wait_secs, 90);
+        assert_eq!(parsed.sha256.as_deref(), Some(good_sha.as_str()));
+
+        assert!(parse_deploy_efi_args(&[]).is_err());
+        assert!(
+            parse_deploy_efi_args(&[String::from("--efi"), String::from("/tmp/x.efi")]).is_err()
+        );
+        assert!(
+            parse_deploy_efi_args(&[
+                String::from("--efi"),
+                String::from("/agents/elysian/host/tmp/x.efi"),
+                String::from("--sha256"),
+                "A".repeat(64),
+            ])
+            .is_err()
+        );
+        assert!(
+            parse_deploy_efi_args(&[
+                String::from("--efi"),
+                String::from("/agents/elysian/host/tmp/x.efi"),
+                String::from("--wait-secs"),
+                String::from("0"),
+            ])
+            .is_err()
+        );
+        assert!(
+            parse_deploy_efi_args(&[
+                String::from("--efi"),
+                String::from("/agents/elysian/host/tmp/x.efi"),
+                String::from("--wait-secs"),
+                String::from("601"),
+            ])
+            .is_err()
+        );
+
+        assert!(has_pe_mz_magic(b"MZ\x90\x00"));
+        assert!(!has_pe_mz_magic(b"EL"));
+        assert!(!has_pe_mz_magic(b"M"));
+        assert!(is_lower_hex_byte(b'0'));
+        assert!(is_lower_hex_byte(b'f'));
+        assert!(!is_lower_hex_byte(b'A'));
+        assert!(validate_deploy_efi_size(MIN_DEPLOY_EFI_BYTES).is_ok());
+        assert!(validate_deploy_efi_size(MIN_DEPLOY_EFI_BYTES - 1).is_err());
+        assert!(validate_deploy_efi_size(MAX_BOOT_IMAGE_BYTES + 1).is_err());
+
+        let target = SshTarget {
+            port: 2222,
+            user: "elysian",
+            key_path: "/home/dev/.ssh/elysian_dev_ed25519",
+            agent_sock: None,
+            control_path: None,
+            known_hosts_path: None,
+        };
+        let upload = build_remote_efi_upload_cmd(&target).expect("upload cmd");
+        assert_eq!(upload.program, "ssh");
+        assert!(upload.args.iter().any(|a| a == REMOTE_EFI_UPLOAD_CMD));
+        let upd = build_remote_efi_self_update_cmd(&target, true).expect("update cmd");
+        assert_eq!(upd.program, "ssh");
+        assert!(upd.args.iter().any(|a| a == "sudo"));
+        assert!(upd.args.iter().any(|a| a == "-n"));
+        assert!(upd.args.iter().any(|a| a == REMOTE_SELF_UPDATE_BIN));
+        assert!(upd.args.iter().any(|a| a == "--reboot"));
+        let sha_cmd = build_remote_efi_sha256_cmd(&target, REMOTE_DEPLOY_EFI_STAGE_PATH)
+            .expect("stage sha cmd");
+        assert_eq!(sha_cmd.program, "ssh");
+        assert_eq!(
+            build_remote_efi_sha256_cmd(&target, "/etc/shadow"),
+            Err(PolicyError::DeniedHostPath)
+        );
+        let probe = build_remote_elyld_probe_cmd(&target).expect("probe cmd");
+        assert!(probe.args.iter().any(|a| a == "elysia-elyld-probe"));
+
+        let line = format!("{good_sha}  {REMOTE_DEPLOY_EFI_STAGE_PATH}\n");
+        assert_eq!(
+            parse_sha256sum_line(&line, REMOTE_DEPLOY_EFI_STAGE_PATH),
+            Some(good_sha.clone())
+        );
+        assert_eq!(parse_sha256sum_line(&line, "/tmp/other.efi"), None);
+        let marker = format!("{REMOTE_UPDATE_MARKER_PREFIX}{good_sha}\n");
+        assert_eq!(parse_update_marker(&marker), Some(good_sha));
     }
 }

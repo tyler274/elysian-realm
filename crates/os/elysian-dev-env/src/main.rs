@@ -8,18 +8,23 @@ use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use elysian_dev_env::boot_update::{
     BootUpdateManifest, MAX_BOOT_IMAGE_BYTES, build_update_boot_cmd, sha256_hex,
     validate_boot_image_size, validate_boot_source_path,
 };
 use elysian_dev_env::commands::{
-    ArgvSpec, build_agent_start_cmd, build_enroll_key_cmd, build_keygen_cmd,
-    build_l1_update_cmd_with_reboot, build_l2_chaos_cmd, build_prune_known_hosts_cmd,
-    build_remote_l1_update_cmd, build_reset_cmd, build_restart_cmd, build_ssh_add_cmd,
-    build_ssh_cmd_with_mux, build_ssh_health_probe_cmd, default_kdf_rounds, parse_restart_args,
-    validate_status_paths,
+    ArgvSpec, REMOTE_DEPLOY_EFI_STAGE_PATH, REMOTE_EFI_UPLOAD_CMD, REMOTE_SELF_UPDATE_BIN,
+    REMOTE_TARGET_EFI_PATH, SshTarget, build_agent_start_cmd, build_enroll_key_cmd,
+    build_keygen_cmd, build_l1_update_cmd_with_reboot, build_l2_chaos_cmd,
+    build_prune_known_hosts_cmd, build_remote_efi_self_update_cmd, build_remote_efi_sha256_cmd,
+    build_remote_efi_upload_cmd, build_remote_elyld_probe_cmd, build_remote_l1_update_cmd,
+    build_remote_uname_cmd, build_reset_cmd, build_restart_cmd, build_ssh_add_cmd,
+    build_ssh_cmd_with_mux, build_ssh_health_probe_cmd, default_kdf_rounds, has_pe_mz_magic,
+    parse_deploy_efi_args, parse_restart_args, parse_sha256sum_line, parse_update_marker,
+    validate_deploy_efi_size, validate_status_paths,
 };
 use elysian_dev_env::log_collector::{
     CollectorConfig, ColorMode, DEFAULT_LOG_DIR, DEFAULT_LOG_SOCKET, LogsQuery,
@@ -195,6 +200,7 @@ fn usage() {
            logs [--log-dir DIR] [--tail N] [--all] [--follow|-f] [--boot SPEC] [--grep SUBSTR] [--color auto|always|never] [--raw-ansi] [--json] [--path]\n\
            log-collector [--socket PATH] [--log-dir DIR] [--max-boot-bytes N] [--max-total-bytes N] [--max-boots N] [--repeat-burst N] [--repeat-summary-secs N]\n\
            l1-update [--flake REF] [--dry-run] [--reboot] [--local] [--port PORT] [--user USER] [--key-path PATH]\n\
+           deploy-efi --efi PATH [--sha256 HEX] [--no-reboot] [--wait-secs N] [--port PORT] [--user USER] [--key-path PATH] [--dry-run]\n\
            update-l1 --kernel PATH --initrd PATH [--cmdline STR] [--efi PATH] [--helper PATH] [--no-restart] [--dry-run]\n\
            l2-chaos [--scenario NAME] [--target DIR] [--dry-run]"
     );
@@ -218,6 +224,92 @@ fn exec_spec(spec: &ArgvSpec, dry_run: bool) -> Result<(), String> {
     } else {
         Err(format!("'{}' exited with status {status}", spec.program))
     }
+}
+
+fn capture_spec(spec: &ArgvSpec) -> Result<Output, String> {
+    let mut cmd = Command::new(&spec.program);
+    cmd.args(&spec.args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, v) in &spec.env {
+        cmd.env(k, v);
+    }
+    cmd.output()
+        .map_err(|e| format!("failed to exec '{}': {e}", spec.program))
+}
+
+fn upload_spec_with_stdin(spec: &ArgvSpec, payload: &[u8]) -> Result<Output, String> {
+    let mut cmd = Command::new(&spec.program);
+    cmd.args(&spec.args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, v) in &spec.env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("failed to spawn '{}': {e}", spec.program))?;
+    let stdin_opt = child.stdin.take();
+    let (write_res, output_res) = std::thread::scope(|s| {
+        let writer = s.spawn(move || {
+            if let Some(mut stdin) = stdin_opt {
+                stdin.write_all(payload)
+            } else {
+                Ok(())
+            }
+        });
+        let out = child.wait_with_output();
+        let wr = writer
+            .join()
+            .unwrap_or_else(|_| Err(std::io::Error::other("stdin writer thread panicked")));
+        (wr, out)
+    });
+    let output = output_res.map_err(|e| format!("wait '{}': {e}", spec.program))?;
+    if output.status.success() {
+        write_res.map_err(|e| format!("write stdin '{}': {e}", spec.program))?;
+    }
+    Ok(output)
+}
+
+fn json_escape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                use std::fmt::Write;
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn json_opt_str(val: Option<&str>) -> String {
+    match val {
+        Some(s) => format!("\"{}\"", json_escape(s)),
+        None => String::from("null"),
+    }
+}
+
+fn json_opt_bool(val: Option<bool>) -> &'static str {
+    match val {
+        Some(true) => "true",
+        Some(false) => "false",
+        None => "null",
+    }
+}
+
+fn brief_err(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let collapsed = text.trim().replace('\n', " ");
+    collapsed.chars().take(240).collect()
 }
 
 fn policy_err(err: PolicyError) -> String {
@@ -711,6 +803,240 @@ fn run(args: &[String]) -> Result<(), String> {
             let spec = build_update_boot_cmd(&helper, &manifest)
                 .map_err(|e| format!("boot update validation failed: {e:?}"))?;
             exec_spec(&spec, dry_run)
+        }
+        "deploy-efi" => {
+            let opts = parse_deploy_efi_args(rest)?;
+            let meta = fs::symlink_metadata(&opts.efi)
+                .map_err(|e| format!("stat efi '{}': {e}", opts.efi))?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(format!(
+                    "efi '{}' must be a regular non-symlink file",
+                    opts.efi
+                ));
+            }
+            let len = meta.len();
+            validate_deploy_efi_size(len).map_err(|_| {
+                format!(
+                    "efi '{}' size {len} out of bounds (1 MiB..={MAX_BOOT_IMAGE_BYTES})",
+                    opts.efi
+                )
+            })?;
+            let data = fs::read(&opts.efi).map_err(|e| format!("read efi '{}': {e}", opts.efi))?;
+            if data.len() as u64 != len {
+                return Err(format!("efi '{}' size changed during read", opts.efi));
+            }
+            if !has_pe_mz_magic(&data) {
+                return Err(format!("efi '{}' missing MZ PE magic", opts.efi));
+            }
+            let local_sha = sha256_hex(&data);
+            if let Some(ref expected) = opts.sha256
+                && local_sha != *expected
+            {
+                return Err(String::from("efi sha256 mismatch against --sha256"));
+            }
+            let reboot = !opts.no_reboot;
+            if opts.dry_run {
+                let reboot_flag = if reboot { " --reboot" } else { "" };
+                println!(
+                    "{{\"boot_efi_sha256\":null,\"boot_efi_sha256_matched\":null,\
+                     \"dry_run\":true,\"efi_bytes\":{len},\"efi_path\":\"{}\",\
+                     \"elyld_probe_ok\":false,\"local_sha256\":\"{local_sha}\",\
+                     \"planned_remote_commands\":[\"uname -v\",\"{}\",\
+                     \"sha256sum -- {REMOTE_DEPLOY_EFI_STAGE_PATH}\",\
+                     \"sudo -n {REMOTE_SELF_UPDATE_BIN} --kernel-efi {REMOTE_DEPLOY_EFI_STAGE_PATH}{reboot_flag}\"],\
+                     \"post_uname_v\":null,\"pre_uname_v\":null,\"reboot_requested\":{reboot},\
+                     \"remote_stage_sha256\":null,\"status\":\"ok\",\"uname_changed\":false}}",
+                    json_escape(&opts.efi),
+                    json_escape(REMOTE_EFI_UPLOAD_CMD),
+                );
+                return Ok(());
+            }
+
+            let key_path = opts.key_path.unwrap_or_else(default_key_path);
+            let agent_sock = resolve_agent_sock(None)?;
+            let (cp, kh) = resolve_mux_paths();
+            let target = SshTarget {
+                port: opts.port,
+                user: &opts.user,
+                key_path: &key_path,
+                agent_sock: agent_sock.as_deref(),
+                control_path: cp.as_deref(),
+                known_hosts_path: kh.as_deref(),
+            };
+
+            let pre_uname_out =
+                capture_spec(&build_remote_uname_cmd(&target).map_err(policy_err)?)?;
+            if !pre_uname_out.status.success() {
+                return Err(format!(
+                    "pre-reboot uname -v failed ({}): {}",
+                    pre_uname_out.status,
+                    brief_err(&pre_uname_out.stderr)
+                ));
+            }
+            let pre_uname = String::from_utf8_lossy(&pre_uname_out.stdout)
+                .trim()
+                .to_string();
+
+            let upload_out = upload_spec_with_stdin(
+                &build_remote_efi_upload_cmd(&target).map_err(policy_err)?,
+                &data,
+            )?;
+            if !upload_out.status.success() {
+                return Err(format!(
+                    "efi upload failed ({}): {}",
+                    upload_out.status,
+                    brief_err(&upload_out.stderr)
+                ));
+            }
+
+            let stage_sha_out = capture_spec(
+                &build_remote_efi_sha256_cmd(&target, REMOTE_DEPLOY_EFI_STAGE_PATH)
+                    .map_err(policy_err)?,
+            )?;
+            if !stage_sha_out.status.success() {
+                return Err(format!(
+                    "remote stage sha256sum failed ({}): {}",
+                    stage_sha_out.status,
+                    brief_err(&stage_sha_out.stderr)
+                ));
+            }
+            let stage_sha = parse_sha256sum_line(
+                &String::from_utf8_lossy(&stage_sha_out.stdout),
+                REMOTE_DEPLOY_EFI_STAGE_PATH,
+            )
+            .ok_or_else(|| String::from("malformed remote stage sha256sum output"))?;
+            if stage_sha != local_sha {
+                return Err(String::from(
+                    "remote stage sha256 mismatch against local efi",
+                ));
+            }
+
+            let upd_out = capture_spec(
+                &build_remote_efi_self_update_cmd(&target, reboot).map_err(policy_err)?,
+            )?;
+            let upd_stdout = String::from_utf8_lossy(&upd_out.stdout);
+            let marker_sha = parse_update_marker(&upd_stdout);
+            let reboot_disconnect_ok = reboot
+                && upd_out.status.code() == Some(255)
+                && marker_sha.as_deref() == Some(local_sha.as_str());
+            if !upd_out.status.success() && !reboot_disconnect_ok {
+                return Err(format!(
+                    "elysian-l1-self-update failed ({}): {}",
+                    upd_out.status,
+                    brief_err(if upd_out.stderr.is_empty() {
+                        &upd_out.stdout
+                    } else {
+                        &upd_out.stderr
+                    })
+                ));
+            }
+            if let Some(ref m) = marker_sha
+                && m != &local_sha
+            {
+                return Err(String::from(
+                    "elysian-l1-self-update reported unexpected sha256",
+                ));
+            }
+
+            let mut post_uname: Option<String> = None;
+            let mut uname_changed = false;
+            if reboot {
+                std::thread::sleep(Duration::from_secs(2));
+                let deadline = Instant::now() + Duration::from_secs(opts.wait_secs);
+                let probe_spec = build_ssh_health_probe_cmd(
+                    target.port,
+                    target.user,
+                    target.key_path,
+                    target.agent_sock,
+                    target.control_path,
+                    target.known_hosts_path,
+                )
+                .map_err(policy_err)?;
+                let mut ready = false;
+                while Instant::now() <= deadline {
+                    if capture_spec(&probe_spec).is_ok_and(|o| o.status.success()) {
+                        ready = true;
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+                if !ready {
+                    return Err(format!(
+                        "L1 SSH did not become ready within {}s after reboot",
+                        opts.wait_secs
+                    ));
+                }
+                let post_out = capture_spec(&build_remote_uname_cmd(&target).map_err(policy_err)?)?;
+                if !post_out.status.success() {
+                    return Err(format!(
+                        "post-reboot uname -v failed ({}): {}",
+                        post_out.status,
+                        brief_err(&post_out.stderr)
+                    ));
+                }
+                let p = String::from_utf8_lossy(&post_out.stdout).trim().to_string();
+                uname_changed = p != pre_uname;
+                post_uname = Some(p);
+            }
+
+            let mut boot_efi_sha: Option<String> = None;
+            let mut boot_efi_matched: Option<bool> = None;
+            if let Ok(boot_out) = capture_spec(
+                &build_remote_efi_sha256_cmd(&target, REMOTE_TARGET_EFI_PATH)
+                    .map_err(policy_err)?,
+            ) && boot_out.status.success()
+                && let Some(parsed_boot) = parse_sha256sum_line(
+                    &String::from_utf8_lossy(&boot_out.stdout),
+                    REMOTE_TARGET_EFI_PATH,
+                )
+            {
+                boot_efi_matched = Some(parsed_boot == local_sha);
+                boot_efi_sha = Some(parsed_boot);
+            }
+
+            if reboot {
+                if !uname_changed && boot_efi_matched != Some(true) {
+                    return Err(String::from(
+                        "post-reboot verification failed: uname -v unchanged and boot EFI sha256 not matched",
+                    ));
+                }
+            } else if marker_sha.as_deref() != Some(local_sha.as_str())
+                && boot_efi_matched != Some(true)
+            {
+                return Err(String::from(
+                    "no-reboot update did not confirm installed EFI sha256",
+                ));
+            }
+
+            let elyld_out =
+                capture_spec(&build_remote_elyld_probe_cmd(&target).map_err(policy_err)?)?;
+            if !elyld_out.status.success() {
+                return Err(format!(
+                    "elysia-elyld-probe --require-elymalloc failed ({}): {}",
+                    elyld_out.status,
+                    brief_err(if elyld_out.stderr.is_empty() {
+                        &elyld_out.stdout
+                    } else {
+                        &elyld_out.stderr
+                    })
+                ));
+            }
+
+            println!(
+                "{{\"boot_efi_sha256\":{},\"boot_efi_sha256_matched\":{},\
+                 \"dry_run\":false,\"efi_bytes\":{len},\"efi_path\":\"{}\",\
+                 \"elyld_probe_ok\":true,\"local_sha256\":\"{local_sha}\",\
+                 \"post_uname_v\":{},\"pre_uname_v\":\"{}\",\"reboot_requested\":{reboot},\
+                 \"remote_stage_sha256\":\"{stage_sha}\",\"status\":\"ok\",\
+                 \"uname_changed\":{uname_changed},\"update_marker_sha256\":{}}}",
+                json_opt_str(boot_efi_sha.as_deref()),
+                json_opt_bool(boot_efi_matched),
+                json_escape(&opts.efi),
+                json_opt_str(post_uname.as_deref()),
+                json_escape(&pre_uname),
+                json_opt_str(marker_sha.as_deref()),
+            );
+            Ok(())
         }
         "l1-update" => {
             let mut flake = String::from("path:.#subhost-l1");
