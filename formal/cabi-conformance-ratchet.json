@@ -1,0 +1,214 @@
+{
+  "schema": "cabi-conformance-ratchet/v1",
+  "ticket": "DAB-3675",
+  "milestone": "M68.1",
+  "related_tickets": [
+    "DAB-3671",
+    "DAB-3672",
+    "DAB-3673",
+    "DAB-3674"
+  ],
+  "require_elyld_provenance": true,
+  "require_elymalloc_provenance": true,
+  "notes": "Initial floors stay 0 / PendingLive until measured live on Elysian L1+ (DAB-3680). Never lower floors once raised.",
+  "suites": {
+    "evp_test": {
+      "group": "openssl3",
+      "ticket": "DAB-3672",
+      "dropin": "rustls-openssl-compat / rustyssl",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "sslapitest": {
+      "group": "openssl3",
+      "ticket": "DAB-3672",
+      "dropin": "rustls-openssl-compat / rustyssl",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "curl": {
+      "group": "openssl3",
+      "ticket": "DAB-3672",
+      "dropin": "rustls-openssl-compat / rustyssl",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "openssh": {
+      "group": "openssl3",
+      "ticket": "DAB-3672",
+      "dropin": "rustls-openssl-compat / rustyssl",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "zlib": {
+      "group": "compression",
+      "ticket": "DAB-3671",
+      "dropin": "zlib-rs (libz-rs-sys-cdylib)",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "bzip2": {
+      "group": "compression",
+      "ticket": "DAB-3671",
+      "dropin": "libbzip2-rs",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "zstd": {
+      "group": "compression",
+      "ticket": "DAB-3671",
+      "dropin": "ruzstd C-ABI shim",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "xz": {
+      "group": "compression",
+      "ticket": "DAB-3671",
+      "dropin": "lzma-rs C-ABI shim",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "libsystemd": {
+      "group": "systemd",
+      "ticket": "DAB-3662",
+      "dropin": "elysian-libsystemd-abi",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "libudev": {
+      "group": "systemd",
+      "ticket": "DAB-3661",
+      "dropin": "elysian-udevd",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "systemctl": {
+      "group": "systemd",
+      "ticket": "DAB-3662",
+      "dropin": "elysian-systemd-cli / elysian-init",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "journalctl": {
+      "group": "systemd",
+      "ticket": "DAB-3662",
+      "dropin": "elysian-systemd-cli / elysian-journald",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "pw-test": {
+      "group": "pipewire",
+      "ticket": "DAB-3660",
+      "dropin": "elysian-libpipewire-abi / elysian-pipewire-daemon",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "pactl": {
+      "group": "pipewire",
+      "ticket": "DAB-3660",
+      "dropin": "elysian-pw-pulse",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "jack": {
+      "group": "pipewire",
+      "ticket": "DAB-3660",
+      "dropin": "elysian-libjack-abi",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "wayland-tests": {
+      "group": "wayland_corelibs",
+      "ticket": "DAB-3666",
+      "dropin": "elysian-wayland-core",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "libxkbcommon": {
+      "group": "wayland_corelibs",
+      "ticket": "DAB-3674",
+      "dropin": "elysian-wayland-core / xkbcommon-rs",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "libxml2": {
+      "group": "wayland_corelibs",
+      "ticket": "DAB-3673",
+      "dropin": "quick-xml / roxmltree C-ABI shim",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "dbus": {
+      "group": "wayland_corelibs",
+      "ticket": "DAB-3673",
+      "dropin": "zbus",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "fontations": {
+      "group": "wayland_corelibs",
+      "ticket": "DAB-3674",
+      "dropin": "fontations (skrifa / read-fonts)",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "harfrust": {
+      "group": "wayland_corelibs",
+      "ticket": "DAB-3674",
+      "dropin": "harfrust",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    },
+    "rav1d": {
+      "group": "wayland_corelibs",
+      "ticket": "DAB-3674",
+      "dropin": "rav1d",
+      "status": "PendingLive",
+      "min_passed": 0,
+      "min_pass_rate_pct": 0.0,
+      "max_failed": null
+    }
+  }
+}
