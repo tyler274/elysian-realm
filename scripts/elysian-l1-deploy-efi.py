@@ -454,6 +454,7 @@ def deploy_efi(
         "local_sha256": local_sha256,
         "remote_stage_sha256": None,
         "reboot_requested": reboot,
+        "reboot_disconnect_observed": False,
         "dry_run": dry_run,
         "pre_uname_v": None,
         "post_uname_v": None,
@@ -509,19 +510,24 @@ def deploy_efi(
     upd_stdout = upd_res.stdout.decode("utf-8", errors="replace")
     marker_sha = parse_update_marker(upd_stdout)
     result["update_marker_sha256"] = marker_sha
-    reboot_disconnect_ok = (
-        reboot
-        and upd_res.returncode == 255
-        and marker_sha is not None
-        and hmac.compare_digest(marker_sha, local_sha256)
-    )
-    if upd_res.returncode != 0 and not reboot_disconnect_ok:
+    if marker_sha is not None and not hmac.compare_digest(marker_sha, local_sha256):
+        raise RuntimeError("elysian-l1-self-update reported unexpected sha256")
+    # During --reboot, sshd may drop with rc=255 before buffered stdout flushes.
+    # Proceed to the SSH readiness poll and rely on post-reboot verification
+    # (uname -v change or ESP SHA-256 match) as the authoritative check.
+    reboot_disconnect_ok = reboot and upd_res.returncode == 255
+    result["reboot_disconnect_observed"] = reboot_disconnect_ok
+    if reboot_disconnect_ok:
+        note = "marker matched" if marker_sha is not None else "no marker before disconnect"
+        print(
+            f"elysian-l1-deploy-efi: expected SSH rc=255 during reboot ({note}); polling readiness",
+            file=sys.stderr,
+        )
+    elif upd_res.returncode != 0:
         raise RuntimeError(
             f"elysian-l1-self-update failed (rc={upd_res.returncode}): "
             f"{_decode_err(upd_res.stderr or upd_res.stdout)}"
         )
-    if marker_sha is not None and not hmac.compare_digest(marker_sha, local_sha256):
-        raise RuntimeError("elysian-l1-self-update reported unexpected sha256")
 
     if reboot:
         if initial_wait_secs > 0:
