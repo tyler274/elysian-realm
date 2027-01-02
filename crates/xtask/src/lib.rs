@@ -19,6 +19,8 @@ pub mod batch4;
 pub mod batch5;
 /// Pure-Rust ports of `install-git-hooks`, `compare-4fs-zen5`, and `audit-corelibs-symbols`.
 pub mod batch6;
+/// Pure-Rust ports of `audit-compression-symbols`, `simpipe_diff_verify`, and `pipewire_abi_oracle`.
+pub mod batch7;
 /// Pure-Rust guard checks migrated from Python (`subcrate-readmes`, `flake-no-leaks`, `repo-ownership`).
 pub mod checks;
 /// Minimal strict zero-dependency JSON parser and serializer.

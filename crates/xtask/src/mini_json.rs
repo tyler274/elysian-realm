@@ -166,13 +166,15 @@ fn write_escaped_json_string(out: &mut String, s: &str) {
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    reject_duplicates: bool,
 }
 
 impl<'a> Parser<'a> {
-    fn new(input: &'a str) -> Self {
+    fn new(input: &'a str, reject_duplicates: bool) -> Self {
         Self {
             bytes: input.as_bytes(),
             pos: 0,
+            reject_duplicates,
         }
     }
 
@@ -242,6 +244,9 @@ impl<'a> Parser<'a> {
             }
             self.pos += 1;
             let val = self.parse_value(depth)?;
+            if self.reject_duplicates && map.contains_key(&key) {
+                return Err(format!("duplicate JSON key: {key}"));
+            }
             map.insert(key, val);
             self.skip_ws();
             match self.peek() {
@@ -415,7 +420,18 @@ impl<'a> Parser<'a> {
 
 /// Parses a complete UTF-8 JSON document strictly.
 pub fn parse_json(input: &str) -> Result<Json, String> {
-    let mut parser = Parser::new(input);
+    let mut parser = Parser::new(input, false);
+    let value = parser.parse_value(0)?;
+    parser.skip_ws();
+    if parser.pos != parser.bytes.len() {
+        return Err(format!("trailing JSON data at offset {}", parser.pos));
+    }
+    Ok(value)
+}
+
+/// Parses a complete UTF-8 JSON document strictly and rejects duplicate object keys.
+pub fn parse_json_strict(input: &str) -> Result<Json, String> {
+    let mut parser = Parser::new(input, true);
     let value = parser.parse_value(0)?;
     parser.skip_ws();
     if parser.pos != parser.bytes.len() {

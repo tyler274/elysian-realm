@@ -40,6 +40,10 @@ jobs:
       - run: cargo run --offline -p xtask -- run-zluda-differential-oracle --self-test
       - run: cargo run --offline -p xtask -- run-degraded-soak --self-test
       - run: cargo run --offline -p xtask -- compare-4fs-zen5 --check-delta tests/fs-4fs-zen5-w79-delta.json
+      - run: cargo run --offline -p xtask -- simpipe-diff-verify --self-test
+      - run: cargo run --offline -p xtask -- simpipe-diff-verify --traces tests/fixtures/simpipe_diff_traces.json
+      - run: cargo run --offline -p xtask -- pipewire-abi-oracle --self-test
+      - run: cargo run --offline -p xtask -- pipewire-abi-oracle --baseline tests/pipewire-abi-baseline.json
       - run: cargo run --offline -p xtask -- cuda-ecosystem-ratchet --baseline formal/cuda-ecosystem-ratchet.json --observed formal/cuda-ecosystem-ratchet.json
       - run: cargo run --offline -p xtask -- elygit-tap-ratchet --baseline formal/elygit-tap-ratchet.json
       - run: cargo build --bin elysian-realm
@@ -93,18 +97,11 @@ jobs:
         run: |
           python3 -W error -B scripts/test_check_proof_drift.py -v
           python3 -W error -B scripts/check-proof-drift.py
-      - name: Check PipeWire ABI oracle and subhost L1 module contracts
+      - name: Check subhost L1 module contracts
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
-          python3 -W error -B scripts/pipewire_abi_oracle.py --self-test
-          python3 -W error -B scripts/pipewire_abi_oracle.py --baseline tests/pipewire-abi-baseline.json
           python3 -W error -B -m unittest -v tests/test_subhost_l1_philia093.py
-      - name: Check cross-ISA simpipe differential trace verifier
-        run: |
-          python3 -W error -B scripts/simpipe_diff_verify.py --self-test
-          python3 -W error -B scripts/simpipe_diff_verify.py --traces tests/fixtures/simpipe_diff_traces.json
-          python3 -W error -B -m unittest -v scripts/test_simpipe_diff_verify.py
       - name: Check M62.1 live-L1 conformance runner
         run: |
           python3 -W error -B -m unittest -v scripts/test_run_m62_conformance.py

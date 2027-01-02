@@ -55,6 +55,17 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
   Audits M67.4 core library symbol demand (`libxml2.so.16`, `libexpat.so.1`,
   `libdbus-1.so.3`, `libblkid.so.1`, `libuuid.so.1`, `libmount.so.1`) offline
   or read-only via argv-only `readelf` and `nm`.
+- `cargo run --offline -p xtask -- audit-compression-symbols (--json-input PATH | --elf PATH) [--soname SONAME] [--demand-elf PATH] [--format json|markdown] [--fail-on-missing] [--output PATH]`
+  Audits M67.2 Rust compression drop-in symbol parity (`libz.so.1`,
+  `libbz2.so.1`, `libzstd.so.1`, `liblzma.so.5`, `libbrotlidec.so.1`) offline
+  or read-only via argv-only `readelf`, with symlink-refusing atomic writes.
+- `cargo run --offline -p xtask -- simpipe-diff-verify (--self-test | --traces PATH)`
+  Validates cross-ISA differential execution traces (`riscv64gc`, `riscv64gcv`,
+  `aarch64`, `x86-64`) with strict duplicate-key JSON rejection and pure-Rust
+  FIPS 180-4 SHA-256 digests.
+- `cargo run --offline -p xtask -- pipewire-abi-oracle [--root PATH] [--self-test] [--write-baseline PATH] [--baseline PATH] [--compare-so LIB=PATH]...`
+  Verifies `pw_*` / `jack_*` C-ABI exports, LP64 SPA/JACK struct layouts, crate
+  parity contracts, and optional read-only upstream/candidate `.so` exports.
 - `cargo run --offline -p xtask -- hooks install [--dry-run] [--force] [--githooks-path]`
   Installs `.git/hooks/pre-commit`, or with `--githooks-path` verifies
   `.githooks/pre-commit` and `.githooks/pre-push` and configures
