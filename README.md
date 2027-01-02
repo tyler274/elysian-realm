@@ -96,9 +96,9 @@ elysian-realm cpu set-epp --value MODE [--cpus LIST] [--dry-run] [--json]
 elysian-realm oracle list
 elysian-realm oracle run <live-usb|cyrene-hw|zts|abi|assurance-gate> [-- ...]
 
-# Pure-Rust workspace verification CLI (11 commands; see crates/xtask/README.md)
+# Pure-Rust workspace verification CLI (19 commands post-Batch 6; see crates/xtask/README.md)
 cargo run --offline -p xtask -- check
-cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|check-repo-ownership|check-zero-c-deps|verify-ledger|check-semver|cuda-ecosystem-ratchet|elygit-tap-ratchet|proofs verify|hooks install>
+cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|check-repo-ownership|check-zero-c-deps|verify-ledger|verify-ecosystem-matrix|verify-redeploy-playbook|audit-zero-c-elf|cuda-conformance-gate|run-zluda-differential-oracle|run-degraded-soak|compare-4fs-zen5|audit-corelibs-symbols|check-semver|cuda-ecosystem-ratchet|elygit-tap-ratchet|proofs verify|hooks install>
 ```
 
 ## Formal Verification & Live Nested-L1 Baseline
@@ -106,18 +106,22 @@ cargo run --offline -p xtask -- <check-subcrate-readmes|check-flake-no-leaks|che
 All standalone Verus proofs across the 5-repo stack have been colocated under
 `crates/<domain>/<crate>/proofs/verus/` (`0` detached `formal/verus/*.rs`
 files remain; tombstone [`formal/verus/README.md`](formal/verus/README.md)).
-Current measured counts (non-compile ratchet scripts on `main`/`master`):
+`xtask` Batch 4-6 reduced non-test scripts in `scripts/` from **`45` to `36`**
+(`35` `.py`/`.sh` files plus `stale-brand-allowlist.txt`). Current measured
+ratchet counts (non-compile scripts on `main`/`master`):
 
 | Repository | Verus `proof fn` | Kani | Loom | Miri | Escapes / `kani::assume` | `#![forbid(unsafe_code)]` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `Elysia@2a152e42` | `1,610` (floor `1,603`) | `1,444` (floor `1,379`) | `246` (floor `239`) | `2,227` + `24` doctests | `0` locked | `140/148` (`94.5%`), `78.2%` LOC |
-| `elysian-realm@bbda3cb2` | `1,495` (floor `456`) | `1,095` (floor `490`) | `303` (floor `106`) | `PendingLive` | `0` / `0` | `172` manifest fragments |
+| `elysian-realm@5df382c7` | `1,495` (floor `456`) | `1,095` (floor `490`) | `303` (floor `106`) | `PendingLive` | `0` / `0` | `172` manifest fragments |
 
-Live **`Elysia@1fa93d6b`** baseline inside a **virtualized / nested L1 QEMU/KVM
-guest** (not bare-metal Cyrene): boot `28.056s`, `9` PCI devices,
-`c_getpid=7489.5 ns`, `c_stat_proc_self_stat=38370.8 ns`,
-`KVM_CAP_INTERNAL_ERROR_DATA=1`, `KVM_CAP_NR_VCPUS=8`, and
-`QEMU_KVM_SMP2_RUNNING=OK`. See
+Live **`Elysia@5edbf152`** metrics inside a **virtualized / nested L1 QEMU/KVM
+guest** (not bare-metal Cyrene): boot **`16.079s`** (`-42.7%` vs `28.056s` at
+`Elysia@1fa93d6b`), **`c_stat_proc_self_stat=20981.4 ns`** (`-45.3%` vs
+`38370.8 ns`), `ip addr/link lo`, `eth0` link/addr/route, `/proc/1/stat` `52`
+fields, and `openat2` **`4/4 PASS`**. Prior `Elysia@1fa93d6b` checks: `9` PCI
+devices, `c_getpid=7489.5 ns`, `KVM_CAP_INTERNAL_ERROR_DATA=1`,
+`KVM_CAP_NR_VCPUS=8`, `QEMU_KVM_SMP2_RUNNING=OK`. See
 [`docs/guides/nested-dev-environment.md`](docs/guides/nested-dev-environment.md)
 and [`docs/verification/proof-totals-guide.md`](docs/verification/proof-totals-guide.md).
 
