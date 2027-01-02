@@ -8,6 +8,9 @@ use std::fmt;
 #[cfg(kani)]
 mod kani_proofs;
 
+#[cfg(not(kani))]
+pub mod ipc;
+
 /// Maximum number of tracked seats.
 pub const MAX_SEATS: usize = 16;
 
@@ -371,9 +374,60 @@ impl LogindManager {
             .any(|i| i.mode == InhibitorMode::Block && (i.what & what) != 0)
     }
 
+    /// Transition `session_id` from `Opening` or `Active` to `Online`.
+    pub fn deactivate_session(&mut self, session_id: u64) -> Result<(), LogindError> {
+        let s = self
+            .sessions
+            .get_mut(&session_id)
+            .ok_or(LogindError::UnknownSession)?;
+        let next = next_session_state(s.state, SessionEvent::Deactivate)
+            .ok_or(LogindError::InvalidTransition)?;
+        s.state = next;
+        let seat = s.seat.clone();
+        if self.active_on_seat.get(&seat) == Some(&session_id) {
+            self.active_on_seat.remove(&seat);
+        }
+        Ok(())
+    }
+
     /// Inspect a session by ID.
     #[must_use]
     pub fn session(&self, id: u64) -> Option<&Session> {
         self.sessions.get(&id)
+    }
+
+    /// Iterate over all tracked sessions in ascending ID order.
+    pub fn sessions(&self) -> impl Iterator<Item = &Session> {
+        self.sessions.values()
+    }
+
+    /// Iterate over all registered seat identifiers in lexicographical order.
+    pub fn seats(&self) -> impl Iterator<Item = &str> {
+        self.seats.iter().map(String::as_str)
+    }
+
+    /// Iterate over all active inhibitor locks in ascending ID order.
+    pub fn inhibitors(&self) -> impl Iterator<Item = &Inhibitor> {
+        self.inhibitors.values()
+    }
+
+    /// Return `true` when `uid` still owns at least one non-terminal session.
+    #[must_use]
+    pub fn has_live_session_for_uid(&self, uid: u32) -> bool {
+        self.sessions
+            .values()
+            .any(|s| s.uid == uid && !s.state.is_terminal())
+    }
+
+    /// Return sorted unique UIDs that currently own at least one non-terminal session.
+    #[must_use]
+    pub fn active_users(&self) -> Vec<u32> {
+        let mut users = BTreeSet::new();
+        for s in self.sessions.values() {
+            if !s.state.is_terminal() {
+                users.insert(s.uid);
+            }
+        }
+        users.into_iter().collect()
     }
 }
