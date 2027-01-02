@@ -30,6 +30,7 @@ MAX_EFI_BYTES = 256 * 1024 * 1024
 PE_MZ_MAGIC = b"MZ"
 DEFAULT_WAIT_SECS = 120
 MAX_WAIT_SECS = 600
+DEFAULT_DEV_AGENT_SOCK_NAME = "elysian-dev-ssh-agent.sock"
 DEFAULT_POLL_INTERVAL_SECS = 2.0
 DEFAULT_INITIAL_REBOOT_WAIT_SECS = 2.0
 HASH_CHUNK_BYTES = 65536
@@ -201,10 +202,49 @@ def parse_update_marker(stdout: str) -> str | None:
     return None
 
 
+def resolve_preferred_agent_sock(
+    xdg_runtime_dir: str | None = None,
+    uid: int | None = None,
+) -> str | None:
+    """Return `$XDG_RUNTIME_DIR/elysian-dev-ssh-agent.sock` when present as a socket."""
+    candidates: list[pathlib.Path] = []
+    if xdg_runtime_dir is None:
+        xdg_runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+    if xdg_runtime_dir:
+        candidates.append(pathlib.Path(xdg_runtime_dir.rstrip("/")) / DEFAULT_DEV_AGENT_SOCK_NAME)
+    if uid is None:
+        uid = os.getuid()
+    candidates.append(pathlib.Path(f"/run/user/{uid}/{DEFAULT_DEV_AGENT_SOCK_NAME}"))
+    for cand in candidates:
+        raw = str(cand)
+        if not raw.startswith("/run/") or _has_control_bytes(raw) or ".." in cand.parts:
+            continue
+        try:
+            st = os.lstat(cand)
+        except OSError:
+            continue
+        if stat.S_ISSOCK(st.st_mode):
+            return raw
+    return None
+
+
+def build_non_interactive_ssh_env(agent_sock: str | None = None) -> dict[str, str]:
+    """Build a child environment that never hangs on graphical SSH askpass."""
+    env = dict(os.environ)
+    env["SSH_ASKPASS_REQUIRE"] = "never"
+    env.pop("SSH_ASKPASS", None)
+    env.pop("DISPLAY", None)
+    env.pop("WAYLAND_DISPLAY", None)
+    if agent_sock is not None:
+        env["SSH_AUTH_SOCK"] = agent_sock
+    return env
+
+
 def default_runner(
     argv: list[str],
     *,
     input_file: pathlib.Path | None = None,
+    env: dict[str, str] | None = None,
     timeout: int = 120,
 ) -> subprocess.CompletedProcess[bytes]:
     """Execute an argv-only subprocess with shell=False and captured output."""
@@ -216,6 +256,7 @@ def default_runner(
                 stdin=fh,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
+                env=env,
                 timeout=timeout,
                 check=False,
             )
@@ -224,6 +265,7 @@ def default_runner(
         shell=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
+        env=env,
         timeout=timeout,
         check=False,
     )
@@ -241,6 +283,7 @@ def build_dev_env_ssh_argv(
     port: int | None = None,
     user: str | None = None,
     key_path: str | None = None,
+    agent_sock: str | None = None,
 ) -> list[str]:
     """Build an argv-only `elysian-dev-env ssh` invocation with zero L0 sudo."""
     if not dev_env_bin or _has_control_bytes(dev_env_bin):
@@ -257,6 +300,10 @@ def build_dev_env_ssh_argv(
     if key_path is not None:
         validate_path_safety(pathlib.Path(key_path), "key")
         argv.extend(["--key-path", key_path])
+    if agent_sock is not None:
+        if not agent_sock.startswith("/run/") or _has_control_bytes(agent_sock) or ".." in pathlib.PurePosixPath(agent_sock).parts:
+            raise ValueError("invalid --agent-sock")
+        argv.extend(["--agent-sock", agent_sock])
     argv.extend(["--", remote_cmd])
     return argv
 
@@ -359,6 +406,7 @@ def deploy_efi(
     port: int | None = None,
     user: str | None = None,
     key_path: str | None = None,
+    agent_sock: str | None = None,
     reboot: bool = True,
     wait_secs: int = DEFAULT_WAIT_SECS,
     poll_interval_secs: float = DEFAULT_POLL_INTERVAL_SECS,
@@ -372,6 +420,8 @@ def deploy_efi(
     wait_secs = validate_wait_secs(wait_secs)
     start = monotonic_fn()
     local_sha256, efi_bytes = validate_efi_file(efi_path, expected_sha256=expected_sha256)
+    preferred_sock = agent_sock if agent_sock is not None else resolve_preferred_agent_sock()
+    ssh_env = build_non_interactive_ssh_env(preferred_sock)
 
     def ssh_cmd(remote_cmd: str) -> list[str]:
         return build_dev_env_ssh_argv(
@@ -380,7 +430,16 @@ def deploy_efi(
             port=port,
             user=user,
             key_path=key_path,
+            agent_sock=preferred_sock,
         )
+
+    def run_ssh(
+        remote_cmd: str,
+        *,
+        input_file: pathlib.Path | None = None,
+        timeout: int = 120,
+    ) -> subprocess.CompletedProcess[bytes]:
+        return runner(ssh_cmd(remote_cmd), input_file=input_file, env=ssh_env, timeout=timeout)
 
     update_cmd = f"sudo -n {SELF_UPDATE_BIN} --kernel-efi {DEFAULT_REMOTE_STAGE}"
     if reboot:
@@ -417,7 +476,7 @@ def deploy_efi(
         result["elapsed_secs"] = round(max(0.0, monotonic_fn() - start), 3)
         return result
 
-    pre_uname_res = runner(ssh_cmd("uname -v"), timeout=30)
+    pre_uname_res = run_ssh("uname -v", timeout=30)
     if pre_uname_res.returncode != 0:
         raise RuntimeError(
             f"pre-reboot uname -v failed (rc={pre_uname_res.returncode}): "
@@ -426,13 +485,13 @@ def deploy_efi(
     pre_uname = pre_uname_res.stdout.decode("utf-8", errors="replace").strip()
     result["pre_uname_v"] = pre_uname
 
-    upload_res = runner(ssh_cmd(REMOTE_UPLOAD_CMD), input_file=efi_path, timeout=180)
+    upload_res = run_ssh(REMOTE_UPLOAD_CMD, input_file=efi_path, timeout=180)
     if upload_res.returncode != 0:
         raise RuntimeError(
             f"EFI upload failed (rc={upload_res.returncode}): {_decode_err(upload_res.stderr)}"
         )
 
-    stage_sha_res = runner(ssh_cmd(f"sha256sum -- {DEFAULT_REMOTE_STAGE}"), timeout=30)
+    stage_sha_res = run_ssh(f"sha256sum -- {DEFAULT_REMOTE_STAGE}", timeout=30)
     if stage_sha_res.returncode != 0:
         raise RuntimeError(
             f"remote stage sha256sum failed (rc={stage_sha_res.returncode}): "
@@ -446,7 +505,7 @@ def deploy_efi(
     if not hmac.compare_digest(remote_stage_sha, local_sha256):
         raise RuntimeError("remote stage sha256 mismatch against local EFI")
 
-    upd_res = runner(ssh_cmd(update_cmd), timeout=120)
+    upd_res = run_ssh(update_cmd, timeout=120)
     upd_stdout = upd_res.stdout.decode("utf-8", errors="replace")
     marker_sha = parse_update_marker(upd_stdout)
     result["update_marker_sha256"] = marker_sha
@@ -470,7 +529,7 @@ def deploy_efi(
         deadline = monotonic_fn() + wait_secs
         ssh_ready = False
         while True:
-            probe = runner(ssh_cmd("true"), timeout=10)
+            probe = run_ssh("true", timeout=10)
             if probe.returncode == 0:
                 ssh_ready = True
                 break
@@ -480,7 +539,7 @@ def deploy_efi(
         if not ssh_ready:
             raise RuntimeError(f"L1 SSH did not become ready within {wait_secs}s after reboot")
 
-        post_uname_res = runner(ssh_cmd("uname -v"), timeout=30)
+        post_uname_res = run_ssh("uname -v", timeout=30)
         if post_uname_res.returncode != 0:
             raise RuntimeError(
                 f"post-reboot uname -v failed (rc={post_uname_res.returncode}): "
@@ -490,7 +549,7 @@ def deploy_efi(
         result["post_uname_v"] = post_uname
         result["uname_changed"] = post_uname != pre_uname
 
-    boot_sha_res = runner(ssh_cmd(f"sha256sum -- {DEFAULT_TARGET_EFI}"), timeout=30)
+    boot_sha_res = run_ssh(f"sha256sum -- {DEFAULT_TARGET_EFI}", timeout=30)
     if boot_sha_res.returncode == 0:
         boot_sha = parse_remote_sha256(
             boot_sha_res.stdout.decode("utf-8", errors="replace"),
@@ -509,7 +568,7 @@ def deploy_efi(
         if not marker_matched and result["boot_efi_sha256_matched"] is not True:
             raise RuntimeError("no-reboot update did not confirm installed EFI sha256")
 
-    elyld_res = runner(ssh_cmd("elysia-elyld-probe --require-elymalloc"), timeout=30)
+    elyld_res = run_ssh("elysia-elyld-probe --require-elymalloc", timeout=30)
     result["elyld_probe_ok"] = elyld_res.returncode == 0
     if not result["elyld_probe_ok"]:
         raise RuntimeError(
@@ -536,6 +595,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=None, help="Optional loopback SSH port")
     parser.add_argument("--user", default=None, help="Optional SSH user")
     parser.add_argument("--key-path", default=None, help="Optional ED25519 private key path")
+    parser.add_argument("--agent-sock", default=None, help="Optional SSH agent socket under /run/")
     parser.add_argument("--no-reboot", action="store_true", help="Install EFI without rebooting")
     parser.add_argument(
         "--wait-secs",
@@ -576,6 +636,7 @@ def main(argv: list[str] | None = None) -> int:
             port=args.port,
             user=args.user,
             key_path=args.key_path,
+            agent_sock=args.agent_sock,
             reboot=not args.no_reboot,
             wait_secs=args.wait_secs,
             dry_run=args.dry_run,

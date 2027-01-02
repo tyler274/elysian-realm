@@ -30,17 +30,18 @@ def make_fake_efi(directory: pathlib.Path, name: str = "elysia-x86_64.efi", magi
 class FakeRunner:
     def __init__(self, responses: list[tuple[int, str, str]]) -> None:
         self.responses = list(responses)
-        self.calls: list[tuple[list[str], pathlib.Path | None]] = []
+        self.calls: list[tuple[list[str], pathlib.Path | None, dict[str, str] | None]] = []
 
     def __call__(
         self,
         argv: list[str],
         *,
         input_file: pathlib.Path | None = None,
+        env: dict[str, str] | None = None,
         timeout: int = 120,
     ) -> subprocess.CompletedProcess[bytes]:
         del timeout
-        self.calls.append((list(argv), input_file))
+        self.calls.append((list(argv), input_file, env))
         if not self.responses:
             raise AssertionError(f"unexpected extra command: {argv}")
         rc, out, err = self.responses.pop(0)
@@ -99,6 +100,17 @@ class ElysianL1DeployEfiTests(unittest.TestCase):
             mod.build_dev_env_ssh_argv("uname -v", port=22)
         with self.assertRaises(ValueError):
             mod.build_dev_env_ssh_argv("uname -v", user="root;id")
+        with self.assertRaises(ValueError):
+            mod.build_dev_env_ssh_argv("uname -v", agent_sock="/tmp/bad.sock")
+        sock = "/run/user/1000/elysian-dev-ssh-agent.sock"
+        argv = mod.build_dev_env_ssh_argv("uname -v", agent_sock=sock)
+        self.assertIn("--agent-sock", argv)
+        self.assertIn(sock, argv)
+        env = mod.build_non_interactive_ssh_env(sock)
+        self.assertEqual(env["SSH_AUTH_SOCK"], sock)
+        self.assertEqual(env["SSH_ASKPASS_REQUIRE"], "never")
+        self.assertNotIn("DISPLAY", env)
+        self.assertNotIn("WAYLAND_DISPLAY", env)
 
     def test_parse_sidecar_and_remote_sha(self) -> None:
         digest = "a" * 64
@@ -200,9 +212,11 @@ class ElysianL1DeployEfiTests(unittest.TestCase):
             self.assertIsNone(res["boot_efi_sha256_matched"])
             self.assertTrue(res["elyld_probe_ok"])
             self.assertEqual(res["remote_stage_sha256"], sha)
-            for argv, _ in runner.calls:
+            for argv, _, env in runner.calls:
                 self.assertEqual(argv[0], mod.DEFAULT_DEV_ENV_BIN)
                 self.assertNotEqual(argv[0], "sudo")
+                assert env is not None
+                self.assertEqual(env["SSH_ASKPASS_REQUIRE"], "never")
             self.assertEqual(runner.calls[1][1], efi)
             self.assertIn(f"sudo -n {mod.SELF_UPDATE_BIN}", runner.calls[3][0][-1])
             self.assertIn("--reboot", runner.calls[3][0][-1])

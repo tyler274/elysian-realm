@@ -853,7 +853,7 @@ fn run(args: &[String]) -> Result<(), String> {
             }
 
             let key_path = opts.key_path.unwrap_or_else(default_key_path);
-            let agent_sock = resolve_agent_sock(None)?;
+            let agent_sock = resolve_agent_sock(None)?.filter(|sock| Path::new(sock).exists());
             let (cp, kh) = resolve_mux_paths();
             let target = SshTarget {
                 port: opts.port,

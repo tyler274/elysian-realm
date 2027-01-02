@@ -552,7 +552,7 @@ pub fn parse_deploy_efi_args(args: &[String]) -> Result<DeployEfiArgs, String> {
 }
 
 fn build_target_ssh_cmd(target: &SshTarget<'_>, extra: &[String]) -> Result<ArgvSpec, PolicyError> {
-    build_ssh_cmd_with_mux(
+    let mut spec = build_ssh_cmd_with_mux(
         target.port,
         target.user,
         target.key_path,
@@ -560,7 +560,16 @@ fn build_target_ssh_cmd(target: &SshTarget<'_>, extra: &[String]) -> Result<Argv
         target.control_path,
         target.known_hosts_path,
         extra,
-    )
+    )?;
+    if let Some(dd_pos) = spec.args.iter().position(|a| a == "--") {
+        spec.args.insert(dd_pos, String::from("ConnectTimeout=5"));
+        spec.args.insert(dd_pos, String::from("-o"));
+        spec.args.insert(dd_pos, String::from("BatchMode=yes"));
+        spec.args.insert(dd_pos, String::from("-o"));
+    }
+    spec.env
+        .push((String::from("SSH_ASKPASS_REQUIRE"), String::from("never")));
+    Ok(spec)
 }
 
 /// Builds the zero-sudo SSH command that streams a local EFI image to [`REMOTE_DEPLOY_EFI_STAGE_PATH`].
@@ -952,6 +961,13 @@ mod tests {
         };
         let upload = build_remote_efi_upload_cmd(&target).expect("upload cmd");
         assert_eq!(upload.program, "ssh");
+        assert!(upload.args.iter().any(|a| a == "BatchMode=yes"));
+        assert!(upload.args.iter().any(|a| a == "ConnectTimeout=5"));
+        assert!(
+            upload
+                .env
+                .contains(&(String::from("SSH_ASKPASS_REQUIRE"), String::from("never")))
+        );
         assert!(upload.args.iter().any(|a| a == REMOTE_EFI_UPLOAD_CMD));
         let upd = build_remote_efi_self_update_cmd(&target, true).expect("update cmd");
         assert_eq!(upd.program, "ssh");
