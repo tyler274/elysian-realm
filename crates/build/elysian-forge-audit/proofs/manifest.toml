@@ -7,3 +7,8 @@ targets = ["crates/build/elysian-forge-audit/src/git_audit.rs", "crates/build/el
 symbols = ["check_pack_delta_bounds", "validate_repo_rel_path", "check_commit_attestation", "check_outbound_write_allowed", "check_sync_echo_loop", "validate_untrusted_text", "validate_fts5_query", "check_web_request_csrf", "check_forge_storage_mount"]
 constants = { MAX_PACK_OBJECTS = 1000000, MAX_DELTA_DEPTH = 50, MAX_DECOMPRESSED_BYTES = 268435456, MAX_FTS5_OPERATORS = 8, BIT_BLOCKED = 1, BIT_CUTOVER_READY = 2 }
 binding = "model-bound"
+
+[[entry]]
+proof = "crates/build/elysian-forge-audit/proofs/verus/forge_storage_mount_guard.rs"
+targets = ["nix/subhost-forge-profile.nix", "flake.nix"]
+binding = "model-bound"

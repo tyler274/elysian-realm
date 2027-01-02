@@ -27,7 +27,7 @@ kernel-repo proofs verified in `tyler274/Elysia`.
 | W1 | DAB-671 | elysian-realm | #44 | 70e4464d | none | CLOSED |
 | W2 | DAB-675 | elysian-realm | #45 | 1b16a3e1 | none | CLOSED |
 | W3 | DAB-676 | elysian-realm | #46 | 47666e5b | none | CLOSED |
-| W4 | DAB-655 | elysian-realm | #47 | c386c115 | formal/verus/elysian_realm_invariants.rs | CLOSED |
+| W4 | DAB-655 | elysian-realm | #47 | c386c115 | crates/formal/elysian-milestone-audits/proofs/verus/elysian_realm_invariants.rs | CLOSED |
 | W5 | DAB-604 | elysian-realm | #48 | 15c88855 | none | CLOSED |
 | W6 | DAB-548 | elysian-realm | #49 | 0eda233d | crates/desktop/elysian-ai-copilot/proofs/verus/qwen3_tts_invariants.rs | CLOSED |
 | W7 | DAB-657 | elysian-realm | #50 | 8c6ea973 | crates/os/elysian-relibc/proofs/verus/relibc_ldso_invariants.rs | CLOSED |

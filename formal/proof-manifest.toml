@@ -1,18 +1,8 @@
-# Global proof-to-code ratchet thresholds and non-crate proofs for elysian-realm (DAB-772, DAB-3501).
-# Crate-owned proofs are colocated under crates/<crate>/proofs/manifest.toml.
+# Global proof-to-code ratchet thresholds for elysian-realm (DAB-772, DAB-3501, DAB-3502).
+# All Verus and Lean proofs are colocated under crates/<domain>/<crate>/proofs/
+# with per-crate proofs/manifest.toml fragments.
 # Legacy drop-in fragments under formal/proof-manifest.d/*.toml remain supported.
 
 [ratchet]
 max_unbound_proofs = 0
 max_orphan_crates = 0
-
-[[entry]]
-proof = "formal/verus/elysian_realm_invariants.rs"
-targets = ["src/privilege.rs", "src/ssh/policy.rs"]
-symbols = ["ALL_ACTIONS", "Action"]
-binding = "model-bound"
-
-[[entry]]
-proof = "formal/verus/forge_storage_mount_guard.rs"
-targets = ["nix/subhost-forge-profile.nix", "flake.nix"]
-binding = "model-bound"
