@@ -465,3 +465,175 @@ pub fn serve_socket(
 ) -> Result<usize, PortalError> {
     Err(PortalError::Io("unix sockets unsupported".into()))
 }
+
+/// Structured result produced by headless `--self-check`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PortalSelfCheck {
+    /// True when every self-check invariant passed.
+    pub ok: bool,
+    /// True when socket path hygiene passed positive and negative checks.
+    pub socket_hygiene: bool,
+    /// Interfaces verified (`(name, enabled_default, check_ok)`).
+    pub interfaces: Vec<(&'static str, bool, bool)>,
+    /// Number of enabled default portal interfaces verified.
+    pub enabled_count: usize,
+    /// Number of fail-closed portal interfaces verified.
+    pub fail_closed_count: usize,
+    /// Total passing assertions.
+    pub checks_passed: usize,
+    /// Total failing assertions.
+    pub checks_failed: usize,
+}
+
+impl PortalSelfCheck {
+    /// Serialize the self-check result as compact RFC-8259 JSON.
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        let mut ifaces = String::from("[");
+        for (idx, (name, enabled, ok)) in self.interfaces.iter().enumerate() {
+            if idx > 0 {
+                ifaces.push(',');
+            }
+            ifaces.push_str(&format!(
+                "{{\"name\":\"{}\",\"enabled\":{enabled},\"ok\":{ok}}}",
+                json_escape(name)
+            ));
+        }
+        ifaces.push(']');
+        format!(
+            "{{\"schema\":\"elysian-xdg-portal-self-check/v1\",\"ok\":{},\"socket_hygiene\":{},\"interfaces\":{ifaces},\"enabled_count\":{},\"fail_closed_count\":{},\"checks_passed\":{},\"checks_failed\":{}}}",
+            self.ok,
+            self.socket_hygiene,
+            self.enabled_count,
+            self.fail_closed_count,
+            self.checks_passed,
+            self.checks_failed
+        )
+    }
+}
+
+/// Run headless portal verification without requiring a display server or socket bind.
+#[must_use]
+pub fn run_self_check(socket_path: &str, allowed_roots: &[std::path::PathBuf]) -> PortalSelfCheck {
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    let mut record = |cond: bool| {
+        if cond {
+            passed = passed.saturating_add(1);
+        } else {
+            failed = failed.saturating_add(1);
+        }
+        cond
+    };
+
+    let too_long = format!("/{}", "p".repeat(MAX_SUN_PATH_BYTES));
+    let sock_ok = record(validate_socket_path(socket_path).is_ok())
+        && record(validate_socket_path("portal.sock").is_err())
+        && record(validate_socket_path("/run/../etc/evil.sock").is_err())
+        && record(validate_socket_path("/run/bad\nsock").is_err())
+        && record(validate_socket_path("/run/a\\b.sock").is_err())
+        && record(validate_socket_path(&too_long).is_err());
+
+    let mut broker = PortalBroker::new(allowed_roots.to_vec(), None);
+    let mut interfaces = Vec::new();
+    let mut enabled_count = 0usize;
+    let mut fail_closed_count = 0usize;
+
+    let all_backends = [
+        PortalBackend::FileChooser,
+        PortalBackend::ScreenCast,
+        PortalBackend::OpenUri,
+        PortalBackend::Notification,
+        PortalBackend::Settings,
+        PortalBackend::Inhibit,
+        PortalBackend::Secret,
+        PortalBackend::Account,
+        PortalBackend::GlobalShortcuts,
+    ];
+
+    for backend in all_backends {
+        let enabled = backend.is_enabled_default();
+        let ok = if enabled {
+            enabled_count = enabled_count.saturating_add(1);
+            let check = match backend {
+                PortalBackend::FileChooser => {
+                    let (r, _) =
+                        dispatch_line(&mut broker, r#"{"cmd":"file-open","path":"/etc/passwd"}"#);
+                    r.contains("\"ok\":false")
+                }
+                PortalBackend::ScreenCast => {
+                    let (r, _) = dispatch_line(
+                        &mut broker,
+                        r#"{"cmd":"screencast-create","app_id":"selfcheck","source":"monitor"}"#,
+                    );
+                    r.contains("\"ok\":true")
+                }
+                PortalBackend::OpenUri => {
+                    let (ok_r, _) = dispatch_line(
+                        &mut broker,
+                        r#"{"cmd":"open-uri","uri":"https://example.org"}"#,
+                    );
+                    let (bad_r, _) = dispatch_line(
+                        &mut broker,
+                        r#"{"cmd":"open-uri","uri":"javascript:alert(1)"}"#,
+                    );
+                    ok_r.contains("\"ok\":true") && bad_r.contains("\"ok\":false")
+                }
+                PortalBackend::Notification => {
+                    let (add_r, _) = dispatch_line(
+                        &mut broker,
+                        r#"{"cmd":"notify-add","id":"n1","title":"Check","body":"ok","urgency":"normal"}"#,
+                    );
+                    let (rm_r, _) =
+                        dispatch_line(&mut broker, r#"{"cmd":"notify-remove","id":"n1"}"#);
+                    add_r.contains("\"ok\":true") && rm_r.contains("\"ok\":true")
+                }
+                PortalBackend::Settings => {
+                    let (r, _) = dispatch_line(
+                        &mut broker,
+                        r#"{"cmd":"settings-read","namespace":"org.freedesktop.appearance","key":"color-scheme"}"#,
+                    );
+                    r.starts_with('{') && r.ends_with('}') && r.contains("\"ok\":")
+                }
+                PortalBackend::Inhibit => {
+                    let (r, _) = dispatch_line(
+                        &mut broker,
+                        r#"{"cmd":"inhibit","app_id":"selfcheck","flags":4,"reason":"check"}"#,
+                    );
+                    r.contains("\"ok\":true")
+                }
+                _ => false,
+            };
+            record(check && PortalBroker::check_fail_closed(backend).is_ok())
+        } else {
+            fail_closed_count = fail_closed_count.saturating_add(1);
+            let cmd = match backend {
+                PortalBackend::Secret => r#"{"cmd":"secret"}"#,
+                PortalBackend::Account => r#"{"cmd":"account"}"#,
+                PortalBackend::GlobalShortcuts => r#"{"cmd":"global-shortcuts"}"#,
+                _ => "",
+            };
+            let (r, _) = dispatch_line(&mut broker, cmd);
+            record(
+                matches!(
+                    PortalBroker::check_fail_closed(backend),
+                    Err(PortalError::DeniedFailClosed(_))
+                ) && r.contains("\"ok\":false"),
+            )
+        };
+        interfaces.push((backend.as_str(), enabled, ok));
+    }
+
+    let (status_r, _) = dispatch_line(&mut broker, r#"{"cmd":"status"}"#);
+    record(status_r.contains("\"ok\":true"));
+
+    PortalSelfCheck {
+        ok: failed == 0,
+        socket_hygiene: sock_ok,
+        interfaces,
+        enabled_count,
+        fail_closed_count,
+        checks_passed: passed,
+        checks_failed: failed,
+    }
+}

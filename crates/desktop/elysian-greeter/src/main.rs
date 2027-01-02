@@ -7,7 +7,9 @@ use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use elysian_greeter::ipc::{DEFAULT_DM_SOCKET_PATH, DEFAULT_DM_TIMEOUT, validate_dm_socket_path};
+use elysian_greeter::ipc::{
+    DEFAULT_DM_SOCKET_PATH, DEFAULT_DM_TIMEOUT, run_self_check, validate_dm_socket_path,
+};
 use elysian_greeter::render::{GlyphAtlas, build_draw_list, verify_draw_list};
 use elysian_greeter::state::{GreeterState, SessionItem, UserItem, compute_layout};
 use elysian_greeter::theme::{ThemeManifest, load_theme_dir};
@@ -26,6 +28,7 @@ fn print_help() {
          \x20 --scale-percent N     HiDPI scale factor 100..=300 (default: 100)\n\
          \x20 --high-contrast       Enable high-contrast accessibility palette\n\
          \x20 --headless-verify     Emit and verify one headless frame without display\n\
+         \x20 --self-check          Emit structured JSON headless self-check report\n\
          \x20 --check-config        Validate socket path and theme manifest then exit\n\
          \x20 -h, --help            Show this help text"
     );
@@ -56,6 +59,7 @@ struct CliConfig {
     scale_percent: u16,
     high_contrast: bool,
     headless_verify: bool,
+    self_check: bool,
     check_config: bool,
     show_help: bool,
 }
@@ -69,6 +73,7 @@ fn parse_args() -> Result<CliConfig, String> {
         scale_percent: 100,
         high_contrast: false,
         headless_verify: false,
+        self_check: false,
         check_config: false,
         show_help: false,
     };
@@ -84,6 +89,7 @@ fn parse_args() -> Result<CliConfig, String> {
             "--scale-percent" => cfg.scale_percent = parse_u16_arg(&mut args, &flag)?,
             "--high-contrast" => cfg.high_contrast = true,
             "--headless-verify" => cfg.headless_verify = true,
+            "--self-check" => cfg.self_check = true,
             "--check-config" => cfg.check_config = true,
             other => return Err(format!("unknown argument: {other}")),
         }
@@ -117,6 +123,22 @@ fn main() -> ExitCode {
         },
         None => ThemeManifest::elysian_default(),
     };
+    if cfg.self_check {
+        let report = run_self_check(
+            &cfg.dm_socket,
+            &theme,
+            cfg.width,
+            cfg.height,
+            cfg.scale_percent,
+            cfg.high_contrast,
+        );
+        println!("{}", report.to_json());
+        return if report.ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     if cfg.check_config {
         println!(
             "elysian-greeter: config valid (theme={}, socket={})",
