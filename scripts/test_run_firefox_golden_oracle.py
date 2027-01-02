@@ -7,9 +7,11 @@ import hashlib
 import importlib.util
 import json
 import pathlib
+import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 SCRIPT_PATH = pathlib.Path(__file__).resolve().parent / "run-firefox-golden-oracle.py"
 RATCHET_PATH = pathlib.Path(__file__).resolve().parent.parent / "formal" / "firefox-golden-ratchet.json"
@@ -231,6 +233,191 @@ class TestFirefoxGoldenOracle(unittest.TestCase):
         report = ORACLE.evaluate_fixture(partial, self.ratchet)
         self.assertEqual(report["overall_status"], "PendingLive")
         self.assertEqual(report["summary"]["pending"], 1)
+
+    def test_preflight_all_present(self) -> None:
+        facts = {
+            "reachable": True,
+            "transport": "ssh",
+            "dev_dri": {"exists": True, "is_dir": True, "entries": 2, "path": "/dev/dri"},
+            "dev_snd": {"exists": True, "is_dir": True, "entries": 4, "path": "/dev/snd"},
+            "sysctl_max_map_count": {"exists": True, "raw": "1048576", "path": "/proc/sys/vm/max_map_count"},
+            "sysctl_inotify_max_user_watches": {
+                "exists": True,
+                "raw": "524288",
+                "path": "/proc/sys/fs/inotify/max_user_watches",
+            },
+            "sys_pci_devices": {"exists": True, "is_dir": True, "entries": 8, "path": "/sys/bus/pci/devices"},
+            "elyld_probe": {
+                "present": True,
+                "rc": 0,
+                "timeout": False,
+                "output": "ELYLD_PROBE_OK pid=42 sys=Elysia rel=7.4.0-elysia arch=x86_64 elymalloc=yes mi_version=3 preload_only=yes alloc_check=ok",
+            },
+            "firefox_bin": {"found": True, "path": "/run/current-system/sw/bin/firefox"},
+            "firefox_elf_bindings": {
+                "inspected": True,
+                "has_elyld": True,
+                "fallback_linkers": [],
+                "has_elymalloc": True,
+            },
+            "pipewire_socket": {"found": True, "is_socket": True, "path": "/run/user/1000/pipewire-0"},
+            "wayland_socket": {"found": True, "is_socket": True, "path": "/run/elysian-kwin/wayland-0"},
+            "xdg_portal_socket": {"found": True, "is_socket": True, "path": "/run/elysian-xdg-portal/portal.sock"},
+        }
+        report = ORACLE.evaluate_preflight_facts(facts)
+        self.assertEqual(report["overall_status"], "Present")
+        self.assertEqual(report["summary"]["present"], 11)
+        self.assertEqual(report["summary"]["missing"], 0)
+        self.assertEqual(report["summary"]["pending_live"], 0)
+        md = ORACLE.render_markdown(report)
+        self.assertIn("Overall status: `Present`", md)
+        self.assertNotIn("\u2014", md)
+
+    def test_preflight_mi_version_zero_and_missing_gaps(self) -> None:
+        facts = {
+            "reachable": True,
+            "transport": "local",
+            "dev_dri": {"exists": False, "is_dir": False, "entries": 0},
+            "dev_snd": {"exists": True, "is_dir": True, "entries": 0},
+            "sysctl_max_map_count": {"exists": True, "raw": "65530"},
+            "sysctl_inotify_max_user_watches": {"exists": False, "raw": ""},
+            "sys_pci_devices": {"exists": True, "is_dir": True, "entries": 3},
+            "elyld_probe": {
+                "present": True,
+                "rc": 0,
+                "timeout": False,
+                "output": "ELYLD_PROBE_OK pid=9 elymalloc=yes mi_version=0 preload_only=yes alloc_check=ok",
+            },
+            "firefox_bin": {"found": False, "path": ""},
+            "firefox_elf_bindings": {"inspected": False, "error": "firefox binary not found"},
+            "pipewire_socket": {"found": True, "is_socket": False, "path": "/run/pipewire-0"},
+            "wayland_socket": {"found": False, "is_socket": False, "path": ""},
+            "xdg_portal_socket": {"found": False, "is_socket": False, "path": ""},
+        }
+        report = ORACLE.evaluate_preflight_facts(facts)
+        self.assertEqual(report["overall_status"], "Missing")
+        by_id = {c["id"]: c for c in report["checks"]}
+        self.assertEqual(by_id["elyld_probe"]["status"], "Missing")
+        self.assertIn("mi_version=0", by_id["elyld_probe"]["detail"])
+        self.assertEqual(by_id["dev_dri"]["status"], "Missing")
+        self.assertEqual(by_id["dev_snd"]["status"], "Missing")
+        self.assertEqual(by_id["sysctl_max_map_count"]["status"], "Present")
+        self.assertEqual(by_id["sysctl_inotify_max_user_watches"]["status"], "Missing")
+        self.assertEqual(by_id["firefox_bin"]["status"], "Missing")
+        self.assertEqual(by_id["firefox_elf_bindings"]["status"], "PendingLive")
+        self.assertEqual(by_id["pipewire_socket"]["status"], "Missing")
+
+    def test_preflight_unreachable_reports_pending_live(self) -> None:
+        report = ORACLE.evaluate_preflight_facts(
+            {"reachable": False, "transport": "ssh", "reason": "connection refused"}
+        )
+        self.assertEqual(report["overall_status"], "PendingLive")
+        self.assertEqual(report["summary"]["pending_live"], 11)
+        self.assertEqual(report["summary"]["missing"], 0)
+        self.assertEqual(report["summary"]["present"], 0)
+
+    def test_preflight_parses_remote_output_and_cli_strict(self) -> None:
+        sample = "\n".join(
+            [
+                "DIR:/dev/dri:1:2",
+                "DIR:/dev/snd:1:3",
+                "SYSCTL:/proc/sys/vm/max_map_count:1:1048576",
+                "SYSCTL:/proc/sys/fs/inotify/max_user_watches:1:524288",
+                "DIR:/sys/bus/pci/devices:1:6",
+                "SOCK:wayland:1:1:/run/elysian-kwin/wayland-0",
+                "SOCK:pipewire:1:1:/run/elysian-pipewire/pipewire-0",
+                "SOCK:portal:0:0:",
+                "PROBE_BIN:1:/usr/bin/elysia-elyld-probe",
+                "PROBE_RC:0",
+                "PROBE_OUT:ELYLD_PROBE_OK pid=12 elymalloc=yes mi_version=2 alloc_check=ok",
+                "FF_BIN:1:/run/current-system/sw/bin/firefox",
+                "FF_ELF:1",
+                "FF_COMMENT:Linker: ElyLD 0.2.0",
+                "FF_DYNAMIC:NEEDED [libelymalloc.so]",
+            ]
+        )
+        facts = ORACLE.parse_remote_preflight_output(
+            sample,
+            ["/run/elysian-kwin/wayland-0"],
+            ["/run/elysian-pipewire/pipewire-0"],
+            ["/run/elysian-xdg-portal/portal.sock"],
+        )
+        report = ORACLE.evaluate_preflight_facts(facts)
+        by_id = {c["id"]: c for c in report["checks"]}
+        self.assertEqual(by_id["elyld_probe"]["status"], "Present")
+        self.assertEqual(by_id["firefox_elf_bindings"]["status"], "Present")
+        self.assertEqual(by_id["xdg_portal_socket"]["status"], "Missing")
+        self.assertEqual(report["overall_status"], "Missing")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_json = pathlib.Path(tmp) / "preflight.json"
+            with mock.patch.object(
+                ORACLE,
+                "collect_ssh_preflight_facts",
+                return_value=facts,
+            ):
+                rc = ORACLE.main(
+                    [
+                        "--ratchet-file",
+                        str(RATCHET_PATH),
+                        "--live-l1-preflight",
+                        "--ssh-target",
+                        "elysian@127.0.0.1",
+                        "--strict",
+                        "--output",
+                        str(out_json),
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            payload = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(payload["schema"], ORACLE.PREFLIGHT_SCHEMA)
+            self.assertEqual(payload["summary"]["missing"], 1)
+
+    def test_preflight_validates_ssh_target_and_paths(self) -> None:
+        with self.assertRaises(ORACLE.OracleError):
+            ORACLE._validate_ssh_target("-oProxyCommand=bad")
+        with self.assertRaises(ORACLE.OracleError):
+            ORACLE._validate_ssh_target("user@host;id")
+        with self.assertRaises(ORACLE.OracleError):
+            ORACLE._validate_probe_path("/run/../etc/passwd", "socket")
+        with self.assertRaises(ORACLE.OracleError):
+            ORACLE._validate_probe_path("relative/path", "socket")
+        self.assertEqual(ORACLE._validate_ssh_target("elysian@127.0.0.1"), "elysian@127.0.0.1")
+
+    def test_preflight_local_elf_binding_parser(self) -> None:
+        shstrtab = b"\x00.comment\x00.dynstr\x00"
+        comment = b"Linker: ElyLD 0.1.0\x00"
+        dynstr = b"\x00libelymalloc.so\x00libc.so.6\x00"
+        shstr_off = 64
+        comment_off = shstr_off + len(shstrtab)
+        dynstr_off = comment_off + len(comment)
+        shoff = dynstr_off + len(dynstr)
+
+        ehdr = bytearray(64)
+        ehdr[0:16] = b"\x7fELF\x02\x01\x01" + b"\x00" * 9
+        struct.pack_into("<HHIQQQIHHHHHH", ehdr, 16, 3, 62, 1, 0, 0, shoff, 0, 64, 0, 0, 64, 4, 1)
+
+        def shdr(name_off: int, sh_type: int, off: int, size: int) -> bytes:
+            return struct.pack("<IIQQQQIIQQ", name_off, sh_type, 0, 0, off, size, 0, 0, 1, 0)
+
+        blob = (
+            bytes(ehdr)
+            + shstrtab
+            + comment
+            + dynstr
+            + shdr(0, 0, 0, 0)
+            + shdr(1, 3, shstr_off, len(shstrtab))
+            + shdr(1, 1, comment_off, len(comment))
+            + shdr(10, 3, dynstr_off, len(dynstr))
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            elf_path = pathlib.Path(tmp) / "firefox"
+            elf_path.write_bytes(blob)
+            info = ORACLE._parse_elf_bindings_local(elf_path)
+            self.assertTrue(info["inspected"])
+            self.assertTrue(info["has_elyld"])
+            self.assertTrue(info["has_elymalloc"])
+            self.assertEqual(info["fallback_linkers"], [])
 
 
 if __name__ == "__main__":

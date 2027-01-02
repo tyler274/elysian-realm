@@ -61,6 +61,28 @@ python3 -W error -B scripts/run-firefox-golden-oracle.py \
   --output /path/to/report.json
 ```
 
+Live L1+ preflight gap report (read-only, zero compilation; reports `Present` /
+`Missing` / `PendingLive` across `/dev/dri`, `/dev/snd`,
+`/proc/sys/vm/max_map_count`, `/proc/sys/fs/inotify/max_user_watches`,
+`/sys/bus/pci/devices`, `elysia-elyld-probe --require-elymalloc` with
+`mi_version > 0`, `firefox` binary presence, `ElyLD`/`ElyMalloc` ELF bindings,
+PipeWire socket, Wayland compositor socket, and XDG portal socket):
+
+```sh
+python3 -W error -B scripts/run-firefox-golden-oracle.py \
+  --live-l1-preflight \
+  --ratchet-file formal/firefox-golden-ratchet.json \
+  --format json
+
+python3 -W error -B scripts/run-firefox-golden-oracle.py \
+  --live-l1-preflight \
+  --ssh-target elysian@127.0.0.1 \
+  --ssh-port 2222 \
+  --ratchet-file formal/firefox-golden-ratchet.json \
+  --format markdown \
+  --strict
+```
+
 Live L1+ orchestration (strict mode exits `2` while any scenario remains
 `PendingLive`):
 
