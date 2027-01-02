@@ -1,0 +1,18 @@
+[package]
+name = "elysian-openssl-abi"
+version = "0.1.0-alpha.1"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Clean-room OpenSSL 3.x ABI version graph, live 534-symbol census registry, ERR/BIO/TLS config state machines (M67.3, DAB-3672)"
+repository = "https://github.com/tyler274/elysian-realm"
+readme = "README.md"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(loom)'] }
+
+[lints.clippy]
+all = "warn"

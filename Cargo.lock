@@ -1312,6 +1312,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elysian-openssl-abi"
+version = "0.1.0-alpha.1"
+
+[[package]]
 name = "elysian-oracle"
 version = "0.1.0-alpha.1"
 dependencies = [
