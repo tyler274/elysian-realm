@@ -77,9 +77,15 @@
 - [Chapter 60. Rattle, AnTT, and Formal Machine Models (`M50`)](ch60-rattle-antt-and-formal-machine-models.md)
 - [Chapter 61. RISC-V 64 Parity, Formal Machine Model, and Confined `simpipe` Oracle (`M51`)](ch61-riscv64-parity-and-simpipe-oracle.md)
 - [Chapter 62. L1 Dev-Environment Optimization, Self-Update, and Rollback (`M52`)](ch62-l1-dev-env-optimization.md)
+- [Chapter 63. Developer QA, Conformance, and Platform Parity (`M53`)](ch63-m53-toolchain-and-platform-parity.md)
+- [Chapter 64. Production PipeWire, Pulse, ALSA, and JACK Stack (`M54`)](ch64-pipewire-production-stack.md)
 - [Chapter 65. Pure-Rust Systemd Purple-Team Audit & Constrained-RAM Gates (`M55.3`)](ch65-systemd-purple-team-and-ram-gates.md)
 - [Chapter 66. Unified End-to-End Machine-Model Certificate (`M56.3`)](ch66-unified-machine-model-certificate.md)
+- [Chapter 67. ThinkPad P16 Gen 2 & Surface Pro 11 LiveUSB Hardening (`M57`)](ch67-thinkpad-surface-liveusb-hardening.md)
 - [Chapter 68. M58 Core-Wiring Purple-Team Audit & Live Benchmark Spec (`M58.5`)](ch68-m58-core-wiring-audit-and-benchmarks.md)
+- [Chapter 69. M59 Cutover Purple-Team Audit, Benchmarks & Dogfood Corpus (`M59`)](ch69-m59-cutover-audit-and-dogfood.md)
+- [Chapter 70. M61 Workstation Purple-Team Audit & Zen 5 ZFS SIMD Gates (`M61`)](ch70-m61-workstation-audit-and-simd-gates.md)
+- [Chapter 71. M62 Conformance, Nested-Virt Cutover & Assurance Audit (`M62`)](ch71-m62-conformance-nested-virt-and-assurance.md)
 
 # Part VII - Formal Verification, Assurance & Purple Team
 
