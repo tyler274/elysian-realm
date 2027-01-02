@@ -10,10 +10,12 @@ use xtask::batch3::{
     SemVerOptions, load_json_object, run_check_semver, run_posix_suites, validate_cuda_ratchet,
     validate_elygit_tap_ratchet,
 };
+use xtask::batch4::{audit_elf_binary, validate_ecosystem_matrix, validate_redeploy_playbook};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
 };
+use xtask::mini_json::Json;
 use xtask::{
     check_all_manifests, check_proof_ratchet, discover_proof_files, find_repo_root,
     install_pre_commit_hook, normalize_rel, run_command,
@@ -29,6 +31,9 @@ fn usage() {
            check-repo-ownership [--repo-root PATH]\n\
            check-zero-c-deps [--lockfile PATH] [--workspace-root PATH] [--lockfile-only] [--prefix PFX]\n\
            verify-ledger [--root PATH] [--ledger PATH] [--git-check]\n\
+           verify-ecosystem-matrix [--root PATH] [--matrix PATH]\n\
+           verify-redeploy-playbook [--root PATH] [--playbook PATH]\n\
+           audit-zero-c-elf [--json] <BINARY...>\n\
            check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]\n\
            cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]\n\
            elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH [--git BIN] [--write-observed PATH]] [--json]\n\
@@ -606,6 +611,146 @@ fn cmd_hooks_install(repo_root: &std::path::Path, flags: &[String]) -> Result<()
     Ok(())
 }
 
+fn cmd_verify_ecosystem_matrix(repo_root: &Path, flags: &[String]) -> Result<(), String> {
+    let mut root = repo_root.to_path_buf();
+    let mut matrix = PathBuf::from("docs/architecture/ecosystem-integration-matrix.md");
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--root" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--root requires a path argument".to_string())?;
+                root = PathBuf::from(v);
+            }
+            "--matrix" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--matrix requires a path argument".to_string())?;
+                matrix = PathBuf::from(v);
+            }
+            other => return Err(format!("unknown verify-ecosystem-matrix flag: {other}")),
+        }
+    }
+    let resolved = if matrix.is_absolute() {
+        matrix
+    } else {
+        root.join(matrix)
+    };
+    match validate_ecosystem_matrix(&resolved, &root) {
+        Ok(stats) => {
+            println!("verify-ecosystem-matrix: OK ({})", stats.summary_line());
+            Ok(())
+        }
+        Err(errs) => {
+            for err in &errs {
+                eprintln!("verify-ecosystem-matrix: ERROR: {err}");
+            }
+            Err(format!(
+                "verify-ecosystem-matrix: FAILED ({} error(s))",
+                errs.len()
+            ))
+        }
+    }
+}
+
+fn cmd_verify_redeploy_playbook(repo_root: &Path, flags: &[String]) -> Result<(), String> {
+    let mut root = repo_root.to_path_buf();
+    let mut playbook = PathBuf::from("docs/architecture/selfhost-and-redeploy-playbook.md");
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--root" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--root requires a path argument".to_string())?;
+                root = PathBuf::from(v);
+            }
+            "--playbook" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--playbook requires a path argument".to_string())?;
+                playbook = PathBuf::from(v);
+            }
+            other => return Err(format!("unknown verify-redeploy-playbook flag: {other}")),
+        }
+    }
+    let resolved = if playbook.is_absolute() {
+        playbook
+    } else {
+        root.join(playbook)
+    };
+    match validate_redeploy_playbook(&resolved, &root) {
+        Ok(stats) => {
+            println!("verify-redeploy-playbook: OK ({})", stats.summary_line());
+            Ok(())
+        }
+        Err(errs) => {
+            for err in &errs {
+                eprintln!("verify-redeploy-playbook: ERROR: {err}");
+            }
+            Err(format!(
+                "verify-redeploy-playbook: FAILED ({} error(s))",
+                errs.len()
+            ))
+        }
+    }
+}
+
+fn cmd_audit_zero_c_elf(flags: &[String]) -> Result<(), u8> {
+    let mut as_json = false;
+    let mut binaries = Vec::new();
+    for arg in flags {
+        match arg.as_str() {
+            "--json" => as_json = true,
+            other if other.starts_with('-') => {
+                eprintln!("audit-zero-c-elf: unknown flag: {other}");
+                return Err(2);
+            }
+            raw => binaries.push(PathBuf::from(raw)),
+        }
+    }
+    if binaries.is_empty() {
+        eprintln!("audit-zero-c-elf: at least one binary path is required");
+        return Err(2);
+    }
+
+    let mut results = Vec::new();
+    let mut all_ok = true;
+    for path in &binaries {
+        if !path.is_file() {
+            eprintln!("audit-zero-c-elf: missing binary: {}", path.display());
+            return Err(2);
+        }
+        let res = audit_elf_binary(path);
+        if !res.zero_c_static_ok {
+            all_ok = false;
+        }
+        results.push(res);
+    }
+
+    if as_json {
+        let mut root_map = std::collections::BTreeMap::new();
+        root_map.insert("ok".to_string(), Json::Bool(all_ok));
+        root_map.insert(
+            "results".to_string(),
+            Json::Array(results.iter().map(|r| r.to_json()).collect()),
+        );
+        println!("{}", Json::Object(root_map).to_json_string(Some(2)));
+    } else {
+        for res in &results {
+            let status = if res.zero_c_static_ok { "PASS" } else { "FAIL" };
+            let detail = if res.reasons.is_empty() {
+                "static zero-C".to_string()
+            } else {
+                res.reasons.join("; ")
+            };
+            println!("{status}: {} ({detail})", res.path);
+        }
+    }
+    if all_ok { Ok(()) } else { Err(1) }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -641,6 +786,12 @@ fn main() -> ExitCode {
                 Err(code) => ExitCode::from(code),
             };
         }
+        ["audit-zero-c-elf", ..] => {
+            return match cmd_audit_zero_c_elf(&args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
         _ => {}
     }
 
@@ -657,6 +808,8 @@ fn main() -> ExitCode {
         }
         ["check-zero-c-deps", ..] => cmd_check_zero_c_deps(&repo_root, &args[1..]),
         ["verify-ledger", ..] => cmd_verify_ledger(&repo_root, &args[1..]),
+        ["verify-ecosystem-matrix", ..] => cmd_verify_ecosystem_matrix(&repo_root, &args[1..]),
+        ["verify-redeploy-playbook", ..] => cmd_verify_redeploy_playbook(&repo_root, &args[1..]),
         ["proofs", "verify", ..] => cmd_proofs_verify(&repo_root, &args[2..]),
         ["hooks", "install", ..] => cmd_hooks_install(&repo_root, &args[2..]),
         ["-h" | "--help" | "help"] => {

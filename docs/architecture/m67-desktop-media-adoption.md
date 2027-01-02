@@ -106,5 +106,5 @@ All gates below are **`PendingLive`** for every family in Section 2:
 4. **Closure delta proof**: before/after `scripts/audit-c-closures.py` JSON
    comparison on both Cyrene L0 and Elysian L1 confirming real closure reduction
    and zero unexpected C-library regressions.
-5. **Static zero-C check**: confirm `scripts/audit-zero-c-elf.py` and
+5. **Static zero-C check**: confirm `cargo run --offline -p xtask -- audit-zero-c-elf` and
    `scripts/check-zero-c-deps.py` stay green for workspace Rust targets.

@@ -60,8 +60,8 @@ desktop agent tooling (`Skydive`, `Zed`, `ungate`).
 Validate the matrix offline with:
 
 ```sh
-python3 -W error -B scripts/verify-ecosystem-matrix.py
-python3 -W error -B -m unittest -v scripts/test_verify_ecosystem_matrix.py
+cargo run --offline -p xtask -- verify-ecosystem-matrix
+cargo test --offline -p xtask batch4
 ```
 
 Bare-metal hardware execution across the reference workstations (AMD Zen 5

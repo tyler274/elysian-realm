@@ -9,8 +9,8 @@ workloads (`calibre-voicebox`, `hsr_by_brando`, `DabneyMoeWebsite`).
 Validate offline with:
 
 ```sh
-python3 -W error -B scripts/verify-redeploy-playbook.py
-python3 -W error -B -m unittest -v scripts/test_verify_redeploy_playbook.py
+cargo run --offline -p xtask -- verify-redeploy-playbook
+cargo test --offline -p xtask batch4
 ```
 
 ## Schema
@@ -38,11 +38,11 @@ Allowed `Status` values: `READY`, `IN-FLIGHT`, `HW-BLOCKED`.
 | 09-laptop-profile | ThinkPad P16 Gen 2 | Mobile hybrid-GPU, dock, suspend/resume check | docs/runbooks/thinkpad-p16-gen2-bringup.md | DAB-667 | Boot previous NixOS gen | HW-BLOCKED |
 | 10-arm64-profile | Surface Pro 11 X1E80100 | ARM64 UEFI, DTB/SCMI/CPPC/EAS handoff check | external:PhiLia093/crates/bls | da8c81b8 | Boot previous EFI entry | HW-BLOCKED |
 | 11-agent-sandboxes | agents/elysian/* CoW | Default-deny nix-daemon, 1733 spool, key fallback | external:nixos/modules/nixos/elysian-agent-sandbox.nix | DAB-1191 | Retain legacy key & datasets | IN-FLIGHT |
-| 12-forge-stack | irontomb + elygit | PBKDF2-HMAC-SHA256 auth, zero-C Git, shadow parity | crates/elygit | 63900da7 | Keep GitHub mirror active | READY |
+| 12-forge-stack | irontomb + elygit | PBKDF2-HMAC-SHA256 auth, zero-C Git, shadow parity | crates/build/elygit | 63900da7 | Keep GitHub mirror active | READY |
 | 13-ide-acp | Zed + Skydive | Declarative zed-elyos + ACP HITL/egress policy | nix/modules/zed-elyos.nix | DAB-1060 | Revert editor profile | READY |
-| 14-calibre-voicebox | calibre-voicebox | Book render/audio QA + SHA-256 manifest check | crates/elysian-book-render | DAB-1028 | Pin last verified M4B | READY |
-| 15-hsr-by-brando | hsr_by_brando | Sandbox profile + catalog/audio/fictionary checks | crates/elysian-hw-profiles | DAB-1194 | Roll back worker dataset | IN-FLIGHT |
-| 16-dabney-website | DabneyMoeWebsite | Sandbox profile + clean static/offline build gate | crates/elysian-hw-profiles | DAB-1194 | Roll back worker dataset | IN-FLIGHT |
+| 14-calibre-voicebox | calibre-voicebox | Book render/audio QA + SHA-256 manifest check | crates/desktop/elysian-book-render | DAB-1028 | Pin last verified M4B | READY |
+| 15-hsr-by-brando | hsr_by_brando | Sandbox profile + catalog/audio/fictionary checks | crates/virt/elysian-hw-profiles | DAB-1194 | Roll back worker dataset | IN-FLIGHT |
+| 16-dabney-website | DabneyMoeWebsite | Sandbox profile + clean static/offline build gate | crates/virt/elysian-hw-profiles | DAB-1194 | Roll back worker dataset | IN-FLIGHT |
 
 ## Safety & Cutover Rules
 

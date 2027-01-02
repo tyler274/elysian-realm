@@ -2,7 +2,7 @@
 
 - **Ticket**: `DAB-3670` (`M67.1`, Wave 33 `33-CENSUS`)
 - **Census tool**: `scripts/audit-c-closures.py` (unit tests: `scripts/test_audit_c_closures.py`)
-- **Related static ELF gate**: `scripts/audit-zero-c-elf.py` (`DAB-615`, `M7.14`)
+- **Related static ELF gate**: `cargo run --offline -p xtask -- audit-zero-c-elf` (`DAB-615`, `M7.14`)
 - **Policy**: **Adopt-and-extend** audited upstream Rust C-ABI ports before writing bespoke replacements, reserving in-tree clean-room crates for OS subsystems we already own (`M54`, `M55`, `M65`, `M66`).
 
 ## 1. Measured Baseline Closure Counts
@@ -65,7 +65,7 @@ coverage:
 
 1. **ABI & symbol parity**: export table, ELF `SONAME`, and version script match the upstream C library under symbol-diff checks (matching the `libpipewire-0.3.map` / `libsystemd.map` pattern).
 2. **Differential oracle**: automated test suite passes against the reference C library on valid, boundary, and malformed inputs with fail-closed error handling.
-3. **Zero-C verification**: confirm clean ELF linkage with `scripts/audit-zero-c-elf.py` where static Rust binaries are expected, and confirm `check-zero-c-deps.py` stays green for workspace crates.
+3. **Zero-C verification**: confirm clean ELF linkage with `cargo run --offline -p xtask -- audit-zero-c-elf` where static Rust binaries are expected, and confirm `check-zero-c-deps.py` stays green for workspace crates.
 4. **Opt-in rollout**: gate every NixOS overlay behind an opt-in module flag (`enable = false` default) and verify both Cyrene L0 and Elysian L1 closures shrink in a follow-up `audit-c-closures.py` diff before flipping defaults.
 5. **Security & formal hygiene**: no unverified cryptographic reimplementations; OpenSSL compatibility work (`M67.3`) builds strictly on `rustls-openssl-compat` / `rustyssl` / RustCrypto primitives with zero custom TLS state machines.
 
