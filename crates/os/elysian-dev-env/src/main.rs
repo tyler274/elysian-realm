@@ -206,24 +206,54 @@ fn usage() {
     );
 }
 
-fn exec_spec(spec: &ArgvSpec, dry_run: bool) -> Result<(), String> {
+fn child_exit_code(code: Option<i32>) -> u8 {
+    match code.and_then(|c| u8::try_from(c).ok()) {
+        Some(c) => c,
+        None => 1,
+    }
+}
+
+fn spawn_spec_status(
+    spec: &ArgvSpec,
+    dry_run: bool,
+) -> Result<Option<std::process::ExitStatus>, String> {
     if dry_run {
         println!("dry-run: {} {}", spec.program, spec.args.join(" "));
-        return Ok(());
+        return Ok(None);
     }
     let mut cmd = Command::new(&spec.program);
     cmd.args(&spec.args);
     for (k, v) in &spec.env {
         cmd.env(k, v);
     }
-    let status = cmd
-        .status()
-        .map_err(|e| format!("failed to exec '{}': {e}", spec.program))?;
+    cmd.status()
+        .map(Some)
+        .map_err(|e| format!("failed to exec '{}': {e}", spec.program))
+}
+
+fn exec_spec(spec: &ArgvSpec, dry_run: bool) -> Result<(), String> {
+    let Some(status) = spawn_spec_status(spec, dry_run)? else {
+        return Ok(());
+    };
     if status.success() {
         Ok(())
     } else {
         Err(format!("'{}' exited with status {status}", spec.program))
     }
+}
+
+fn exec_spec_exit_code(spec: &ArgvSpec, dry_run: bool) -> Result<u8, String> {
+    let Some(status) = spawn_spec_status(spec, dry_run)? else {
+        return Ok(0);
+    };
+    if status.success() {
+        return Ok(0);
+    }
+    eprintln!(
+        "elysian-dev-env: '{}' exited with status {status}",
+        spec.program
+    );
+    Ok(child_exit_code(status.code()))
 }
 
 fn capture_spec(spec: &ArgvSpec) -> Result<Output, String> {
@@ -439,6 +469,51 @@ fn next_arg(args: &[String], i: &mut usize, flag: &str) -> Result<String, String
         .ok_or_else(|| format!("missing value for {flag}"))
 }
 
+fn run_ssh(rest: &[String]) -> Result<u8, String> {
+    let mut port = DEFAULT_SSH_PORT;
+    let mut user = String::from(DEFAULT_SSH_USER);
+    let mut key_path = default_key_path();
+    let mut agent_sock_arg: Option<String> = None;
+    let mut dry_run = false;
+    let mut extra = Vec::new();
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--port" => {
+                let raw = next_arg(rest, &mut i, "--port")?;
+                port = raw.parse().map_err(|_| format!("invalid port: {raw}"))?;
+            }
+            "--user" => user = next_arg(rest, &mut i, "--user")?,
+            "--key-path" => key_path = next_arg(rest, &mut i, "--key-path")?,
+            "--agent-sock" => agent_sock_arg = Some(next_arg(rest, &mut i, "--agent-sock")?),
+            "--dry-run" => dry_run = true,
+            "--" => {
+                extra.extend(rest[i + 1..].iter().cloned());
+                break;
+            }
+            other if !other.starts_with('-') => {
+                extra.extend(rest[i..].iter().cloned());
+                break;
+            }
+            other => return Err(format!("unknown flag: {other}")),
+        }
+        i += 1;
+    }
+    let agent_sock = resolve_agent_sock(agent_sock_arg)?;
+    let (control_path, known_hosts) = resolve_mux_paths();
+    let spec = build_ssh_cmd_with_mux(
+        port,
+        &user,
+        &key_path,
+        agent_sock.as_deref(),
+        control_path.as_deref(),
+        known_hosts.as_deref(),
+        &extra,
+    )
+    .map_err(policy_err)?;
+    exec_spec_exit_code(&spec, dry_run)
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     let sub = args.first().map(String::as_str).unwrap_or("--help");
     let rest = if args.is_empty() { &[] } else { &args[1..] };
@@ -543,50 +618,12 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "ssh" => {
-            let mut port = DEFAULT_SSH_PORT;
-            let mut user = String::from(DEFAULT_SSH_USER);
-            let mut key_path = default_key_path();
-            let mut agent_sock_arg: Option<String> = None;
-            let mut dry_run = false;
-            let mut extra = Vec::new();
-            let mut i = 0;
-            while i < rest.len() {
-                match rest[i].as_str() {
-                    "--port" => {
-                        let raw = next_arg(rest, &mut i, "--port")?;
-                        port = raw.parse().map_err(|_| format!("invalid port: {raw}"))?;
-                    }
-                    "--user" => user = next_arg(rest, &mut i, "--user")?,
-                    "--key-path" => key_path = next_arg(rest, &mut i, "--key-path")?,
-                    "--agent-sock" => {
-                        agent_sock_arg = Some(next_arg(rest, &mut i, "--agent-sock")?)
-                    }
-                    "--dry-run" => dry_run = true,
-                    "--" => {
-                        extra.extend(rest[i + 1..].iter().cloned());
-                        break;
-                    }
-                    other if !other.starts_with('-') => {
-                        extra.extend(rest[i..].iter().cloned());
-                        break;
-                    }
-                    other => return Err(format!("unknown flag: {other}")),
-                }
-                i += 1;
+            let code = run_ssh(rest)?;
+            if code == 0 {
+                Ok(())
+            } else {
+                Err(format!("'ssh' exited with status exit status: {code}"))
             }
-            let agent_sock = resolve_agent_sock(agent_sock_arg)?;
-            let (control_path, known_hosts) = resolve_mux_paths();
-            let spec = build_ssh_cmd_with_mux(
-                port,
-                &user,
-                &key_path,
-                agent_sock.as_deref(),
-                control_path.as_deref(),
-                known_hosts.as_deref(),
-                &extra,
-            )
-            .map_err(policy_err)?;
-            exec_spec(&spec, dry_run)
         }
         "reset" => {
             let mut helper_arg: Option<String> = None;
@@ -1173,6 +1210,17 @@ fn run(args: &[String]) -> Result<(), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
+    if let Some((cmd, rest)) = args.split_first()
+        && cmd == "ssh"
+    {
+        return match run_ssh(rest) {
+            Ok(code) => ExitCode::from(code),
+            Err(msg) => {
+                eprintln!("elysian-dev-env: {msg}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
@@ -1315,5 +1363,41 @@ mod tests {
             err.contains("no-reboot update did not confirm"),
             "unexpected no-reboot error: {err}"
         );
+    }
+
+    #[test]
+    fn child_exit_code_propagates_valid_byte_and_falls_back_to_one() {
+        assert_eq!(child_exit_code(Some(0)), 0);
+        assert_eq!(child_exit_code(Some(1)), 1);
+        assert_eq!(child_exit_code(Some(127)), 127);
+        assert_eq!(child_exit_code(Some(255)), 255);
+        assert_eq!(child_exit_code(Some(-1)), 1);
+        assert_eq!(child_exit_code(Some(256)), 1);
+        assert_eq!(child_exit_code(None), 1);
+    }
+
+    #[test]
+    fn exec_spec_exit_code_propagates_exact_child_status() {
+        let rc255 = ArgvSpec {
+            program: String::from("/bin/sh"),
+            args: vec![String::from("-c"), String::from("exit 255")],
+            env: Vec::new(),
+        };
+        assert_eq!(exec_spec_exit_code(&rc255, false), Ok(255));
+
+        let rc0 = ArgvSpec {
+            program: String::from("/bin/sh"),
+            args: vec![String::from("-c"), String::from("exit 0")],
+            env: Vec::new(),
+        };
+        assert_eq!(exec_spec_exit_code(&rc0, false), Ok(0));
+
+        let rc42 = ArgvSpec {
+            program: String::from("/bin/sh"),
+            args: vec![String::from("-c"), String::from("exit 42")],
+            env: Vec::new(),
+        };
+        assert_eq!(exec_spec_exit_code(&rc42, false), Ok(42));
+        assert_eq!(exec_spec_exit_code(&rc255, true), Ok(0));
     }
 }
