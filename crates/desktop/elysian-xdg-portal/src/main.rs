@@ -16,18 +16,22 @@ struct CliArgs {
     socket: String,
     allowed_roots: Vec<PathBuf>,
     logind_socket: Option<PathBuf>,
+    pipewire_socket: Option<String>,
+    screencast_enabled: bool,
+    audio_handoff_enabled: bool,
     max_requests: Option<usize>,
     check_config: bool,
     self_check: bool,
 }
 
-const FORBIDDEN_ALLOWED_ROOT_PREFIXES: [&str; 7] = [
+const FORBIDDEN_ALLOWED_ROOT_PREFIXES: [&str; 8] = [
     "/etc",
     "/boot",
     "/dev",
     "/proc",
     "/sys",
     "/rpool",
+    "/root",
     "/var/lib/sbctl",
 ];
 
@@ -45,6 +49,9 @@ fn validate_allowed_root(raw: &str) -> Result<PathBuf, String> {
     }
     let low = raw.to_ascii_lowercase();
     let norm = low.trim_end_matches('/');
+    if norm.is_empty() {
+        return Err("refusing filesystem root '/' as --allowed-root".to_string());
+    }
     for forbidden in FORBIDDEN_ALLOWED_ROOT_PREFIXES {
         if norm == forbidden
             || (norm.len() > forbidden.len()
@@ -67,6 +74,9 @@ where
         socket: DEFAULT_PORTAL_SOCKET.to_string(),
         allowed_roots: Vec::new(),
         logind_socket: None,
+        pipewire_socket: None,
+        screencast_enabled: true,
+        audio_handoff_enabled: true,
         max_requests: None,
         check_config: false,
         self_check: false,
@@ -75,7 +85,7 @@ where
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "Usage: elysian-xdg-portal [--socket PATH] [--allowed-root DIR] [--logind-socket PATH] [--max-requests N] [--check-config] [--self-check]"
+                    "Usage: elysian-xdg-portal [--socket PATH] [--allowed-root DIR] [--logind-socket PATH] [--pipewire-socket PATH] [--disable-screencast] [--disable-audio-handoff] [--max-requests N] [--check-config] [--self-check]"
                 );
                 return Ok(None);
             }
@@ -85,6 +95,8 @@ where
             }
             "--check-config" => cfg.check_config = true,
             "--self-check" => cfg.self_check = true,
+            "--disable-screencast" => cfg.screencast_enabled = false,
+            "--disable-audio-handoff" => cfg.audio_handoff_enabled = false,
             "--socket" => {
                 let s = args
                     .next()
@@ -104,6 +116,13 @@ where
                     .ok_or_else(|| "missing value for --logind-socket".to_string())?;
                 validate_socket_path(&s).map_err(|e| e.to_string())?;
                 cfg.logind_socket = Some(PathBuf::from(s));
+            }
+            "--pipewire-socket" => {
+                let s = args
+                    .next()
+                    .ok_or_else(|| "missing value for --pipewire-socket".to_string())?;
+                validate_socket_path(&s).map_err(|e| e.to_string())?;
+                cfg.pipewire_socket = Some(s);
             }
             "--max-requests" => {
                 let raw = args
@@ -144,13 +163,20 @@ fn main() -> ExitCode {
     }
     if cfg.check_config {
         println!(
-            "elysian-xdg-portal config ok socket={} allowed_roots={}",
+            "elysian-xdg-portal config ok socket={} allowed_roots={} screencast={} audio_handoff={}",
             cfg.socket,
-            cfg.allowed_roots.len()
+            cfg.allowed_roots.len(),
+            cfg.screencast_enabled,
+            cfg.audio_handoff_enabled,
         );
         return ExitCode::SUCCESS;
     }
     let mut broker = PortalBroker::new(cfg.allowed_roots, cfg.logind_socket);
+    broker.screencast.configure_handoff(
+        cfg.screencast_enabled,
+        cfg.audio_handoff_enabled,
+        cfg.pipewire_socket,
+    );
     let socket_path = PathBuf::from(&cfg.socket);
     match serve_socket(
         &socket_path,
@@ -179,6 +205,7 @@ mod tests {
         assert!(validate_allowed_root("/agents/elysian/host/work").is_ok());
         for bad in [
             "",
+            "/",
             "relative/dir",
             "/tmp/../etc",
             "/boot/efi",
@@ -187,6 +214,8 @@ mod tests {
             "/PROC/self",
             "/sys/kernel",
             "/rpool/safe",
+            "/root",
+            "/root/downloads",
             "/var/lib/sbctl/keys",
             "/agents//double",
             "/agents/./dot",

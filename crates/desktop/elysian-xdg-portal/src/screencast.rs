@@ -70,6 +70,10 @@ pub struct ScreenCastSession {
     pub pipewire_token: Option<String>,
     /// Logical PipeWire node ID assigned on start.
     pub pipewire_node_id: Option<u32>,
+    /// Whether PipeWire audio handoff is enabled for this session.
+    pub audio_handoff: bool,
+    /// Optional validated PipeWire Unix socket path advertised on start.
+    pub pipewire_socket: Option<String>,
 }
 
 /// Bounded consent-gated broker minting opaque PipeWire DMA-BUF tokens.
@@ -78,6 +82,9 @@ pub struct ScreenCastBackend {
     sessions: BTreeMap<String, ScreenCastSession>,
     next_seq: u64,
     next_node_id: u32,
+    screencast_enabled: bool,
+    audio_handoff_enabled: bool,
+    pipewire_socket: Option<String>,
 }
 
 impl ScreenCastBackend {
@@ -88,7 +95,40 @@ impl ScreenCastBackend {
             sessions: BTreeMap::new(),
             next_seq: 1,
             next_node_id: 100,
+            screencast_enabled: true,
+            audio_handoff_enabled: true,
+            pipewire_socket: None,
         }
+    }
+
+    /// Configure screencast enablement and PipeWire audio/socket handoff flags.
+    pub fn configure_handoff(
+        &mut self,
+        screencast_enabled: bool,
+        audio_handoff_enabled: bool,
+        pipewire_socket: Option<String>,
+    ) {
+        self.screencast_enabled = screencast_enabled;
+        self.audio_handoff_enabled = audio_handoff_enabled;
+        self.pipewire_socket = pipewire_socket;
+    }
+
+    /// Return whether screencast session creation and start are enabled.
+    #[must_use]
+    pub const fn screencast_enabled(&self) -> bool {
+        self.screencast_enabled
+    }
+
+    /// Return whether PipeWire audio handoff is enabled.
+    #[must_use]
+    pub const fn audio_handoff_enabled(&self) -> bool {
+        self.audio_handoff_enabled
+    }
+
+    /// Optional configured PipeWire Unix socket path.
+    #[must_use]
+    pub fn pipewire_socket(&self) -> Option<&str> {
+        self.pipewire_socket.as_deref()
     }
 
     /// Number of active sessions.
@@ -104,13 +144,25 @@ impl ScreenCastBackend {
         source_type: SourceType,
         cursor_mode: CursorMode,
     ) -> Result<String, PortalError> {
+        if !self.screencast_enabled {
+            return Err(PortalError::DeniedFailClosed(
+                "org.freedesktop.portal.ScreenCast",
+            ));
+        }
         validate_app_id(app_id)?;
         if self.sessions.len() >= MAX_SCREENCAST_SESSIONS {
             return Err(PortalError::CapacityExceeded("MAX_SCREENCAST_SESSIONS"));
         }
         let seq = self.next_seq;
-        self.next_seq = self.next_seq.saturating_add(1);
+        let next_seq = self
+            .next_seq
+            .checked_add(1)
+            .ok_or(PortalError::CapacityExceeded("screencast sequence space"))?;
         let session_id = format!("sc-{seq}");
+        if self.sessions.contains_key(&session_id) {
+            return Err(PortalError::CapacityExceeded("duplicate session id"));
+        }
+        self.next_seq = next_seq;
         self.sessions.insert(
             session_id.clone(),
             ScreenCastSession {
@@ -120,6 +172,8 @@ impl ScreenCastBackend {
                 cursor_mode,
                 pipewire_token: None,
                 pipewire_node_id: None,
+                audio_handoff: self.audio_handoff_enabled,
+                pipewire_socket: self.pipewire_socket.clone(),
             },
         );
         Ok(session_id)
@@ -131,20 +185,35 @@ impl ScreenCastBackend {
         session_id: &str,
         consent: &mut ConsentStore,
     ) -> Result<ScreenCastSession, PortalError> {
-        let app_id = self
+        if !self.screencast_enabled {
+            return Err(PortalError::DeniedFailClosed(
+                "org.freedesktop.portal.ScreenCast",
+            ));
+        }
+        let (app_id, resource, already_started) = self
             .sessions
             .get(session_id)
-            .map(|s| s.app_id.clone())
+            .map(|s| {
+                (
+                    s.app_id.clone(),
+                    s.source_type.as_str(),
+                    s.pipewire_token.is_some(),
+                )
+            })
             .ok_or_else(|| PortalError::NotFound(session_id.to_string()))?;
-        let resource = self
-            .sessions
-            .get(session_id)
-            .map(|s| s.source_type.as_str())
-            .unwrap_or("monitor");
+        if already_started {
+            return Err(PortalError::InvalidInput(
+                "screencast session already started".into(),
+            ));
+        }
         consent.authorize(&app_id, ConsentScope::ScreenCast, resource)?;
 
         let node_id = self.next_node_id;
-        self.next_node_id = self.next_node_id.saturating_add(1);
+        let next_node_id = self
+            .next_node_id
+            .checked_add(1)
+            .ok_or(PortalError::CapacityExceeded("pipewire node id space"))?;
+        self.next_node_id = next_node_id;
         let token = mint_token(node_id, self.next_seq);
         let sess = self
             .sessions
@@ -152,6 +221,8 @@ impl ScreenCastBackend {
             .ok_or_else(|| PortalError::NotFound(session_id.to_string()))?;
         sess.pipewire_token = Some(token);
         sess.pipewire_node_id = Some(node_id);
+        sess.audio_handoff = self.audio_handoff_enabled;
+        sess.pipewire_socket = self.pipewire_socket.clone();
         Ok(sess.clone())
     }
 

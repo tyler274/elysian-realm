@@ -15,7 +15,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use crate::file_chooser::FileChooserMode;
 use crate::notifications::Urgency;
 use crate::screencast::{CursorMode, SourceType};
-use crate::{MAX_PORTAL_REQUEST_BYTES, PortalBackend, PortalBroker, PortalError};
+use crate::{
+    MAX_PORTAL_REQUEST_BYTES, PORTAL_DESKTOP_BUS_NAME, PortalBackend, PortalBroker, PortalError,
+};
 
 /// Default hardened Unix IPC socket path.
 pub const DEFAULT_PORTAL_SOCKET: &str = "/run/elysian-xdg-portal/portal.sock";
@@ -110,45 +112,75 @@ pub fn json_escape(input: &str) -> String {
     out
 }
 
-fn extract_json_string(json: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let mut from = 0usize;
-    while let Some(rel) = json[from..].find(&needle) {
-        let idx = from + rel + needle.len();
-        let rest = json[idx..].trim_start();
-        let Some(after_colon) = rest.strip_prefix(':') else {
-            from = idx;
+fn find_top_level_key<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut string_start = 0usize;
+    let mut expect_key = true;
+    for (idx, ch) in json.char_indices() {
+        if in_string {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+                if depth == 1 && expect_key && &json[string_start..idx] == key {
+                    let rest = json[idx + 1..].trim_start();
+                    if let Some(after_colon) = rest.strip_prefix(':') {
+                        return Some(after_colon.trim_start());
+                    }
+                }
+                expect_key = false;
+            }
             continue;
-        };
-        if let Some(after_quote) = after_colon.trim_start().strip_prefix('"') {
-            return parse_json_string(after_quote);
         }
-        from = idx;
+        match ch {
+            '"' => {
+                in_string = true;
+                string_start = idx + 1;
+            }
+            '{' => {
+                depth = depth.saturating_add(1);
+                if depth == 1 {
+                    expect_key = true;
+                }
+            }
+            '}' => {
+                depth = depth.saturating_sub(1);
+            }
+            ',' if depth == 1 => {
+                expect_key = true;
+            }
+            ':' if depth == 1 => {
+                expect_key = false;
+            }
+            _ => {}
+        }
     }
     None
 }
 
+fn extract_json_string(json: &str, key: &str) -> Option<String> {
+    let after_colon = find_top_level_key(json, key)?;
+    let after_quote = after_colon.strip_prefix('"')?;
+    parse_json_string(after_quote)
+}
+
 fn extract_json_u64(json: &str, key: &str) -> Option<u64> {
-    let needle = format!("\"{key}\"");
-    let mut from = 0usize;
-    while let Some(rel) = json[from..].find(&needle) {
-        let idx = from + rel + needle.len();
-        let rest = json[idx..].trim_start();
-        let Some(after_colon) = rest.strip_prefix(':') else {
-            from = idx;
-            continue;
-        };
-        let digits: String = after_colon
-            .trim_start()
-            .chars()
-            .take_while(|c| c.is_ascii_digit())
-            .collect();
-        if !digits.is_empty() {
-            return digits.parse::<u64>().ok();
-        }
-        from = idx;
+    let after_colon = find_top_level_key(json, key)?;
+    let digits: String = after_colon
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse::<u64>().ok()
     }
-    None
 }
 
 fn parse_json_string(after_open: &str) -> Option<String> {
@@ -202,6 +234,34 @@ pub fn dispatch_line(broker: &mut PortalBroker, line: &str) -> (String, bool) {
             ),
             false,
         ),
+        "desktop-info" => {
+            let mut ifaces = vec![
+                PortalBackend::FileChooser.as_str(),
+                PortalBackend::OpenUri.as_str(),
+                PortalBackend::Notification.as_str(),
+                PortalBackend::Settings.as_str(),
+                PortalBackend::Inhibit.as_str(),
+            ];
+            if broker.screencast.screencast_enabled() {
+                ifaces.push(PortalBackend::ScreenCast.as_str());
+            }
+            let iface_json: Vec<String> = ifaces
+                .iter()
+                .map(|name| format!("\"{}\"", json_escape(name)))
+                .collect();
+            (
+                format!(
+                    "{{\"ok\":true,\"bus_name\":\"{}\",\"interfaces\":[{}],\"screencast_enabled\":{},\"audio_handoff_enabled\":{},\"pipewire_socket_configured\":{},\"file_chooser_roots\":{}}}",
+                    json_escape(PORTAL_DESKTOP_BUS_NAME),
+                    iface_json.join(","),
+                    broker.screencast.screencast_enabled(),
+                    broker.screencast.audio_handoff_enabled(),
+                    broker.screencast.pipewire_socket().is_some(),
+                    broker.file_chooser.allowed_roots().len(),
+                ),
+                false,
+            )
+        }
         "file-open" | "file-save" => {
             let Some(path) = extract_json_string(trimmed, "path") else {
                 return (err_json("missing 'path'"), false);
@@ -248,15 +308,22 @@ pub fn dispatch_line(broker: &mut PortalBroker, line: &str) -> (String, bool) {
                 return (err_json("missing 'session_id'"), false);
             };
             match broker.screencast.start_session(&id, &mut broker.consent) {
-                Ok(sess) => (
-                    format!(
-                        "{{\"ok\":true,\"session_id\":\"{}\",\"node_id\":{},\"token\":\"{}\"}}",
-                        json_escape(&sess.session_id),
-                        sess.pipewire_node_id.unwrap_or(0),
-                        json_escape(sess.pipewire_token.as_deref().unwrap_or("")),
-                    ),
-                    false,
-                ),
+                Ok(sess) => {
+                    let pw_field = match sess.pipewire_socket.as_deref() {
+                        Some(sock) => format!(",\"pipewire_socket\":\"{}\"", json_escape(sock)),
+                        None => String::new(),
+                    };
+                    (
+                        format!(
+                            "{{\"ok\":true,\"session_id\":\"{}\",\"node_id\":{},\"token\":\"{}\",\"audio_handoff\":{}{pw_field}}}",
+                            json_escape(&sess.session_id),
+                            sess.pipewire_node_id.unwrap_or(0),
+                            json_escape(sess.pipewire_token.as_deref().unwrap_or("")),
+                            sess.audio_handoff,
+                        ),
+                        false,
+                    )
+                }
                 Err(e) => (err_json(&e.to_string()), false),
             }
         }
@@ -593,7 +660,17 @@ pub fn run_self_check(socket_path: &str, allowed_roots: &[std::path::PathBuf]) -
                         &mut broker,
                         r#"{"cmd":"settings-read","namespace":"org.freedesktop.appearance","key":"color-scheme"}"#,
                     );
-                    r.starts_with('{') && r.ends_with('}') && r.contains("\"ok\":")
+                    let (rm_r, _) = dispatch_line(
+                        &mut broker,
+                        r#"{"cmd":"settings-read","namespace":"org.freedesktop.appearance","key":"reduced-motion"}"#,
+                    );
+                    let (denied_r, _) = dispatch_line(
+                        &mut broker,
+                        r#"{"cmd":"settings-read","namespace":"org.freedesktop.secrets","key":"master-key"}"#,
+                    );
+                    r.contains("\"ok\":true")
+                        && rm_r.contains("\"ok\":true")
+                        && denied_r.contains("\"ok\":false")
                 }
                 PortalBackend::Inhibit => {
                     let (r, _) = dispatch_line(

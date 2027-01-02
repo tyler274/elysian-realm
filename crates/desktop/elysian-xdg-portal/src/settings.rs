@@ -61,6 +61,9 @@ impl SettingsBackend {
             }
             ("org.freedesktop.appearance", "contrast") => Ok(self.contrast.to_string()),
             ("org.freedesktop.appearance", "accent-color") => Ok(self.accent_color.clone()),
+            ("org.freedesktop.appearance", "reduced-motion") => {
+                Ok(if self.reduced_motion { "1" } else { "0" }.to_string())
+            }
             ("org.elysian.desktop", "font-scale") => Ok(self.font_scale_percent.to_string()),
             ("org.elysian.desktop", "reduced-motion") => Ok(self.reduced_motion.to_string()),
             _ => Err(PortalError::DeniedFailClosed(

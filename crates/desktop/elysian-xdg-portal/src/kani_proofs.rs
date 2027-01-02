@@ -2,9 +2,10 @@
 
 use crate::consent::{ConsentDecision, ConsentScope, ConsentStore};
 use crate::inhibit::INHIBIT_ALL_MASK;
+use crate::screencast::ScreenCastBackend;
 use crate::{
     MAX_INHIBITORS, MAX_NOTIFICATIONS, MAX_PORTAL_CONSENTS, MAX_PORTAL_REQUEST_BYTES,
-    PortalBackend, PortalBroker,
+    PORTAL_DESKTOP_BUS_NAME, PortalBackend, PortalBroker,
 };
 
 #[kani::proof]
@@ -57,4 +58,20 @@ fn kani_consent_deny_never_authorizes() {
                 .is_err()
         );
     }
+}
+
+#[kani::proof]
+fn kani_desktop_bus_name_canonical() {
+    assert!(PORTAL_DESKTOP_BUS_NAME == "org.freedesktop.portal.Desktop");
+}
+
+#[kani::proof]
+fn kani_screencast_handoff_flags_roundtrip() {
+    let sc_enabled: bool = kani::any();
+    let audio_enabled: bool = kani::any();
+    let mut backend = ScreenCastBackend::new();
+    backend.configure_handoff(sc_enabled, audio_enabled, None);
+    assert!(backend.screencast_enabled() == sc_enabled);
+    assert!(backend.audio_handoff_enabled() == audio_enabled);
+    assert!(backend.pipewire_socket().is_none());
 }

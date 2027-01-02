@@ -18,6 +18,9 @@ mod kani_proofs;
 use std::fmt;
 use std::path::PathBuf;
 
+/// Canonical freedesktop D-Bus name for the XDG Desktop Portal umbrella interface.
+pub const PORTAL_DESKTOP_BUS_NAME: &str = "org.freedesktop.portal.Desktop";
+
 /// Maximum byte length of one portal IPC request line.
 pub const MAX_PORTAL_REQUEST_BYTES: usize = 16384;
 /// Maximum persisted session/one-shot consent grants.

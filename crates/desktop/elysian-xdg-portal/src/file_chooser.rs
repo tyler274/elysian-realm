@@ -58,6 +58,15 @@ impl FileChooserBackend {
                 "path must be absolute".to_string(),
             ));
         }
+        if raw.ends_with('/')
+            || raw.contains("/./")
+            || raw.ends_with("/.")
+            || path.file_name().is_none()
+        {
+            return Err(PortalError::PathRejected(
+                "target path must name a file without trailing slash or '.' segment".into(),
+            ));
+        }
         for comp in path.components() {
             if matches!(comp, Component::ParentDir | Component::CurDir) {
                 return Err(PortalError::PathRejected(
@@ -69,7 +78,7 @@ impl FileChooserBackend {
 
         let mut confined_root = None;
         for root in &self.allowed_roots {
-            if root.is_absolute()
+            if is_clean_absolute_root(root)
                 && path.starts_with(root)
                 && path != root
                 && reject_symlink_chain(root).is_ok()
@@ -102,6 +111,27 @@ impl FileChooserBackend {
 
         Ok(path.to_path_buf())
     }
+}
+
+fn is_clean_absolute_root(root: &Path) -> bool {
+    let Some(raw) = root.to_str() else {
+        return false;
+    };
+    if raw.is_empty()
+        || raw == "/"
+        || !raw.starts_with('/')
+        || raw.ends_with('/')
+        || raw.contains('\\')
+        || raw.contains("//")
+        || raw.contains("/./")
+        || raw.ends_with("/.")
+        || raw.bytes().any(|b| b < 0x20 || b == 0x7f)
+    {
+        return false;
+    }
+    !root
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
 }
 
 fn reject_symlink_chain(path: &Path) -> Result<(), PortalError> {
