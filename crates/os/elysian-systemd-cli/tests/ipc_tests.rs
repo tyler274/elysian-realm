@@ -25,14 +25,19 @@ struct TempDir {
 impl TempDir {
     fn new(label: &str) -> Self {
         let seq = DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("ely-w32l-{label}-{}-{seq}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("ely-w32l-{label}-{}-{seq}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).expect("create temp dir");
         Self { path }
     }
 
     fn sock(&self, name: &str) -> String {
-        self.path.join(name).to_str().expect("utf8 path").to_string()
+        self.path
+            .join(name)
+            .to_str()
+            .expect("utf8 path")
+            .to_string()
     }
 }
 
