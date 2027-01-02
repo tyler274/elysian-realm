@@ -548,8 +548,11 @@ def deploy_efi(
         deadline = monotonic_fn() + wait_secs
         ssh_ready = False
         while True:
-            probe = run_ssh("true", timeout=10)
-            if probe.returncode == 0:
+            try:
+                probe = run_ssh("true", timeout=10)
+            except subprocess.TimeoutExpired:
+                probe = None
+            if probe is not None and probe.returncode == 0:
                 ssh_ready = True
                 break
             if monotonic_fn() >= deadline:
