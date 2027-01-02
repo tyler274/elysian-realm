@@ -97,6 +97,11 @@ jobs:
           python3 -W error -B -m unittest -v scripts/test_run_m62_conformance.py
           python3 -W error -B scripts/run-m62-conformance.py plan --work-dir "${{ runner.temp }}/m62-conformance" --with-formal
           python3 -W error -B scripts/run-m62-conformance.py self-test --work-dir "${{ runner.temp }}/m62-conformance"
+      - name: Check M62.4 nested-virt, fault-lab, and cutover gate runner
+        run: |
+          python3 -W error -B -m unittest -v scripts/test_run_m62_nested_virt.py
+          python3 -W error -B scripts/run-m62-nested-virt.py plan --dry-run --work-dir "${{ runner.temp }}/m62-nested-virt" --with-formal
+          python3 -W error -B scripts/run-m62-nested-virt.py self-test --work-dir "${{ runner.temp }}/m62-nested-virt"
 
   miri:
     name: Miri (Tree Borrows)
