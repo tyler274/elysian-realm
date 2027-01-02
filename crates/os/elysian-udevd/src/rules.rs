@@ -4,6 +4,8 @@
 //! `UdevError::DisallowedDirective`.
 
 use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
 
 use crate::UdevError;
 use crate::devnode::{DEVNODE_MODE_MASK, validate_devnode_path};
@@ -357,6 +359,15 @@ impl RuleSet {
         self.rules.is_empty()
     }
 
+    /// Appends rules from `other`, failing closed if the merged set exceeds `MAX_RULES`.
+    pub fn extend(&mut self, other: RuleSet) -> Result<(), UdevError> {
+        if self.rules.len().saturating_add(other.rules.len()) > MAX_RULES {
+            return Err(UdevError::LimitExceeded("merged ruleset exceeds MAX_RULES"));
+        }
+        self.rules.extend(other.rules);
+        Ok(())
+    }
+
     /// Evaluates all rules in order against `device` and `uevent`.
     pub fn evaluate(
         &self,
@@ -475,4 +486,48 @@ fn lookup_match_value<'a>(
         }
         _ => None,
     }
+}
+
+/// Loads and merges all regular `.rules` files inside `dir` in deterministic
+/// lexicographic filename order, rejecting symlinks and oversized files.
+pub fn load_rules_dir(dir: &Path) -> Result<RuleSet, UdevError> {
+    let meta = fs::symlink_metadata(dir).map_err(|e| UdevError::Io(e.to_string()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(UdevError::InvalidPath(
+            "rules directory must be a real directory",
+        ));
+    }
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| UdevError::Io(e.to_string()))? {
+        let entry = entry.map_err(|e| UdevError::Io(e.to_string()))?;
+        let path = entry.path();
+        let emeta = fs::symlink_metadata(&path).map_err(|e| UdevError::Io(e.to_string()))?;
+        if emeta.file_type().is_symlink() {
+            return Err(UdevError::InvalidPath(
+                "symlink rejected in rules directory",
+            ));
+        }
+        if !emeta.file_type().is_file() {
+            continue;
+        }
+        let is_rules = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext == "rules");
+        if !is_rules {
+            continue;
+        }
+        if emeta.len() > MAX_RULES_BYTES as u64 {
+            return Err(UdevError::LimitExceeded("rules file exceeds maximum size"));
+        }
+        files.push(path);
+    }
+    files.sort();
+    let mut merged = RuleSet::default();
+    for file in files {
+        let content = fs::read_to_string(&file).map_err(|e| UdevError::Io(e.to_string()))?;
+        let parsed = RuleSet::parse(&content)?;
+        merged.extend(parsed)?;
+    }
+    Ok(merged)
 }
