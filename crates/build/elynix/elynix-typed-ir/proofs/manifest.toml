@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-typed-ir (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-typed-ir/proofs/lean/ElynixTypedIr.lean"
+targets = ["crates/build/elynix/elynix-typed-ir/src/types.rs", "crates/build/elynix/elynix-typed-ir/src/lowering.rs", "crates/build/elynix/elynix-typed-ir/src/latch.rs"]
+symbols = ["TargetTriple", "is_pci_denied", "validate_store_path", "pack_lowering_latch"]
+constants = { MAX_PATH_BYTES = 1024, MAX_MODULE_DRVS = 256, MAX_INPUT_REFS = 256, MAX_ENV_VARS = 256, MAX_OUTPUTS = 16, LOWERING_EPOCH_SHIFT = 32, LOWERING_EPOCH_MASK = 2147483647, LOWERING_COUNT_MASK = 4294967295 }
+binding = "model-bound"

@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-store (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-store/proofs/lean/ElynixStore.lean"
+targets = ["crates/build/elynix/elynix-store/src/daemon.rs"]
+symbols = ["DaemonError", "negotiate_protocol_version", "WireWriter"]
+constants = { WORKER_MAGIC_1 = 0x6e697863, WORKER_MAGIC_2 = 0x6478696f, PROTOCOL_VERSION_1_35 = 0x0123, PROTOCOL_VERSION_1_37 = 0x0125, STDERR_NEXT = 0x6f6c6d67, STDERR_LAST = 0x616c7473 }
+binding = "model-bound"

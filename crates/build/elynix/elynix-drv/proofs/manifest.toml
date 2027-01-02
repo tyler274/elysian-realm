@@ -1,0 +1,8 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-drv (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-drv/proofs/lean/ElynixDrv.lean"
+targets = ["crates/build/elynix/elynix-drv/src/aterm.rs"]
+symbols = ["DrvOutput", "InputDrv", "Derivation", "is_fixed_output"]
+binding = "model-bound"
