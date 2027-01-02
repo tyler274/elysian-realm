@@ -17,6 +17,8 @@ pub mod batch3;
 pub mod batch4;
 /// Pure-Rust ports of `run-zluda-differential-oracle`, `run-degraded-soak`, and `run-cuda-conformance-gate`.
 pub mod batch5;
+/// Pure-Rust ports of `install-git-hooks`, `compare-4fs-zen5`, and `audit-corelibs-symbols`.
+pub mod batch6;
 /// Pure-Rust guard checks migrated from Python (`subcrate-readmes`, `flake-no-leaks`, `repo-ownership`).
 pub mod checks;
 /// Minimal strict zero-dependency JSON parser and serializer.

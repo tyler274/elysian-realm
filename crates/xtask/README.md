@@ -47,6 +47,18 @@ dual-mode proof discovery, ratchet check, and pre-commit hook installer for
 - `cargo run --offline -p xtask -- run-degraded-soak [--bin PATH] [--write-baseline PATH] [--baseline PATH] [--self-test]`
   Runs `elysian-degraded-soak run` via argv-only `Command` and enforces
   non-regressing baseline checks against `tests/degraded-soak-baseline.json`.
+- `cargo run --offline -p xtask -- compare-4fs-zen5 [--baseline PATH --candidate PATH [--max-regression-pct PCT] [--output PATH]] [--check-delta PATH]`
+  Validates paired 4-FS Zen 5 benchmark reports fail-closed, computes
+  `speedup_x` / `delta_pct`, preserves non-measured entries with `null`
+  deltas, and verifies delta reports.
+- `cargo run --offline -p xtask -- audit-corelibs-symbols (--json-input PATH | --elf PATH...) [--format json|markdown] [--output PATH] [--fail-on-missing]`
+  Audits M67.4 core library symbol demand (`libxml2.so.16`, `libexpat.so.1`,
+  `libdbus-1.so.3`, `libblkid.so.1`, `libuuid.so.1`, `libmount.so.1`) offline
+  or read-only via argv-only `readelf` and `nm`.
+- `cargo run --offline -p xtask -- hooks install [--dry-run] [--force] [--githooks-path]`
+  Installs `.git/hooks/pre-commit`, or with `--githooks-path` verifies
+  `.githooks/pre-commit` and `.githooks/pre-push` and configures
+  `core.hooksPath=.githooks`.
 - `cargo run --offline -p xtask -- check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]`
   Validates SemVer 2.0.0 syntax, optional release tag parity, monotonicity vs
   the highest `v*` git tag, and Conventional Commit bump guidance.

@@ -1,7 +1,7 @@
 # Chapter 36. Post-Cross-Pollination Zen 5 Comparative Report
 
 This chapter documents Wave 79 Track `79D` (`DAB-1400`): the independent
-paired-A/B Zen 5 (`--release`) delta comparator (`scripts/compare-4fs-zen5.py`),
+paired-A/B Zen 5 (`--release`) delta comparator (`xtask compare-4fs-zen5`),
 the measured `Elysia#176` slicing-by-8 `crc32c` speedup across `fs-xfs`
 compared against `elysia-zfs` and `fs-f2fs` (`tests/fs-4fs-zen5-w79-delta.json`),
 the `#4318` four-point security-invariant audit, and the live five-repository
@@ -15,8 +15,8 @@ sync snapshot.
 
 ## 36.1. Paired A/B Delta Comparator
 
-`scripts/compare-4fs-zen5.py` (pure Python standard library, unit-tested in
-`scripts/test_compare_4fs_zen5.py`) consumes two `scripts/bench-4fs-zen5.py`
+`xtask compare-4fs-zen5` (ported from `compare-4fs-zen5.py` to pure safe Rust in
+`crates/xtask/src/batch6.rs`) consumes two `scripts/bench-4fs-zen5.py`
 reports, validates both inputs fail-closed, computes `speedup_x` and
 `delta_pct` strictly for entries measured in both runs, enforces optional
 `--max-regression-pct` CI thresholds, and preserves `pending_*` / `skipped_*`
@@ -78,8 +78,8 @@ Live ceilings recorded on `elysian-realm` `main` `a31c3fe` (`elysian-unsafe-ratc
 
 ## 36.4. Security-Invariant Preservation Audit (`#4318`)
 
-- **Guard equivalence**: `scripts/compare-4fs-zen5.py` validates both input
-  reports through `bench-4fs-zen5.py::validate_baseline` and fails closed on
+- **Guard equivalence**: `xtask compare-4fs-zen5` validates both input
+  reports fail-closed against the `bench-4fs-zen5` schema and fails closed on
   fabricated non-compared deltas, NaN/negative latencies, duplicate keys, or
   `compared_count` mismatches.
 - **Concurrent ordering / Loom**: No production atomics or concurrency
@@ -92,9 +92,9 @@ Live ceilings recorded on `elysian-realm` `main` `a31c3fe` (`elysian-unsafe-ratc
 ## 36.5. Reproducing the Delta Report
 
 ```sh
-python3 scripts/compare-4fs-zen5.py \
+cargo run --offline -p xtask -- compare-4fs-zen5 \
   --check-delta tests/fs-4fs-zen5-w79-delta.json
-python3 scripts/compare-4fs-zen5.py \
+cargo run --offline -p xtask -- compare-4fs-zen5 \
   --baseline tests/fs-4fs-zen5-baseline.json \
   --candidate /path/to/candidate.json \
   --max-regression-pct 10.0 \

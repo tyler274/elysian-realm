@@ -39,6 +39,7 @@ jobs:
       - run: cargo run --offline -p xtask -- cuda-conformance-gate --check-baseline
       - run: cargo run --offline -p xtask -- run-zluda-differential-oracle --self-test
       - run: cargo run --offline -p xtask -- run-degraded-soak --self-test
+      - run: cargo run --offline -p xtask -- compare-4fs-zen5 --check-delta tests/fs-4fs-zen5-w79-delta.json
       - run: cargo run --offline -p xtask -- cuda-ecosystem-ratchet --baseline formal/cuda-ecosystem-ratchet.json --observed formal/cuda-ecosystem-ratchet.json
       - run: cargo run --offline -p xtask -- elygit-tap-ratchet --baseline formal/elygit-tap-ratchet.json
       - run: cargo build --bin elysian-realm

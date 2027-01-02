@@ -16,6 +16,11 @@ use xtask::batch5::{
     check_degraded_soak_baseline, evaluate_cuda_conformance_ratchet, load_bounded_json_object,
     probe_live_gpu, validate_cuda_conformance_baseline,
 };
+use xtask::batch6::{
+    MAX_BATCH6_JSON_BYTES, compare_4fs_reports, configure_githooks_path,
+    inspect_corelibs_elf_paths, load_corelibs_fixture, render_corelibs_markdown,
+    validate_delta_report,
+};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
@@ -42,11 +47,13 @@ fn usage() {
            cuda-conformance-gate [--baseline PATH] [--observed PATH] [--check-baseline] [--probe]\n\
            run-zluda-differential-oracle [--baseline PATH] [--self-test]\n\
            run-degraded-soak [--bin PATH] [--write-baseline PATH] [--baseline PATH] [--self-test]\n\
+           compare-4fs-zen5 [--baseline PATH --candidate PATH [--max-regression-pct PCT] [--output PATH]] [--check-delta PATH]\n\
+           audit-corelibs-symbols (--json-input PATH | --elf PATH...) [--format json|markdown] [--output PATH] [--fail-on-missing]\n\
            check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]\n\
            cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]\n\
            elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH [--git BIN] [--write-observed PATH]] [--json]\n\
            proofs verify [--verus] [--lean] [--kani] [--loom] [--miri]\n\
-           hooks install [--dry-run] [--force]"
+           hooks install [--dry-run] [--force] [--githooks-path]"
     );
 }
 
@@ -607,12 +614,22 @@ fn cmd_proofs_verify(repo_root: &std::path::Path, flags: &[String]) -> Result<()
 fn cmd_hooks_install(repo_root: &std::path::Path, flags: &[String]) -> Result<(), String> {
     let mut dry_run = false;
     let mut force = false;
+    let mut githooks_path = false;
     for f in flags {
         match f.as_str() {
             "--dry-run" => dry_run = true,
             "--force" => force = true,
+            "--githooks-path" => githooks_path = true,
             other => return Err(format!("unknown hooks install flag: {other}")),
         }
+    }
+    if githooks_path {
+        if dry_run || force {
+            return Err("--githooks-path cannot be combined with --dry-run or --force".to_string());
+        }
+        let msg = configure_githooks_path(repo_root)?;
+        println!("{msg}");
+        return Ok(());
     }
     let msg = install_pre_commit_hook(repo_root, dry_run, force)?;
     println!("{msg}");
@@ -1021,6 +1038,278 @@ fn cmd_run_degraded_soak(repo_root: &Path, flags: &[String]) -> Result<(), Strin
     Ok(())
 }
 
+fn cmd_compare_4fs_zen5(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut baseline: Option<PathBuf> = None;
+    let mut candidate: Option<PathBuf> = None;
+    let mut max_regression_pct: Option<f64> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut check_delta: Option<PathBuf> = None;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--baseline" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --baseline requires a path argument");
+                    return Err(2);
+                };
+                baseline = Some(PathBuf::from(v));
+            }
+            "--candidate" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --candidate requires a path argument");
+                    return Err(2);
+                };
+                candidate = Some(PathBuf::from(v));
+            }
+            "--max-regression-pct" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --max-regression-pct requires a numeric argument");
+                    return Err(2);
+                };
+                let Ok(parsed) = v.parse::<f64>() else {
+                    eprintln!("ERROR: invalid --max-regression-pct value: {v}");
+                    return Err(2);
+                };
+                max_regression_pct = Some(parsed);
+            }
+            "--output" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --output requires a path argument");
+                    return Err(2);
+                };
+                output = Some(PathBuf::from(v));
+            }
+            "--check-delta" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("ERROR: --check-delta requires a path argument");
+                    return Err(2);
+                };
+                check_delta = Some(PathBuf::from(v));
+            }
+            other => {
+                eprintln!("ERROR: unknown compare-4fs-zen5 flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    if let Some(delta_path) = check_delta {
+        let resolved = if delta_path.is_absolute() {
+            delta_path
+        } else {
+            repo_root.join(delta_path)
+        };
+        let doc = match load_bounded_json_object(&resolved, MAX_BATCH6_JSON_BYTES) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                return Err(1);
+            }
+        };
+        let errs = validate_delta_report(&doc);
+        if !errs.is_empty() {
+            for e in &errs {
+                eprintln!("ERROR: {e}");
+            }
+            return Err(1);
+        }
+        let entries = doc
+            .get("deltas")
+            .and_then(Json::as_array)
+            .map_or(0, |a| a.len());
+        let compared = doc
+            .get("compared_count")
+            .and_then(Json::as_non_neg_u64)
+            .unwrap_or(0);
+        println!("delta: OK ({entries} entries, compared={compared})");
+        return Ok(());
+    }
+
+    let (Some(base_path), Some(cand_path)) = (baseline, candidate) else {
+        eprintln!("ERROR: --baseline and --candidate are required");
+        return Err(2);
+    };
+    let resolved_base = if base_path.is_absolute() {
+        base_path
+    } else {
+        repo_root.join(base_path)
+    };
+    let resolved_cand = if cand_path.is_absolute() {
+        cand_path
+    } else {
+        repo_root.join(cand_path)
+    };
+    let base_doc = match load_bounded_json_object(&resolved_base, MAX_BATCH6_JSON_BYTES) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    };
+    let cand_doc = match load_bounded_json_object(&resolved_cand, MAX_BATCH6_JSON_BYTES) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    };
+    let (report, regressions) = match compare_4fs_reports(&base_doc, &cand_doc, max_regression_pct)
+    {
+        Ok(pair) => pair,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return Err(2);
+        }
+    };
+    let rendered = format!("{}\n", report.to_json_string(Some(2)));
+    if let Some(out_path) = output {
+        let resolved_out = if out_path.is_absolute() {
+            out_path
+        } else {
+            repo_root.join(out_path)
+        };
+        if let Err(e) = std::fs::write(&resolved_out, rendered) {
+            eprintln!("ERROR: write {}: {e}", resolved_out.display());
+            return Err(2);
+        }
+    } else {
+        print!("{rendered}");
+    }
+    if !regressions.is_empty() {
+        for reg in &regressions {
+            eprintln!("REGRESSION: {reg}");
+        }
+        return Err(1);
+    }
+    Ok(())
+}
+
+fn cmd_audit_corelibs_symbols(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut json_input: Option<PathBuf> = None;
+    let mut elf_paths: Vec<PathBuf> = Vec::new();
+    let mut format = "json".to_string();
+    let mut output: Option<PathBuf> = None;
+    let mut fail_on_missing = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--json-input" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-corelibs-symbols: --json-input requires a path");
+                    return Err(2);
+                };
+                json_input = Some(PathBuf::from(v));
+            }
+            "--elf" => {
+                let mut saw = false;
+                while let Some(next) = iter.clone().next() {
+                    if next.starts_with('-') {
+                        break;
+                    }
+                    if let Some(v) = iter.next() {
+                        elf_paths.push(PathBuf::from(v));
+                        saw = true;
+                    }
+                }
+                if !saw {
+                    eprintln!("audit-corelibs-symbols: --elf requires at least one path");
+                    return Err(2);
+                }
+            }
+            "--format" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-corelibs-symbols: --format requires json or markdown");
+                    return Err(2);
+                };
+                if v != "json" && v != "markdown" {
+                    eprintln!("audit-corelibs-symbols: unsupported format: {v}");
+                    return Err(2);
+                }
+                format = v.clone();
+            }
+            "--output" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-corelibs-symbols: --output requires a path");
+                    return Err(2);
+                };
+                output = Some(PathBuf::from(v));
+            }
+            "--fail-on-missing" => fail_on_missing = true,
+            other => {
+                eprintln!("audit-corelibs-symbols: unknown flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    if json_input.is_some() == !elf_paths.is_empty() {
+        eprintln!("audit-corelibs-symbols: specify exactly one of --json-input or --elf");
+        return Err(2);
+    }
+
+    let report = if let Some(path) = json_input {
+        let resolved = if path.is_absolute() {
+            path
+        } else {
+            repo_root.join(path)
+        };
+        load_corelibs_fixture(&resolved)
+    } else {
+        let resolved: Vec<PathBuf> = elf_paths
+            .into_iter()
+            .map(|p| {
+                if p.is_absolute() {
+                    p
+                } else {
+                    repo_root.join(p)
+                }
+            })
+            .collect();
+        inspect_corelibs_elf_paths(&resolved)
+    };
+    let report = match report {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("audit-corelibs-symbols: {e}");
+            return Err(2);
+        }
+    };
+
+    let rendered = if format == "json" {
+        format!("{}\n", Json::Object(report.clone()).to_json_string(Some(2)))
+    } else {
+        render_corelibs_markdown(&report)
+    };
+    if let Some(out_path) = output {
+        let resolved_out = if out_path.is_absolute() {
+            out_path
+        } else {
+            repo_root.join(out_path)
+        };
+        if let Err(e) = std::fs::write(&resolved_out, rendered) {
+            eprintln!(
+                "audit-corelibs-symbols: write {}: {e}",
+                resolved_out.display()
+            );
+            return Err(2);
+        }
+    } else {
+        print!("{rendered}");
+    }
+
+    let missing = report
+        .get("total_missing")
+        .and_then(Json::as_non_neg_u64)
+        .unwrap_or(0);
+    if fail_on_missing && missing > 0 {
+        Err(1)
+    } else {
+        Ok(())
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -1064,6 +1353,18 @@ fn main() -> ExitCode {
         }
         ["cuda-conformance-gate", ..] => {
             return match cmd_cuda_conformance_gate(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["compare-4fs-zen5", ..] => {
+            return match cmd_compare_4fs_zen5(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
+        ["audit-corelibs-symbols", ..] => {
+            return match cmd_audit_corelibs_symbols(&repo_root, &args[1..]) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(code) => ExitCode::from(code),
             };
