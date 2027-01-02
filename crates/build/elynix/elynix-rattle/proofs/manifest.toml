@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-rattle (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-rattle/proofs/lean/ElynixRattle.lean"
+targets = ["crates/build/elynix/elynix-rattle/src/ast.rs", "crates/build/elynix/elynix-rattle/src/latch.rs"]
+symbols = ["RtType", "RtClause", "pack_rattle_latch", "unpack_rattle_latch"]
+constants = { MAX_SOURCE_BYTES = 131072, MAX_SOURCE_LINES = 2048, MAX_CONFIGS = 64, MAX_FIELDS = 64, MAX_CLAUSES = 32, MAX_INPUT_SET = 64, RATTLE_FAULT_BIT = 1, RATTLE_EPOCH_SHIFT = 1, RATTLE_EPOCH_MASK = 2147483647 }
+binding = "model-bound"

@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-rs-dsl (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-rs-dsl/proofs/lean/ElynixRsDsl.lean"
+targets = ["crates/build/elynix/elynix-rs-dsl/src/drv.rs", "crates/build/elynix/elynix-rs-dsl/src/latch.rs"]
+symbols = ["is_pci_allowed", "validate_args_count", "Drv", "pack_dsl_latch"]
+constants = { MAX_DRV_ARGS = 128, DSL_EPOCH_SHIFT = 32, DSL_EPOCH_MASK = 2147483647, DSL_COUNT_MASK = 4294967295 }
+binding = "model-bound"

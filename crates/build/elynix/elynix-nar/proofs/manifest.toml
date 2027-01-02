@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-nar (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-nar/proofs/lean/ElynixNar.lean"
+targets = ["crates/build/elynix/elynix-nar/src/codec.rs"]
+symbols = ["NarLimits", "NarError", "NarNode", "is_valid_entry_name"]
+constants = { DEFAULT_MAX_NODE_BYTES = 268435456, DEFAULT_MAX_ENTRIES = 65536, DEFAULT_MAX_DEPTH = 256 }
+binding = "model-bound"

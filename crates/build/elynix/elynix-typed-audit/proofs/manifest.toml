@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-typed-audit (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-typed-audit/proofs/lean/ElynixTypedAudit.lean"
+targets = ["crates/build/elynix/elynix-typed-audit/src/lib.rs", "crates/build/elynix/elynix-typed-audit/src/latch.rs"]
+symbols = ["check_lsp_header_bounds", "is_valid_json_rpc_numeric_id", "AuditSummary", "pack_audit_latch"]
+constants = { MAX_AUDIT_LSP_HEADERS = 64, MAX_AUDIT_LSP_LINE_BYTES = 4096, AUDIT_COUNT_MASK = 4294967295, AUDIT_EPOCH_SHIFT = 32, AUDIT_EPOCH_MASK = 2147483647 }
+binding = "model-bound"
