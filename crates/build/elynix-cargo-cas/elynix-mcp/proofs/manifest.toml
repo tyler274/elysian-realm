@@ -1,0 +1,8 @@
+# Colocated proof-to-code manifest for crates/build/elynix-cargo-cas/elynix-mcp (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix-cargo-cas/elynix-mcp/proofs/lean/ElynixMcp.lean"
+targets = ["crates/build/elynix-cargo-cas/elynix-mcp/src/confinement.rs", "crates/build/elynix-cargo-cas/elynix-mcp/src/server.rs"]
+symbols = ["ConfinementError", "check_relative_lexical", "confine_path", "McpServer"]
+binding = "model-bound"

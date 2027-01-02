@@ -1,0 +1,8 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-build (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-build/proofs/lean/ElynixBuild.lean"
+targets = ["crates/build/elynix/elynix-build/src/queue.rs", "crates/build/elynix/elynix-build/src/sandbox.rs"]
+symbols = ["SlotState", "BuildQueue", "SandboxPolicy", "is_forbidden_env_key"]
+binding = "model-bound"

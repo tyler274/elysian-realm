@@ -1,0 +1,8 @@
+# Colocated proof-to-code manifest for crates/eda/elysian-vhdl (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/eda/elysian-vhdl/proofs/lean/ElysianVhdl.lean"
+targets = ["crates/eda/elysian-vhdl/src/lexer.rs", "crates/eda/elysian-vhdl/src/parser.rs"]
+symbols = ["TokKind", "parse_bit_string", "lex_vhdl", "VhdlError", "parse_vhdl"]
+binding = "model-bound"

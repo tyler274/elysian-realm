@@ -1,0 +1,9 @@
+# Colocated proof-to-code manifest for crates/build/elynix/elynix-dep (DAB-3495).
+# Paths in `proof` and `targets` are relative to the repository root.
+
+[[entry]]
+proof = "crates/build/elynix/elynix-dep/proofs/lean/ElynixDep.lean"
+targets = ["crates/build/elynix/elynix-dep/src/qtt.rs", "crates/build/elynix/elynix-dep/src/latch.rs"]
+symbols = ["Multiplicity", "StepBudget", "pack_dep_epoch", "unpack_dep_epoch"]
+constants = { MAX_UNIVERSE_LEVEL = 8, MAX_NBE_STEPS = 4096, MAX_DEPTH = 128, MAX_AST_NODES = 8192, MAX_SOURCE_BYTES = 262144, MAX_TOKENS = 32768, DEP_EPOCH_SHIFT = 32, DEP_EPOCH_MASK = 2147483647, DEP_HITS_MASK = 4294967295 }
+binding = "model-bound"
