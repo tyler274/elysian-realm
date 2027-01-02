@@ -632,10 +632,13 @@ impl CudaVerdict {
     }
 }
 
-fn parse_cuda_snapshot(
-    data: &Json,
-    label: &str,
-) -> Result<(u64, u64, BTreeMap<(String, String, String), String>), String> {
+struct ParsedCudaSnapshot {
+    max_xfail: u64,
+    max_fail: u64,
+    suites: BTreeMap<(String, String, String), String>,
+}
+
+fn parse_cuda_snapshot(data: &Json, label: &str) -> Result<ParsedCudaSnapshot, String> {
     let Some(obj) = data.as_object() else {
         return Err(format!("{label}: top-level JSON value must be an object"));
     };
@@ -676,13 +679,21 @@ fn parse_cuda_snapshot(
         }
         suites.insert(key, status.to_string());
     }
-    Ok((max_xfail, max_fail, suites))
+    Ok(ParsedCudaSnapshot {
+        max_xfail,
+        max_fail,
+        suites,
+    })
 }
 
 /// Validates an observed CUDA ecosystem snapshot against a shrink-only baseline.
 pub fn validate_cuda_ratchet(baseline: &Json, observed: &Json) -> Result<CudaVerdict, String> {
-    let (base_max_xfail, base_max_fail, base_suites) = parse_cuda_snapshot(baseline, "baseline")?;
-    let (_, _, obs_suites) = parse_cuda_snapshot(observed, "observed")?;
+    let base = parse_cuda_snapshot(baseline, "baseline")?;
+    let obs = parse_cuda_snapshot(observed, "observed")?;
+    let base_max_xfail = base.max_xfail;
+    let base_max_fail = base.max_fail;
+    let base_suites = base.suites;
+    let obs_suites = obs.suites;
 
     let mut regressions = Vec::new();
     let mut improvements = Vec::new();

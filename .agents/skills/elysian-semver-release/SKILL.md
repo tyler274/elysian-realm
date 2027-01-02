@@ -25,11 +25,11 @@ Before opening any release or metadata PR, check:
 ```sh
 # 1. Validate SemVer grammar, monotonicity, bump guidance, git deps, README/CHANGELOG, and publish order
 elysian-release-guard --workspace Cargo.toml --tag "vX.Y.Z"
-python3 -W error -B scripts/check-semver.py --self-test
-python3 -W error -B scripts/check-semver.py --manifest Cargo.toml --allow-equal
+cargo test --locked -p xtask batch3::tests::semver
+cargo run --locked -p xtask -- check-semver --manifest Cargo.toml --allow-equal
 
 # For a release tag check (fails if version equals prior tag or mismatches tag)
-python3 -W error -B scripts/check-semver.py --manifest Cargo.toml --tag "vX.Y.Z"
+cargo run --locked -p xtask -- check-semver --manifest Cargo.toml --tag "vX.Y.Z"
 
 # 2. Strict RustDoc build (zero warnings, zero broken intra-doc links)
 RUSTDOCFLAGS="-D warnings -D rustdoc::broken_intra_doc_links" \
