@@ -59,7 +59,9 @@ fn send_query(sock_path: &Path, request: &str) -> String {
     stream.write_all(b"\n").expect("write newline");
     stream.flush().expect("flush query request");
     let mut out = String::new();
-    stream.read_to_string(&mut out).expect("read query response");
+    stream
+        .read_to_string(&mut out)
+        .expect("read query response");
     out
 }
 
@@ -84,7 +86,10 @@ fn native_text_and_binary_length_prefixed_parsing() {
     assert_eq!(parsed.priority, Priority::Warning);
     assert_eq!(parsed.unit, "sshd.service");
     assert_eq!(parsed.message, "hello world");
-    assert_eq!(parsed.fields, vec![("CODE_LINE".to_string(), "77".to_string())]);
+    assert_eq!(
+        parsed.fields,
+        vec![("CODE_LINE".to_string(), "77".to_string())]
+    );
 
     let mut bin = Vec::new();
     let msg = b"line1\nline2=val";
@@ -113,8 +118,16 @@ fn syslog_rfc3164_parsing_and_validation() {
     assert_eq!(parsed.priority, Priority::Critical);
     assert_eq!(parsed.unit, "sshd");
     assert_eq!(parsed.message, "Accepted publickey");
-    assert!(parsed.fields.contains(&("SYSLOG_FACILITY".to_string(), "4".to_string())));
-    assert!(parsed.fields.contains(&("SYSLOG_PID".to_string(), "4242".to_string())));
+    assert!(
+        parsed
+            .fields
+            .contains(&("SYSLOG_FACILITY".to_string(), "4".to_string()))
+    );
+    assert!(
+        parsed
+            .fields
+            .contains(&("SYSLOG_PID".to_string(), "4242".to_string()))
+    );
 
     let plain = b"<14>kernel: link up";
     let parsed_plain = parse_syslog_datagram(plain).expect("parse short syslog");
@@ -149,12 +162,15 @@ fn segment_store_rotation_reload_and_corrupt_tail_recovery() {
             .append(true)
             .open(&active_file)
             .expect("open active.seg");
-        f.write_all(b"EJ01\x10\x00\x00\x00corrupt").expect("append corrupt tail");
+        f.write_all(b"EJ01\x10\x00\x00\x00corrupt")
+            .expect("append corrupt tail");
     }
 
     let reopened = SegmentStore::open(store_dir, 220, 4).expect("reopen store");
     let mut reloaded_ring = JournalRing::new(64, 64 * 1024, 4).expect("create reload ring");
-    let skipped = reopened.load_into(&mut reloaded_ring).expect("reload store");
+    let skipped = reopened
+        .load_into(&mut reloaded_ring)
+        .expect("reload store");
     assert!(reloaded_ring.next_seq() > 1);
     let q = parse_query_request("unit=worker.service&format=json").expect("parse query");
     let out = execute_query(&reloaded_ring, &q);

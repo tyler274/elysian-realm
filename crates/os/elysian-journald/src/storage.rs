@@ -159,9 +159,11 @@ pub fn parse_native_datagram(raw: &[u8]) -> Result<ParsedJournalRecord, StorageE
                 let len_end = len_start
                     .checked_add(8)
                     .ok_or(StorageError::MalformedRecord("length header overflow"))?;
-                let len_slice = rest
-                    .get(len_start..len_end)
-                    .ok_or(StorageError::MalformedRecord("truncated binary field length"))?;
+                let len_slice =
+                    rest.get(len_start..len_end)
+                        .ok_or(StorageError::MalformedRecord(
+                            "truncated binary field length",
+                        ))?;
                 let mut len_buf = [0u8; 8];
                 len_buf.copy_from_slice(len_slice);
                 let payload_len_u64 = u64::from_le_bytes(len_buf);
@@ -175,7 +177,9 @@ pub fn parse_native_datagram(raw: &[u8]) -> Result<ParsedJournalRecord, StorageE
                     .ok_or(StorageError::MalformedRecord("binary field end overflow"))?;
                 let val_bytes = rest
                     .get(len_end..val_end)
-                    .ok_or(StorageError::MalformedRecord("truncated binary field value"))?;
+                    .ok_or(StorageError::MalformedRecord(
+                        "truncated binary field value",
+                    ))?;
                 let consumed = if let Some(&trail) = rest.get(val_end) {
                     if trail != b'\n' {
                         return Err(StorageError::MalformedRecord(
@@ -221,7 +225,9 @@ pub fn parse_native_datagram(raw: &[u8]) -> Result<ParsedJournalRecord, StorageE
     }
 
     if !seen_any {
-        return Err(StorageError::MalformedRecord("no fields in native datagram"));
+        return Err(StorageError::MalformedRecord(
+            "no fields in native datagram",
+        ));
     }
 
     let unit = systemd_unit
@@ -315,7 +321,9 @@ pub fn parse_syslog_datagram(raw: &[u8]) -> Result<ParsedJournalRecord, StorageE
 
     if let Some(colon) = rest.find(':') {
         let prefix = &rest[..colon];
-        let after_colon = rest[colon + 1..].strip_prefix(' ').unwrap_or(&rest[colon + 1..]);
+        let after_colon = rest[colon + 1..]
+            .strip_prefix(' ')
+            .unwrap_or(&rest[colon + 1..]);
         if let Some(bracket) = prefix.find('[')
             && let Some(pid_str) = prefix[bracket + 1..].strip_suffix(']')
         {
@@ -402,11 +410,7 @@ pub fn encode_segment_record(entry: &JournalEntry) -> Result<Vec<u8>, StorageErr
     Ok(frame)
 }
 
-fn take_slice<'a>(
-    buf: &'a [u8],
-    cur: &mut usize,
-    n: usize,
-) -> Result<&'a [u8], StorageError> {
+fn take_slice<'a>(buf: &'a [u8], cur: &mut usize, n: usize) -> Result<&'a [u8], StorageError> {
     let end = cur
         .checked_add(n)
         .ok_or(StorageError::MalformedRecord("record cursor overflow"))?;
@@ -449,7 +453,9 @@ fn decode_single_payload(payload: &[u8]) -> Result<JournalEntry, StorageError> {
     u16_buf.copy_from_slice(take_slice(payload, &mut pos, 2)?);
     let field_count = usize::from(u16::from_le_bytes(u16_buf));
     if field_count > MAX_ENTRY_FIELDS {
-        return Err(StorageError::MalformedRecord("persisted field count too high"));
+        return Err(StorageError::MalformedRecord(
+            "persisted field count too high",
+        ));
     }
     let mut fields = BTreeMap::new();
     for _ in 0..field_count {
@@ -583,7 +589,9 @@ fn create_secure_dir(dir: &Path) -> Result<(), StorageError> {
     }
     let meta = fs::symlink_metadata(dir)?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
-        return Err(StorageError::UnsafePath("storage dir failed post-create check"));
+        return Err(StorageError::UnsafePath(
+            "storage dir failed post-create check",
+        ));
     }
     Ok(())
 }
@@ -607,7 +615,9 @@ impl SegmentStore {
         max_segments: usize,
     ) -> Result<Self, StorageError> {
         if max_segment_bytes == 0 || max_segment_bytes > MAX_SEGMENT_BYTES_LIMIT {
-            return Err(StorageError::InvalidConfig("max_segment_bytes out of bounds"));
+            return Err(StorageError::InvalidConfig(
+                "max_segment_bytes out of bounds",
+            ));
         }
         if max_segments > MAX_ROTATED_SEGMENTS {
             return Err(StorageError::InvalidConfig("max_segments out of bounds"));
@@ -635,7 +645,11 @@ impl SegmentStore {
         let active_path = dir.join(ACTIVE_SEGMENT_NAME);
         let active_bytes = match reject_symlink(&active_path, "active segment is a symlink")? {
             Some(meta) if meta.is_file() => meta.len(),
-            Some(_) => return Err(StorageError::UnsafePath("active segment is not a regular file")),
+            Some(_) => {
+                return Err(StorageError::UnsafePath(
+                    "active segment is not a regular file",
+                ));
+            }
             None => 0,
         };
 
@@ -672,10 +686,14 @@ impl SegmentStore {
             return Ok(0);
         };
         if !meta.is_file() {
-            return Err(StorageError::UnsafePath("segment path is not a regular file"));
+            return Err(StorageError::UnsafePath(
+                "segment path is not a regular file",
+            ));
         }
         if meta.len() > max_read {
-            return Err(StorageError::MalformedRecord("segment file exceeds size cap"));
+            return Err(StorageError::MalformedRecord(
+                "segment file exceeds size cap",
+            ));
         }
         let bytes = fs::read(path)?;
         let (entries, mut skipped) = decode_segment_records(&bytes);
@@ -702,7 +720,9 @@ impl SegmentStore {
         if let Some(meta) = reject_symlink(&active_path, "active segment is a symlink")?
             && !meta.is_file()
         {
-            return Err(StorageError::UnsafePath("active segment is not a regular file"));
+            return Err(StorageError::UnsafePath(
+                "active segment is not a regular file",
+            ));
         }
         let mut opts = OpenOptions::new();
         opts.create(true).append(true);
@@ -728,7 +748,9 @@ impl SegmentStore {
             return Ok(());
         };
         if !meta.is_file() {
-            return Err(StorageError::UnsafePath("active segment is not a regular file"));
+            return Err(StorageError::UnsafePath(
+                "active segment is not a regular file",
+            ));
         }
         if meta.len() == 0 {
             self.active_bytes = 0;
@@ -881,7 +903,9 @@ fn parse_json_string(
                 _ => return Err(StorageError::MalformedRecord("unsupported JSON escape")),
             },
             c if (c as u32) < 0x20 => {
-                return Err(StorageError::MalformedRecord("unescaped control in JSON string"));
+                return Err(StorageError::MalformedRecord(
+                    "unescaped control in JSON string",
+                ));
             }
             c => {
                 if out.len() >= MAX_FIELD_BYTES {
@@ -1093,7 +1117,9 @@ pub fn validate_socket_path(path: &Path) -> Result<(), StorageError> {
         return Err(StorageError::UnsafePath("socket path contains NUL"));
     }
     if raw.len() > MAX_UNIX_SOCKET_PATH_BYTES {
-        return Err(StorageError::UnsafePath("socket path exceeds sun_path limit"));
+        return Err(StorageError::UnsafePath(
+            "socket path exceeds sun_path limit",
+        ));
     }
     if !path.is_absolute() {
         return Err(StorageError::UnsafePath("socket path must be absolute"));
@@ -1195,10 +1221,7 @@ mod unix_daemon {
     }
 
     impl SharedState {
-        fn ingest(
-            &mut self,
-            parsed: super::ParsedJournalRecord,
-        ) -> Result<u64, StorageError> {
+        fn ingest(&mut self, parsed: super::ParsedJournalRecord) -> Result<u64, StorageError> {
             let ts = now_timestamp_us();
             let field_refs: Vec<(&str, &str)> = parsed
                 .fields
@@ -1232,13 +1255,15 @@ mod unix_daemon {
     /// world-accessible parent directories.
     pub fn prepare_unix_socket(path: &Path) -> Result<(), StorageError> {
         validate_socket_path(path)?;
-        let parent = path
-            .parent()
-            .ok_or(StorageError::UnsafePath("socket path has no parent directory"))?;
+        let parent = path.parent().ok_or(StorageError::UnsafePath(
+            "socket path has no parent directory",
+        ))?;
         create_secure_dir(parent)?;
         let parent_meta = fs::symlink_metadata(parent)?;
         if parent_meta.file_type().is_symlink() || !parent_meta.is_dir() {
-            return Err(StorageError::UnsafePath("socket parent is not a real directory"));
+            return Err(StorageError::UnsafePath(
+                "socket parent is not a real directory",
+            ));
         }
         if parent_meta.permissions().mode() & 0o007 != 0 {
             return Err(StorageError::UnsafePath(
@@ -1354,11 +1379,8 @@ mod unix_daemon {
         /// Open storage, reload persisted records, bind all configured sockets
         /// synchronously, and spawn listener threads.
         pub fn spawn(config: DaemonConfig) -> Result<Self, StorageError> {
-            let mut ring = JournalRing::new(
-                config.max_entries,
-                config.max_bytes,
-                config.max_segments,
-            )?;
+            let mut ring =
+                JournalRing::new(config.max_entries, config.max_bytes, config.max_segments)?;
             let mut reloaded_skipped = 0usize;
             let store = if let Some(dir) = config.storage_dir.clone() {
                 let s = SegmentStore::open(dir, config.max_segment_bytes, config.max_segments)?;
