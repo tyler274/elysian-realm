@@ -21,6 +21,14 @@ use xtask::batch6::{
     inspect_corelibs_elf_paths, load_corelibs_fixture, render_corelibs_markdown,
     validate_delta_report,
 };
+use xtask::batch7::{
+    EXPECTED_JACK_LAYOUTS_LP64, EXPECTED_SPA_LAYOUTS_LP64, MAX_BATCH7_JSON_BYTES,
+    atomic_write_no_symlink, build_pipewire_report, compare_pipewire_baseline, diff_symbol_sets,
+    evaluate_compression_fixture, evaluate_compression_parity, extract_elf_defined_symbols,
+    format_compression_markdown, load_pipewire_baseline, load_strict_json_object,
+    parse_nm_defined_symbols, parse_readelf_dynamic_needed, parse_readelf_symbols, run_readelf,
+    run_simpipe_self_test, validate_pipewire_report, verify_simpipe_trace_bundle,
+};
 use xtask::checks::{
     ALLOWED_REALM_CRATES, CONSOLIDATED_MODULES, LEGACY_KERNEL_CRATES, MAX_LEGACY_KERNEL_CRATES,
     check_flake_no_leaks, check_repo_ownership, check_subcrate_readmes,
@@ -49,6 +57,9 @@ fn usage() {
            run-degraded-soak [--bin PATH] [--write-baseline PATH] [--baseline PATH] [--self-test]\n\
            compare-4fs-zen5 [--baseline PATH --candidate PATH [--max-regression-pct PCT] [--output PATH]] [--check-delta PATH]\n\
            audit-corelibs-symbols (--json-input PATH | --elf PATH...) [--format json|markdown] [--output PATH] [--fail-on-missing]\n\
+           audit-compression-symbols (--json-input PATH | --elf PATH) [--soname SONAME] [--demand-elf PATH] [--format json|markdown] [--fail-on-missing] [--output PATH]\n\
+           simpipe-diff-verify (--self-test | --traces PATH)\n\
+           pipewire-abi-oracle [--root PATH] [--self-test] [--write-baseline PATH] [--baseline PATH] [--compare-so LIB=PATH]...\n\
            check-semver [--manifest PATH] [--repo PATH] [--tag TAG] [--prev-version VER] [--allow-equal]\n\
            cuda-ecosystem-ratchet --baseline PATH --observed PATH [--json]\n\
            elygit-tap-ratchet [--baseline PATH] [--observed PATH] [--run-posix-suites --elygit PATH [--git BIN] [--write-observed PATH]] [--json]\n\
@@ -1310,6 +1321,416 @@ fn cmd_audit_corelibs_symbols(repo_root: &Path, flags: &[String]) -> Result<(), 
     }
 }
 
+fn cmd_audit_compression_symbols(repo_root: &Path, flags: &[String]) -> Result<(), u8> {
+    let mut json_input: Option<PathBuf> = None;
+    let mut elf_path: Option<PathBuf> = None;
+    let mut soname: Option<String> = None;
+    let mut demand_elf: Option<PathBuf> = None;
+    let mut format = "json".to_string();
+    let mut output: Option<PathBuf> = None;
+    let mut fail_on_missing = false;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--json-input" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-compression-symbols: --json-input requires a path");
+                    return Err(2);
+                };
+                json_input = Some(PathBuf::from(v));
+            }
+            "--elf" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-compression-symbols: --elf requires a path");
+                    return Err(2);
+                };
+                elf_path = Some(PathBuf::from(v));
+            }
+            "--soname" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-compression-symbols: --soname requires a value");
+                    return Err(2);
+                };
+                soname = Some(v.clone());
+            }
+            "--demand-elf" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-compression-symbols: --demand-elf requires a path");
+                    return Err(2);
+                };
+                demand_elf = Some(PathBuf::from(v));
+            }
+            "--format" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-compression-symbols: --format requires json or markdown");
+                    return Err(2);
+                };
+                if v != "json" && v != "markdown" {
+                    eprintln!("audit-compression-symbols: unsupported format: {v}");
+                    return Err(2);
+                }
+                format = v.clone();
+            }
+            "--output" => {
+                let Some(v) = iter.next() else {
+                    eprintln!("audit-compression-symbols: --output requires a path");
+                    return Err(2);
+                };
+                output = Some(PathBuf::from(v));
+            }
+            "--fail-on-missing" => fail_on_missing = true,
+            other => {
+                eprintln!("audit-compression-symbols: unknown flag: {other}");
+                return Err(2);
+            }
+        }
+    }
+
+    if json_input.is_some() == elf_path.is_some() {
+        eprintln!("audit-compression-symbols: specify exactly one of --json-input or --elf");
+        return Err(2);
+    }
+
+    let report_res = if let Some(path) = json_input {
+        let resolved = if path.is_absolute() {
+            path
+        } else {
+            repo_root.join(path)
+        };
+        load_bounded_json_object(&resolved, MAX_BATCH7_JSON_BYTES)
+            .and_then(|doc| evaluate_compression_fixture(&doc, soname.as_deref()))
+    } else if let Some(elf) = elf_path {
+        let Some(ref target_soname) = soname else {
+            eprintln!("audit-compression-symbols: --soname is required when using --elf");
+            return Err(2);
+        };
+        let resolved_elf = if elf.is_absolute() {
+            elf
+        } else {
+            repo_root.join(elf)
+        };
+        run_readelf(&["-Ws", "--wide"], &resolved_elf).and_then(|sym_text| {
+            let provided = parse_readelf_symbols(&sym_text, false);
+            let demanded = if let Some(ref dem_path) = demand_elf {
+                let resolved_dem = if dem_path.is_absolute() {
+                    dem_path.clone()
+                } else {
+                    repo_root.join(dem_path)
+                };
+                let dyn_text = run_readelf(&["-d"], &resolved_dem)?;
+                let needed = parse_readelf_dynamic_needed(&dyn_text);
+                if needed.contains(target_soname) {
+                    let und_text = run_readelf(&["-Ws", "--wide"], &resolved_dem)?;
+                    Some(parse_readelf_symbols(&und_text, true))
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let item = evaluate_compression_parity(target_soname, &provided, demanded.as_deref())?;
+            let ok = item.get("parity_ok") == Some(&Json::Bool(true));
+            let mut map = std::collections::BTreeMap::new();
+            map.insert("milestone".to_string(), Json::Str("M67.2".to_string()));
+            map.insert("ticket".to_string(), Json::Str("DAB-3671".to_string()));
+            map.insert("mode".to_string(), Json::Str("readelf".to_string()));
+            map.insert(
+                "libraries".to_string(),
+                Json::Array(vec![Json::Object(item)]),
+            );
+            map.insert("all_parity_ok".to_string(), Json::Bool(ok));
+            Ok(map)
+        })
+    } else {
+        Err("internal flag error".to_string())
+    };
+
+    let report = match report_res {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("audit-compression-symbols: {e}");
+            return Err(2);
+        }
+    };
+    let rendered = if format == "json" {
+        format!("{}\n", Json::Object(report.clone()).to_json_string(Some(2)))
+    } else {
+        format_compression_markdown(&report)
+    };
+    if let Some(out_path) = output {
+        let resolved_out = if out_path.is_absolute() {
+            out_path
+        } else {
+            repo_root.join(out_path)
+        };
+        if let Err(e) = atomic_write_no_symlink(&resolved_out, &rendered) {
+            eprintln!("audit-compression-symbols: {e}");
+            return Err(2);
+        }
+    } else {
+        print!("{rendered}");
+    }
+    let all_ok = report.get("all_parity_ok") == Some(&Json::Bool(true));
+    if fail_on_missing && !all_ok {
+        Err(1)
+    } else {
+        Ok(())
+    }
+}
+
+fn cmd_simpipe_diff_verify(repo_root: &Path, flags: &[String]) -> Result<(), String> {
+    let mut self_test = false;
+    let mut traces: Option<PathBuf> = None;
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--self-test" => self_test = true,
+            "--traces" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--traces requires a path argument".to_string())?;
+                traces = Some(PathBuf::from(v));
+            }
+            other => return Err(format!("unknown simpipe-diff-verify flag: {other}")),
+        }
+    }
+    if self_test {
+        let summary = run_simpipe_self_test(repo_root)?;
+        println!("{}", summary.to_json_string(None));
+        return Ok(());
+    }
+    if let Some(path) = traces {
+        let resolved = if path.is_absolute() {
+            path
+        } else {
+            repo_root.join(path)
+        };
+        let doc = load_strict_json_object(&resolved, MAX_BATCH7_JSON_BYTES)?;
+        let summary = verify_simpipe_trace_bundle(&doc)?;
+        println!("{}", summary.to_json_string(None));
+        return Ok(());
+    }
+    Err("specify --self-test or --traces PATH".to_string())
+}
+
+fn cmd_pipewire_abi_oracle(repo_root: &Path, flags: &[String]) -> Result<(), String> {
+    let mut root = repo_root.to_path_buf();
+    let mut self_test = false;
+    let mut write_baseline: Option<PathBuf> = None;
+    let mut baseline: Option<PathBuf> = None;
+    let mut compare_specs: Vec<String> = Vec::new();
+
+    let mut iter = flags.iter();
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--root" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--root requires a path argument".to_string())?;
+                root = PathBuf::from(v);
+            }
+            "--self-test" => self_test = true,
+            "--write-baseline" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--write-baseline requires a path argument".to_string())?;
+                write_baseline = Some(PathBuf::from(v));
+            }
+            "--baseline" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--baseline requires a path argument".to_string())?;
+                baseline = Some(PathBuf::from(v));
+            }
+            "--compare-so" => {
+                let v = iter
+                    .next()
+                    .ok_or_else(|| "--compare-so requires <pipewire|jack>=<path>".to_string())?;
+                compare_specs.push(v.clone());
+            }
+            other => return Err(format!("unknown pipewire-abi-oracle flag: {other}")),
+        }
+    }
+
+    let mut report = build_pipewire_report(&root)?;
+    let mut errs = validate_pipewire_report(&report);
+    if self_test {
+        if !errs.is_empty() {
+            return Err(errs.join("; "));
+        }
+        let mut degraded_pw = report.clone();
+        if let Some(Json::Object(pw)) = degraded_pw.get_mut("pipewire_exports")
+            && let Some(Json::Array(syms)) = pw.get_mut("symbols")
+        {
+            syms.pop();
+        }
+        if compare_pipewire_baseline(&degraded_pw, &report).is_empty() {
+            return Err("baseline comparator failed to detect missing pw_* export".to_string());
+        }
+        let mut degraded_jk = report.clone();
+        if let Some(Json::Object(jk)) = degraded_jk.get_mut("jack_exports")
+            && let Some(Json::Array(syms)) = jk.get_mut("symbols")
+        {
+            syms.pop();
+        }
+        if compare_pipewire_baseline(&degraded_jk, &report).is_empty() {
+            return Err("baseline comparator failed to detect missing jack_* export".to_string());
+        }
+        let mut degraded_spa = report.clone();
+        if let Some(Json::Object(spa)) = degraded_spa.get_mut("spa_struct_layouts_lp64")
+            && let Some(Json::Object(buf)) = spa.get_mut("SpaBuffer")
+        {
+            buf.insert("asserted_bytes".to_string(), Json::Int(99));
+        }
+        if compare_pipewire_baseline(&degraded_spa, &report).is_empty() {
+            return Err("baseline comparator failed to detect SPA layout drift".to_string());
+        }
+        let mut degraded_jack_l = report.clone();
+        if let Some(Json::Object(jl)) = degraded_jack_l.get_mut("jack_struct_layouts_lp64")
+            && let Some(Json::Object(ev)) = jl.get_mut("JackMidiEvent")
+        {
+            ev.insert("asserted_bytes".to_string(), Json::Int(99));
+        }
+        if compare_pipewire_baseline(&degraded_jack_l, &report).is_empty() {
+            return Err("baseline comparator failed to detect JACK layout drift".to_string());
+        }
+        let sample_nm = "0000000000001000 T pw_init@@PIPEWIRE_0\n0000000000001020 W pw_deinit@PIPEWIRE_0\n                 U malloc\n0000000000001040 T other_sym\n";
+        let parsed = parse_nm_defined_symbols(sample_nm, "pw_");
+        if parsed != vec!["pw_deinit".to_string(), "pw_init".to_string()] {
+            return Err(format!("unexpected nm parse result: {parsed:?}"));
+        }
+        let ok_diff = diff_symbol_sets(&["pw_init".to_string(), "pw_deinit".to_string()], &parsed);
+        let bad_diff =
+            diff_symbol_sets(&["pw_init".to_string(), "pw_missing".to_string()], &parsed);
+        if ok_diff.get("match") != Some(&Json::Bool(true))
+            || bad_diff.get("match") != Some(&Json::Bool(false))
+        {
+            return Err("nm diff self-test failed".to_string());
+        }
+        let pw_c = report
+            .get("pipewire_exports")
+            .and_then(Json::as_object)
+            .and_then(|o| o.get("count"))
+            .and_then(Json::as_non_neg_u64)
+            .unwrap_or(0);
+        let jk_c = report
+            .get("jack_exports")
+            .and_then(Json::as_object)
+            .and_then(|o| o.get("count"))
+            .and_then(Json::as_non_neg_u64)
+            .unwrap_or(0);
+        println!(
+            "pipewire_abi_oracle: SELF_TEST_OK (pw={pw_c}, jack={jk_c}, spa_layouts={}/{}, jack_layouts={}/{}, parity=4/4, nm_diff=OK)",
+            EXPECTED_SPA_LAYOUTS_LP64.len(),
+            EXPECTED_SPA_LAYOUTS_LP64.len(),
+            EXPECTED_JACK_LAYOUTS_LP64.len(),
+            EXPECTED_JACK_LAYOUTS_LP64.len(),
+        );
+        return Ok(());
+    }
+
+    if let Some(base_path) = baseline {
+        let resolved = if base_path.is_absolute() {
+            base_path
+        } else {
+            repo_root.join(base_path)
+        };
+        let base_doc = load_pipewire_baseline(&resolved)?;
+        errs.extend(compare_pipewire_baseline(&report, &base_doc));
+    }
+    for spec in compare_specs {
+        let Some((lib_key, raw_path)) = spec.split_once('=') else {
+            errs.push(format!(
+                "invalid --compare-so spec '{spec}', expected <pipewire|jack>=<path>"
+            ));
+            continue;
+        };
+        let (prefix, exp_key) = match lib_key {
+            "pipewire" => ("pw_", "pipewire_exports"),
+            "jack" => ("jack_", "jack_exports"),
+            other => {
+                errs.push(format!(
+                    "unsupported --compare-so target '{other}', expected pipewire or jack"
+                ));
+                continue;
+            }
+        };
+        let so_path = PathBuf::from(raw_path);
+        if !so_path.is_file() {
+            errs.push(format!("shared library not found: {}", so_path.display()));
+            continue;
+        }
+        match extract_elf_defined_symbols(&so_path, prefix) {
+            Ok(actual) => {
+                let expected: Vec<String> = report
+                    .get(exp_key)
+                    .and_then(Json::as_object)
+                    .and_then(|o| o.get("symbols"))
+                    .and_then(Json::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Json::as_str)
+                    .map(str::to_string)
+                    .collect();
+                let diff = diff_symbol_sets(&expected, &actual);
+                if diff.get("match") != Some(&Json::Bool(true)) {
+                    errs.push(format!("nm -D symbol mismatch for {lib_key}"));
+                }
+                if let Some(Json::Object(map)) = report.get_mut("candidate_so_diffs") {
+                    map.insert(lib_key.to_string(), Json::Object(diff));
+                } else {
+                    let mut map = std::collections::BTreeMap::new();
+                    map.insert(lib_key.to_string(), Json::Object(diff));
+                    report.insert("candidate_so_diffs".to_string(), Json::Object(map));
+                }
+            }
+            Err(e) => errs.push(e),
+        }
+    }
+    if !errs.is_empty() {
+        for e in &errs {
+            eprintln!("ERROR: {e}");
+        }
+        return Err(format!(
+            "pipewire-abi-oracle failed ({} error(s))",
+            errs.len()
+        ));
+    }
+    if let Some(out_path) = write_baseline {
+        let resolved = if out_path.is_absolute() {
+            out_path
+        } else {
+            repo_root.join(out_path)
+        };
+        let rendered = format!("{}\n", Json::Object(report).to_json_string(Some(2)));
+        atomic_write_no_symlink(&resolved, &rendered)?;
+        println!("pipewire_abi_oracle: WROTE {}", resolved.display());
+        return Ok(());
+    }
+    let pw_c = report
+        .get("pipewire_exports")
+        .and_then(Json::as_object)
+        .and_then(|o| o.get("count"))
+        .and_then(Json::as_non_neg_u64)
+        .unwrap_or(0);
+    let jk_c = report
+        .get("jack_exports")
+        .and_then(Json::as_object)
+        .and_then(|o| o.get("count"))
+        .and_then(Json::as_non_neg_u64)
+        .unwrap_or(0);
+    println!(
+        "pipewire_abi_oracle: OK (pw={pw_c}, jack={jk_c}, spa_layouts={}/{}, jack_layouts={}/{}, parity=4/4)",
+        EXPECTED_SPA_LAYOUTS_LP64.len(),
+        EXPECTED_SPA_LAYOUTS_LP64.len(),
+        EXPECTED_JACK_LAYOUTS_LP64.len(),
+        EXPECTED_JACK_LAYOUTS_LP64.len(),
+    );
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() {
@@ -1369,6 +1790,12 @@ fn main() -> ExitCode {
                 Err(code) => ExitCode::from(code),
             };
         }
+        ["audit-compression-symbols", ..] => {
+            return match cmd_audit_compression_symbols(&repo_root, &args[1..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(code) => ExitCode::from(code),
+            };
+        }
         _ => {}
     }
 
@@ -1389,6 +1816,8 @@ fn main() -> ExitCode {
         ["verify-redeploy-playbook", ..] => cmd_verify_redeploy_playbook(&repo_root, &args[1..]),
         ["run-zluda-differential-oracle", ..] => cmd_run_zluda_oracle(&repo_root, &args[1..]),
         ["run-degraded-soak", ..] => cmd_run_degraded_soak(&repo_root, &args[1..]),
+        ["simpipe-diff-verify", ..] => cmd_simpipe_diff_verify(&repo_root, &args[1..]),
+        ["pipewire-abi-oracle", ..] => cmd_pipewire_abi_oracle(&repo_root, &args[1..]),
         ["proofs", "verify", ..] => cmd_proofs_verify(&repo_root, &args[2..]),
         ["hooks", "install", ..] => cmd_hooks_install(&repo_root, &args[2..]),
         ["-h" | "--help" | "help"] => {

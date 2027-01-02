@@ -12,11 +12,10 @@ Deliverables in this track:
 - NixOS drop-in overlay module:
   [`nix/modules/elysian-rust-compression.nix`](../../nix/modules/elysian-rust-compression.nix)
   (`elysian.rustCompression`, `enable = false` default).
-- Pure-Python symbol-parity auditor (`shell=False`, offline `--json-input`
-  mode):
-  [`scripts/audit-compression-symbols.py`](../../scripts/audit-compression-symbols.py).
-- Offline unit tests:
-  [`scripts/test_audit_compression_symbols.py`](../../scripts/test_audit_compression_symbols.py).
+- Pure-safe-Rust symbol-parity auditor (argv-only `readelf`, offline
+  `--json-input` mode):
+  `cargo run --offline -p xtask -- audit-compression-symbols`
+  ([`crates/xtask/src/batch7.rs`](../../crates/xtask/src/batch7.rs)).
 
 ## Adoption Matrix
 
@@ -53,7 +52,7 @@ Deliverables in this track:
 Offline symbol-parity fixture verification:
 
 ```sh
-python3 -W error -B scripts/audit-compression-symbols.py \
+cargo run --offline -p xtask -- audit-compression-symbols \
   --json-input /path/to/compression-symbols.json \
   --format markdown \
   --fail-on-missing
@@ -62,7 +61,7 @@ python3 -W error -B scripts/audit-compression-symbols.py \
 Candidate shared-object inspection against a consumer ELF binary:
 
 ```sh
-python3 -W error -B scripts/audit-compression-symbols.py \
+cargo run --offline -p xtask -- audit-compression-symbols \
   --elf /path/to/libz.so.1 \
   --soname libz.so.1 \
   --demand-elf /path/to/consumer \
