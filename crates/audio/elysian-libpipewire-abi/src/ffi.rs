@@ -1,8 +1,24 @@
 //! Isolated `extern "C"` FFI boundary exporting `libpipewire-0.3.so.0`
 //! entry points with null checks and `catch_unwind` on every call.
 
-use core::ffi::{CStr, c_char, c_int, c_void};
+use core::ffi::{c_char, c_int, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+
+#[cfg(all(unix, not(miri)))]
+use std::collections::BTreeMap;
+#[cfg(all(unix, not(miri)))]
+use std::io::{ErrorKind, Read, Write};
+#[cfg(all(unix, not(miri)))]
+use std::os::unix::fs::FileTypeExt;
+#[cfg(all(unix, not(miri)))]
+use std::os::unix::net::UnixStream;
+#[cfg(all(unix, not(miri)))]
+use std::sync::Mutex;
+#[cfg(all(unix, not(miri)))]
+use std::time::Duration;
+
+#[cfg(all(unix, not(miri)))]
+use elysian_pipewire_proto::header::{PW_HEADER_BYTES, PwHeader, decode_header, encode_header};
 
 #[cfg(not(all(test, loom)))]
 use crate::core::GLOBAL_LATCH;
@@ -10,7 +26,115 @@ use crate::core::{
     ABI_PROP_MAX_BYTES, GLOBAL_RUNTIME, HandleKind, MAX_STREAM_PARAMS, PwStreamState,
 };
 
+const LIBPIPEWIRE_MAJOR: c_int = 0;
+const LIBPIPEWIRE_MINOR: c_int = 3;
+const LIBPIPEWIRE_MICRO: c_int = 100;
 const LIBPIPEWIRE_VERSION: &[u8] = b"0.3.100\0";
+
+#[cfg(all(unix, not(miri)))]
+const MAX_UNIX_SUN_PATH_BYTES: usize = 107;
+#[cfg(all(unix, not(miri)))]
+const PW_CORE_OPCODE_HELLO: u8 = 1;
+#[cfg(all(unix, not(miri)))]
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_millis(250);
+#[cfg(all(unix, not(miri)))]
+const MAX_HANDSHAKE_ACK_BYTES: u32 = 4_096;
+
+#[cfg(all(unix, not(miri)))]
+static LIVE_CONNECTIONS: Mutex<BTreeMap<usize, UnixStream>> = Mutex::new(BTreeMap::new());
+
+#[cfg(all(unix, not(miri)))]
+enum ConnectOutcome {
+    Offline,
+    Connected(UnixStream),
+    Rejected,
+}
+
+#[cfg(all(unix, not(miri)))]
+fn resolve_env_socket_path() -> Option<String> {
+    if let Ok(path) = std::env::var("ELYSIAN_PW_SOCKET_PATH")
+        && !path.is_empty()
+    {
+        return Some(path);
+    }
+    let remote = std::env::var("PIPEWIRE_REMOTE").ok()?;
+    if remote.is_empty() {
+        return None;
+    }
+    if remote.starts_with('/') {
+        return Some(remote);
+    }
+    if !remote.contains('/')
+        && remote != "."
+        && remote != ".."
+        && let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR")
+        && runtime_dir.starts_with('/')
+    {
+        return Some(format!("{}/{}", runtime_dir.trim_end_matches('/'), remote));
+    }
+    Some(remote)
+}
+
+#[cfg(all(unix, not(miri)))]
+fn validate_client_socket_path(raw: &str) -> bool {
+    if raw.is_empty() || raw.len() > MAX_UNIX_SUN_PATH_BYTES || !raw.starts_with('/') {
+        return false;
+    }
+    if raw.bytes().any(|b| b < 0x20 || b == 0x7f || b == b'\\') {
+        return false;
+    }
+    !raw.split('/').any(|seg| seg == "..")
+}
+
+#[cfg(all(unix, not(miri)))]
+fn connect_daemon_socket(raw_path: &str) -> ConnectOutcome {
+    if !validate_client_socket_path(raw_path) {
+        return ConnectOutcome::Rejected;
+    }
+    let meta = match std::fs::symlink_metadata(raw_path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == ErrorKind::NotFound => return ConnectOutcome::Offline,
+        Err(_) => return ConnectOutcome::Rejected,
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+        return ConnectOutcome::Rejected;
+    }
+    let mut stream = match UnixStream::connect(raw_path) {
+        Ok(s) => s,
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => {
+            return ConnectOutcome::Offline;
+        }
+        Err(_) => return ConnectOutcome::Rejected,
+    };
+    if stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT)).is_err()
+        || stream.set_write_timeout(Some(HANDSHAKE_TIMEOUT)).is_err()
+    {
+        return ConnectOutcome::Rejected;
+    }
+    let Ok(hello) = encode_header(PwHeader {
+        id: 0,
+        opcode: PW_CORE_OPCODE_HELLO,
+        size: 0,
+        seq: 1,
+        n_fds: 0,
+    }) else {
+        return ConnectOutcome::Rejected;
+    };
+    if stream.write_all(&hello).is_err() {
+        return ConnectOutcome::Rejected;
+    }
+    let mut ack_buf = [0u8; PW_HEADER_BYTES];
+    if stream.read_exact(&mut ack_buf).is_err() {
+        return ConnectOutcome::Rejected;
+    }
+    let Ok(ack) = decode_header(&ack_buf) else {
+        return ConnectOutcome::Rejected;
+    };
+    if ack.id != 0 || ack.seq != 1 || ack.n_fds != 0 || ack.size > MAX_HANDSHAKE_ACK_BYTES {
+        return ConnectOutcome::Rejected;
+    }
+    ConnectOutcome::Connected(stream)
+}
 
 /// Opaque `pw_proxy` handle returned by `pw_registry_bind`.
 #[repr(C)]
@@ -66,18 +190,29 @@ pub struct PwRegistry {
     _private: [u8; 0],
 }
 
-fn read_cstr_checked(ptr: *const c_char) -> Option<String> {
+fn read_cstr_bounded(ptr: *const c_char, max_len: usize) -> Option<String> {
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: `ptr` is non-null; caller must supply valid NUL-terminated memory
-    // because `CStr::from_ptr` scans until NUL before the `ABI_PROP_MAX_BYTES`
-    // length check executes.
-    let bytes = unsafe { CStr::from_ptr(ptr).to_bytes() };
-    if bytes.len() > ABI_PROP_MAX_BYTES {
-        return None;
+    let limit = max_len.saturating_add(1);
+    let mut bytes = Vec::new();
+    for offset in 0..limit {
+        // SAFETY: `ptr` is non-null and reads stop strictly at the first NUL
+        // byte or `max_len + 1` bytes, preventing unbounded scans (`M59-PW-6`).
+        let byte = unsafe { *ptr.add(offset).cast::<u8>() };
+        if byte == 0 {
+            return core::str::from_utf8(&bytes).ok().map(String::from);
+        }
+        if bytes.len() >= max_len {
+            return None;
+        }
+        bytes.push(byte);
     }
-    core::str::from_utf8(bytes).ok().map(String::from)
+    None
+}
+
+fn read_cstr_checked(ptr: *const c_char) -> Option<String> {
+    read_cstr_bounded(ptr, ABI_PROP_MAX_BYTES)
 }
 
 fn alloc_handle<T>(kind: HandleKind) -> *mut T {
@@ -171,6 +306,15 @@ fn add_listener_handle<T>(
 #[unsafe(no_mangle)]
 pub extern "C" fn pw_get_library_version() -> *const c_char {
     LIBPIPEWIRE_VERSION.as_ptr().cast::<c_char>()
+}
+
+/// Checks whether the library version satisfies `>= (major, minor, micro)`.
+#[unsafe(no_mangle)]
+pub extern "C" fn pw_check_library_version(major: c_int, minor: c_int, micro: c_int) -> bool {
+    if major < 0 || minor < 0 || micro < 0 {
+        return false;
+    }
+    (LIBPIPEWIRE_MAJOR, LIBPIPEWIRE_MINOR, LIBPIPEWIRE_MICRO) >= (major, minor, micro)
 }
 
 /// Initializes the `libpipewire-0.3` runtime.
@@ -299,6 +443,48 @@ pub extern "C" fn pw_context_new(
     alloc_handle(HandleKind::Context)
 }
 
+/// Connects a `pw_context` using an explicit optional Unix socket path,
+/// falling back to an in-memory `pw_core` when `socket_path` is `None` or
+/// absent, and failing closed (returning null) on symlink, non-socket,
+/// traversal, or malformed handshake errors.
+#[cfg(all(unix, not(miri)))]
+pub fn connect_context_with_socket_path(
+    ctx: *mut PwContext,
+    socket_path: Option<&str>,
+) -> *mut PwCore {
+    if !check_handle(ctx, HandleKind::Context) {
+        return core::ptr::null_mut();
+    }
+    let Some(path) = socket_path else {
+        return alloc_handle(HandleKind::Core);
+    };
+    match connect_daemon_socket(path) {
+        ConnectOutcome::Offline => alloc_handle(HandleKind::Core),
+        ConnectOutcome::Rejected => core::ptr::null_mut(),
+        ConnectOutcome::Connected(stream) => {
+            let core_ptr: *mut PwCore = alloc_handle(HandleKind::Core);
+            if !core_ptr.is_null()
+                && let Ok(mut conns) = LIVE_CONNECTIONS.lock()
+            {
+                conns.insert(core_ptr.addr(), stream);
+            }
+            core_ptr
+        }
+    }
+}
+
+/// Returns `true` when `core_ptr` currently holds a live daemon Unix socket connection.
+#[cfg(all(unix, not(miri)))]
+pub fn is_core_live_connected(core_ptr: *mut PwCore) -> bool {
+    if core_ptr.is_null() {
+        return false;
+    }
+    LIVE_CONNECTIONS
+        .lock()
+        .ok()
+        .is_some_and(|conns| conns.contains_key(&core_ptr.addr()))
+}
+
 /// Connects a `pw_context` and returns a `pw_core` handle.
 #[unsafe(no_mangle)]
 pub extern "C" fn pw_context_connect(
@@ -308,6 +494,12 @@ pub extern "C" fn pw_context_connect(
 ) -> *mut PwCore {
     if !check_handle(ctx, HandleKind::Context) {
         return core::ptr::null_mut();
+    }
+    #[cfg(all(unix, not(miri)))]
+    {
+        if let Some(path) = resolve_env_socket_path() {
+            return connect_context_with_socket_path(ctx, Some(&path));
+        }
     }
     alloc_handle(HandleKind::Core)
 }
@@ -364,6 +556,14 @@ pub extern "C" fn pw_core_sync(core_ptr: *mut PwCore, _id: u32, seq: c_int) -> c
 pub extern "C" fn pw_core_disconnect(core_ptr: *mut PwCore) -> c_int {
     if core_ptr.is_null() {
         return -22;
+    }
+    #[cfg(all(unix, not(miri)))]
+    {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            if let Ok(mut conns) = LIVE_CONNECTIONS.lock() {
+                conns.remove(&core_ptr.addr());
+            }
+        }));
     }
     destroy_handle(core_ptr, HandleKind::Core);
     0
