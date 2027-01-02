@@ -1,40 +1,30 @@
-//! Clean-room pure-safe PID 1 supervisor entrypoint (`DAB-3463`, `M55.2`).
+//! Clean-room pure-safe PID 1 supervisor entrypoint (`DAB-3463`, `M55.2`, `DAB-3661`, `M55.4`).
 
 #![forbid(unsafe_code)]
 
 use std::env;
-use std::fs;
-use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-
-#[cfg(unix)]
-use std::os::unix::net::UnixDatagram;
 
 use elysian_init::PID1;
 use elysian_init::early_mount::{default_early_boot_mounts, validate_early_mount};
-use elysian_init::notify::{MAX_NOTIFY_PAYLOAD_BYTES, parse_notify_payload};
-use elysian_init::supervisor::{Pid1Supervisor, RestartConfig};
-use elysian_systemd_core::parser::UnitFile;
-use elysian_systemd_core::{MAX_UNIT_FILE_BYTES, MAX_UNITS, UnitKind};
+use elysian_init::runtime::{
+    DEFAULT_CONTROL_SOCKET, RuntimeSupervisor, SupervisorConfig, is_safe_abs_path,
+    is_supported_unit_file, load_unit_directory, validate_unix_socket_path,
+};
 
-const DEFAULT_SLICE: &str = "system.slice";
 const EXIT_USAGE: u8 = 2;
 
 struct CliConfig {
     dry_run: bool,
     print_mounts: bool,
+    run_supervisor: bool,
     unit_dir: Option<String>,
+    control_socket: Option<String>,
     notify_socket: Option<String>,
-    max_events: usize,
-}
-
-fn is_safe_abs_path(path: &str) -> bool {
-    !path.is_empty()
-        && path.starts_with('/')
-        && !path.contains("..")
-        && !path.contains('\\')
-        && !path.bytes().any(|b| b < 0x21 || b == 0x7f)
+    default_target: Option<String>,
+    max_events: Option<usize>,
+    max_ticks: Option<usize>,
 }
 
 fn parse_args<I>(mut args: I) -> Result<Option<CliConfig>, String>
@@ -44,15 +34,19 @@ where
     let mut cfg = CliConfig {
         dry_run: false,
         print_mounts: false,
+        run_supervisor: false,
         unit_dir: None,
+        control_socket: None,
         notify_socket: None,
-        max_events: 64,
+        default_target: None,
+        max_events: None,
+        max_ticks: None,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--help" | "-h" => {
                 println!(
-                    "Usage: elysian-init [--dry-run] [--print-mounts] [--unit-dir DIR] [--notify-socket PATH] [--max-events N]"
+                    "Usage: elysian-init [--dry-run] [--print-mounts] [--run-supervisor] [--unit-dir DIR] [--control-socket PATH] [--notify-socket PATH] [--default-target UNIT] [--max-events N] [--max-ticks N]"
                 );
                 return Ok(None);
             }
@@ -62,6 +56,7 @@ where
             }
             "--dry-run" => cfg.dry_run = true,
             "--print-mounts" => cfg.print_mounts = true,
+            "--run-supervisor" => cfg.run_supervisor = true,
             "--unit-dir" => {
                 let dir = args
                     .next()
@@ -71,14 +66,28 @@ where
                 }
                 cfg.unit_dir = Some(dir);
             }
+            "--control-socket" => {
+                let sock = args
+                    .next()
+                    .ok_or_else(|| "missing value for --control-socket".to_string())?;
+                validate_unix_socket_path(&sock)?;
+                cfg.control_socket = Some(sock);
+            }
             "--notify-socket" => {
                 let sock = args
                     .next()
                     .ok_or_else(|| "missing value for --notify-socket".to_string())?;
-                if !is_safe_abs_path(&sock) || sock.len() > 107 {
-                    return Err(format!("unsafe --notify-socket path: {sock}"));
-                }
+                validate_unix_socket_path(&sock)?;
                 cfg.notify_socket = Some(sock);
+            }
+            "--default-target" => {
+                let unit = args
+                    .next()
+                    .ok_or_else(|| "missing value for --default-target".to_string())?;
+                if !is_supported_unit_file(&unit) {
+                    return Err(format!("unsupported --default-target unit: {unit}"));
+                }
+                cfg.default_target = Some(unit);
             }
             "--max-events" => {
                 let raw = args
@@ -87,90 +96,21 @@ where
                 let parsed = raw
                     .parse::<usize>()
                     .map_err(|_| format!("invalid --max-events value: {raw}"))?;
-                cfg.max_events = parsed.min(4_096);
+                cfg.max_events = Some(parsed.min(4_096));
+            }
+            "--max-ticks" => {
+                let raw = args
+                    .next()
+                    .ok_or_else(|| "missing value for --max-ticks".to_string())?;
+                let parsed = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --max-ticks value: {raw}"))?;
+                cfg.max_ticks = Some(parsed.min(1_000_000));
             }
             other => return Err(format!("unknown argument: {other}")),
         }
     }
     Ok(Some(cfg))
-}
-
-fn load_units(dir: &str, supervisor: &mut Pid1Supervisor) -> Result<usize, String> {
-    let entries = fs::read_dir(Path::new(dir))
-        .map_err(|err| format!("failed to read unit directory {dir}: {err}"))?;
-    let mut loaded = 0usize;
-    let mut names = Vec::new();
-    for item in entries {
-        let entry = item.map_err(|err| format!("failed to iterate {dir}: {err}"))?;
-        let fname = entry.file_name();
-        let Some(name) = fname.to_str() else {
-            continue;
-        };
-        if !name.ends_with(".service") {
-            continue;
-        }
-        names.push((name.to_string(), entry.path()));
-        if names.len() >= MAX_UNITS {
-            break;
-        }
-    }
-    names.sort_by(|a, b| a.0.cmp(&b.0));
-
-    for (name, path) in names {
-        let file = fs::File::open(&path)
-            .map_err(|err| format!("failed to open unit {}: {err}", path.display()))?;
-        let mut contents = String::new();
-        let mut bounded = file.take((MAX_UNIT_FILE_BYTES as u64).saturating_add(1));
-        bounded
-            .read_to_string(&mut contents)
-            .map_err(|err| format!("failed to read unit {}: {err}", path.display()))?;
-        if contents.len() > MAX_UNIT_FILE_BYTES {
-            return Err(format!("unit file exceeds MAX_UNIT_FILE_BYTES: {name}"));
-        }
-        let parsed = UnitFile::parse(&name, &contents)
-            .map_err(|err| format!("failed to parse unit {name}: {err}"))?;
-        if parsed.kind == UnitKind::Service {
-            supervisor
-                .register_service(&parsed.name, DEFAULT_SLICE, RestartConfig::default())
-                .map_err(|err| format!("failed to register unit {name}: {err}"))?;
-            loaded = loaded.saturating_add(1);
-        }
-    }
-    Ok(loaded)
-}
-
-#[cfg(unix)]
-fn serve_notify_socket(path: &str, max_events: usize) -> Result<usize, String> {
-    let sock_path = Path::new(path);
-    if sock_path.exists() {
-        fs::remove_file(sock_path)
-            .map_err(|err| format!("failed to remove stale notify socket {path}: {err}"))?;
-    }
-    let sock = UnixDatagram::bind(sock_path)
-        .map_err(|err| format!("failed to bind notify socket {path}: {err}"))?;
-    let mut buf = [0u8; MAX_NOTIFY_PAYLOAD_BYTES];
-    let mut processed = 0usize;
-    while processed < max_events {
-        let n = sock
-            .recv(&mut buf)
-            .map_err(|err| format!("notify socket recv failed: {err}"))?;
-        let text = std::str::from_utf8(&buf[..n])
-            .map_err(|_| "notify payload was not valid UTF-8".to_string())?;
-        let msg =
-            parse_notify_payload(text).map_err(|err| format!("invalid notify payload: {err}"))?;
-        processed = processed.saturating_add(1);
-        if msg.stopping {
-            break;
-        }
-    }
-    let _ = fs::remove_file(sock_path);
-    Ok(processed)
-}
-
-#[cfg(not(unix))]
-fn serve_notify_socket(_path: &str, _max_events: usize) -> Result<usize, String> {
-    let _ = parse_notify_payload;
-    Err("unix NOTIFY_SOCKET is unsupported on this platform".to_string())
 }
 
 fn run() -> Result<ExitCode, (u8, String)> {
@@ -192,36 +132,52 @@ fn run() -> Result<ExitCode, (u8, String)> {
         return Ok(ExitCode::SUCCESS);
     }
 
-    let mut supervisor = Pid1Supervisor::new();
-    let loaded_units = if let Some(dir) = cfg.unit_dir.as_deref() {
-        load_units(dir, &mut supervisor).map_err(|err| (1, err))?
-    } else {
-        0
-    };
-
     let pid = std::process::id();
     let is_pid1 = pid == PID1;
-    if cfg.dry_run || !is_pid1 {
+    let active_control_socket = cfg.control_socket.clone().or_else(|| {
+        if is_pid1 || cfg.run_supervisor {
+            Some(DEFAULT_CONTROL_SOCKET.to_string())
+        } else {
+            None
+        }
+    });
+
+    if cfg.dry_run || (!is_pid1 && !cfg.run_supervisor) {
+        let loaded_units = if let Some(dir) = cfg.unit_dir.as_deref() {
+            load_unit_directory(Path::new(dir))
+                .map_err(|err| (1, err))?
+                .len()
+        } else {
+            0
+        };
         println!(
-            "elysian-init pid={pid} is_pid1={is_pid1} mounts={} units={loaded_units} notify_socket={}",
+            "elysian-init pid={pid} is_pid1={is_pid1} mounts={} units={loaded_units} control_socket={} notify_socket={}",
             mounts.len(),
+            active_control_socket.as_deref().unwrap_or("none"),
             cfg.notify_socket.as_deref().unwrap_or("none")
         );
         return Ok(ExitCode::SUCCESS);
     }
 
-    if let Some(sock) = cfg.notify_socket.as_deref() {
-        let events = serve_notify_socket(sock, cfg.max_events).map_err(|err| (1, err))?;
-        println!(
-            "elysian-init pid={pid} mounts={} units={loaded_units} notify_events={events}",
-            mounts.len()
-        );
-    } else {
-        println!(
-            "elysian-init pid={pid} mounts={} units={loaded_units} notify_socket=none",
-            mounts.len()
-        );
-    }
+    let sup_cfg = SupervisorConfig {
+        unit_dir: cfg.unit_dir.map(PathBuf::from),
+        control_socket: active_control_socket.map(PathBuf::from),
+        notify_socket: cfg.notify_socket.map(PathBuf::from),
+        default_target: cfg.default_target,
+        max_events: cfg.max_events,
+        max_ticks: cfg.max_ticks,
+        ..SupervisorConfig::default()
+    };
+    let mut runtime = RuntimeSupervisor::new(sup_cfg);
+    let reason = runtime.run_loop().map_err(|err| (1, err))?;
+    println!(
+        "elysian-init pid={pid} mounts={} units={} notify_events={} control_requests={} shutdown={}",
+        mounts.len(),
+        runtime.unit_count(),
+        runtime.notify_events(),
+        runtime.control_requests(),
+        reason.map_or("none", |r| r.as_str())
+    );
     Ok(ExitCode::SUCCESS)
 }
 

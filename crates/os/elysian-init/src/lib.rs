@@ -7,6 +7,7 @@
 pub mod activation;
 pub mod early_mount;
 pub mod notify;
+pub mod runtime;
 pub mod supervisor;
 
 #[cfg(kani)]
