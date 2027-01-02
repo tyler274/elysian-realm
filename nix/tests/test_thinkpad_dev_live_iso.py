@@ -124,8 +124,8 @@ class TestThinkpadDevLiveIso(unittest.TestCase):
         self.assertIn('s == "."', iso_text)
 
         # live-usb.nix must harden OpenSSH defaults and enforce full M28.6 runtime guards.
-        self.assertIn('PermitRootLogin = lib.mkDefault "prohibit-password";', live_text)
-        self.assertIn("PasswordAuthentication = lib.mkDefault false;", live_text)
+        self.assertIn('PermitRootLogin = lib.mkForce "prohibit-password";', live_text)
+        self.assertIn("PasswordAuthentication = lib.mkForce false;", live_text)
         self.assertNotIn('PermitRootLogin = lib.mkDefault "yes";', live_text)
         self.assertIn('s == "."', live_text)
         self.assertIn("missing value for --target-disk", live_text)

@@ -147,7 +147,7 @@ let
 
       lc_key="''${key_path,,}"
       case "$lc_key" in
-        ""|/boot|/boot/*|/etc/nixos|/etc/nixos/*|/var/lib/sbctl|/var/lib/sbctl/*|/nix/store|/nix/store/*|*..*|*\\*|*,*)
+        ""|/boot|/boot/*|/etc/nixos|/etc/nixos/*|/var/lib/sbctl|/var/lib/sbctl/*|/nix/store|/nix/store/*|*..*|*/./*|*/.|*//*|*\\*|*,*)
           echo "elysian-install-nested-dev-env: refusing protected keyPath '$key_path' (M28.6)" >&2
           exit 1
           ;;
@@ -393,8 +393,8 @@ in
     services.openssh = {
       enable = true;
       settings = {
-        PermitRootLogin = lib.mkDefault "prohibit-password";
-        PasswordAuthentication = lib.mkDefault false;
+        PermitRootLogin = lib.mkForce "prohibit-password";
+        PasswordAuthentication = lib.mkForce false;
       };
     };
 
